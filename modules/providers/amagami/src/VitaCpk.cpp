@@ -476,6 +476,27 @@ std::string cpk_decompress_crilayla(const std::string &data) {
   return result;
 }
 
+namespace {
+struct CpkFileCache {
+  std::mutex mutex;
+  std::map<std::string, std::unique_ptr<SDLFileSource>> files;
+};
+
+CpkFileCache &cpk_file_cache() {
+  static CpkFileCache cache;
+  return cache;
+}
+} // namespace
+
+void cpk_close_cached(const std::string &cpk_path) {
+  auto &cache = cpk_file_cache();
+  std::lock_guard<std::mutex> guard(cache.mutex);
+  if (cpk_path.empty())
+    cache.files.clear();
+  else
+    cache.files.erase(cpk_path);
+}
+
 bool cpk_read(const std::string &cpk_path, const CpkIndex &index,
               const std::string &key, std::string &out) {
   auto it = index.find(key);
@@ -484,16 +505,15 @@ bool cpk_read(const std::string &cpk_path, const CpkIndex &index,
   // One open file per archive, kept: opening costs tens of milliseconds over a
   // network or WSL path, once per picture otherwise. Reads come from the
   // preload threads too, hence the lock (decompression runs outside it).
-  static std::mutex lock;
-  static std::map<std::string, std::unique_ptr<SDLFileSource>> files;
+  auto &cache = cpk_file_cache();
   if (it->second.size > 512ull * 1024 * 1024)
     throw std::runtime_error("cpk: entry exceeds size limit");
   std::string raw(size_t(it->second.size), '\0');
   {
-    std::lock_guard<std::mutex> guard(lock);
-    if (files.find(cpk_path) == files.end() && files.size() >= 16)
-      files.clear();
-    auto &f = files[cpk_path];
+    std::lock_guard<std::mutex> guard(cache.mutex);
+    if (cache.files.find(cpk_path) == cache.files.end() && cache.files.size() >= 16)
+      cache.files.clear();
+    auto &f = cache.files[cpk_path];
     if (!f)
       f = std::make_unique<SDLFileSource>(std::filesystem::path(cpk_path));
     check_entry(it->second.offset, it->second.size, stream_size(*f));

@@ -209,7 +209,11 @@ int main() {
       std::filesystem::remove(badOffset);
     }
     cpk_close_cached(filePath.string());
-    std::filesystem::remove(filePath);
+    // Closing a specific cache entry is idempotent, including an absent path.
+    cpk_close_cached(filePath.string());
+    cpk_close_cached();
+    if (!std::filesystem::remove(filePath))
+      throw std::runtime_error("CPK file remained open after cache cleanup");
     std::cout << "Vita CPK provider tests passed\n";
     return 0;
   } catch (const std::exception &error) {
