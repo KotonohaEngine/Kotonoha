@@ -15,10 +15,8 @@ are kept outside the repository at
 
 Coverage is an estimate of the share of the target's runtime/data formats that
 Kotonoha already supports. It is **not** a claim of story parity or of a
-successful retail boot. Values marked `*` are inventory-based estimates from
-the target tree (file extensions, executables and container names) while the
-per-target REA report is still being finalized; values without `*` come from a
-completed report.
+successful retail boot. All 19 targets were investigated individually and all
+values below come from a completed per-target REA report.
 
 | Target | Identified system | Est. coverage | Main blockers |
 |---|---|---:|---|
@@ -40,7 +38,7 @@ completed report.
 | `SummerRadishVacation` | CMP disc 1 (`MZP\0`/XOR CMP, XML scripts, `icon.ico` group 102/103) | ~78% | Native `GLOBAL.DAT`/`LOCAL*.DAT` saves, omake stubs, typography; icon now wired centrally |
 | `SummerRadishVacation2` | CMP/XML SRV2 (`SummerRadish2.exe`, SRV2 XOR CMP, `.ALP` masks) | ~85–90% | Retail-data validation (65 routes, 6,955 voices), native saves, icon branding |
 | `WASM` | 14 Emscripten Kotonoha web builds (not a native game) | n/a | No `preload.json` in any build, so the predictive graph is empty; manifests index EXEs/saves |
-| `[991126-160428]…` | Multi-title pack collection | pending | — |
+| `[991126-160428]…` | Overflow 16-title pack (ISO/MDS/CCD/IMG, ZIP/RAR/LZH/MZP) | ~45–55% | MDS/MDF, CloneCD CCD/IMG/SUB and split `I00–I03` images; unported Shiny/Island/Strip Days, 3DS ROM, LHA/RAR layers |
 
 ## Cross-cutting findings
 
