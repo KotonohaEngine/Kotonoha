@@ -410,7 +410,13 @@ std::string resolveIsolatedUserDataRoot(const DiscoveredGameEntry &entry,
   const std::string profile = entry.saveProfileId.empty()
                                   ? sanitizeGameProfileId(entry.title)
                                   : entry.saveProfileId;
-  return (baseRoot / "Kotonoha" / "Profiles" / profile).lexically_normal().string();
+  // Profile mode already lives under the launcher package, so it does not
+  // repeat Kotonoha/<game package> inside the profile. Standalone games keep
+  // the usual Kotonoha/<game package> layout.
+  return (baseRoot / "Kotonoha" / "me.hirameki.kotonoha" / "Profiles" /
+          "Games" / profile)
+      .lexically_normal()
+      .string();
 }
 
 std::string resolveGameSaveDirectory(const DiscoveredGameEntry &entry,

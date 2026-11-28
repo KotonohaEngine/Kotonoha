@@ -577,6 +577,7 @@ StoragePaths / FileResolver
 - Manter `writeTextFileAtomically` e outras operações de persistência sob a política de armazenamento existente.
 - Opções do launcher e CLI continuam escolhendo **origens**; só depois o Filesystem normaliza e monta.
 - Não mudar comportamento de bundle macOS/iOS, Android OBB e roots alternativos sem comparar com `docs/DIRECTORY_POLICY.md`.
+- Layout gravável: um jogo isolado usa `<userData>/Kotonoha/<pacote do jogo>/`. Um jogo iniciado pelo launcher em modo profile usa `<userData>/Kotonoha/<pacote do launcher>/Profiles/Games/<profile>/` **diretamente** — o profile já identifica o jogo, então não é acrescentado um segundo `Kotonoha/<pacote do jogo>`. Saves ficam em `<raiz do profile>/save/`. `KOTONOHA_USER_DATA_DIR` seleciona essa raiz isolada; `KOTONOHA_SHARED_DATA_DIR` mantém o layout com namespace para preferências compartilhadas do launcher. No **Android e iOS** o sistema já isola o sandbox do app, então nenhuma das duas plataformas acrescenta `Kotonoha/<pacote>`. No **WebAssembly** o layout de storage gerenciado pelo site (`/save`, IDBFS) permanece inalterado.
 
 ---
 

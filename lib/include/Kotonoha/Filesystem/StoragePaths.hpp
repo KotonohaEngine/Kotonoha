@@ -19,6 +19,10 @@ struct StorageLocations {
   std::string packageIdentifier;
   std::filesystem::path resources;
   std::filesystem::path userData;
+  // Set by KOTONOHA_USER_DATA_DIR (per-game launcher isolation). In that mode
+  // userData already is the game's profile root and must not be namespaced
+  // again with Kotonoha/<package>.
+  bool isolatedUserData = false;
   std::filesystem::path privateGameAssets;
   std::filesystem::path obb;
   std::filesystem::path workingDirectory;

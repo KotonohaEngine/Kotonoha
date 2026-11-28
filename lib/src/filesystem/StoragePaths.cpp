@@ -233,6 +233,7 @@ DirectoryLayout directoryLayout(const StorageLocations &locations,
     addDirectory(result.gameAssets, locations.privateGameAssets);
     addGame(locations.resources, false);
 
+    // Android's app sandbox already scopes the package: no Kotonoha/<package>.
     result.documents = locations.userData;
     break;
   }
@@ -247,6 +248,7 @@ DirectoryLayout directoryLayout(const StorageLocations &locations,
       addDirectory(result.engineAssets, locations.userData / "fonts");
     }
 
+    // iOS Documents is OS-scoped per app: no Kotonoha/<package> either.
     result.documents = locations.userData;
     break;
   }
@@ -263,8 +265,10 @@ DirectoryLayout directoryLayout(const StorageLocations &locations,
     // Neither a missing application identity nor an unknown writable root
     // may fall back to a shared or relative Documents directory.
     if (!locations.packageIdentifier.empty() && !locations.userData.empty())
-      result.documents =
-          locations.userData / "Kotonoha" / locations.packageIdentifier;
+      result.documents = locations.isolatedUserData
+                             ? locations.userData
+                             : locations.userData / "Kotonoha" /
+                                   locations.packageIdentifier;
     break;
   }
   }
@@ -386,6 +390,7 @@ static StorageLocations storageLocations(bool honorUserDataOverride = true) {
     if (const char *overrideDir = SDL_getenv("KOTONOHA_USER_DATA_DIR");
         overrideDir && *overrideDir) {
       locations.userData = normalizeDirectory(overrideDir);
+      locations.isolatedUserData = true;
     }
   } else if (const char *sharedOverride = SDL_getenv("KOTONOHA_SHARED_DATA_DIR");
              sharedOverride && *sharedOverride) {

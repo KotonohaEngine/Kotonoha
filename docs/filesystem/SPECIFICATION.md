@@ -577,6 +577,7 @@ StoragePaths / FileResolver
 - Keep `writeTextFileAtomically` and other persistence operations under the existing storage policy.
 - Launcher and CLI options keep choosing **sources**; only then does the Filesystem normalize and mount.
 - Do not change macOS/iOS bundle, Android OBB or alternative-root behavior without comparing with `docs/DIRECTORY_POLICY.md`.
+- Writable layout: a standalone game uses `<userData>/Kotonoha/<game package>/`. A game launched from the launcher in profile mode uses `<userData>/Kotonoha/<launcher package>/Profiles/Games/<profile>/` **directly** — the profile already identifies the game, so no second `Kotonoha/<game package>` is appended. Saves stay in `<profile root>/save/`. `KOTONOHA_USER_DATA_DIR` selects this isolated profile root; `KOTONOHA_SHARED_DATA_DIR` keeps the normal namespaced layout for shared launcher preferences. On **Android and iOS** the OS already scopes the app sandbox, so neither platform appends `Kotonoha/<package>`. **WebAssembly** keeps its site-managed storage layout (`/save`, IDBFS) unchanged.
 
 ---
 

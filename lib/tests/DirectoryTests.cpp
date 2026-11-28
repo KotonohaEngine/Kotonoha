@@ -277,8 +277,18 @@ void sharedPresencePreferenceIsolation(const fs::path &root) {
   const auto isolatedDocs = documentsDirectory("me.hirameki.kotonoha");
   require(sharedDocs == sharedRoot / "Kotonoha" / "me.hirameki.kotonoha",
           "Shared documents ignore per-game KOTONOHA_USER_DATA_DIR isolation");
-  require(isolatedDocs == isolatedProfile / "Kotonoha" / "me.hirameki.kotonoha",
-          "Per-game documents still honor KOTONOHA_USER_DATA_DIR");
+  require(isolatedDocs == isolatedProfile,
+          "Isolated profile root is used directly without a nested package");
+  StorageLocations isolated;
+  isolated.platform = StoragePlatform::Desktop;
+  isolated.resources = root / "resources";
+  isolated.userData = isolatedProfile;
+  isolated.packageIdentifier = "me.hirameki.kotonoha.n2system";
+  isolated.isolatedUserData = true;
+  require(directoryLayout(isolated).documents == isolatedProfile &&
+              directoryLayout(isolated).saves ==
+                  isolatedProfile / "save",
+          "Profiled game Documents and saves stay in the profile root");
   require(!Integrations::richPresencePreferenceEnabled(),
           "Missing shared Discord preference defaults to off");
 
