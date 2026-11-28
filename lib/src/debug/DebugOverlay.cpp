@@ -330,21 +330,6 @@ void DebugOverlay::renderHUD(RendererRef renderer) {
 }
 
 void DebugOverlay::drawInspector() {
-#if KOTONOHA_HAS_DISCORD_RPC
-  {
-    using Kotonoha::Integrations::richPresenceActive;
-    using Kotonoha::Integrations::setRichPresenceEnabled;
-    using Kotonoha::Integrations::setRichPresencePreference;
-    bool presence = richPresenceActive();
-    if (ImGui::Checkbox("Discord Rich Presence", &presence)) {
-      setRichPresenceEnabled(presence);
-      setRichPresencePreference(presence);
-    }
-    ImGui::SameLine();
-    ImGui::TextUnformatted("applies to all running games");
-  }
-#endif
-
   ImGuiTheme::sectionHeader("KTRF / custom nodes");
   drawKtrfTools();
   drawForcedSubtitlesGenerator();
@@ -1594,6 +1579,20 @@ void DebugOverlay::drawAppletHub() {
     const float gap = ImGui::GetStyle().ItemSpacing.x;
     const float width = twoColumns ? (available - gap) * .5f : available;
     const ImVec2 buttonSize(width, 42 * contentScale);
+    // Screenshot capture stays on the main Debug UI screen: putting it after
+    // System info let the Options window cover these buttons.
+    if (ImGuiTheme::primaryButton("Screenshot (PNG)", buttonSize)) {
+      screenshotFormat = ImageFormat::Png;
+      screenshotPending = true;
+    }
+    if (twoColumns)
+      ImGui::SameLine();
+    if (ImGuiTheme::primaryButton("Screenshot (JPEG)", buttonSize)) {
+      screenshotFormat = ImageFormat::Jpeg;
+      screenshotPending = true;
+    }
+    ImGui::TextDisabled("Screenshots go to the per-game Documents/screenshots "
+                        "directory; a confirmation appears in this window.");
     if (ImGuiTheme::primaryButton("Settings", buttonSize))
       showOptionsWindow = true;
     if (twoColumns)
@@ -1608,20 +1607,6 @@ void DebugOverlay::drawAppletHub() {
       ImGui::SameLine();
     if (ImGuiTheme::primaryButton("System info", buttonSize))
       showInfoWindow = true;
-    if (twoColumns)
-      ImGui::SameLine();
-    if (ImGuiTheme::primaryButton("Screenshot (PNG)", buttonSize)) {
-      screenshotFormat = ImageFormat::Png;
-      screenshotPending = true;
-    }
-    if (twoColumns)
-      ImGui::SameLine();
-    if (ImGuiTheme::primaryButton("Screenshot (JPEG)", buttonSize)) {
-      screenshotFormat = ImageFormat::Jpeg;
-      screenshotPending = true;
-    }
-    ImGui::TextDisabled("Screenshots go to the per-game Documents/screenshots "
-                        "directory; a confirmation appears in this window.");
     ImGui::SeparatorText("Scene inspector");
     drawInspector();
     if (!status.empty())
@@ -1830,7 +1815,7 @@ void DebugOverlay::drawInterfaceTools() {
         "FPS / node / clock HUD. Empty uses the engine default (%s).",
         defaultFontName());
     ImGui::SeparatorText("Debug UI scale");
-    if (ImGui::SliderFloat("Scale", &draft.debugUIScale, 1, 3, "%.2fx")) {
+    if (ImGui::SliderFloat("Scale", &draft.debugUIScale, 0.5f, 3, "%.2fx")) {
       try {
         engine.applySettings(draft);
       } catch (const std::exception &error) {
@@ -1839,6 +1824,19 @@ void DebugOverlay::drawInterfaceTools() {
         SDL_LogError(LogConfig, "Debug UI scale: %s", error.what());
       }
     }
+    ImGui::SeparatorText("Discord Rich Presence");
+#if KOTONOHA_HAS_DISCORD_RPC
+    {
+      using namespace Kotonoha::Integrations;
+      bool enabled = richPresenceActive();
+      if (ImGui::Checkbox("Enabled (all running games)", &enabled)) {
+        setRichPresenceEnabled(enabled);
+        setRichPresencePreference(enabled);
+      }
+    }
+#else
+    ImGui::TextDisabled("Not available in this build");
+#endif
   }
   ImGuiTheme::cardEnd();
 }

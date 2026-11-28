@@ -30,23 +30,34 @@ SettingsMenu::~SettingsMenu() = default;
 int SettingsMenu::pageCount() const {
   if (skin)
     return int(skin->pages().size());
+  // The control/Misc tab exists when a gamepad is present or when Discord RPC
+  // is compiled in; it hosts both settings instead of two separate tabs.
+#if KOTONOHA_HAS_DISCORD_RPC
+  return 4;
+#else
   return engine.GamepadCount() ? 4 : 3;
+#endif
 }
 
 SettingsMenu::Page SettingsMenu::currentPage() const {
   if (skin)
     return skin->pages().at(page);
+#if KOTONOHA_HAS_DISCORD_RPC
+  static constexpr Page defaults[]{Page::Display, Page::Audio, Page::Text,
+                                   Page::System};
+#else
   static constexpr Page defaults[]{Page::Display, Page::Audio, Page::Text,
                                    Page::Input};
+#endif
   return defaults[page];
 }
 
 SDL_FRect SettingsMenu::tabArea(int index) const {
   if (skin)
     return skin->tabArea(index);
-  const bool controller = pageCount() == 4;
-  return {200 + index * (controller ? 220.0f : 290.0f), 85,
-          controller ? 205.0f : 280.0f, 48};
+  const bool compact = pageCount() >= 4;
+  return {200 + index * (compact ? 220.0f : 290.0f), 85,
+          compact ? 205.0f : 280.0f, 48};
 }
 
 SDL_FRect SettingsMenu::rowArea(int index) const {
@@ -65,7 +76,7 @@ std::vector<int> SettingsMenu::rows() const {
     if (canChangeDisplaySize())
       result.insert(result.end(), {0, 1, 2, 3});
   }
-  if (kind == Page::Display || kind == Page::System) {
+  if (kind == Page::Display || kind == Page::Basic) {
     result.push_back(4);
 #if KOTONOHA_ENABLE_UPSCALER
     result.push_back(5);
@@ -602,7 +613,11 @@ void SettingsMenu::render(RendererRef renderer) {
     if (kind == Page::Text)
       ui.text(renderer, "Speed applies immediately", 760, 44, 300,
               {150, 165, 190, 255});
+#if KOTONOHA_HAS_DISCORD_RPC
+    const char *pages[]{"Display", "Audio", "VN text", "Misc"};
+#else
     const char *pages[]{"Display", "Audio", "VN text", "Input"};
+#endif
     for (int p = 0; p < tabs; ++p)
       ui.button(renderer, tabArea(p), pages[p], page == p);
   }

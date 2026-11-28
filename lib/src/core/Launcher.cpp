@@ -831,7 +831,7 @@ void Launcher::drawAdvanced() {
   };
   chooseColor("Dialogue color", draft.vnTextColor);
   chooseColor("Speaker color", draft.vnSpeakerColor);
-  ImGui::SliderFloat("Debug UI scale", &draft.debugUIScale, 1, 3, "%.2fx");
+  ImGui::SliderFloat("Debug UI scale", &draft.debugUIScale, 0.5f, 3, "%.2fx");
   ImGuiTheme::sectionHeader("UI font");
   drawFontSelector(draft.fontPath);
   ImGuiTheme::sectionHeader("Subtitles");

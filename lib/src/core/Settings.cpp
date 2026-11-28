@@ -77,7 +77,7 @@ void EngineSettings::validate() const {
       translationPath.find('\0') != std::string::npos ||
       fontPath.find('\0') != std::string::npos ||
       !std::isfinite(masterVolume) || masterVolume < 0 || masterVolume > 1 ||
-      !std::isfinite(debugUIScale) || debugUIScale < 1 || debugUIScale > 3 ||
+      !std::isfinite(debugUIScale) || debugUIScale < 0.5f || debugUIScale > 3 ||
       !std::isfinite(renderScale) || renderScale < 0.25f || renderScale > 1.0f)
     throw std::invalid_argument("Invalid engine/window settings");
 }

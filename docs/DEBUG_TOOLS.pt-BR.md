@@ -42,6 +42,12 @@ a aba homônima em Options. A janela de informações é independente e apenas
 para leitura; **Refresh information** atualiza os dados e
 **Copy diagnostic report** copia o relatório para a área de transferência.
 
+A aba **Interface** do Options Applet traz o slider de escala do Debug UI
+(0,5x–3,0x, nunca abaixo de 0,5) e o interruptor compartilhado **Discord
+Rich Presence**. **Capture PNG/JPEG** fica no topo da tela principal Applets,
+para não ficar coberta por outras janelas. As imagens são gravadas em
+`Documents/screenshots` do jogo.
+
 São exibidos: versão SDL compilada e carregada, Git/CMake, plataforma,
 núcleos lógicos de CPU, RAM total instalada (MiB), cache/SIMD, backend
 gráfico, textura máxima, VSync, janela, densidade de pixels, monitores e

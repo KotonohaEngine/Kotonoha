@@ -193,7 +193,7 @@ void testSettings(const std::filesystem::path &directory) {
                               "{\"masterVolume\":1.1}",
                               "{\"masterVolume\":1e300}",
                               "{\"masterMuted\":1}",
-                              "{\"debugUIScale\":0.9}",
+                              "{\"debugUIScale\":0.4}",
                               "{\"debugUIScale\":3.1}",
                               "{\"vnTextSpeed\":-1}",
                               "{\"vnTextSpeed\":301}",
@@ -215,6 +215,9 @@ void testSettings(const std::filesystem::path &directory) {
   vsyncDisabled.save(file);
   require(!EngineSettings::load(file).vsync,
           "Disabled VSync survives saving and reloading");
+  writeTextFileAtomically(file, "{\"debugUIScale\":0.5}");
+  require(EngineSettings::load(file).debugUIScale == 0.5f,
+          "Debug UI scale accepts the 0.5 lower bound");
   rejects([&] { EngineSettings::load((directory / "missing.json").string()); },
           "Explicit missing settings load reports an error");
   for (float invalid : {0.0f, 4.1f, std::numeric_limits<float>::quiet_NaN(),

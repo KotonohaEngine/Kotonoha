@@ -43,6 +43,12 @@ use the **System info** tab in Options. The information applet is read-only
 and can be moved independently; use **Refresh information** to update the
 snapshot or **Copy diagnostic report** to copy key/value data to the clipboard.
 
+The **Options** applet's **Interface** tab contains the Debug UI scale slider
+(0.5x–3.0x, never below 0.5) and the shared **Discord Rich Presence** switch.
+**Capture PNG/JPEG** live at the top of the main Debug UI Applets screen, so
+they are not covered by other applets. Images are written to the per-game
+`Documents/screenshots` directory.
+
 The Info panel reports what SDL3 can actually provide: compiled/linked SDL
 version, Git build, platform, logical CPU cores, system RAM total (MiB),
 CPU cache line and SIMD features, rendering backend, maximum texture size,
