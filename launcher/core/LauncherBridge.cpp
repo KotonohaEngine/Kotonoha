@@ -732,6 +732,10 @@ static char *launchGameDirect(const KotonohaGameLaunchRequest *request) {
                                             : "(none)");
 
     if (!params.startScenario.empty()) {
+#if defined(KOTONOHA_DISTRIBUTION_BUILD)
+      SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
+                  "KotonohaLauncherLaunchGame: startScenario is unavailable in distribution builds");
+#else
       try {
         mounted.runtime->SetState(Kotonoha::GameState::Gameplay);
         engine.debugJumpToNode(params.startScenario);
@@ -740,6 +744,7 @@ static char *launchGameDirect(const KotonohaGameLaunchRequest *request) {
                     "KotonohaLauncherLaunchGame: startScenario '%s': %s",
                     params.startScenario.c_str(), error.what());
       }
+#endif
     }
 
     int frames = 0;

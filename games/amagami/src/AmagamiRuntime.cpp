@@ -1643,9 +1643,11 @@ void AmagamiRuntime::update() {
   music_.SetPaused(pausedAudio);
   ambience_.SetPaused(pausedAudio);
   voice_.SetPaused(pausedAudio);
-  const bool externalPause = engine_->isAgentPaused() ||
-                             engine_->GetSettingsMenu().isOpen() ||
-                             engine_->GetDebug().pausesStory();
+  bool externalPause = engine_->isAgentPaused() ||
+                       engine_->GetSettingsMenu().isOpen();
+#if !defined(KOTONOHA_DISTRIBUTION_BUILD)
+  externalPause = externalPause || engine_->GetDebug().pausesStory();
+#endif
   for (auto &effect : soundEffects_)
     effect->SetPaused(paused_ || externalPause);
   backlogVoice_.SetPaused(externalPause);

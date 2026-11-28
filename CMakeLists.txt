@@ -8,6 +8,14 @@ include("${CMAKE_CURRENT_SOURCE_DIR}/buildsystems/cmake/KotonohaAndroid.cmake")
 # KOTONOHA_IMGUI_PROVIDER before project().
 include("${CMAKE_CURRENT_SOURCE_DIR}/buildsystems/cmake/dependencies/KotonohaDepsProvider.cmake")
 
+# vcpkg's python3 port assumes a POSIX build interpreter when cross-compiling.
+# On a Windows host the CPython Android build needs the local overlay that
+# fixes the python.exe name and the pyconfig.h lookup.
+if((ANDROID OR CMAKE_SYSTEM_NAME STREQUAL "Android") AND CMAKE_HOST_WIN32)
+    list(APPEND VCPKG_OVERLAY_PORTS
+         "${CMAKE_CURRENT_SOURCE_DIR}/vcpkg-overlays/windows-host-python")
+endif()
+
 # Windows targets using vcpkg select native MSVC triplets when targeting Visual
 # Studio / cl.exe and MinGW dynamic triplets when targeting MinGW. An explicit
 # VCPKG_TARGET_TRIPLET (preset or -D=...) always wins. SYSTEM and SUBMODULES

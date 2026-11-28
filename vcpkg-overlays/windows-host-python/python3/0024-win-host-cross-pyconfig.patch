@@ -1,0 +1,45 @@
+--- a/Lib/sysconfig/__init__.py
++++ b/Lib/sysconfig/__init__.py
+@@ -360,7 +360,8 @@
+     multiarch = getattr(sys.implementation, '_multiarch', '')
+     return os.environ.get(
+         '_PYTHON_SYSCONFIGDATA_NAME',
+-        f'_sysconfigdata_{sys.abiflags}_{sys.platform}_{multiarch}',
++        # Windows build interpreters have no sys.abiflags attribute.
++        f'_sysconfigdata_{getattr(sys, "abiflags", "")}_{sys.platform}_{multiarch}',
+     )
+ 
+ 
+@@ -469,6 +470,10 @@
+     if _PYTHON_BUILD:
+         if os.name == "nt":
+             inc_dir = os.path.join(_PROJECT_BASE, 'PC')
++            # vcpkg cross-builds on Windows hosts use POSIX configure,
++            # which writes pyconfig.h at the build root instead of PC/.
++            if not os.path.isfile(os.path.join(inc_dir, 'pyconfig.h')):
++                inc_dir = _PROJECT_BASE
+         else:
+             inc_dir = _PROJECT_BASE
+     else:
+@@ -520,7 +525,9 @@
+     except AttributeError:
+         abiflags = ''
+ 
+-    if os.name == 'posix':
++    # Windows build interpreters are used for POSIX cross builds by vcpkg;
++    # the mocked _sysconfigdata module is only consumed by _init_posix().
++    if os.name == 'posix' or '_PYTHON_SYSCONFIGDATA_NAME' in os.environ:
+         _init_posix(_CONFIG_VARS)
+         # If we are cross-compiling, load the prefixes from the Makefile instead.
+         if '_PYTHON_PROJECT_BASE' in os.environ:
+--- a/Tools/build/generate-build-details.py
++++ b/Tools/build/generate-build-details.py
+@@ -61,7 +61,7 @@
+     if '_multiarch' in data['implementation']:
+         data['implementation']['_multiarch'] = sysconfig.get_config_var('MULTIARCH')
+ 
+-    data['abi']['flags'] = list(sys.abiflags)
++    data['abi']['flags'] = list(getattr(sys, 'abiflags', ''))
+ 
+     data['suffixes']['source'] = importlib.machinery.SOURCE_SUFFIXES
+     data['suffixes']['bytecode'] = importlib.machinery.BYTECODE_SUFFIXES
