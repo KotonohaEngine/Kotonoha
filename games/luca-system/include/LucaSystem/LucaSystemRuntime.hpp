@@ -67,6 +67,7 @@ public:
 
   std::string dialogueText() const override { return dialogueText_; }
   std::string dialogueSpeaker() const override { return dialogueSpeaker_; }
+  bool hasGenericRuntimeName() const override { return true; }
   std::string debugNode() const override;
   std::string debugNodeCatalogKey() const override;
   std::vector<Kotonoha::DebugNode> debugNodes() const override;

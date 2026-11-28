@@ -418,5 +418,20 @@ Java_me_hirameki_kotonoha_launcher_KotonohaLauncherBridge_nativeLaunchDetachedJs
                            upscalerPreset, upscalerFactor, dryRun, true);
 }
 
+JNIEXPORT jboolean JNICALL
+Java_me_hirameki_kotonoha_launcher_KotonohaLauncherBridge_nativeIsGameRunning(
+    JNIEnv *, jclass, jint pid) {
+  return KotonohaLauncherIsGameRunning(static_cast<int>(pid)) != 0 ? JNI_TRUE
+                                                                   : JNI_FALSE;
+}
+
+JNIEXPORT jstring JNICALL
+Java_me_hirameki_kotonoha_launcher_KotonohaLauncherBridge_nativeTerminateGame(
+    JNIEnv *env, jclass, jint pid) {
+  return newOwnedString(env,
+                        KotonohaLauncherTerminateGame(static_cast<int>(pid)),
+                        "{\"ok\":false,\"message\":\"Terminate failed\"}");
+}
+
 } // extern "C"
 #endif

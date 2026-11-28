@@ -146,6 +146,23 @@ std::filesystem::path resourceDirectory() {
   if (directory.filename().empty())
     directory = directory.parent_path();
 #ifdef __APPLE__
+  // Resolve the enclosing macOS .app/Contents/Resources whether running from
+  // Contents/MacOS/<App> or from a helper inside an embedded framework
+  // (e.g. Contents/Frameworks/KotonohaLauncherCore.framework/Versions/A/Helpers/).
+  for (std::filesystem::path probe = directory; !probe.empty();) {
+    if (probe.filename() == "Contents" &&
+        probe.parent_path().extension() == ".app") {
+      const auto resources = probe / "Resources";
+      std::error_code ec;
+      if (std::filesystem::is_directory(resources, ec) && !ec)
+        return resources;
+      return resources;
+    }
+    const auto parent = probe.parent_path();
+    if (parent == probe)
+      break;
+    probe = parent;
+  }
   if (directory.filename() == "MacOS" &&
       directory.parent_path().filename() == "Contents")
     return directory.parent_path() / "Resources";
@@ -361,13 +378,18 @@ FileResolver::findAsset(const std::filesystem::path &reference,
   return std::nullopt;
 }
 
-static StorageLocations storageLocations() {
+static StorageLocations storageLocations(bool honorUserDataOverride = true) {
   StorageLocations locations;
   locations.resources = resourceDirectory();
   locations.packageIdentifier = preferredGameIdentifier();
-  if (const char *overrideDir = SDL_getenv("KOTONOHA_USER_DATA_DIR");
-      overrideDir && *overrideDir) {
-    locations.userData = normalizeDirectory(overrideDir);
+  if (honorUserDataOverride) {
+    if (const char *overrideDir = SDL_getenv("KOTONOHA_USER_DATA_DIR");
+        overrideDir && *overrideDir) {
+      locations.userData = normalizeDirectory(overrideDir);
+    }
+  } else if (const char *sharedOverride = SDL_getenv("KOTONOHA_SHARED_DATA_DIR");
+             sharedOverride && *sharedOverride) {
+    locations.userData = normalizeDirectory(sharedOverride);
   }
 #ifdef __ANDROID__
   locations.platform = StoragePlatform::Android;
@@ -513,6 +535,27 @@ std::filesystem::path documentsDirectory(const std::string &game) {
     throw std::runtime_error(
         "Set the application package identifier before accessing Documents");
   std::filesystem::create_directories(directory);
+  return normalizeDirectory(directory);
+}
+
+std::filesystem::path sharedDocumentsDirectory(const std::string &packageId,
+                                               bool create) {
+  if (!packageId.empty())
+    validateGame(packageId);
+#ifdef __EMSCRIPTEN__
+  return webSaveDirectory();
+#endif
+  auto locations = storageLocations(/*honorUserDataOverride=*/false);
+#ifndef __ANDROID__
+  if (packageId.find('.') != std::string::npos)
+    locations.packageIdentifier = packageId;
+#endif
+  auto directory = directoryLayout(locations).documents;
+  if (directory.empty())
+    throw std::runtime_error(
+        "Set the application package identifier before accessing Documents");
+  if (create)
+    std::filesystem::create_directories(directory);
   return normalizeDirectory(directory);
 }
 

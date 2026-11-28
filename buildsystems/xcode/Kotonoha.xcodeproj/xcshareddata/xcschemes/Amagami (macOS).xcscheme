@@ -8,7 +8,7 @@
       </BuildActionEntries>
       <PreActions>
          <ExecutionAction ActionType="Xcode.IDEStandardExecutionActionsCore.ExecutionActionType.ShellScriptAction">
-            <ActionContent title="Prepare vcpkg dependencies" scriptText="/usr/bin/env python3 &quot;${SRCROOT}/../../tools/PrepareApple.py&quot; --xcode-pre-action">
+            <ActionContent title="Prepare vcpkg dependencies" scriptText="/usr/bin/env python3 &quot;${SRCROOT}/../../tools/apple/PrepareApple.py&quot; --xcode-pre-action">
                <EnvironmentBuildable>
                   <BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="6414192B57D2D03B22974B39" BuildableName="Amagami.app" BlueprintName="Amagami-macOS" ReferencedContainer="container:Kotonoha.xcodeproj" />
                </EnvironmentBuildable>

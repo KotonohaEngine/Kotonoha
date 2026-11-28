@@ -43,7 +43,7 @@ components, either directly or through game-specific subclasses:
 
 ## Contract and synthetic tests
 
-- `tools/check_port_contracts.py` audits the manifest, CMake game slugs,
+- `tools/checks/check_port_contracts.py` audits the manifest, CMake game slugs,
   SDL callback entrypoints, bundle IDs, path references and the presence of C++
   tests for every port.
 - `lib/tests/GameSourceProbeTests.cpp` tests case-insensitive regular-file
@@ -57,8 +57,8 @@ components, either directly or through game-specific subclasses:
 A suggested native validation sequence:
 
 ```sh
-python3 tools/check_port_contracts.py
-python3 tools/check_game_platform_isolation.py
+python3 tools/checks/check_port_contracts.py
+python3 tools/checks/check_game_platform_isolation.py
 cmake -S . -B build -DKOTONOHA_BUILD_ALL=ON -DBUILD_TESTING=ON
 cmake --build build
 ctest --test-dir build -R 'Kotonoha\\.(PortHelp|GameSourceProbe)' --output-on-failure

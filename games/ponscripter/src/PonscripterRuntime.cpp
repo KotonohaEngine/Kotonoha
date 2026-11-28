@@ -352,6 +352,7 @@ struct PonscripterRuntime::Impl final : public HostCallbacks {
   PonscripterRuntime &runtime;
   std::shared_ptr<PonscripterAssets> assets;
   Kotonoha::Engine *engine = nullptr;
+  std::string discoveredTitle;
 
   // PONscripter-native implementations of Kotonoha shared UI components
   Kotonoha::VNBacklog *backlog = nullptr;
@@ -924,8 +925,11 @@ struct PonscripterRuntime::Impl final : public HostCallbacks {
   }
 
   void onCaptionChanged(const std::string &caption) override {
+    if (caption.empty())
+      return;
+    discoveredTitle = caption;
     if (engine)
-      SDL_SetWindowTitle(&engine->GetWindow(), caption.c_str());
+      engine->setGameTitle(caption);
   }
 
   void onFullscreenChanged(bool fullscreen) override {
@@ -984,6 +988,10 @@ PonscripterRuntime::PonscripterRuntime(
 }
 
 PonscripterRuntime::~PonscripterRuntime() { shutdown(); }
+
+std::string PonscripterRuntime::gameTitle() const {
+  return impl_ ? impl_->discoveredTitle : std::string{};
+}
 
 void PonscripterRuntime::shutdown() {
   if (!impl_)

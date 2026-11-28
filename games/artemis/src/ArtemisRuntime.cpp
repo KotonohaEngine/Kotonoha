@@ -236,6 +236,16 @@ ArtemisRuntime::ArtemisRuntime(std::shared_ptr<ArtemisAssets> assets)
 
 ArtemisRuntime::~ArtemisRuntime() { shutdown(); }
 
+std::string ArtemisRuntime::gameTitle() const {
+  return (assets_ && !assets_->systemConfig().title.empty())
+             ? assets_->systemConfig().title
+             : std::string{};
+}
+
+bool ArtemisRuntime::hasGenericRuntimeName() const {
+  return !(assets_ && !assets_->systemConfig().title.empty());
+}
+
 void ArtemisRuntime::shutdown() {
   if (!impl_)
     return;
@@ -359,7 +369,9 @@ void ArtemisRuntime::initGlobal(Kotonoha::Engine &engine) {
         if (action == "save" && impl_->saveMenu) {
           impl_->saveMenu->open(
               Kotonoha::applicationDirectories("artemis").saves.string(), false,
-              vm_.saveTitle().empty() ? "Artemis" : vm_.saveTitle());
+              vm_.saveTitle().empty()
+                  ? (impl_->engine ? impl_->engine->gameTitle() : name)
+                  : vm_.saveTitle());
         } else if (action == "load" && impl_->saveMenu) {
           impl_->saveMenu->open(
               Kotonoha::applicationDirectories("artemis").saves.string(), true);
@@ -1096,8 +1108,10 @@ bool ArtemisRuntime::onEvent(Kotonoha::EventRef event) {
       const auto saves = Kotonoha::applicationDirectories("artemis").saves;
       if (action == "bt_save" && impl_->saveMenu) {
         impl_->saveMenu->open(saves.string(), false,
-                              vm_.saveTitle().empty() ? "Artemis"
-                                                      : vm_.saveTitle());
+                              vm_.saveTitle().empty()
+                                  ? (impl_->engine ? impl_->engine->gameTitle()
+                                                   : name)
+                                  : vm_.saveTitle());
       } else if (action == "bt_load" && impl_->saveMenu) {
         impl_->saveMenu->open(saves.string(), true);
       } else if (action == "bt_qsave") {

@@ -51,7 +51,7 @@
   <PropertyGroup Label="UserMacros" />
   <PropertyGroup><LanguageStandard>stdcpp17</LanguageStandard></PropertyGroup>
   <ItemGroup>
-    <ClCompile Include="$(RepoRoot)modules\formats\audio\cri\src\*.cpp" Exclude="$(RepoRoot)modules\formats\audio\cri\tests\**\*.cpp" />
+    <ClCompile Include="$(RepoRoot)modules\formats\audio\cri\src\CriAudio.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="KotonohaEngine.vcxproj">

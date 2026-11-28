@@ -59,6 +59,8 @@ SystemInfoSnapshot captureSystemInfo(SDL_Window *window,
   SystemInfoSnapshot result;
   auto &build = result.sections.emplace_back();
   build.title = "Kotonoha build";
+  row(build, "Game / App",
+      valid(SDL_GetAppMetadataProperty(SDL_PROP_APP_METADATA_NAME_STRING)));
   row(build, "Version", BuildVersion::Full);
   row(build, "Base version", BuildVersion::Base);
   row(build, "Git branch", BuildVersion::Branch);

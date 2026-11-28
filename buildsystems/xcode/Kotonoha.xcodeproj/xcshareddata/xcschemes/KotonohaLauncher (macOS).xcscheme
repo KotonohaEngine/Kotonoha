@@ -10,7 +10,7 @@
             ActionType = "Xcode.IDEStandardExecutionActionsCore.ExecutionActionType.ShellScriptAction">
             <ActionContent
                title = "Prepare vcpkg and CPython"
-               scriptText = "/usr/bin/env python3 &quot;${SRCROOT}/../../tools/PrepareApple.py&quot; --xcode-pre-action">
+               scriptText = "/usr/bin/env python3 &quot;${SRCROOT}/../../tools/apple/PrepareApple.py&quot; --xcode-pre-action">
                <EnvironmentBuildable>
                   <BuildableReference
                      BuildableIdentifier = "primary"
@@ -35,6 +35,20 @@
                BlueprintIdentifier = "0B02DA77294C5F6D5A3DD4D7"
                BuildableName = "KotonohaLauncherCore.framework"
                BlueprintName = "KotonohaLauncherCore-macOS"
+               ReferencedContainer = "container:Kotonoha.xcodeproj">
+            </BuildableReference>
+         </BuildActionEntry>
+         <BuildActionEntry
+            buildForTesting = "YES"
+            buildForRunning = "YES"
+            buildForProfiling = "YES"
+            buildForArchiving = "YES"
+            buildForAnalyzing = "YES">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "F7E800000000000000000001"
+               BuildableName = "KotonohaGameHost"
+               BlueprintName = "KotonohaGameHost-macOS"
                ReferencedContainer = "container:Kotonoha.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>

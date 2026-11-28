@@ -50,6 +50,8 @@ public:
   std::vector<std::string> scenarioTexts_;
 
   std::string diagnostic() const override;
+  std::string gameTitle() const override;
+  bool hasGenericRuntimeName() const override { return true; }
   std::string debugNode() const override;
   std::string debugNodeCatalogKey() const override;
   std::vector<Kotonoha::DebugNode> debugNodes() const override;

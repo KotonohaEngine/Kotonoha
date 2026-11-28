@@ -68,6 +68,10 @@ std::filesystem::path saveDirectory();
 // tools belong here. Existing ports also store saves in this directory.
 std::filesystem::path documentsDirectory();
 std::filesystem::path documentsDirectory(const std::string &game);
+// Launcher-wide Documents root unaffected by per-game KOTONOHA_USER_DATA_DIR
+// save isolation. Used for shared preferences such as Discord Rich Presence.
+std::filesystem::path sharedDocumentsDirectory(const std::string &packageId,
+                                               bool create = false);
 // Compatibility save API used by existing ports. A nonempty argument is an
 // explicit package id, or a game slug when app metadata is available.
 std::filesystem::path preferredDocumentsDirectory();

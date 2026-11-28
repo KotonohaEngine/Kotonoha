@@ -21,6 +21,8 @@ public:
 
   SDL_Point viewport() const override;
   bool continuousTouch() const override { return true; }
+  std::string gameTitle() const override;
+  bool hasGenericRuntimeName() const override { return true; }
 
   void init(Kotonoha::Engine &engine) override;
   void initGlobal(Kotonoha::Engine &engine) override;

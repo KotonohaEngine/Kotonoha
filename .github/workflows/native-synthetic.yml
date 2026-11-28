@@ -54,7 +54,7 @@ jobs:
         with:
           submodules: false
       - name: Verify Filesystem V2 source and Xcode wiring
-        run: python3 tools/audit_filesystem_v2.py --strict
+        run: python3 tools/checks/audit_filesystem_v2.py --strict
       - name: Configure all targets with synthetic tests and Discord IPC
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"

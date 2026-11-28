@@ -295,6 +295,9 @@ bool Launcher::apply() {
 bool Launcher::launch() {
   if (!apply())
     return false;
+#if defined(__APPLE__)
+  Kotonoha::ApplyMetalHudEnvironment(draft.metalHud);
+#endif
   setStatus("", false);
   current = State::Launch;
   SDL_LogInfo(LogConfig, "Launcher: starting with upscaling %s x%.2f",
@@ -711,6 +714,11 @@ void Launcher::drawVideo() {
     }
     ImGui::EndCombo();
   }
+#if defined(__APPLE__)
+  ImGui::Checkbox("Metal Performance HUD", &draft.metalHud);
+  ImGui::TextDisabled(
+      "Shows Apple's live Metal FPS/GPU HUD when using the Metal renderer.");
+#endif
 }
 
 void Launcher::drawUpscaling() {

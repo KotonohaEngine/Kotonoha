@@ -27,17 +27,16 @@ case "$(uname -m)" in
   *)             JFX_ARCH="$OS" ;;
 esac
 
-if [[ -n "${KOTONOHA_NATIVE_DIR:-}" ]]; then
-  CORE="${KOTONOHA_CORE:-$KOTONOHA_NATIVE_DIR/$CORE_NAME}"
-else
-  CORE="${KOTONOHA_CORE:-$KOTONOHA_REPO/out/build/$([ "$OS" = win ] && echo windows-x64-msvc-vcpkg || echo macos-arm64-vcpkg)/lib/$CORE_NAME}"
-fi
+# shellcheck source=core-path.sh
+source "$APP/core-path.sh"
+CORE="$(kotonoha_resolve_core "$CORE_NAME" "$OS" "$KOTONOHA_REPO")"
 
 if [[ ! -f "$CORE" ]]; then
   echo "[build] Core nao encontrado: $CORE" >&2
   echo "[build] Configure e compile o KotonohaLauncherCore da plataforma." >&2
   exit 1
 fi
+kotonoha_require_jni_core "$CORE"
 
 mkdir -p lib out
 

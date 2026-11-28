@@ -40,25 +40,31 @@ nesse caso `CMAKE_BUILD_TYPE` é ignorado.
 ## Driver de build Windows
 
 Os drivers de build seguem a convenção da plataforma: **Windows usa
-PowerShell (`.ps1`)**, enquanto macOS/Linux usam Python (`tools/BuildApple.py`,
-`tools/BuildIOS.py`, `tools/BuildMatrix.py`). Não adicione um driver Python para
+PowerShell (`.ps1`)**, enquanto macOS/Linux usam Python (`tools/apple/BuildApple.py`,
+`tools/apple/BuildIOS.py`, `tools/apple/BuildMatrix.py`). Não adicione um driver Python para
 o caminho Windows/MSVC.
 
-`tools/BuildWindows.ps1` é o equivalente no Windows de `tools/BuildApple.py`.
+`tools/windows/BuildWindows.ps1` é o equivalente no Windows de `tools/apple/BuildApple.py`.
 Ele executa a matriz nativa do MSBuild e os presets CMake do MSVC usando as
 raízes vcpkg compartilhadas em
 `out/build/windows-<arch>-msvc-vcpkg/vcpkg_installed`:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File tools\BuildWindows.ps1
-powershell -ExecutionPolicy Bypass -File tools\BuildWindows.ps1 -Arch x64 -Configuration Release
-powershell -ExecutionPolicy Bypass -File tools\BuildWindows.ps1 -Target cmake -Arch arm64
-powershell -ExecutionPolicy Bypass -File tools\BuildWindows.ps1 -Install -CleanObjs
+powershell -ExecutionPolicy Bypass -File tools\windows\BuildWindows.ps1
+powershell -ExecutionPolicy Bypass -File tools\windows\BuildWindows.ps1 -Target msbuild -Arch x64
+powershell -ExecutionPolicy Bypass -File tools\windows\BuildWindows.ps1 -Target msbuild -Arch x64 -Configuration Release
+powershell -ExecutionPolicy Bypass -File tools\windows\BuildWindows.ps1 -Target cmake -Arch arm64 -Configuration Release
+powershell -ExecutionPolicy Bypass -File tools\windows\BuildWindows.ps1 -Target msbuild -Install -CleanObjs
 ```
 
-`-Target` seleciona `all` (padrão), `msbuild` ou `cmake`; `-Arch` e
-`-Configuration` aceitam `all` ou um valor único. `-Install` executa
-`PrepareVisualStudio.ps1 -Mode Install` antes; `-CleanObjs` remove os
+`-Target` seleciona `msbuild` ou `cmake` (quando omitido em um terminal
+interativo, o script pergunta qual buildsystem usar). Como o MSBuild mantém
+`Debug` e `Release` em pastas separadas, `-Target msbuild` usa
+`-Configuration all` por padrão (ambos `Debug` e `Release`, ou um único à
+escolha). Como os presets CMake usam Ninja (single-config em
+`out/build/<preset>`), `-Target cmake` exige escolher `Release` ou `Debug`
+(nunca `all`). `-Arch` aceita `all`, `x86`, `x64` ou `arm64`. `-Install`
+executa `PrepareVisualStudio.ps1 -Mode Install` antes; `-CleanObjs` remove os
 intermediários obsoletos em `buildsystems/visualstudio/obj/<Platform>`.
 
 O driver aplica estes workarounds de toolchain:

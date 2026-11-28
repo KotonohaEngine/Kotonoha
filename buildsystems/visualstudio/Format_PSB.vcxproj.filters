@@ -4,6 +4,6 @@
     <Filter Include="Sources"><UniqueIdentifier>{8E9DE766-57A9-EA8E-ECDD-3215EC127031}</UniqueIdentifier></Filter>
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="$(RepoRoot)modules\formats\data\psb\src\*.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)modules\formats\data\psb\src\PsbFile.cpp"><Filter>Sources</Filter></ClCompile>
   </ItemGroup>
 </Project>

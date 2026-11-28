@@ -4,8 +4,10 @@
 #include "PathUtf8.hpp"
 #include <KotonohaLauncher/UnifiedLauncher.hpp>
 
+#include <Kotonoha/Filesystem/StoragePaths.hpp>
 #include <Kotonoha/core/Config.hpp>
 #include <Kotonoha/core/Engine.hpp>
+#include <Kotonoha/core/SDL.hpp>
 #include <Kotonoha/integrations/RichPresence.hpp>
 #include <SDL3/SDL.h>
 #if !defined(__ANDROID__) && !defined(__EMSCRIPTEN__)
@@ -24,21 +26,27 @@
 #include <fcntl.h>
 #include <spawn.h>
 #include <sys/types.h>
+#include <sys/wait.h>
 #include <unistd.h>
 #if defined(__APPLE__)
+#include <dlfcn.h>
 #include <mach-o/dyld.h>
 #endif
 extern "C" char **environ;
 #endif
 
 #include <algorithm>
-#include <cerrno>
+#include <atomic>
 #include <cctype>
+#include <cerrno>
+#include <charconv>
+#include <cmath>
 #include <condition_variable>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
 #include <memory>
 #include <mutex>
 #include <sstream>
@@ -407,12 +415,164 @@ extern "C" int KotonohaLauncherGetDiscordPresence(void) {
 
 extern "C" void KotonohaLauncherSetDiscordPresence(int enabled) {
   try {
+    Kotonoha::Integrations::setRichPresenceEnabled(enabled != 0);
     Kotonoha::Integrations::setRichPresencePreference(enabled != 0);
   } catch (const std::exception &error) {
     SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
                 "Could not save Discord presence preference: %s",
                 error.what());
   }
+}
+
+} // extern "C"
+
+namespace {
+fs::path metalHudPreferencePath() {
+  return Kotonoha::documentsDirectory("me.hirameki.kotonoha") / "metal_hud.txt";
+}
+
+std::string normalizeRendererName(std::string value) {
+  auto isSpace = [](unsigned char ch) { return std::isspace(ch) != 0; };
+  while (!value.empty() && isSpace(static_cast<unsigned char>(value.front())))
+    value.erase(value.begin());
+  while (!value.empty() && isSpace(static_cast<unsigned char>(value.back())))
+    value.pop_back();
+  std::transform(value.begin(), value.end(), value.begin(), [](unsigned char ch) {
+    return static_cast<char>(std::tolower(ch));
+  });
+  if (value == "auto" || value == "automatic" || value == "default")
+    return {};
+  return value;
+}
+
+void applyLaunchParamsToEngineOptions(
+    const KotonohaLauncher::GameLaunchParameters &params,
+    Kotonoha::EngineOptions &options) {
+  if (!params.assetOverlayPath.empty())
+    options.settings.assetOverlayPath = params.assetOverlayPath;
+  if (!params.translationPath.empty())
+    options.translationPath = params.translationPath;
+  if (!params.subtitleStylePath.empty())
+    options.subtitleStylePath = params.subtitleStylePath;
+
+  const std::string renderer = normalizeRendererName(params.rendererBackend);
+  if (!renderer.empty())
+    options.rendererOverride = renderer;
+
+#if KOTONOHA_ENABLE_UPSCALER
+  if (!params.upscalerBackend.empty()) {
+    std::string key = normalizeRendererName(params.upscalerBackend);
+    if (key.empty())
+      options.upscalerBackendOverride = Kotonoha::UpscaleBackend::Auto;
+    else if (key == "none" || key == "off" || key == "0")
+      options.upscalerBackendOverride = Kotonoha::UpscaleBackend::None;
+    else if (key == "linear" || key == "1")
+      options.upscalerBackendOverride = Kotonoha::UpscaleBackend::Linear;
+    else if (key == "mpv" || key == "opengl" || key == "2")
+      options.upscalerBackendOverride = Kotonoha::UpscaleBackend::MPV;
+    else if (key == "metalfx" || key == "3")
+      options.upscalerBackendOverride = Kotonoha::UpscaleBackend::MetalFX;
+    else if (key == "4")
+      options.upscalerBackendOverride = Kotonoha::UpscaleBackend::Auto;
+  }
+  if (!params.upscalerPreset.empty()) {
+    int idx = -1;
+    const auto parsed = std::from_chars(
+        params.upscalerPreset.data(),
+        params.upscalerPreset.data() + params.upscalerPreset.size(), idx);
+    const auto &presets = Kotonoha::UpscalePresets();
+    if (parsed.ec == std::errc{} &&
+        parsed.ptr ==
+            params.upscalerPreset.data() + params.upscalerPreset.size() &&
+        idx >= 0 && idx < static_cast<int>(presets.size())) {
+      options.upscalerPresetOverride =
+          presets[static_cast<std::size_t>(idx)];
+    } else {
+      std::string key = params.upscalerPreset;
+      std::transform(key.begin(), key.end(), key.begin(), [](unsigned char ch) {
+        return static_cast<char>(std::tolower(ch));
+      });
+      for (auto preset : presets) {
+        std::string name = Kotonoha::UpscalePresetName(preset);
+        std::transform(name.begin(), name.end(), name.begin(),
+                       [](unsigned char ch) {
+                         return static_cast<char>(std::tolower(ch));
+                       });
+        if (name == key) {
+          options.upscalerPresetOverride = preset;
+          break;
+        }
+      }
+    }
+  }
+  if (!params.upscalerFactor.empty()) {
+    char *end = nullptr;
+    const float factor = std::strtof(params.upscalerFactor.c_str(), &end);
+    if (end && *end == '\0' && std::isfinite(factor) && factor >= 1.0f &&
+        factor <= 4.0f) {
+      options.upscalerFactorOverride = factor;
+    }
+  }
+  if (options.rendererOverride.empty() &&
+      options.upscalerBackendOverride.has_value()) {
+    if (*options.upscalerBackendOverride == Kotonoha::UpscaleBackend::MPV) {
+      options.rendererOverride =
+          Kotonoha::isMobilePlatform() ? "opengles2" : "opengl";
+    }
+#if defined(__APPLE__)
+    else if (*options.upscalerBackendOverride ==
+             Kotonoha::UpscaleBackend::MetalFX) {
+      options.rendererOverride = "metal";
+    }
+#endif
+  }
+#endif
+}
+} // namespace
+
+extern "C" {
+
+int KotonohaLauncherGetMetalHud(void) {
+#if defined(__APPLE__)
+  try {
+    std::ifstream in(metalHudPreferencePath());
+    std::string text;
+    if (in && std::getline(in, text)) {
+      return (!text.empty() &&
+              (text[0] == '1' || text[0] == 't' || text[0] == 'T'))
+                 ? 1
+                 : 0;
+    }
+  } catch (...) {
+  }
+  return Kotonoha::MetalHudEnvEnabled() ? 1 : 0;
+#else
+  return 0;
+#endif
+}
+
+void KotonohaLauncherSetMetalHud(int enabled) {
+#if defined(__APPLE__)
+  try {
+    const fs::path path = metalHudPreferencePath();
+    std::error_code ec;
+    fs::create_directories(path.parent_path(), ec);
+    Kotonoha::writeTextFileAtomically(path.string(), enabled ? "1\n" : "0\n");
+#if defined(TARGET_OS_IPHONE) && TARGET_OS_IPHONE
+    Kotonoha::ApplyMetalHudEnvironment(enabled != 0);
+#else
+    // On macOS desktop, detached KotonohaGameHost processes inherit
+    // MTL_HUD_ENABLED=1 from spawnEnv so the HUD appears on the game window
+    // without cluttering the SwiftUI launcher hub itself.
+    ::setenv("KOTONOHA_METAL_HUD", enabled ? "1" : "0", 1);
+#endif
+  } catch (const std::exception &error) {
+    SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
+                "Could not save Metal HUD preference: %s", error.what());
+  }
+#else
+  (void)enabled;
+#endif
 }
 
 // Runs the game on the calling thread. Detached host processes call this
@@ -532,11 +692,30 @@ static char *launchGameDirect(const KotonohaGameLaunchRequest *request) {
     options.launcher = false;
     options.persistSettings = false;
     options.settingsPath.clear();
+    options.gameTitle = entry.title;
+    applyLaunchParamsToEngineOptions(params, options);
+#if defined(__APPLE__)
+    const bool metalHudEnabled = (KotonohaLauncherGetMetalHud() != 0);
+    options.settings.metalHud = metalHudEnabled;
+    Kotonoha::ApplyMetalHudEnvironment(metalHudEnabled);
+#endif
     const std::string effectiveSaveRoot =
         !params.customDocumentsDir.empty() ? params.customDocumentsDir
                                            : safeString(request->customSaveRoot);
     KotonohaLauncher::applyPerGameSaveIsolation(
         entry, options, request->splitSavesByGame != 0, effectiveSaveRoot);
+
+    SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
+                "LaunchGame graphics: requestedRenderer='%s' upscaler='%s' "
+                "factor='%s' metalHud=%d",
+                options.rendererOverride.empty()
+                    ? "auto"
+                    : options.rendererOverride.c_str(),
+                params.upscalerBackend.empty() ? "default"
+                                               : params.upscalerBackend.c_str(),
+                params.upscalerFactor.empty() ? "default"
+                                              : params.upscalerFactor.c_str(),
+                options.settings.metalHud ? 1 : 0);
 
     const std::string phase = "runtime construction";
     auto mounted = registry.instantiate(entry, options);
@@ -793,11 +972,16 @@ void KotonohaLauncherFreeString(char *ptr) { std::free(ptr); }
 // Shared by every platform (including Emscripten/Android), where detached
 // launches are unavailable but a JSON error response is still required.
 static char *detachedResponse(bool ok, int pid, const char *host,
-                              const char *message) {
+                              const char *message,
+                              const char *logPath = nullptr) {
   std::ostringstream out;
   out << "{\"ok\":" << (ok ? "true" : "false") << ",\"pid\":" << pid
       << ",\"host\":";
   appendJsonString(out, host);
+  if (logPath && logPath[0] != '\0') {
+    out << ",\"logPath\":";
+    appendJsonString(out, logPath);
+  }
   out << ",\"message\":";
   appendJsonString(out, message);
   out << '}';
@@ -924,6 +1108,43 @@ void KotonohaLauncherSetDetachedHost(const char *path) {
 #endif
 }
 
+static std::string
+resolveDetachedLogPath(const KotonohaGameLaunchRequest *request,
+                       bool &passInChildEnv) {
+  passInChildEnv = false;
+  if (const char *env = std::getenv("KOTONOHA_DETACHED_LOG")) {
+    if (env[0] != '\0')
+      return std::string(env);
+  }
+  static std::atomic<unsigned long long> sequence{0};
+  const unsigned long long seq = ++sequence;
+  std::string profile =
+      request && request->saveProfileId && request->saveProfileId[0] != '\0'
+          ? KotonohaLauncher::sanitizeGameProfileId(request->saveProfileId)
+          : KotonohaLauncher::sanitizeGameProfileId(
+                request && request->gamePath ? request->gamePath : "game");
+  if (profile.empty())
+    profile = "game";
+  std::error_code ec;
+  fs::path dir = fs::temp_directory_path(ec);
+  if (ec || dir.empty())
+    dir = fs::current_path(ec);
+#if defined(_WIN32)
+  const unsigned long long selfPid =
+      static_cast<unsigned long long>(::GetCurrentProcessId());
+#else
+  const unsigned long long selfPid =
+      static_cast<unsigned long long>(::getpid());
+#endif
+  const fs::path logFile =
+      dir / ("kotonoha-game-" + profile + "-" + std::to_string(selfPid) + "-" +
+             std::to_string(seq) + ".log");
+  if (std::FILE *fp = std::fopen(logFile.string().c_str(), "wb"))
+    std::fclose(fp);
+  passInChildEnv = true;
+  return logFile.string();
+}
+
 char *KotonohaLauncherLaunchGameDetached(
     const KotonohaGameLaunchRequest *request) {
 #if defined(_WIN32)
@@ -952,22 +1173,31 @@ char *KotonohaLauncherLaunchGameDetached(
   if (executable.empty() || !fs::exists(executable))
     return detachedResponse(false, 0, "process",
                             "KotonohaGameHost.exe is missing");
+  bool passLogEnv = false;
+  const std::string logPath = resolveDetachedLogPath(request, passLogEnv);
   std::string json;
   serializeLaunchRequest(request, json);
   SetEnvironmentVariableA("KOTONOHA_LAUNCH_REQUEST_JSON", json.c_str());
+  if (passLogEnv)
+    SetEnvironmentVariableA("KOTONOHA_DETACHED_LOG", logPath.c_str());
   std::string commandLine =
       "\"" + executable + "\" --kotonoha-detached-run";
   STARTUPINFOA startup{};
   startup.cb = sizeof(startup);
   PROCESS_INFORMATION process{};
-  if (!CreateProcessA(nullptr, commandLine.data(), nullptr, nullptr, FALSE, 0,
-                      nullptr, nullptr, &startup, &process))
+  const BOOL created = CreateProcessA(nullptr, commandLine.data(), nullptr,
+                                      nullptr, FALSE, 0, nullptr, nullptr,
+                                      &startup, &process);
+  if (passLogEnv)
+    SetEnvironmentVariableA("KOTONOHA_DETACHED_LOG", nullptr);
+  if (!created)
     return detachedResponse(false, 0, "process",
                             "Failed to start KotonohaGameHost");
   CloseHandle(process.hThread);
   CloseHandle(process.hProcess);
   return detachedResponse(true, static_cast<int>(process.dwProcessId),
-                          "process", "Game started in KotonohaGameHost");
+                          "process", "Game started in KotonohaGameHost",
+                          logPath.c_str());
 #elif !defined(__ANDROID__) && !defined(__EMSCRIPTEN__)
   // POSIX: spawn a fresh host process with posix_spawn(). Forking the AppKit
   // / SDL process and then initialising SDL or CoreAudio in the child is not
@@ -984,40 +1214,121 @@ char *KotonohaLauncherLaunchGameDetached(
                            : hostEnv && *hostEnv ? std::string(hostEnv)
                                                  : std::string();
   if (executable.empty()) {
+    const auto tryCandidate = [&](const fs::path &candidate) {
+      if (!executable.empty())
+        return;
+      std::error_code ec;
+      if (fs::is_regular_file(candidate, ec))
+        executable = candidate.string();
+    };
+#if defined(__APPLE__)
+    // 1. Prefer KotonohaGameHost embedded inside the running app bundle's
+    //    KotonohaLauncherCore.framework/Versions/A/Helpers/KotonohaGameHost.
+    //    Checking relative to the app executable first guarantees this works
+    //    even when Xcode Cmd+R injects DYLD_FRAMEWORK_PATH pointing at
+    //    Build/Products/Debug/KotonohaLauncherCore.framework.
     const std::string self = currentExecutablePath();
-    // Bundled helper sits next to the app executable (Contents/MacOS on
-    // macOS). Running it from there lets the Ren'Py VM find the app's own
-    // bundled Python standard library.
     if (!self.empty()) {
-      const fs::path sibling = fs::path(self).parent_path() / "KotonohaGameHost";
-#if defined(_WIN32)
-      auto withExtension = sibling;
-      withExtension += ".exe";
-      if (fs::exists(withExtension))
-        executable = withExtension.string();
-      else
-#endif
-          if (fs::exists(sibling))
-        executable = sibling.string();
+      const fs::path exeDir = fs::path(self).parent_path();
+      tryCandidate(exeDir.parent_path() / "Frameworks" /
+                   "KotonohaLauncherCore.framework" / "Versions" / "A" /
+                   "Helpers" / "KotonohaGameHost");
+      tryCandidate(exeDir.parent_path() / "Frameworks" /
+                   "KotonohaLauncherCore.framework" / "Helpers" /
+                   "KotonohaGameHost");
     }
+    // 2. Check next to the loaded KotonohaLauncherCore framework/dylib
+    //    (standalone framework consumer, Xcode DerivedData, or CMake lib/).
+    Dl_info dlInfo{};
+    if (::dladdr(reinterpret_cast<const void *>(
+                     &KotonohaLauncherLaunchGameDetached),
+                 &dlInfo) != 0 &&
+        dlInfo.dli_fname && dlInfo.dli_fname[0] != '\0') {
+      const fs::path fwBinary = fs::path(dlInfo.dli_fname);
+      const fs::path fwDir = fwBinary.parent_path();
+      tryCandidate(fwDir / "Helpers" / "KotonohaGameHost");
+      // CMake layout: <build>/lib/libKotonohaLauncherCore.dylib ->
+      // <build>/outputs/KotonohaLauncher.app/Contents/MacOS/KotonohaGameHost
+      // or <build>/bin/KotonohaGameHost
+      const fs::path buildRoot = fwDir.parent_path();
+      tryCandidate(buildRoot / "outputs" / "KotonohaLauncher.app" / "Contents" /
+                   "MacOS" / "KotonohaGameHost");
+      tryCandidate(buildRoot / "bin" / "KotonohaGameHost");
+      // DerivedData layout:
+      //   Build/Products/Debug/KotonohaLauncherCore.framework/Versions/A/KotonohaLauncherCore
+      //   Build/Products/Debug/KotonohaGameHost
+      tryCandidate(fwDir.parent_path().parent_path().parent_path() /
+                   "KotonohaGameHost");
+    }
+    // 3. Sibling of executable (CMake builds).
+    if (!self.empty()) {
+      tryCandidate(fs::path(self).parent_path() / "KotonohaGameHost");
+    }
+#else
+    const std::string self = currentExecutablePath();
+    if (!self.empty()) {
+      tryCandidate(fs::path(self).parent_path() / "KotonohaGameHost");
+    }
+#endif
   }
   if (executable.empty() || !fs::exists(executable))
     return detachedResponse(
         false, 0, "process",
         "KotonohaGameHost is missing; detached launch requires the helper");
+  bool passLogEnv = false;
+  const std::string logPath = resolveDetachedLogPath(request, passLogEnv);
   std::string json;
   serializeLaunchRequest(request, json);
   const std::string switchName = "--kotonoha-detached-run";
   char *const args[] = {const_cast<char *>(executable.c_str()),
                         const_cast<char *>(switchName.c_str()),
                         const_cast<char *>(json.c_str()), nullptr};
+  std::vector<std::string> childEnvStorage;
+  std::vector<char *> childEnvPtrs;
+  char **spawnEnv = environ;
+#if defined(__APPLE__)
+  const bool metalHudEnabled = (KotonohaLauncherGetMetalHud() != 0);
+  const bool customizeChildEnv = true;
+#else
+  const bool customizeChildEnv = passLogEnv;
+#endif
+  if (customizeChildEnv) {
+    if (environ) {
+      for (char **e = environ; *e; ++e) {
+        if (passLogEnv && std::strncmp(*e, "KOTONOHA_DETACHED_LOG=", 22) == 0)
+          continue;
+#if defined(__APPLE__)
+        if (std::strncmp(*e, "KOTONOHA_METAL_HUD=", 19) == 0 ||
+            std::strncmp(*e, "MTL_HUD_ENABLED=", 16) == 0)
+          continue;
+#endif
+        childEnvStorage.emplace_back(*e);
+      }
+    }
+    if (passLogEnv)
+      childEnvStorage.push_back("KOTONOHA_DETACHED_LOG=" + logPath);
+#if defined(__APPLE__)
+    if (metalHudEnabled) {
+      childEnvStorage.emplace_back("KOTONOHA_METAL_HUD=1");
+      childEnvStorage.emplace_back("MTL_HUD_ENABLED=1");
+    } else {
+      childEnvStorage.emplace_back("KOTONOHA_METAL_HUD=0");
+    }
+#endif
+    childEnvPtrs.reserve(childEnvStorage.size() + 1);
+    for (auto &entry : childEnvStorage)
+      childEnvPtrs.push_back(entry.data());
+    childEnvPtrs.push_back(nullptr);
+    spawnEnv = childEnvPtrs.data();
+  }
   pid_t gamePid = 0;
   const int spawned = ::posix_spawn(&gamePid, executable.c_str(), nullptr,
-                                    nullptr, args, environ);
+                                    nullptr, args, spawnEnv);
   if (spawned != 0)
     return detachedResponse(false, 0, "process", "posix_spawn() failed");
   return detachedResponse(true, static_cast<int>(gamePid), "process",
-                          "Game started in a detached host process");
+                          "Game started in a detached host process",
+                          logPath.c_str());
 #else
   (void)request;
   return detachedResponse(false, 0, "none",
@@ -1038,9 +1349,39 @@ void KotonohaLauncherRunGameJson(const char *requestJson) {
   char *result = launchGameDirect(&request);
   if (result) {
     std::fprintf(stderr, "[Kotonoha] game result: %s\n", result);
+    std::fflush(stderr);
     KotonohaLauncherFreeString(result);
   }
   json_object_put(root);
+#endif
+}
+
+int KotonohaLauncherIsGameRunning(int pid) {
+  if (pid <= 0)
+    return 0;
+#if defined(_WIN32)
+  HANDLE process = ::OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE,
+                                 static_cast<DWORD>(pid));
+  if (!process)
+    return 0;
+  DWORD exitCode = 0;
+  const BOOL ok = ::GetExitCodeProcess(process, &exitCode);
+  ::CloseHandle(process);
+  return (ok && exitCode == STILL_ACTIVE) ? 1 : 0;
+#elif !defined(__ANDROID__) && !defined(__EMSCRIPTEN__)
+  int status = 0;
+  const pid_t waited = ::waitpid(static_cast<pid_t>(pid), &status, WNOHANG);
+  if (waited == static_cast<pid_t>(pid))
+    return 0;
+  if (waited == 0)
+    return 1;
+  // Not a direct child (already reaped or spawned elsewhere): probe with signal 0.
+  if (::kill(static_cast<pid_t>(pid), 0) == 0)
+    return 1;
+  return errno == EPERM ? 1 : 0;
+#else
+  (void)pid;
+  return 0;
 #endif
 }
 
@@ -1057,8 +1398,17 @@ char *KotonohaLauncherTerminateGame(int pid) {
   return dupCString(ok ? "{\"ok\":true,\"message\":\"Game terminated\"}"
                        : "{\"ok\":false,\"message\":\"TerminateProcess failed\"}");
 #elif !defined(__ANDROID__) && !defined(__EMSCRIPTEN__)
-  if (::kill(static_cast<pid_t>(pid), SIGTERM) != 0)
+  int status = 0;
+  if (::waitpid(static_cast<pid_t>(pid), &status, WNOHANG) ==
+      static_cast<pid_t>(pid)) {
+    return dupCString("{\"ok\":true,\"message\":\"Game already exited\"}");
+  }
+  if (::kill(static_cast<pid_t>(pid), SIGTERM) != 0) {
+    if (errno == ESRCH)
+      return dupCString("{\"ok\":true,\"message\":\"Game already exited\"}");
     return dupCString("{\"ok\":false,\"message\":\"kill() failed\"}");
+  }
+  ::waitpid(static_cast<pid_t>(pid), &status, WNOHANG);
   return dupCString("{\"ok\":true,\"message\":\"Game terminated\"}");
 #else
   (void)pid;

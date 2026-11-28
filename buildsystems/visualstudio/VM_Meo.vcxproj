@@ -51,7 +51,7 @@
   <PropertyGroup Label="UserMacros" />
   <PropertyGroup><LanguageStandard>stdcpp17</LanguageStandard></PropertyGroup>
   <ItemGroup>
-    <ClCompile Include="$(RepoRoot)modules\vms\meo\src\*.cpp" Exclude="$(RepoRoot)modules\vms\meo\tests\**\*.cpp" />
+    <ClCompile Include="$(RepoRoot)modules\vms\meo\src\TimelineParser.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="KotonohaEngine.vcxproj">

@@ -16,7 +16,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Validate tracked source and redistribution boundaries
-        run: python3 tools/ValidateRepositoryHygiene.py
+        run: python3 tools/checks/ValidateRepositoryHygiene.py
 
   apple-nsb-snapshot:
     runs-on: macos-15

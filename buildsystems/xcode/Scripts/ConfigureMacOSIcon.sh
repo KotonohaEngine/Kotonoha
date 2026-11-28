@@ -13,7 +13,7 @@ fatal() { printf 'error: [Kotonoha/Icon] %s\n' "$*" >&2; exit 1; }
 
 root="${KOTONOHA_ROOT:-${SRCROOT}/../..}"
 # design/generated/ is the versioned source of truth for the visual identity.
-# The Xcode pre-action (tools/PrepareApple.py) generates it once per build;
+# The Xcode pre-action (tools/apple/PrepareApple.py) generates it once per build;
 # this phase only imports the specific files the macOS bundle needs. Never
 # write the design tree to TARGET_BUILD_DIR or treat it as a generic asset.
 brand="${root}/design/generated"

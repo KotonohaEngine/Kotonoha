@@ -51,7 +51,15 @@
   <PropertyGroup Label="UserMacros" />
   <PropertyGroup><LanguageStandard>stdcpp17</LanguageStandard></PropertyGroup>
   <ItemGroup>
-    <ClCompile Include="$(RepoRoot)modules\vms\ponscripter\src\*.cpp" Exclude="$(RepoRoot)modules\vms\ponscripter\tests\**\*.cpp" />
+    <ClCompile Include="$(RepoRoot)modules\vms\ponscripter\src\Archive.cpp" />
+    <ClCompile Include="$(RepoRoot)modules\vms\ponscripter\src\Lexer.cpp" />
+    <ClCompile Include="$(RepoRoot)modules\vms\ponscripter\src\PonscripterCommands.cpp" />
+    <ClCompile Include="$(RepoRoot)modules\vms\ponscripter\src\PonscripterTypes.cpp" />
+    <ClCompile Include="$(RepoRoot)modules\vms\ponscripter\src\PonscripterVm.cpp" />
+    <ClCompile Include="$(RepoRoot)modules\vms\ponscripter\src\SaveSerializer.cpp" />
+    <ClCompile Include="$(RepoRoot)modules\vms\ponscripter\src\ScriptBuffer.cpp" />
+    <ClCompile Include="$(RepoRoot)modules\vms\ponscripter\src\TextFormatter.cpp" />
+    <ClCompile Include="$(RepoRoot)modules\vms\ponscripter\src\VariableStore.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="KotonohaEngine.vcxproj">

@@ -37,8 +37,8 @@ O mapeamento exato de cada aplicação e motor está no documento em inglês
 ## Auditoria automatizada
 
 ```sh
-python3 tools/check_debug_bridge.py
-python3 tools/check_port_debug_contracts.py
+python3 tools/checks/check_debug_bridge.py
+python3 tools/checks/check_port_debug_contracts.py
 ```
 
 O teste `check_port_debug_contracts.py` exige um mapeamento para cada

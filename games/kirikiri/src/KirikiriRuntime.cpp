@@ -243,6 +243,7 @@ struct KirikiriRuntime::Impl {
   bool running = false;
   bool titleShown = false;
   bool nativeTitleUi = false;
+  std::string discoveredTitle;
   bool nativeTitleDisabled = false;
   std::set<std::string> failedNativePictures;
   std::set<std::string> warnedMissingAssets;
@@ -425,6 +426,10 @@ KirikiriRuntime::KirikiriRuntime(
 
 KirikiriRuntime::~KirikiriRuntime() = default;
 
+std::string KirikiriRuntime::gameTitle() const {
+  return impl_ ? impl_->discoveredTitle : std::string{};
+}
+
 void KirikiriRuntime::init(Kotonoha::Engine &engine) {
   auto &impl = *impl_;
   impl.engine = &engine;
@@ -561,6 +566,11 @@ void KirikiriRuntime::initGameplay(Kotonoha::Engine &engine) {
         impl.startupExecution =
             Kotonoha::Providers::runTjsStartupSubset(*impl.assets);
         const auto &run = impl.startupExecution;
+        if (!run.title.empty()) {
+          impl.discoveredTitle = run.title;
+          if (impl.engine)
+            impl.engine->setGameTitle(impl.discoveredTitle);
+        }
         SDL_Log("KiriKiri: TJS2 subset visited %zu scripts, %zu statements, "
                 "KAG entry='%s', completed=%d, native UI needed=%d",
                 run.visitedScripts.size(), run.statements, run.kagEntry.c_str(),
@@ -2061,8 +2071,15 @@ bool KirikiriRuntime::startScenario(
 
   callbacks.executeInlineTjs = [this, target](std::string source) {
     auto &state = *impl_;
+    const std::string previousTitle = state.startupExecution.title;
     const bool success = Kotonoha::Providers::executeTjsInlineSubset(
         state.startupExecution, *state.assets, source, target);
+    if (!state.startupExecution.title.empty() &&
+        state.startupExecution.title != previousTitle) {
+      state.discoveredTitle = state.startupExecution.title;
+      if (state.engine)
+        state.engine->setGameTitle(state.discoveredTitle);
+    }
     if (!success) {
       SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
                   "KiriKiri: inline TJS2 in %s: %s", target.c_str(),
@@ -2236,6 +2253,14 @@ bool KirikiriRuntime::startScenario(
   };
 
   callbacks.stopBgm = [this]() { impl_->bgm.Stop(); };
+
+  callbacks.setTitle = [this](std::string title) {
+    if (title.empty())
+      return;
+    impl_->discoveredTitle = std::move(title);
+    if (impl_->engine)
+      impl_->engine->setGameTitle(impl_->discoveredTitle);
+  };
 
   callbacks.setVar = [this](std::string name, std::string value) {
     if (value == "1")

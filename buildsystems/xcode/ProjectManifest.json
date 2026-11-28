@@ -229,11 +229,11 @@
     "all_app_configs_using_shared_plist": 68,
     "framework_embeds_require_prebuilt_binaries": true,
     "framework_embed_script_present": true,
-    "macos_icon": "tools/generate_brand_assets.py writes design/generated/generic/icon.icns (versioned source of truth); Xcode/CMake copy only that file to Contents/Resources/icon.icns. Info.plist CFBundleIconFile=icon.icns. design/ is never packaged as a generic asset; the old assets/icon.icns is legacy.",
+    "macos_icon": "tools/brand/generate_brand_assets.py writes design/generated/generic/icon.icns (versioned source of truth); Xcode/CMake copy only that file to Contents/Resources/icon.icns. Info.plist CFBundleIconFile=icon.icns. design/ is never packaged as a generic asset; the old assets/icon.icns is legacy.",
     "macos_icon_script": "buildsystems/xcode/Scripts/ConfigureMacOSIcon.sh",
     "document_revisions_debug_enabled": false,
     "disabled_in_shared_schemes": 34,
-    "ddlc_python": "CPython 3.15 prepared by tools/PrepareApple.py and packaged by DokiDoki and KatawaShoujo targets",
+    "ddlc_python": "CPython 3.15 prepared by tools/apple/PrepareApple.py and packaged by DokiDoki and KatawaShoujo targets",
     "ddlc_python_script": "buildsystems/xcode/Scripts/EmbedDokiDokiPython.sh",
     "unified_launcher": "Native macOS PBXNativeTarget compiling game sources directly; does not invoke CMake",
     "renpy_python": "CPython 3.15 shared by DokiDoki, KatawaShoujo and KotonohaLauncher macOS",
@@ -249,7 +249,7 @@
     "ios_launcher_game_library": "Documents/games + Documents + security-scoped UIDocumentPicker bookmarks (Liquid Glass SwiftUI hub)"
   },
   "preparation": {
-    "script": "tools/PrepareApple.py",
+    "script": "tools/apple/PrepareApple.py",
     "vcpkg_manifest": "vcpkg.json",
     "vcpkg": {
       "macos": "buildsystems/xcode/vcpkg/macos/arm64-osx",

@@ -332,10 +332,10 @@ void DebugOverlay::renderHUD(RendererRef renderer) {
 void DebugOverlay::drawInspector() {
 #if KOTONOHA_HAS_DISCORD_RPC
   {
-    using Kotonoha::Integrations::richPresenceEnabled;
+    using Kotonoha::Integrations::richPresenceActive;
     using Kotonoha::Integrations::setRichPresenceEnabled;
     using Kotonoha::Integrations::setRichPresencePreference;
-    bool presence = richPresenceEnabled().load();
+    bool presence = richPresenceActive();
     if (ImGui::Checkbox("Discord Rich Presence", &presence)) {
       setRichPresenceEnabled(presence);
       setRichPresencePreference(presence);
@@ -1572,9 +1572,18 @@ void DebugOverlay::drawAppletHub() {
   if (ImGui::Begin("Kotonoha Debug Applets [F10]", &visible,
                    ImGuiWindowFlags_MenuBar)) {
     drawMenuBar();
-    ImGui::TextColored(ImGuiTheme::accent(), "KOTONOHA / DEBUG");
-    ImGui::TextDisabled("Engine %s  |  Commit %s", BuildVersion::Base,
-                        BuildVersion::ShortCommit);
+    ImGui::TextColored(ImGuiTheme::accent(), "KOTONOHA / %s",
+                       engine.gameTitle().empty()
+                           ? "DEBUG"
+                           : engine.gameTitle().c_str());
+    if (engine.gameTitle() != engine.GetRuntime().name) {
+      ImGui::TextDisabled("Runtime: %s  |  Engine %s  |  Commit %s",
+                          engine.GetRuntime().name.c_str(), BuildVersion::Base,
+                          BuildVersion::ShortCommit);
+    } else {
+      ImGui::TextDisabled("Engine %s  |  Commit %s", BuildVersion::Base,
+                          BuildVersion::ShortCommit);
+    }
     ImGui::TextWrapped("Branch: %s", BuildVersion::Branch);
     ImGuiTheme::sectionHeader("Applets");
     ImGui::TextWrapped("Inspect the current game, change settings, or open "
@@ -2107,6 +2116,33 @@ void DebugOverlay::drawLogs() {
     if (ImGui::Combo("Minimum priority", &priority, priorities, 7))
       minimumLogPriority = priority + SDL_LOG_PRIORITY_TRACE;
     ImGui::Checkbox("Follow", &followLogs);
+    ImGui::SameLine();
+    if (ImGui::Button("Copy logs")) {
+      const auto entries = Log::entries();
+      std::string combined;
+      combined.reserve(entries.size() * 64);
+      for (const auto &entry : entries) {
+        if (entry.priority < minimumLogPriority ||
+            (*logFilter && entry.message.find(logFilter) == std::string::npos))
+          continue;
+        const char *priorityName =
+            entry.priority <= SDL_LOG_PRIORITY_TRACE   ? "Trace"
+            : entry.priority == SDL_LOG_PRIORITY_DEBUG ? "Debug"
+            : entry.priority == SDL_LOG_PRIORITY_INFO  ? "Info"
+            : entry.priority == SDL_LOG_PRIORITY_WARN  ? "Warning"
+            : entry.priority == SDL_LOG_PRIORITY_ERROR ? "Error"
+                                                       : "Critical";
+        combined += std::to_string(entry.milliseconds);
+        combined += " ms [";
+        combined += priorityName;
+        combined += "] [";
+        combined += std::to_string(entry.category);
+        combined += "] ";
+        combined += entry.message;
+        combined += '\n';
+      }
+      SDL_SetClipboardText(combined.c_str());
+    }
     ImGui::SameLine();
     if (ImGui::Button("Clear logs"))
       Log::clear();

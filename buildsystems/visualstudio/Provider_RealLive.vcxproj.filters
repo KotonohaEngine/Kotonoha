@@ -4,6 +4,6 @@
     <Filter Include="Sources"><UniqueIdentifier>{50EFA97B-0C5C-D116-311E-82383E32ADC0}</UniqueIdentifier></Filter>
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="$(RepoRoot)modules\providers\reallive\src\*.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)modules\providers\reallive\src\RealLiveAssets.cpp"><Filter>Sources</Filter></ClCompile>
   </ItemGroup>
 </Project>

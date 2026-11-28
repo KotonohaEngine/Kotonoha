@@ -51,7 +51,20 @@
   <PropertyGroup Label="UserMacros" />
   <PropertyGroup><LanguageStandard>stdcpp17</LanguageStandard></PropertyGroup>
   <ItemGroup>
-    <ClCompile Include="$(RepoRoot)games\pmail\src\**\*.cpp" Exclude="$(RepoRoot)games\pmail\src\main.cpp;$(RepoRoot)games\school-days\src\SchoolDaysBackLogEngine.cpp" />
+    <ClCompile Include="$(RepoRoot)games\pmail\src\LargePonPonRuntime.cpp" />
+    <ClCompile Include="$(RepoRoot)games\pmail\src\PmailAudio.cpp" />
+    <ClCompile Include="$(RepoRoot)games\pmail\src\PmailBacklog.cpp" />
+    <ClCompile Include="$(RepoRoot)games\pmail\src\PmailComponents.cpp" />
+    <ClCompile Include="$(RepoRoot)games\pmail\src\PmailExtrasMenu.cpp" />
+    <ClCompile Include="$(RepoRoot)games\pmail\src\PmailExtrasViewer.cpp" />
+    <ClCompile Include="$(RepoRoot)games\pmail\src\PmailGame.cpp" />
+    <ClCompile Include="$(RepoRoot)games\pmail\src\PmailPack.cpp" />
+    <ClCompile Include="$(RepoRoot)games\pmail\src\PmailPauseMenu.cpp" />
+    <ClCompile Include="$(RepoRoot)games\pmail\src\PmailRuntime.cpp" />
+    <ClCompile Include="$(RepoRoot)games\pmail\src\PmailSession.cpp" />
+    <ClCompile Include="$(RepoRoot)games\pmail\src\PmailStage.cpp" />
+    <ClCompile Include="$(RepoRoot)games\pmail\src\PmailTextBox.cpp" />
+    <ClCompile Include="$(RepoRoot)games\pmail\src\PmailTitleMenu.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="KotonohaEngine.vcxproj">

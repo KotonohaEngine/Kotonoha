@@ -88,6 +88,7 @@ public:
     StopBgmCallback stopBgm;
     // Executes an inline KAG [iscript] block in a retained bounded TJS2 VM.
     std::function<void(std::string)> executeInlineTjs;
+    std::function<void(std::string)> setTitle;
     SetVarCallback setVar;
     GetVarCallback getVar;
   };

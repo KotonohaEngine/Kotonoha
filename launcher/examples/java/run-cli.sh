@@ -29,14 +29,23 @@ for arg in "$@"; do
   esac
 done
 
-# O motor procura assets/fonts no diretorio de trabalho.
-BUILD_BIN="$KOTONOHA_REPO/out/build/macos-arm64-vcpkg/bin"
+case "$(uname -s)" in
+  MINGW*|MSYS*|CYGWIN*) OS=win; CORE_NAME=KotonohaLauncherCore.dll ;;
+  Linux*)               OS=linux; CORE_NAME=libKotonohaLauncherCore.so ;;
+  *)                    OS=mac; CORE_NAME=libKotonohaLauncherCore.dylib ;;
+esac
+# shellcheck source=core-path.sh
+source "$APP/core-path.sh"
+CORE_LIB="$(kotonoha_resolve_core "$CORE_NAME" "$OS" "$KOTONOHA_REPO")"
+kotonoha_require_jni_core "$CORE_LIB"
+
+# O motor procura assets/fonts no diretorio de trabalho da build do core.
+BUILD_BIN="$(dirname "$(dirname "$CORE_LIB")")/bin"
 [[ -d "$BUILD_BIN" ]] && cd "$BUILD_BIN"
 
-CORE_LIB="${KOTONOHA_CORE:-$KOTONOHA_REPO/out/build/macos-arm64-vcpkg/lib/libKotonohaLauncherCore.dylib}"
-GAME_HOST="$(dirname "$(dirname "$CORE_LIB")")/bin/KotonohaGameHost"
+GAME_HOST="$BUILD_BIN/KotonohaGameHost"
 [[ -f "$GAME_HOST" ]] && export KOTONOHA_DETACHED_HOST="$GAME_HOST"
-export KOTONOHA_DETACHED_LOG="$APP/game-host.log"
+unset KOTONOHA_DETACHED_LOG
 
 exec "$JAVA_HOME/bin/java" \
   -Dkotonoha.coreLib="$CORE_LIB" \

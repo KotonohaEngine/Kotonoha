@@ -51,7 +51,14 @@
   <PropertyGroup Label="UserMacros" />
   <PropertyGroup><LanguageStandard>stdcpp20</LanguageStandard></PropertyGroup>
   <ItemGroup>
-    <ClCompile Include="$(RepoRoot)games\doki-doki-literature-club\src\**\*.cpp" Exclude="$(RepoRoot)games\doki-doki-literature-club\src\main.cpp;$(RepoRoot)games\school-days\src\SchoolDaysBackLogEngine.cpp" />
+    <ClCompile Include="$(RepoRoot)games\doki-doki-literature-club\src\Archive.cpp" />
+    <ClCompile Include="$(RepoRoot)games\doki-doki-literature-club\src\DdlcLauncher.cpp" />
+    <ClCompile Include="$(RepoRoot)games\doki-doki-literature-club\src\DdlcRuntime.cpp" />
+    <ClCompile Include="$(RepoRoot)games\doki-doki-literature-club\src\DdlcSession.cpp" />
+    <ClCompile Include="$(RepoRoot)games\doki-doki-literature-club\src\Display.cpp" />
+    <ClCompile Include="$(RepoRoot)games\doki-doki-literature-club\src\Replay.cpp" />
+    <ClCompile Include="$(RepoRoot)games\doki-doki-literature-club\src\Script.cpp" />
+    <ClCompile Include="$(RepoRoot)games\doki-doki-literature-club\src\Value.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="KotonohaEngine.vcxproj">

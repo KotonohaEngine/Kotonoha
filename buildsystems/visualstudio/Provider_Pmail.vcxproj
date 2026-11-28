@@ -51,7 +51,9 @@
   <PropertyGroup Label="UserMacros" />
   <PropertyGroup><LanguageStandard>stdcpp17</LanguageStandard></PropertyGroup>
   <ItemGroup>
-    <ClCompile Include="$(RepoRoot)modules\providers\pmail\src\*.cpp" Exclude="$(RepoRoot)modules\providers\pmail\tests\**\*.cpp" />
+    <ClCompile Include="$(RepoRoot)modules\providers\pmail\src\GcPack.cpp" />
+    <ClCompile Include="$(RepoRoot)modules\providers\pmail\src\LargePonPonAssets.cpp" />
+    <ClCompile Include="$(RepoRoot)modules\providers\pmail\src\PmailAssets.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="KotonohaEngine.vcxproj">

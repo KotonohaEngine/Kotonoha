@@ -4,6 +4,6 @@
     <Filter Include="Sources"><UniqueIdentifier>{11F1D374-1886-8503-097D-9D8BCC842B61}</UniqueIdentifier></Filter>
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="$(RepoRoot)modules\vms\tjs2\src\*.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)modules\vms\tjs2\src\TjsStartupVm.cpp"><Filter>Sources</Filter></ClCompile>
   </ItemGroup>
 </Project>

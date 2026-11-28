@@ -390,10 +390,10 @@ std::vector<std::string> ArtemisAssets::uiLanguages() const {
   }
   std::sort(languages.begin(), languages.end(),
             [](const std::string &a, const std::string &b) {
-              if (a == "en")
-                return true;
-              if (b == "en")
-                return false;
+              const bool aEn = (a == "en");
+              const bool bEn = (b == "en");
+              if (aEn != bEn)
+                return aEn;
               return a < b;
             });
   return languages;

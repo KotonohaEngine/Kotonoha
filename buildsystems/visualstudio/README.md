@@ -41,16 +41,16 @@ version information used by CMake and Xcode.
 From the repository root (PowerShell only; macOS/Linux use Python/sh):
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File tools\PrepareVisualStudio.ps1 -Mode All
+powershell -ExecutionPolicy Bypass -File tools\windows\PrepareVisualStudio.ps1 -Mode All
 ```
 
 Modes can be run individually:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File tools\PrepareVisualStudio.ps1 -Mode Generate
-powershell -ExecutionPolicy Bypass -File tools\PrepareVisualStudio.ps1 -Mode Version
-powershell -ExecutionPolicy Bypass -File tools\PrepareVisualStudio.ps1 -Mode Install -Architectures x64
-powershell -ExecutionPolicy Bypass -File tools\PrepareVisualStudio.ps1 -Mode Build -Architectures x86,x64,arm64 -Configuration Release
+powershell -ExecutionPolicy Bypass -File tools\windows\PrepareVisualStudio.ps1 -Mode Generate
+powershell -ExecutionPolicy Bypass -File tools\windows\PrepareVisualStudio.ps1 -Mode Version
+powershell -ExecutionPolicy Bypass -File tools\windows\PrepareVisualStudio.ps1 -Mode Install -Architectures x64
+powershell -ExecutionPolicy Bypass -File tools\windows\PrepareVisualStudio.ps1 -Mode Build -Architectures x86,x64,arm64 -Configuration Release
 ```
 
 `Install` places dependencies in
@@ -63,14 +63,14 @@ and writes artifacts to `out/<Platform>/<Configuration>/`.
 
 You can also open `Kotonoha.sln` directly in Visual Studio and select any of
 the six solution platforms. To build the whole MSBuild matrix together with the
-MSVC CMake presets, use `powershell -ExecutionPolicy Bypass -File tools\BuildWindows.ps1`
+MSVC CMake presets, use `powershell -ExecutionPolicy Bypass -File tools\windows\BuildWindows.ps1`
 (see [BUILD_WINDOWS.md](../../docs/BUILD_WINDOWS.md#windows-build-driver)).
 
 ## Validation
 
 ```sh
-python3 tools/ValidateBuildMetadata.py
-python3 tools/check_visual_studio_sources.py
+python3 tools/checks/ValidateBuildMetadata.py
+python3 tools/checks/check_visual_studio_sources.py
 ```
 
 The second script checks, without MSBuild, that every source under `lib/src`,
@@ -78,6 +78,6 @@ The second script checks, without MSBuild, that every source under `lib/src`,
 that every project GUID appears in the solution and that all six
 configuration/platform combinations exist.
 
-`tools/PrepareVisualStudio.ps1 -Mode Generate` regenerates the checked-in
+`tools/windows/PrepareVisualStudio.ps1 -Mode Generate` regenerates the checked-in
 solution and project files after sources are added or removed; commit the
 resulting files together with the source change.

@@ -34,6 +34,9 @@ struct EngineSettings {
   // render target. Screen-space UI is always rendered at native output size.
   float renderScale = 1;
   std::string renderer;
+  // Apple platforms only: enable Apple's Metal Performance HUD overlay
+  // (MTL_HUD_ENABLED=1) when using the Metal renderer.
+  bool metalHud = false;
   UpscaleSettings upscaling;
   SDL_LogPriority logPriority = SDL_LOG_PRIORITY_INFO;
   std::string translationPath;

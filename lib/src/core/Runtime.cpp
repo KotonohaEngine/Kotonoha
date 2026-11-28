@@ -76,7 +76,7 @@ void Runtime::loadGame(const std::string &) {
 // nodeClockKey() is the preferred stable scene identity; other runtimes expose
 // their existing debugNode() without any per-port browser code. Kept before
 // init() so the EM_ASM scene bridge stays the first EM_ASM in this translation
-// unit (tools/test_em_asm_fetch.js matches it by source order).
+// unit (tools/web/test_em_asm_fetch.js matches it by source order).
 void Runtime::publishPredictiveNode(std::string node) {
   if (node.empty() || node == lastPredictiveNode_)
     return;

@@ -1,0 +1,107 @@
+#!/usr/bin/env python3
+"""Standard Python driver for Kotonoha's native Xcode builds.
+
+It prepares dependencies through tools/apple/PrepareApple.py (vcpkg per
+architecture/platform plus SDL frameworks per configuration) and then runs
+xcodebuild for the requested scheme. This is the same path used by the Xcode
+UI, including the scheme pre-actions.
+
+    python3 tools/apple/BuildApple.py --configuration Debug --arch x86_64
+    python3 tools/apple/BuildApple.py --configuration Release --arch arm64
+    python3 tools/apple/BuildApple.py --configuration Release --arch universal
+"""
+from __future__ import annotations
+
+import argparse
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+PROJECT = ROOT / "buildsystems/xcode/Kotonoha.xcodeproj"
+PREPARE = ROOT / "tools/apple/PrepareApple.py"
+BUILD_ROOT = ROOT / "out/xcode-build"
+
+MACOS_ARCHS = ("arm64", "x86_64")
+
+
+def say(message: str) -> None:
+    print(f"[Kotonoha/BuildApple] {message}", flush=True)
+
+
+def prepare(platform_name: str, configuration: str, archs: list[str]) -> None:
+    env = dict(os.environ)
+    env.update(PLATFORM_NAME=platform_name, CONFIGURATION=configuration,
+               ARCHS=" ".join(archs))
+    subprocess.run([sys.executable, str(PREPARE), "--xcode-pre-action"],
+                   check=True, cwd=ROOT, env=env)
+
+
+def binary_archs(binary: Path) -> set[str]:
+    try:
+        result = subprocess.run(["xcrun", "lipo", "-archs", str(binary)],
+                                check=True, capture_output=True, text=True)
+        return set(result.stdout.split())
+    except (OSError, subprocess.CalledProcessError):
+        return set()
+
+
+def build(scheme: str, configuration: str, archs: list[str]) -> Path:
+    derived = BUILD_ROOT / f"{scheme.replace(' ', '_')}-{configuration}-{'-'.join(archs)}"
+    derived.mkdir(parents=True, exist_ok=True)
+    cmd = ["xcodebuild", "-project", str(PROJECT), "-scheme", scheme,
+           "-configuration", configuration, "-sdk", "macosx",
+           "ARCHS=" + " ".join(archs), "ONLY_ACTIVE_ARCH=NO",
+           "CODE_SIGNING_ALLOWED=NO", "-derivedDataPath", str(derived), "build"]
+    # The vcpkg roots are selected per architecture in Config/Common.xcconfig.
+    # Passing a single root on the command line would override those
+    # conditions and make a universal (arm64 + x86_64) build link arm64 dylibs
+    # into the x86_64 slice.
+    say(" ".join(cmd))
+    subprocess.run(cmd, check=True, cwd=ROOT)
+    products = derived / "Build/Products" / configuration
+    # Product names do not always match the scheme (e.g. the KotonohaLauncher
+    # scheme produces Kotonoha.app), so discover the bundle instead of guessing.
+    apps = sorted(products.glob("*.app"))
+    if not apps:
+        raise RuntimeError(f"No .app found in {products}")
+    return apps[0]
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--scheme", default="KotonohaExample (macOS)")
+    parser.add_argument("--configuration", choices=("Debug", "Release", "all"),
+                        default="Debug",
+                        help="Xcode configuration (Debug/Release use separate DerivedData folders; 'all' builds both)")
+    parser.add_argument("--arch", choices=("arm64", "x86_64", "universal"),
+                        default="universal")
+    parser.add_argument("--only-prepare", action="store_true",
+                        help="Prepare dependencies without building")
+    args = parser.parse_args()
+    archs = list(MACOS_ARCHS) if args.arch == "universal" else [args.arch]
+    configurations = ["Debug", "Release"] if args.configuration == "all" else [args.configuration]
+    try:
+        for configuration in configurations:
+            prepare("macosx", configuration, archs)
+            if args.only_prepare:
+                continue
+            app = build(args.scheme, configuration, archs)
+            executables = list((app / "Contents/MacOS").iterdir())
+            if not executables:
+                raise RuntimeError(f"No executable in {app}")
+            executable = executables[0]
+            actual = binary_archs(executable)
+            if not actual.issuperset(archs):
+                raise RuntimeError(
+                    f"{executable} has {sorted(actual)}, expected {archs}")
+            say(f"OK: {app} ({configuration}, {', '.join(sorted(actual))})")
+    except (OSError, RuntimeError, subprocess.CalledProcessError) as exc:
+        print(f"error: [Kotonoha/BuildApple] {exc}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -4,6 +4,7 @@
     <Filter Include="Sources"><UniqueIdentifier>{1DDA2301-2900-AEAC-BBAF-193612AB8518}</UniqueIdentifier></Filter>
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="$(RepoRoot)modules\vms\renpy\src\*.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)modules\vms\renpy\src\Python.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)modules\vms\renpy\src\Vm.cpp"><Filter>Sources</Filter></ClCompile>
   </ItemGroup>
 </Project>

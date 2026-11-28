@@ -4,6 +4,6 @@
     <Filter Include="Sources"><UniqueIdentifier>{6E7E0B8F-9AF9-956A-F196-8849BD28CD3E}</UniqueIdentifier></Filter>
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="$(RepoRoot)modules\vms\amagami\src\*.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)modules\vms\amagami\src\Vm.cpp"><Filter>Sources</Filter></ClCompile>
   </ItemGroup>
 </Project>

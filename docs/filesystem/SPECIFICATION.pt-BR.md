@@ -409,7 +409,7 @@ Sem comprometer a V1 com montagem recursiva automática ilimitada: aplicar limit
 
 ### 7.1. RemoteDirectoryMount
 
-HTTP não possui listagem genérica de diretórios. Usar **manifesto** gerado no build/publicação (integrar com `tools/generate_manifest.py` existente, após verificar seu formato atual), contendo ao menos paths normalizados, tipos, tamanhos e URLs relativas/identificadores de origem.
+HTTP não possui listagem genérica de diretórios. Usar **manifesto** gerado no build/publicação (integrar com `tools/web/generate_manifest.py` existente, após verificar seu formato atual), contendo ao menos paths normalizados, tipos, tamanhos e URLs relativas/identificadores de origem.
 
 - Validar versão/esquema do manifesto, rejeitando paths inválidos e duplicados.
 - Nunca assumir que `https://site/game/` é um diretório listável porque termina em `/`.

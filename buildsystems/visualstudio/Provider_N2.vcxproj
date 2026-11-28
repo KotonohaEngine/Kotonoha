@@ -51,7 +51,8 @@
   <PropertyGroup Label="UserMacros" />
   <PropertyGroup><LanguageStandard>stdcpp17</LanguageStandard></PropertyGroup>
   <ItemGroup>
-    <ClCompile Include="$(RepoRoot)modules\providers\n2\src\*.cpp" Exclude="$(RepoRoot)modules\providers\n2\tests\**\*.cpp" />
+    <ClCompile Include="$(RepoRoot)modules\providers\n2\src\Archive.cpp" />
+    <ClCompile Include="$(RepoRoot)modules\providers\n2\src\N2ArchiveAssets.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="KotonohaEngine.vcxproj">

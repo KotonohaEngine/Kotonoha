@@ -63,6 +63,19 @@
                             <TextBlock Grid.Column="2" Text="{Binding FactorText}" Margin="10,0,0,0"
                                        VerticalAlignment="Center" />
                         </Grid>
+                        <ToggleSwitch Content="Metal Performance HUD"
+                                      IsChecked="{Binding MetalHud}"
+                                      IsVisible="{Binding IsMacOS}" />
+                    </StackPanel>
+                </Border>
+
+                <Border Classes="Surface" Padding="14">
+                    <StackPanel Spacing="8">
+                        <TextBlock Text="{Binding Strings.Discord}" Classes="Accent" FontWeight="SemiBold" />
+                        <ToggleSwitch Content="{Binding Strings.DiscordRichPresence}"
+                                      IsChecked="{Binding DiscordPresence}" />
+                        <TextBlock Text="{Binding Strings.DiscordRichPresenceHint}"
+                                   Classes="Muted" FontSize="12" TextWrapping="Wrap" />
                     </StackPanel>
                 </Border>
 

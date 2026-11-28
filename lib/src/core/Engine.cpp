@@ -47,7 +47,108 @@ bool browserMediaPlaybackBlocked() {
   return false;
 #endif
 }
+
+std::string sanitizeDisplayTitle(std::string_view input) {
+  std::string out;
+  out.reserve(input.size());
+  bool previousSpace = true;
+  for (unsigned char ch : input) {
+    if (ch == '\r' || ch == '\n' || ch == '\t' || ch == ' ') {
+      if (!previousSpace) {
+        out.push_back(' ');
+        previousSpace = true;
+      }
+      continue;
+    }
+    if (ch < 0x20 || ch == 0x7F)
+      continue;
+    out.push_back(static_cast<char>(ch));
+    previousSpace = false;
+  }
+  while (!out.empty() && out.back() == ' ')
+    out.pop_back();
+  return out;
+}
+
+std::string toLowerAscii(std::string_view input) {
+  std::string out(input);
+  std::transform(out.begin(), out.end(), out.begin(), [](unsigned char ch) {
+    return static_cast<char>(std::tolower(ch));
+  });
+  return out;
+}
+
+bool isGenericGameSubfolder(std::string_view segment) {
+  const std::string lower = toLowerAscii(segment);
+  return lower == "game" || lower == "files" || lower == "data" ||
+         lower == "usrdir" || lower == "kineticdata" ||
+         lower == "game-assets" || lower == "assets" || lower == "disc1" ||
+         lower == "disc2" || lower == "cd1" || lower == "cd2" ||
+         lower == "dvd";
+}
+
+std::string resolveGameTitle(const Runtime &runtime,
+                             const std::string &explicitTitle,
+                             const std::string &runtimeTitle,
+                             const std::string &optionTitle) {
+  if (!explicitTitle.empty())
+    return explicitTitle;
+  if (!runtimeTitle.empty())
+    return runtimeTitle;
+  if (!optionTitle.empty() &&
+      (runtime.hasGenericRuntimeName() || runtime.name.empty()))
+    return optionTitle;
+  return sanitizeDisplayTitle(runtime.name);
+}
+
+std::string composeWindowTitle(const std::string &base,
+                               const std::string &subtitle) {
+  if (subtitle.empty())
+    return base;
+  if (base.empty())
+    return subtitle;
+  return base + " \xE2\x80\x94 " + subtitle;
+}
 } // namespace
+
+std::string gameTitleFromPath(std::string_view path) {
+  if (path.empty() || path.find("://") != std::string_view::npos)
+    return {};
+  std::vector<std::string> segments;
+  std::size_t pos = 0;
+  while (pos < path.size()) {
+    while (pos < path.size() && (path[pos] == '/' || path[pos] == '\\'))
+      ++pos;
+    if (pos >= path.size())
+      break;
+    std::size_t end = pos;
+    while (end < path.size() && path[end] != '/' && path[end] != '\\')
+      ++end;
+    std::string_view seg = path.substr(pos, end - pos);
+    if (seg != ".")
+      segments.emplace_back(seg);
+    pos = end;
+  }
+  if (segments.empty())
+    return {};
+  std::string &leaf = segments.back();
+  const std::size_t dot = leaf.rfind('.');
+  if (dot != std::string::npos && dot > 0) {
+    const std::string ext = toLowerAscii(std::string_view(leaf).substr(dot));
+    if (ext == ".iso" || ext == ".bin" || ext == ".img")
+      leaf.erase(dot);
+  }
+  while (segments.size() > 1 && isGenericGameSubfolder(segments.back()))
+    segments.pop_back();
+  const std::string candidate = sanitizeDisplayTitle(segments.back());
+  if (candidate.empty() || candidate == "." || candidate == ".." ||
+      candidate == "<virtual>" ||
+      (candidate.size() == 2 &&
+       std::isalpha(static_cast<unsigned char>(candidate[0])) &&
+       candidate[1] == ':'))
+    return {};
+  return candidate;
+}
 
 #if !defined(KOTONOHA_DISTRIBUTION_BUILD)
 std::vector<DebugNode> Engine::debugNodes() {
@@ -188,13 +289,15 @@ std::string EngineOptions::assetOverlayDirectory() const {
   }
   return findAssetOverlayDirectory().string();
 }
-SDLSession::SDLSession(const Runtime &runtime) {
+SDLSession::SDLSession(const Runtime &runtime, std::string_view appName) {
   Kotonoha::DisableMetalDebugEnvironment();
 #if defined(KOTONOHA_DISTRIBUTION_BUILD)
   SDL_SetLogPriorities(SDL_LOG_PRIORITY_ERROR);
 #endif
   SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
-  if (!SDL_SetAppMetadata(runtime.name.c_str(), runtime.version.c_str(),
+  const std::string metadataName =
+      appName.empty() ? runtime.name : std::string(appName);
+  if (!SDL_SetAppMetadata(metadataName.c_str(), runtime.version.c_str(),
                           runtime.identify.c_str()) ||
       !SDL_Init(SDL_INIT_AUDIO | SDL_INIT_VIDEO | SDL_INIT_EVENTS |
                 SDL_INIT_GAMEPAD))
@@ -233,7 +336,12 @@ SDLSession::~SDLSession() {
 }
 
 Engine::Engine(Runtime &run, EngineOptions options)
-    : runtime(run), log(options.logPath), session(runtime),
+    : runtime(run), optionGameTitle(sanitizeDisplayTitle(options.gameTitle)),
+      runtimeGameTitle(sanitizeDisplayTitle(run.gameTitle())),
+      activeGameTitle(resolveGameTitle(run, explicitGameTitle, runtimeGameTitle,
+                                       optionGameTitle)),
+      activeWindowTitle(composeWindowTitle(activeGameTitle, windowSubtitle)),
+      log(options.logPath), session(runtime, activeGameTitle),
       assets(options.assets ? std::move(options.assets)
                             : std::make_shared<FileSystemAssetProvider>()),
       settings(options.settings), settingsPath(options.settingsPath) {
@@ -259,6 +367,26 @@ Engine::Engine(Runtime &run, EngineOptions options)
         std::lround(static_cast<double>(settings.height) * view.x / view.y));
   if (!options.rendererOverride.empty())
     settings.renderer = options.rendererOverride;
+  {
+    std::string lowerRenderer = settings.renderer;
+    std::transform(lowerRenderer.begin(), lowerRenderer.end(),
+                   lowerRenderer.begin(),
+                   [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
+    if (lowerRenderer == "auto" || lowerRenderer == "automatic" ||
+        lowerRenderer == "default") {
+      settings.renderer.clear();
+    } else {
+      settings.renderer = lowerRenderer;
+    }
+  }
+#if defined(__APPLE__)
+  if (settings.metalHud || Kotonoha::MetalHudEnvEnabled()) {
+    settings.metalHud = true;
+    Kotonoha::ApplyMetalHudEnvironment(true);
+  } else {
+    Kotonoha::ApplyMetalHudEnvironment(false);
+  }
+#endif
 #if KOTONOHA_ENABLE_UPSCALER
   if (options.upscalerBackendOverride.has_value()) {
     settings.upscaling.backend = *options.upscalerBackendOverride;
@@ -298,11 +426,13 @@ Engine::Engine(Runtime &run, EngineOptions options)
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
     graphicsFlags = SDL_WINDOW_OPENGL;
+  } else if (settings.renderer == "opengl") {
+    graphicsFlags = SDL_WINDOW_OPENGL;
   }
-  window.reset(
-      SDL_CreateWindow(runtime.name.c_str(), settings.width, settings.height,
-                       (settings.resizable ? SDL_WINDOW_RESIZABLE : 0) |
-                           SDL_WINDOW_HIGH_PIXEL_DENSITY | graphicsFlags));
+  window.reset(SDL_CreateWindow(
+      activeWindowTitle.c_str(), settings.width, settings.height,
+      (settings.resizable ? SDL_WINDOW_RESIZABLE : 0) |
+          SDL_WINDOW_HIGH_PIXEL_DENSITY | graphicsFlags));
   if (!window)
     throw std::runtime_error(SDL_GetError());
   {
@@ -330,14 +460,28 @@ Engine::Engine(Runtime &run, EngineOptions options)
   renderer.reset(SDL_CreateRenderer(window.get(), rendererName));
   if (!renderer && std::string(SDL_GetPlatform()) == "Mac OS X") {
     SDL_LogWarn(LogCore,
-                "Metal renderer could not be created (%s); retrying with opengl",
-                SDL_GetError());
+                "Renderer '%s' could not be created (%s); retrying with opengl",
+                rendererName ? rendererName : "auto", SDL_GetError());
     renderer.reset(SDL_CreateRenderer(window.get(), "opengl"));
+  }
+  if (!renderer && rendererName != nullptr) {
+    SDL_LogWarn(LogCore,
+                "Requested renderer '%s' could not be created (%s); falling "
+                "back to automatic",
+                rendererName, SDL_GetError());
+    renderer.reset(SDL_CreateRenderer(window.get(), nullptr));
   }
   if (!renderer ||
       !SDL_SetRenderLogicalPresentation(renderer.get(), view.x, view.y,
                                         SDL_LOGICAL_PRESENTATION_LETTERBOX))
     throw std::runtime_error(SDL_GetError());
+  SDL_LogInfo(LogCore,
+              "Active video renderer: %s (requested: %s, metalHud: %s)",
+              SDL_GetRendererName(renderer.get())
+                  ? SDL_GetRendererName(renderer.get())
+                  : "unknown",
+              settings.renderer.empty() ? "auto" : settings.renderer.c_str(),
+              settings.metalHud ? "on" : "off");
   upscaler = std::make_unique<Upscaling>(*renderer);
   {
     int displayCount = 0;
@@ -384,6 +528,7 @@ Engine::Engine(Runtime &run, EngineOptions options)
 #endif
   configureRenderSpace(RenderSpace::Novel);
   runtime.init(*this);
+  refreshGameTitle();
 #if !defined(KOTONOHA_DISTRIBUTION_BUILD)
   if (!options.dumpTranslationPath.empty()) {
     dumpTranslation(options.dumpTranslationPath);
@@ -1051,12 +1196,72 @@ SDL_AppResult Engine::dispatchEvent(EventPtr event) {
   return SDL_APP_CONTINUE;
 }
 
+void Engine::setGameTitle(std::string title) {
+  explicitGameTitle = sanitizeDisplayTitle(title);
+  refreshGameTitle();
+}
+
+void Engine::setWindowSubtitle(std::string subtitle) {
+  windowSubtitle = sanitizeDisplayTitle(subtitle);
+  refreshGameTitle();
+}
+
+void Engine::refreshGameTitle(bool forceWindowUpdate) {
+  const std::string latestRuntimeTitle =
+      sanitizeDisplayTitle(runtime.gameTitle());
+  if (latestRuntimeTitle != runtimeGameTitle)
+    runtimeGameTitle = latestRuntimeTitle;
+
+  const std::string nextGameTitle = resolveGameTitle(
+      runtime, explicitGameTitle, runtimeGameTitle, optionGameTitle);
+  const std::string nextWindowTitle =
+      composeWindowTitle(nextGameTitle, windowSubtitle);
+
+  const bool gameChanged = nextGameTitle != activeGameTitle;
+  const bool windowChanged = nextWindowTitle != activeWindowTitle;
+  if (!forceWindowUpdate && !gameChanged && !windowChanged)
+    return;
+
+  activeGameTitle = nextGameTitle;
+  activeWindowTitle = nextWindowTitle;
+  if (gameChanged && !activeGameTitle.empty()) {
+    SDL_SetAppMetadata(activeGameTitle.c_str(), runtime.version.c_str(),
+                       runtime.identify.c_str());
+  }
+  if (window && (forceWindowUpdate || windowChanged)) {
+    SDL_SetWindowTitle(window.get(), activeWindowTitle.c_str());
+  }
+}
+
 SDL_AppResult Engine::Iterate() {
   const char *stage = "frame setup";
   try {
+    refreshGameTitle();
 #if KOTONOHA_HAS_DISCORD_RPC
     try {
-      presence.update(runtime.presenceDescriptor(), runtime.presenceDetails());
+      auto descriptor = runtime.presenceDescriptor();
+      if (descriptor.applicationId.empty())
+        descriptor.applicationId = Integrations::kDefaultDiscordApplicationId;
+      const std::string sanitizedTitle =
+          Integrations::sanitizePresenceText(activeGameTitle);
+      if (!sanitizedTitle.empty() &&
+          (descriptor.name.empty() ||
+           descriptor.applicationId ==
+               Integrations::kDefaultDiscordApplicationId))
+        descriptor.name = sanitizedTitle;
+      const auto presenceState = [&] {
+        switch (runtime.GetState()) {
+        case GameState::Splash:
+          return Integrations::RichPresence::State::Loading;
+        case GameState::Menu:
+          return Integrations::RichPresence::State::Menu;
+        case GameState::Gameplay:
+          return Integrations::RichPresence::State::Gameplay;
+        }
+        return Integrations::RichPresence::State::Gameplay;
+      }();
+      presence.update(descriptor, runtime.presenceDetails(), presenceState,
+                      settingsPath);
     } catch (...) {
       // Rich presence is optional and must never stop the game.
     }

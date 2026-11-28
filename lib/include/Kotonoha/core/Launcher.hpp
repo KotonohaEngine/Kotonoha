@@ -59,6 +59,13 @@ public:
   // installer-style Options windows with independent OK/Cancel controls.
   bool apply();
   void quit();
+  // Returns the launcher from State::Launch back to State::Running when a
+  // desktop frontend starts a game in a detached host process instead of
+  // closing the hub.
+  void resetLaunchState() {
+    if (current == State::Launch)
+      current = State::Running;
+  }
 
 protected:
   // Optional game-specific presentation. The generic launcher keeps its

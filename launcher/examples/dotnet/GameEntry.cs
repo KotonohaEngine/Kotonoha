@@ -11,6 +11,7 @@ namespace KotonohaBridgeTest;
 public sealed class GameEntry : INotifyPropertyChanged
 {
     private bool _isRunning;
+    private int _runningPid;
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -28,8 +29,22 @@ public sealed class GameEntry : INotifyPropertyChanged
         }
     }
 
+    public int RunningPid
+    {
+        get => _runningPid;
+        set
+        {
+            if (_runningPid == value) return;
+            _runningPid = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(RunningPid)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(StatusText)));
+        }
+    }
+
     /// <summary>Texto indicador exibido enquanto o jogo esta aberto.</summary>
-    public string StatusText => IsRunning ? "● RUNNING / EM EXECUÇÃO" : "";
+    public string StatusText => IsRunning
+        ? (RunningPid > 0 ? $"● ABERTO (PID {RunningPid})" : "● ABERTO")
+        : "";
 
     /// <summary>Verde no item da lista enquanto LaunchGame bloqueia (binding no XAML).</summary>
     public IBrush RowBackground => IsRunning

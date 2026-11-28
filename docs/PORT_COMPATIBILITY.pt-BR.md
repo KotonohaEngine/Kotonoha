@@ -44,7 +44,7 @@ do motor, diretamente ou por subclasses específicas do jogo:
 
 ## Testes de contrato e validação sintética
 
-- `tools/check_port_contracts.py` revisa todos os aplicativos: manifesto,
+- `tools/checks/check_port_contracts.py` revisa todos os aplicativos: manifesto,
   targets CMake, callbacks SDL, identificadores de bundle e de assets e
   presença de testes C++.
 - `lib/tests/GameSourceProbeTests.cpp` testa fontes virtuais sintéticas,
@@ -58,8 +58,8 @@ do motor, diretamente ou por subclasses específicas do jogo:
 Sequência recomendada em uma máquina com as dependências do projeto:
 
 ```sh
-python3 tools/check_port_contracts.py
-python3 tools/check_game_platform_isolation.py
+python3 tools/checks/check_port_contracts.py
+python3 tools/checks/check_game_platform_isolation.py
 cmake -S . -B build -DKOTONOHA_BUILD_ALL=ON -DBUILD_TESTING=ON
 cmake --build build
 ctest --test-dir build -R 'Kotonoha\\.(PortHelp|GameSourceProbe)' --output-on-failure

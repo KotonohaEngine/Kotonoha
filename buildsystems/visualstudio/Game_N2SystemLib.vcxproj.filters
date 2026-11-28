@@ -4,7 +4,7 @@
     <Filter Include="Sources"><UniqueIdentifier>{C0053260-2D58-C6CC-71F7-C622E293E38A}</UniqueIdentifier></Filter>
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="$(RepoRoot)games\n2system\src\**\*.cpp"><Filter>Sources</Filter></ClCompile>
-    <ClCompile Include="$(RepoRoot)games\ponscripter\src\**\*.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)games\n2system\src\N2Runtime.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)games\ponscripter\src\PonscripterRuntime.cpp"><Filter>Sources</Filter></ClCompile>
   </ItemGroup>
 </Project>

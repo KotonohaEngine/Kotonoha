@@ -60,10 +60,12 @@
     <ImpLib><ModuleDefinitionFile>$(IntDir)KotonohaLauncherCore.def</ModuleDefinitionFile></ImpLib>
   </ItemDefinitionGroup>
   <Target Name="KotonohaGenerateExports" BeforeTargets="Link">
-    <Exec Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(RepoRoot)tools\GenerateVisualStudioExports.ps1&quot; -ObjectDir &quot;$(IntDir).&quot; -OutputDef &quot;$(IntDir)KotonohaLauncherCore.def&quot; -Library KotonohaLauncherCore -Platform &quot;$(Platform)&quot;" />
+    <Exec Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(RepoRoot)tools\windows\GenerateVisualStudioExports.ps1&quot; -ObjectDir &quot;$(IntDir).&quot; -OutputDef &quot;$(IntDir)KotonohaLauncherCore.def&quot; -Library KotonohaLauncherCore -Platform &quot;$(Platform)&quot;" />
   </Target>
   <ItemGroup>
-    <ClCompile Include="$(RepoRoot)launcher\core\*.cpp" />
+    <ClCompile Include="$(RepoRoot)launcher\core\GameFactories.cpp" />
+    <ClCompile Include="$(RepoRoot)launcher\core\LauncherBridge.cpp" />
+    <ClCompile Include="$(RepoRoot)launcher\core\UnifiedLauncher.cpp" />
     <ClCompile Include="$(RepoRoot)launcher\bridge\java\JavaBridge.cpp" />
   </ItemGroup>
   <ItemGroup>

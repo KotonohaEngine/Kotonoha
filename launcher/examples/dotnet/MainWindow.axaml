@@ -180,8 +180,14 @@
             </DataTemplate>
           </ListBox.ItemTemplate>
         </ListBox>
-        <TextBlock Grid.Row="2" Text="Log do jogo selecionado (launch / engine)"
-                   FontWeight="Bold" Margin="0,8,0,0" />
+        <Grid Grid.Row="2" ColumnDefinitions="*,Auto,Auto" Margin="0,8,0,0">
+          <TextBlock Grid.Column="0" Text="Log do jogo selecionado (tempo real)"
+                     FontWeight="Bold" VerticalAlignment="Center" />
+          <Button Grid.Column="1" Content="Copiar log do jogo"
+                  Margin="6,0,0,0" Click="CopyGameLog_Click" />
+          <Button Grid.Column="2" Content="Limpar log do jogo"
+                  Margin="6,0,0,0" Click="ClearGameLog_Click" />
+        </Grid>
         <TextBox x:Name="GameLogTextBox" Grid.Row="3" Margin="0,6,0,0"
                  IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap"
                  FontFamily="Menlo, Monaco, monospace" FontSize="11"

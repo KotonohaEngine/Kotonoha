@@ -853,7 +853,8 @@ DiscoveredGameEntry buildDiscoveredGameEntry(const std::string &path,
                                              const DetectedEngine &detected) {
   DiscoveredGameEntry entry;
   const fs::path fsPath = pathFromUtf8(path);
-  entry.title = pathUtf8(fsPath.filename());
+  entry.title = isDiscImageExtension(fsPath) ? pathUtf8(fsPath.stem())
+                                             : pathUtf8(fsPath.filename());
   if (entry.title.empty())
     entry.title = pathUtf8(fsPath.parent_path().filename());
   entry.saveProfileId = sanitizeGameProfileId(entry.title);
@@ -1278,17 +1279,20 @@ void UnifiedLauncher::drawGameOptions() {
       &filterText);
   ImGui::Spacing();
 
-  if (ImGui::BeginTable("UnifiedCatalog", 5,
+  pollDetachedSessions();
+
+  if (ImGui::BeginTable("UnifiedCatalog", 6,
                         ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg |
                             ImGuiTableFlags_Resizable | ImGuiTableFlags_ScrollY,
-                        ImVec2(0.0f, 220.0f))) {
+                        ImVec2(0.0f, 200.0f))) {
     ImGui::TableSetupColumn("Title", ImGuiTableColumnFlags_WidthStretch);
+    ImGui::TableSetupColumn("Status", ImGuiTableColumnFlags_WidthFixed, 115.0f);
     ImGui::TableSetupColumn("Engine Family",
                             ImGuiTableColumnFlags_WidthStretch);
     ImGui::TableSetupColumn("Engine Library", ImGuiTableColumnFlags_WidthFixed,
-                            145.0f);
+                            135.0f);
     ImGui::TableSetupColumn("Save Profile", ImGuiTableColumnFlags_WidthFixed,
-                            130.0f);
+                            120.0f);
     ImGui::TableSetupColumn("Signature / Patch",
                             ImGuiTableColumnFlags_WidthStretch);
     ImGui::TableHeadersRow();
@@ -1314,16 +1318,24 @@ void UnifiedLauncher::drawGameOptions() {
       ImGui::PopID();
 
       ImGui::TableSetColumnIndex(1);
-      ImGui::TextUnformatted(item.engine.displayName.c_str());
+      if (const int pid = runningPid(item.path); pid > 0) {
+        ImGui::TextColored(Kotonoha::ImGuiTheme::success(), "Open (PID %d)",
+                           pid);
+      } else {
+        ImGui::TextDisabled("-");
+      }
 
       ImGui::TableSetColumnIndex(2);
-      ImGui::TextUnformatted(item.libraryTarget.c_str());
+      ImGui::TextUnformatted(item.engine.displayName.c_str());
 
       ImGui::TableSetColumnIndex(3);
+      ImGui::TextUnformatted(item.libraryTarget.c_str());
+
+      ImGui::TableSetColumnIndex(4);
       ImGui::TextUnformatted(isolateSavesPerGame ? item.saveProfileId.c_str()
                                                  : "(shared engine)");
 
-      ImGui::TableSetColumnIndex(4);
+      ImGui::TableSetColumnIndex(5);
       if (!item.overlayPath.empty()) {
         const std::string overlayName =
             pathUtf8(pathFromUtf8(item.overlayPath).filename());
@@ -1343,6 +1355,15 @@ void UnifiedLauncher::drawGameOptions() {
     ImGui::Text("Selected: %s  |  Engine: %s  |  Library: %s",
                 current.title.c_str(), current.engine.displayName.c_str(),
                 current.libraryTarget.c_str());
+    if (const int pid = runningPid(current.path); pid > 0) {
+      ImGui::SameLine();
+      ImGui::TextColored(Kotonoha::ImGuiTheme::success(), " (Open - PID %d)",
+                         pid);
+      ImGui::SameLine();
+      if (ImGui::SmallButton("Close Game")) {
+        terminateRunningGame(current.path);
+      }
+    }
     ImGui::TextWrapped("Isolated Save Directory: %s",
                        selectedSaveDirectory().c_str());
     ImGui::TextWrapped("Source Path: %s", current.path.c_str());
@@ -1350,6 +1371,34 @@ void UnifiedLauncher::drawGameOptions() {
       ImGui::TextWrapped("Auto-Paired Overlay Patch: %s",
                          current.overlayPath.c_str());
     }
+
+#if !defined(__ANDROID__) && !defined(__EMSCRIPTEN__) &&                       \
+    !(defined(__APPLE__) && defined(TARGET_OS_IPHONE) && TARGET_OS_IPHONE)
+    {
+      ImGui::Spacing();
+      auto &session = detachedSessions[current.path];
+      ImGui::TextUnformatted("Game Log (Selected Game)");
+      ImGui::SameLine();
+      if (ImGui::SmallButton("Copy Log")) {
+        SDL_SetClipboardText(session.logText.c_str());
+        setStatus("Game log copied to clipboard.", false);
+      }
+      ImGui::SameLine();
+      if (ImGui::SmallButton("Clear Log")) {
+        session.logText.clear();
+        if (!session.logPath.empty()) {
+          if (std::FILE *fp = std::fopen(session.logPath.c_str(), "wb"))
+            std::fclose(fp);
+          session.logOffset = 0;
+        }
+      }
+      std::string displayLog =
+          session.logText.empty() ? "No output yet." : session.logText;
+      ImGui::InputTextMultiline("##selectedGameLog", &displayLog,
+                                ImVec2(-1.0f, 130.0f),
+                                ImGuiInputTextFlags_ReadOnly);
+    }
+#endif
 
     ImGui::Spacing();
     const bool expandByDefault = current.engine.kind == EngineKind::SchoolDays;
@@ -1491,6 +1540,96 @@ bool UnifiedLauncher::validate(std::string &error) {
     return false;
   }
   return true;
+}
+
+void UnifiedLauncher::registerDetachedLaunch(const DiscoveredGameEntry &entry,
+                                             int pid,
+                                             const std::string &logPath) {
+  auto &session = detachedSessions[entry.path];
+  session.pid = pid;
+  session.logPath = logPath;
+  session.logOffset = 0;
+  session.logText = "[Kotonoha] Launched " + entry.title + " (PID " +
+                    std::to_string(pid) + ")\n";
+  setStatus("Opened " + entry.title + " (PID " + std::to_string(pid) + ")",
+            false);
+  pollDetachedSessions(true);
+}
+
+bool UnifiedLauncher::isGameRunning(const std::string &gamePath) const {
+  return runningPid(gamePath) > 0;
+}
+
+int UnifiedLauncher::runningPid(const std::string &gamePath) const {
+  const auto it = detachedSessions.find(gamePath);
+  return (it != detachedSessions.end() && it->second.pid > 0) ? it->second.pid
+                                                              : 0;
+}
+
+bool UnifiedLauncher::terminateRunningGame(const std::string &gamePath) {
+  auto it = detachedSessions.find(gamePath);
+  if (it == detachedSessions.end() || it->second.pid <= 0)
+    return false;
+  const int pid = it->second.pid;
+  if (char *resp = KotonohaLauncherTerminateGame(pid))
+    KotonohaLauncherFreeString(resp);
+  tailSessionLog(it->second);
+  it->second.logText +=
+      "[Kotonoha] Close requested for PID " + std::to_string(pid) + "\n";
+  if (KotonohaLauncherIsGameRunning(pid) == 0) {
+    it->second.pid = 0;
+    setStatus("Closed game (PID " + std::to_string(pid) + ")", false);
+  }
+  return true;
+}
+
+void UnifiedLauncher::reportLaunchFailure(const std::string &message) {
+  setStatus(message, true);
+}
+
+void UnifiedLauncher::tailSessionLog(DetachedGameSession &session) {
+  if (session.logPath.empty())
+    return;
+  std::FILE *fp = std::fopen(session.logPath.c_str(), "rb");
+  if (!fp)
+    return;
+  if (std::fseek(fp, 0, SEEK_END) == 0) {
+    const long endPos = std::ftell(fp);
+    if (endPos > 0 && static_cast<std::uint64_t>(endPos) > session.logOffset) {
+      if (std::fseek(fp, static_cast<long>(session.logOffset), SEEK_SET) == 0) {
+        const std::size_t toRead =
+            static_cast<std::size_t>(endPos) -
+            static_cast<std::size_t>(session.logOffset);
+        std::string chunk(toRead, '\0');
+        const std::size_t got = std::fread(chunk.data(), 1, toRead, fp);
+        chunk.resize(got);
+        session.logOffset += static_cast<std::uint64_t>(got);
+        session.logText += chunk;
+        constexpr std::size_t kMaxLogBytes = 128 * 1024;
+        if (session.logText.size() > kMaxLogBytes) {
+          session.logText.erase(0, session.logText.size() - kMaxLogBytes);
+        }
+      }
+    }
+  }
+  std::fclose(fp);
+}
+
+void UnifiedLauncher::pollDetachedSessions(bool force) {
+  const std::uint64_t now = SDL_GetTicks();
+  if (!force && lastDetachedPollMs != 0 && (now - lastDetachedPollMs) < 250)
+    return;
+  lastDetachedPollMs = now;
+  for (auto &[path, session] : detachedSessions) {
+    tailSessionLog(session);
+    if (session.pid > 0 && KotonohaLauncherIsGameRunning(session.pid) == 0) {
+      const int exitedPid = session.pid;
+      tailSessionLog(session);
+      session.logText +=
+          "[Kotonoha] Game process " + std::to_string(exitedPid) + " exited.\n";
+      session.pid = 0;
+    }
+  }
 }
 
 void UnifiedLauncher::save() {

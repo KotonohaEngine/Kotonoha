@@ -95,7 +95,7 @@ ctest --test-dir build -R '^Kirikiri\.' -V
 `ctest --test-dir build -j8` completo: 214 testes, 97% aprovados; as 7 falhas
 são itens pré-existentes e não relacionados (3 testes sintéticos `Kotonoha.*` e
 4 testes `RealLive.Retail.*` "Not Run" cujos binários não existem neste build).
-`python3 tools/ValidateBuildMetadata.py`: 16 jogos CMake; 34 schemes Xcode
+`python3 tools/checks/ValidateBuildMetadata.py`: 16 jogos CMake; 34 schemes Xcode
 existentes; Xcode pending: none. `git diff --check`: limpo.
 
 [README do port](README.pt-BR.md) · [Todos os ports](../README.pt-BR.md)

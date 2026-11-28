@@ -10,6 +10,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Input;
+using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
@@ -67,7 +68,11 @@ public partial class MainWindow : Window
         var line = $"[{DateTime.Now:HH:mm:ss}] {message}";
         LogTextBox.Text += line + Environment.NewLine;
         if (game is not null)
+        {
             GameLogFor(game).AppendLine(line);
+            if (GamesList.SelectedItem is GameEntry selected && selected.Path == game.Path)
+                ShowGameLog(selected);
+        }
         StatusTextBlock.Text = message;
         try
         {
@@ -102,6 +107,7 @@ public partial class MainWindow : Window
                 ? log.ToString()
                 : $"Sem log de launch para {game.Title}.\n" +
                   "Selecione o jogo e clique em Launch game para gerar o log.";
+        GameLogTextBox.CaretIndex = GameLogTextBox.Text?.Length ?? 0;
     }
 
     private void ShowJson(string label, string json)
@@ -249,18 +255,40 @@ public partial class MainWindow : Window
             () => KotonohaLauncher.ScanRoots(roots, split, custom));
     }
 
+    private void UpdateLaunchButton(GameEntry? game)
+    {
+        if (game is not null && game.IsRunning)
+        {
+            LaunchGameButton.Content = game.RunningPid > 0
+                ? $"Fechar jogo (PID {game.RunningPid})"
+                : "Fechar jogo";
+            LaunchGameButton.Background = new Avalonia.Media.SolidColorBrush(
+                Avalonia.Media.Color.Parse("#8B2C3B"));
+        }
+        else
+        {
+            LaunchGameButton.Content = "Launch game";
+            LaunchGameButton.Background = new Avalonia.Media.SolidColorBrush(
+                Avalonia.Media.Color.Parse("#356635"));
+        }
+    }
+
     private void GamesList_SelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
         if (GamesList.SelectedItem is not GameEntry game)
         {
             ShowGameLog(null);
+            UpdateLaunchButton(null);
             return;
         }
         Log($"Jogo selecionado: {game.Title} | {game.EngineSlug} | " +
             $"{game.Path} (profile={game.SaveProfileId})");
-        LaunchStatusTextBlock.Text = "Selecionado: " + game.Title;
+        LaunchStatusTextBlock.Text = game.IsRunning
+            ? $"Aberto: {game.Title} (PID {game.RunningPid})"
+            : "Selecionado: " + game.Title;
         // Clicar em um jogo mostra o log do launch/engine daquele jogo.
         ShowGameLog(game);
+        UpdateLaunchButton(game);
 
         // Preenche a request com os valores vindos do JSON de scan.
         OverlayTextBox.Text = string.IsNullOrEmpty(game.AssetOverlayPath)
@@ -310,16 +338,14 @@ public partial class MainWindow : Window
         var running = _hosts.Values.FirstOrDefault(host => host.Game == game);
         if (running is not null)
         {
-            try
-            {
-                using var process = System.Diagnostics.Process.GetProcessById(running.Pid);
-                process.Kill(entireProcessTree: true);
-                LogFor(game, $"Encerrando jogo (PID {running.Pid})");
-            }
-            catch (ArgumentException) { }
+            KotonohaLauncher.TerminateGame(running.Pid);
+            TailHostLog(running);
+            LogFor(game, $"Encerrando jogo (PID {running.Pid})");
+            game.RunningPid = 0;
             game.IsRunning = false;
             _hosts.Remove(running.Pid);
-            LaunchStatusTextBlock.Text = "Game encerrado: " + game.Title;
+            LaunchStatusTextBlock.Text = "Game fechado: " + game.Title;
+            UpdateLaunchButton(game);
             return;
         }
         await LaunchOneAsync(game, false);
@@ -378,52 +404,55 @@ public partial class MainWindow : Window
         LaunchStatusTextBlock.Text = request.DryRun
             ? "Validando request..."
             : "Aguardando jogo... feche a janela para voltar...";
-        System.Diagnostics.Process? process = null;
+        int launchedPid = 0;
         try
         {
-            // O nucleo inicia o jogo em KotonohaGameHost; a UI nao bloqueia.
-            var logPath = Path.Combine(Path.GetTempPath(),
-                $"kotonoha-game-{Guid.NewGuid():N}.log");
-            File.WriteAllText(logPath, string.Empty);
-            Environment.SetEnvironmentVariable("KOTONOHA_DETACHED_LOG", logPath);
-            process = await Task.Run(
-                () => KotonohaLauncher.LaunchGameDetached(request));
-            bool ok = process is not null;
-            var result = JsonSerializer.Serialize(new
+            // O nucleo inicia o jogo em KotonohaGameHost e cria o log individual
+            // por jogo (retornado em "logPath"); a UI nao bloqueia e nao fecha.
+            var result = await Task.Run(
+                () => KotonohaLauncher.LaunchGameDetachedJson(request));
+            bool ok = false;
+            string logPath = "";
+            using (var doc = JsonDocument.Parse(result))
             {
-                ok,
-                pid = process?.Id ?? 0,
-                host = "core",
-                message = ok ? "Game started in a detached host"
-                             : "Detached host did not report a PID"
-            });
-            bool playable = ok;
-            if (ok && process is not null)
+                var root = doc.RootElement;
+                ok = root.TryGetProperty("ok", out var okProp) && okProp.GetBoolean();
+                if (root.TryGetProperty("pid", out var pidProp))
+                    launchedPid = pidProp.GetInt32();
+                if (root.TryGetProperty("logPath", out var lpProp) &&
+                    !string.IsNullOrWhiteSpace(lpProp.GetString()))
+                    logPath = lpProp.GetString()!;
+            }
+            if (string.IsNullOrWhiteSpace(logPath) && launchedPid > 0)
+                logPath = Path.Combine(Path.GetTempPath(), $"kotonoha-game-{launchedPid}.log");
+            bool playable = ok && launchedPid > 0;
+            if (playable)
             {
-                _hosts[process.Id] = new HostState
+                game.RunningPid = launchedPid;
+                _hosts[launchedPid] = new HostState
                 {
-                    Pid = process.Id, Game = game, LogPath = logPath
+                    Pid = launchedPid, Game = game, LogPath = logPath
                 };
                 if (_hostTimer is null)
                 {
                     _hostTimer = new DispatcherTimer
                     {
-                        Interval = TimeSpan.FromSeconds(1)
+                        Interval = TimeSpan.FromMilliseconds(300)
                     };
                     _hostTimer.Tick += (_, _) => PollHosts();
                     _hostTimer.Start();
                 }
             }
-            LogFor(game, $"Launch {(ok ? "OK  " : "ERRO")} {game.Title} " +
-                $"playable={playable} => {result}");
-            // JSON final (inclui "Game exited cleanly"/frames) entra no log do jogo.
+            LogFor(game, $"Launch {(playable ? "OK  " : "ERRO")} {game.Title} " +
+                $"pid={launchedPid} => {result}");
             LogFor(game, "RESULT " + result);
             ShowJson("LaunchGameDetached", result);
             GamesList.SelectedItem = game;
             GamesList.ScrollIntoView(game);
-            LaunchStatusTextBlock.Text = (ok ? "Launched OK: " : "Launch ERRO: ")
-                + game.Title + $" (playable={playable})";
-            if (!ok || result.Contains("\"dryRun\":true", StringComparison.Ordinal))
+            LaunchStatusTextBlock.Text = playable
+                ? $"Aberto: {game.Title} (PID {launchedPid})"
+                : "Launch ERRO: " + game.Title;
+            if (!playable || result.Contains("\"dryRun\":true", StringComparison.Ordinal))
             {
                 LogFor(game, "launch request validated; graphical launch requires SDL app" +
                     " (veja o JSON/request acima)");
@@ -437,10 +466,12 @@ public partial class MainWindow : Window
         }
         finally
         {
-            // Em caso de sucesso o evento Exited limpa o estado; aqui so'
-            // tratamos a falha de spawn.
-            if (process is null)
+            if (launchedPid <= 0)
+            {
+                game.RunningPid = 0;
                 game.IsRunning = false;
+            }
+            UpdateLaunchButton(GamesList.SelectedItem as GameEntry);
             ShowGameLog(game);
         }
     }
@@ -455,40 +486,39 @@ public partial class MainWindow : Window
         }
         foreach (var state in _hosts.Values.ToList())
         {
-            bool alive;
-            try
+            TailHostLog(state);
+            bool alive = KotonohaLauncher.IsGameRunning(state.Pid);
+            if (!alive)
             {
-                alive = !System.Diagnostics.Process.GetProcessById(state.Pid).HasExited;
-            }
-            catch (ArgumentException) { alive = false; }
-            var exitedInLog = false;
-            try
-            {
-                exitedInLog = File.Exists(state.LogPath) &&
-                    File.ReadAllText(state.LogPath)
-                        .Contains("[Kotonoha] game result:", StringComparison.Ordinal);
-            }
-            catch (IOException) { }
-            if (!alive || exitedInLog)
-            {
+                TailHostLog(state);
+                state.Game.RunningPid = 0;
                 state.Game.IsRunning = false;
                 LaunchStatusTextBlock.Text = "Game exited: " + state.Game.Title;
                 LogFor(state.Game, $"Game host {state.Pid} exited");
                 _hosts.Remove(state.Pid);
+                if (GamesList.SelectedItem is GameEntry selected && selected == state.Game)
+                    UpdateLaunchButton(selected);
             }
-            try
-            {
-                using var stream = new FileStream(state.LogPath, FileMode.Open,
-                    FileAccess.Read, FileShare.ReadWrite);
-                stream.Seek(state.Offset, SeekOrigin.Begin);
-                using var reader = new StreamReader(stream);
-                var text = reader.ReadToEnd();
-                state.Offset = stream.Position;
-                if (!string.IsNullOrEmpty(text))
-                    LogFor(state.Game, text.TrimEnd());
-            }
-            catch (IOException) { }
         }
+    }
+
+    private void TailHostLog(HostState state)
+    {
+        try
+        {
+            if (!File.Exists(state.LogPath)) return;
+            using var stream = new FileStream(state.LogPath, FileMode.Open,
+                FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            if (stream.Length <= state.Offset) return;
+            stream.Seek(state.Offset, SeekOrigin.Begin);
+            using var reader = new StreamReader(stream, System.Text.Encoding.UTF8,
+                detectEncodingFromByteOrderMarks: false);
+            var text = reader.ReadToEnd();
+            state.Offset = stream.Position;
+            if (!string.IsNullOrEmpty(text))
+                LogFor(state.Game, text.TrimEnd());
+        }
+        catch (IOException) { }
     }
 
     private void ClearRunning()
@@ -627,5 +657,26 @@ public partial class MainWindow : Window
     {
         LogTextBox.Text = string.Empty;
         Log("Log da UI limpo (arquivo em TMPLOG mantido).");
+    }
+
+    private async void CopyGameLog_Click(object? sender, RoutedEventArgs e)
+    {
+        var text = GameLogTextBox.Text;
+        if (string.IsNullOrEmpty(text)) return;
+        var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
+        if (clipboard is not null)
+        {
+            await clipboard.SetTextAsync(text);
+            StatusTextBlock.Text = "Log do jogo copiado para a área de transferência.";
+        }
+    }
+
+    private void ClearGameLog_Click(object? sender, RoutedEventArgs e)
+    {
+        if (GamesList.SelectedItem is GameEntry game)
+        {
+            _gameLogs.Remove(game.Path);
+            ShowGameLog(game);
+        }
     }
 }

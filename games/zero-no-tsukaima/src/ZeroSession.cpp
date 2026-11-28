@@ -122,7 +122,7 @@ ZeroSession::ZeroSession(
       if (!line.empty())
         read_.insert(line);
   }
-  SDL_SetWindowTitle(&engine_.GetWindow(), disc_->Source().EditionTitle());
+  engine_.setGameTitle(disc_->Source().EditionTitle());
   fontData_ =
       Kotonoha::FileResolver::loadFontMemory(engine_.GetSettings().fontPath);
   if (!fontData_.empty()) {

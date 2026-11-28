@@ -64,7 +64,7 @@ every Kotonoha implementation was **not fully established** by this audit.
 ## Material requiring provenance confirmation
 
 - Universal splash and platform icons are generated into `design/generated/` by
-  `tools/generate_brand_assets.py` from `design/tokens.json` (legacy generic
+  `tools/brand/generate_brand_assets.py` from `design/tokens.json` (legacy generic
   `assets/icon.*` binaries were removed). `assets/SPLASH.PNG` and
   `assets/SchoolDays.ico` are retained strictly as owner-authorized School Days
   port branding overrides and are not used for generic Kotonoha game ports.

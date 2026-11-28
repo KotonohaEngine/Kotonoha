@@ -4,7 +4,17 @@
     <Filter Include="Sources"><UniqueIdentifier>{329F11EB-B93C-8B95-7F95-4FABFA1A3A1A}</UniqueIdentifier></Filter>
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="$(RepoRoot)games\reallive\src\**\*.cpp"><Filter>Sources</Filter></ClCompile>
-    <ClCompile Include="$(RepoRoot)games\reallive\vendor\libreallive\*.cc"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)games\reallive\src\Config.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)games\reallive\src\Images.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)games\reallive\src\RealLiveRuntime.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)games\reallive\src\Script.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)games\reallive\src\System.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)games\reallive\src\Voice.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)games\reallive\vendor\libreallive\archive.cc"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)games\reallive\vendor\libreallive\bytecode.cc"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)games\reallive\vendor\libreallive\compression.cc"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)games\reallive\vendor\libreallive\expression.cc"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)games\reallive\vendor\libreallive\filemap.cc"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)games\reallive\vendor\libreallive\scenario.cc"><Filter>Sources</Filter></ClCompile>
   </ItemGroup>
 </Project>

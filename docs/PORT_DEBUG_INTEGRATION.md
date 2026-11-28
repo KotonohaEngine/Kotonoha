@@ -54,8 +54,8 @@ AssetProvider adapter.
 ## Validation
 
 ```sh
-python3 tools/check_debug_bridge.py
-python3 tools/check_port_debug_contracts.py
+python3 tools/checks/check_debug_bridge.py
+python3 tools/checks/check_port_debug_contracts.py
 g++ -std=c++17 -Wall -Wextra -Werror -Ilib/include \
     lib/tests/DebugAssetCatalogTests.cpp -o /tmp/kotonoha-debug-assets
 /tmp/kotonoha-debug-assets
@@ -70,6 +70,6 @@ voice streams may still be unsupported; listing an ID never implies a
 successful decode or working dubbing replacement.
 
 When adding a new game to `ProjectManifest.json`, update
-`tools/check_port_debug_contracts.py` with its Runtime adapter mapping.
+`tools/checks/check_port_debug_contracts.py` with its Runtime adapter mapping.
 The test intentionally fails if any registered game lacks a declared
 integration path.

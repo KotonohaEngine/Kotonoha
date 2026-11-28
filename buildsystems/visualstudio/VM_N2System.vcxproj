@@ -51,7 +51,19 @@
   <PropertyGroup Label="UserMacros" />
   <PropertyGroup><LanguageStandard>stdcpp17</LanguageStandard></PropertyGroup>
   <ItemGroup>
-    <ClCompile Include="$(RepoRoot)modules\vms\n2system\src\*.cpp" Exclude="$(RepoRoot)modules\vms\n2system\tests\**\*.cpp" />
+    <ClCompile Include="$(RepoRoot)modules\vms\n2system\src\AudioSystem.cpp" />
+    <ClCompile Include="$(RepoRoot)modules\vms\n2system\src\DebugCatalog.cpp" />
+    <ClCompile Include="$(RepoRoot)modules\vms\n2system\src\DialogueSystem.cpp" />
+    <ClCompile Include="$(RepoRoot)modules\vms\n2system\src\NsbScript.cpp" />
+    <ClCompile Include="$(RepoRoot)modules\vms\n2system\src\NsbSnapshot.cpp" />
+    <ClCompile Include="$(RepoRoot)modules\vms\n2system\src\NsbVm.cpp" />
+    <ClCompile Include="$(RepoRoot)modules\vms\n2system\src\SaveState.cpp" />
+    <ClCompile Include="$(RepoRoot)modules\vms\n2system\src\SaveStateJson.cpp" />
+    <ClCompile Include="$(RepoRoot)modules\vms\n2system\src\SceneGraph.cpp" />
+    <ClCompile Include="$(RepoRoot)modules\vms\n2system\src\ScriptExecutor.cpp" />
+    <ClCompile Include="$(RepoRoot)modules\vms\n2system\src\ScriptIndex.cpp" />
+    <ClCompile Include="$(RepoRoot)modules\vms\n2system\src\ScriptVm.cpp" />
+    <ClCompile Include="$(RepoRoot)modules\vms\n2system\src\VariableStore.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="KotonohaEngine.vcxproj">

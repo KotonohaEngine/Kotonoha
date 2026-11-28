@@ -373,6 +373,9 @@ struct MCPServer::State {
     const bool choiceVisible =
         choice->isActive() &&
         std::find(scenes.begin(), scenes.end(), choice) != scenes.end();
+    put(result.get(), "game_title", engine.gameTitle());
+    put(result.get(), "window_title", engine.windowTitle());
+    put(result.get(), "runtime_name", engine.GetRuntime().name);
     put(result.get(), "runtime_diagnostic", engine.GetRuntime().diagnostic());
     put(result.get(), "node_id", gameplay ? manager.getCurrentNodeId() : -1);
     put(result.get(), "node_name",

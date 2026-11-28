@@ -4,6 +4,7 @@
     <Filter Include="Sources"><UniqueIdentifier>{A7449880-F62C-2CC6-C5CF-6968EF69282B}</UniqueIdentifier></Filter>
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="$(RepoRoot)modules\formats\audio\adpcm\src\*.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)modules\formats\audio\adpcm\src\Adpcm.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)modules\formats\audio\adpcm\src\PackAudio.cpp"><Filter>Sources</Filter></ClCompile>
   </ItemGroup>
 </Project>

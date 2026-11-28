@@ -51,7 +51,8 @@
   <PropertyGroup Label="UserMacros" />
   <PropertyGroup><LanguageStandard>stdcpp17</LanguageStandard></PropertyGroup>
   <ItemGroup>
-    <ClCompile Include="$(RepoRoot)modules\vms\kag\src\*.cpp" Exclude="$(RepoRoot)modules\vms\kag\tests\**\*.cpp" />
+    <ClCompile Include="$(RepoRoot)modules\vms\kag\src\KagScript.cpp" />
+    <ClCompile Include="$(RepoRoot)modules\vms\kag\src\ScnRunner.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="KotonohaEngine.vcxproj">

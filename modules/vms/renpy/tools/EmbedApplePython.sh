@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Shared RenPy runtime: package the prepared CPython 3.15 standard library and
-# extension frameworks, following tools/PrepareApple.py in the repository.
+# extension frameworks, following tools/apple/PrepareApple.py in the repository.
 # The main Python.framework comes from the XCFramework in the Xcode Embed phase.
 set -euo pipefail
 
@@ -42,8 +42,8 @@ case "$platform" in
     [[ -f "${frameworks}/Python.framework/Python" ]] || {
       prepared="${repo}/out/deps/macOS-deps/Frameworks/Python.framework"
       if [[ ! -f "${prepared}/Python" ]]; then
-        [[ -f "${repo}/tools/PrepareApple.py" ]] || fatal 'tools/PrepareApple.py is missing'
-        /usr/bin/env python3 "${repo}/tools/PrepareApple.py" --platform macos
+        [[ -f "${repo}/tools/apple/PrepareApple.py" ]] || fatal 'tools/apple/PrepareApple.py is missing'
+        /usr/bin/env python3 "${repo}/tools/apple/PrepareApple.py" --platform macos
       fi
       [[ -f "${prepared}/Python" ]] || fatal "Compiled macOS Python.framework missing: $prepared"
       install_framework "$prepared"
@@ -54,7 +54,7 @@ case "$platform" in
     if [[ ! -f "$stdlib" ]]; then
       prepared="${repo}/out/deps/macOS-deps/Frameworks/Python.framework"
       if [[ ! -f "${prepared}/Versions/Current/lib/python3.15/encodings/__init__.py" ]]; then
-        /usr/bin/env python3 "${repo}/tools/PrepareApple.py" --platform macos
+        /usr/bin/env python3 "${repo}/tools/apple/PrepareApple.py" --platform macos
       fi
       [[ -f "${prepared}/Versions/Current/lib/python3.15/encodings/__init__.py" ]] ||
         fatal "Prepared macOS CPython 3.15 standard library is missing"
@@ -66,8 +66,8 @@ case "$platform" in
   iphoneos|iphonesimulator)
     prepared="${repo}/out/deps/iOS-deps/python/native/${platform}"
     if [[ ! -d "${prepared}/python/lib/python3.15" ]]; then
-      [[ -f "${repo}/tools/PrepareApple.py" ]] || fatal 'tools/PrepareApple.py is missing'
-      /usr/bin/env python3 "${repo}/tools/PrepareApple.py" --platform ios
+      [[ -f "${repo}/tools/apple/PrepareApple.py" ]] || fatal 'tools/apple/PrepareApple.py is missing'
+      /usr/bin/env python3 "${repo}/tools/apple/PrepareApple.py" --platform ios
     fi
     [[ -f "${prepared}/python/lib/python3.15/encodings/__init__.py" ]] || fatal "Prepared CPython 3.15 stdlib missing: $prepared"
     : "${UNLOCALIZED_RESOURCES_FOLDER_PATH:?Missing UNLOCALIZED_RESOURCES_FOLDER_PATH}"

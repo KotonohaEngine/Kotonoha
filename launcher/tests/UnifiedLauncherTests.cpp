@@ -12,6 +12,11 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <thread>
+
+#if !defined(_WIN32) && !defined(__ANDROID__) && !defined(__EMSCRIPTEN__)
+#include <unistd.h>
+#endif
 
 namespace {
 namespace fs = std::filesystem;
@@ -50,7 +55,7 @@ public:
 
 } // namespace
 
-int main() {
+int main(int, char **argv) {
   try {
     // 1. The hub links 13 engine families (16 identities), never the Example
     // demo.
@@ -330,6 +335,15 @@ int main() {
 
     // 4. Verify applyPerGameSaveIsolation updates KOTONOHA_USER_DATA_DIR and
     //    settingsPath to point inside the per-game profile.
+    {
+      Kotonoha::Filesystem::DetectedEngine discEngine;
+      discEngine.kind = EngineKind::Amagami;
+      discEngine.slug = "amagami";
+      const auto discEntry =
+          buildDiscoveredGameEntry("/Games/Amagami_PS2.iso", discEngine);
+      require(discEntry.title == "Amagami_PS2",
+              "Disc image entries should strip the .iso extension for display");
+    }
     Kotonoha::EngineOptions opts;
     opts.persistSettings = true;
     applyPerGameSaveIsolation(catalog.front(), opts, true, saveRoot.string());
@@ -355,6 +369,67 @@ int main() {
     require(KotonohaLauncherValidateRoute("", routeInfo, sizeof(routeInfo)) ==
                 1,
             "Empty route path should be accepted (uses default bundled route)");
+
+    // 6. Verify KotonohaLauncherIsGameRunning & detached per-game logPath
+    require(KotonohaLauncherIsGameRunning(0) == 0 &&
+                KotonohaLauncherIsGameRunning(-1) == 0,
+            "Invalid PIDs must report not running");
+#if !defined(_WIN32) && !defined(__ANDROID__) && !defined(__EMSCRIPTEN__)
+    require(KotonohaLauncherIsGameRunning(static_cast<int>(::getpid())) == 1,
+            "Current process PID must report running");
+    // When KotonohaGameHost is built next to this test binary, exercise an
+    // actual detached dry-run spawn, verify per-game logPath output is flushed,
+    // and verify KotonohaLauncherIsGameRunning reaps the exited child.
+    const fs::path hostPath = fs::path(argv[0]).parent_path() / "KotonohaGameHost";
+    if (fs::exists(hostPath)) {
+      KotonohaLauncherSetDetachedHost(hostPath.string().c_str());
+      ::unsetenv("KOTONOHA_DETACHED_LOG");
+      KotonohaGameLaunchRequest req{};
+      const std::string gamePathStr = catalog.front().path;
+      const std::string slugStr = catalog.front().engine.slug;
+      const std::string profileStr = catalog.front().saveProfileId;
+      req.gamePath = gamePathStr.c_str();
+      req.engineSlug = slugStr.c_str();
+      req.saveProfileId = profileStr.c_str();
+      req.splitSavesByGame = 1;
+      req.dryRun = 1;
+      char *detachedJson = KotonohaLauncherLaunchGameDetached(&req);
+      require(detachedJson != nullptr,
+              "KotonohaLauncherLaunchGameDetached returned null");
+      const std::string detachedStr(detachedJson);
+      KotonohaLauncherFreeString(detachedJson);
+      require(detachedStr.find("\"ok\":true") != std::string::npos,
+              "Detached dry-run spawn must succeed: " + detachedStr);
+      const auto pidPos = detachedStr.find("\"pid\":");
+      require(pidPos != std::string::npos, "Detached JSON must contain pid");
+      const int childPid = std::stoi(detachedStr.substr(pidPos + 6));
+      require(childPid > 0, "Detached child PID must be positive");
+      const auto logKey = detachedStr.find("\"logPath\":\"");
+      require(logKey != std::string::npos,
+              "Detached JSON must return per-game logPath: " + detachedStr);
+      const auto logEnd = detachedStr.find('"', logKey + 11);
+      const std::string logPath =
+          detachedStr.substr(logKey + 11, logEnd - (logKey + 11));
+      bool exited = false;
+      for (int attempt = 0; attempt < 50; ++attempt) {
+        if (KotonohaLauncherIsGameRunning(childPid) == 0) {
+          exited = true;
+          break;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+      }
+      require(exited,
+              "KotonohaLauncherIsGameRunning must detect exit and reap child");
+      std::ifstream logFile(logPath);
+      const std::string logContents((std::istreambuf_iterator<char>(logFile)),
+                                    std::istreambuf_iterator<char>());
+      require(logContents.find("[Kotonoha] game result:") != std::string::npos,
+              "Per-game detached log file must contain flushed output: " +
+                  logContents);
+      std::error_code ec;
+      fs::remove(logPath, ec);
+    }
+#endif
 
     std::cout << formatDiscoveredGamesReport(catalog, true);
     std::cout << "UnifiedLauncher & Per-Game Save Isolation tests passed\n";

@@ -94,4 +94,10 @@ public final class KotonohaLauncherBridge {
             String ktrfPath, String scriptsDir, String startScenario,
             String rendererBackend, String upscalerBackend,
             String upscalerPreset, String upscalerFactor, boolean dryRun);
+
+    /** Returns true while a detached game host PID is running (reaps zombies). */
+    public static native boolean nativeIsGameRunning(int pid);
+
+    /** Requests termination of a detached game host by PID. Returns JSON. */
+    public static native String nativeTerminateGame(int pid);
 }

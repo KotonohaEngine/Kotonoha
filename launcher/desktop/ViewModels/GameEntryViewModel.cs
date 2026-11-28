@@ -68,19 +68,48 @@ public sealed class GameEntryViewModel : ViewModelBase, IDisposable
         }
     }
 
+    private int _runningPid;
+    public int RunningPid
+    {
+        get => _runningPid;
+        set
+        {
+            if (SetProperty(ref _runningPid, value))
+                OnPropertyChanged(nameof(StatusText));
+        }
+    }
+
+    private string _gameLog = "";
+    public string GameLog
+    {
+        get => _gameLog;
+        set => SetProperty(ref _gameLog, value);
+    }
+
+    public void AppendLog(string chunk)
+    {
+        if (string.IsNullOrEmpty(chunk)) return;
+        var next = _gameLog + chunk;
+        if (next.Length > 64000)
+            next = next[^64000..];
+        GameLog = next;
+    }
+
     public string StatusText
     {
         get
         {
             var strings = Localization.Instance;
             return IsRunning
-                ? strings.Library + ": " + strings.Running
+                ? (RunningPid > 0
+                    ? $"({strings.Running} • PID {RunningPid})"
+                    : $"({strings.Running})")
                 : HasOverrides ? strings.Parameters.Replace("...", "") + " (Custom)" : strings.Ready;
         }
     }
 
     public string ActionLabel =>
-        IsRunning ? Localization.Instance.Stop : T("▶", "▶");
+        IsRunning ? Localization.Instance.Stop : Localization.Instance.Play;
 
     public string PathLabel => Localization.Instance.Path;
     public string SaveDirectoryLabel => Localization.Instance.SaveDirectory;
@@ -94,9 +123,16 @@ public sealed class GameEntryViewModel : ViewModelBase, IDisposable
 
     public void Stop()
     {
+        var pid = RunningPid;
         var process = RunningProcess;
         RunningProcess = null;
+        RunningPid = 0;
         IsRunning = false;
+        if (pid > 0)
+        {
+            try { Kotonoha.Launcher.KotonohaLauncher.TerminateGame(pid); }
+            catch { }
+        }
         if (process is null) return;
         try
         {

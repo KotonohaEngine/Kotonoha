@@ -9,7 +9,7 @@ on:
       - 'lib/src/filesystem/adapters/StreamAdapter.cpp'
       - 'lib/tests/AtomicFileTests.cpp'
       - 'games/school-days/**'
-      - 'tools/check_school_days_platform_io.py'
+      - 'tools/checks/check_school_days_platform_io.py'
       - '.github/workflows/shared-atomic-storage.yml'
   push:
     branches: [dev]
@@ -20,7 +20,7 @@ on:
       - 'lib/src/filesystem/adapters/StreamAdapter.cpp'
       - 'lib/tests/AtomicFileTests.cpp'
       - 'games/school-days/**'
-      - 'tools/check_school_days_platform_io.py'
+      - 'tools/checks/check_school_days_platform_io.py'
       - '.github/workflows/shared-atomic-storage.yml'
   workflow_dispatch:
 
@@ -30,7 +30,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Prevent OS I/O and launcher regressions
-        run: python3 tools/check_school_days_platform_io.py
+        run: python3 tools/checks/check_school_days_platform_io.py
 
   atomic-linux-macos:
     strategy:

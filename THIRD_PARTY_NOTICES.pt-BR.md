@@ -62,7 +62,7 @@ estabelecida** por esta auditoria.
 ## Material que requer confirmação de procedência
 
 - O splash universal e os ícones de plataforma são gerados em `design/generated/` por
-  `tools/generate_brand_assets.py` a partir de `design/tokens.json` (os antigos binários
+  `tools/brand/generate_brand_assets.py` a partir de `design/tokens.json` (os antigos binários
   genéricos `assets/icon.*` foram removidos). `assets/SPLASH.PNG` e `assets/SchoolDays.ico`
   são mantidos estritamente como overrides visuais autorizados pelo proprietário para o port
   School Days e não são aplicados aos demais ports do Kotonoha.

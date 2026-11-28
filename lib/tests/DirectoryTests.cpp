@@ -2,6 +2,7 @@
 #include <Kotonoha/core/AssetOverlay.hpp>
 #include <Kotonoha/core/AssetProvider.hpp>
 #include <Kotonoha/core/Settings.hpp>
+#include <Kotonoha/integrations/RichPresence.hpp>
 #include <SDL3/SDL.h>
 
 #include <algorithm>
@@ -254,6 +255,43 @@ void relocation(Fixture &fixture) {
   require(!fonts.count("OFL.txt") && !fonts.count("invalid.ttf"),
           "Licenses and invalid files are not registered as memory fonts");
 }
+void sharedPresencePreferenceIsolation(const fs::path &root) {
+  auto *env = SDL_GetEnvironment();
+  require(env != nullptr, "SDL environment is available");
+  const fs::path sharedRoot = root / "shared-user-data";
+  const fs::path isolatedProfile = root / "isolated-profile";
+  struct EnvGuard {
+    SDL_Environment *env;
+    ~EnvGuard() {
+      SDL_UnsetEnvironmentVariable(env, "KOTONOHA_SHARED_DATA_DIR");
+      SDL_UnsetEnvironmentVariable(env, "KOTONOHA_USER_DATA_DIR");
+    }
+  } guard{env};
+
+  SDL_SetEnvironmentVariable(env, "KOTONOHA_SHARED_DATA_DIR",
+                             sharedRoot.string().c_str(), true);
+  SDL_SetEnvironmentVariable(env, "KOTONOHA_USER_DATA_DIR",
+                             isolatedProfile.string().c_str(), true);
+
+  const auto sharedDocs = sharedDocumentsDirectory("me.hirameki.kotonoha");
+  const auto isolatedDocs = documentsDirectory("me.hirameki.kotonoha");
+  require(sharedDocs == sharedRoot / "Kotonoha" / "me.hirameki.kotonoha",
+          "Shared documents ignore per-game KOTONOHA_USER_DATA_DIR isolation");
+  require(isolatedDocs == isolatedProfile / "Kotonoha" / "me.hirameki.kotonoha",
+          "Per-game documents still honor KOTONOHA_USER_DATA_DIR");
+  require(!Integrations::richPresencePreferenceEnabled(),
+          "Missing shared Discord preference defaults to off");
+
+  Integrations::setRichPresencePreference(true);
+  require(Integrations::richPresencePreferenceEnabled(),
+          "Shared Discord preference stays visible under save isolation");
+  require(Integrations::richPresenceActive(),
+          "Active Discord preference reflects shared opt-in");
+
+  Integrations::setRichPresencePreference(false);
+  require(!Integrations::richPresencePreferenceEnabled(),
+          "Disabling shared Discord preference takes effect immediately");
+}
 } // namespace
 
 int main() {
@@ -263,6 +301,7 @@ int main() {
     layouts(fixture.root);
     legacyMigration(fixture.root);
     relocation(fixture);
+    sharedPresencePreferenceIsolation(fixture.root);
     std::cout << "Directory layouts, references and relocation passed\n";
     return 0;
   } catch (const std::exception &error) {

@@ -4,6 +4,6 @@
     <Filter Include="Sources"><UniqueIdentifier>{E7B1DAEF-908E-8F63-6ACA-F92887947694}</UniqueIdentifier></Filter>
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="$(RepoRoot)modules\formats\image\cz\src\*.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)modules\formats\image\cz\src\CzImage.cpp"><Filter>Sources</Filter></ClCompile>
   </ItemGroup>
 </Project>

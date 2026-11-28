@@ -51,7 +51,7 @@
   <PropertyGroup Label="UserMacros" />
   <PropertyGroup><LanguageStandard>stdcpp17</LanguageStandard></PropertyGroup>
   <ItemGroup>
-    <ClCompile Include="$(RepoRoot)modules\providers\ponscripter\src\*.cpp" Exclude="$(RepoRoot)modules\providers\ponscripter\tests\**\*.cpp" />
+    <ClCompile Include="$(RepoRoot)modules\providers\ponscripter\src\PonscripterAssets.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="KotonohaEngine.vcxproj">

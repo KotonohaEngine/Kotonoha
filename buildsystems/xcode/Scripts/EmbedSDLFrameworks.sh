@@ -131,22 +131,43 @@ if [[ -n "${vcpkg_lib}" && -d "${vcpkg_lib}" ]]; then
   done
   note "Embedded ${copied} dynamic vcpkg library dependency/ dependencies"
 fi
-# The launcher is the only app that ships the detached game host. Other game
-# bundles launch through the hub, so they do not need a second executable.
+# The launcher ships KotonohaGameHost inside KotonohaLauncherCore.framework
+# (copied by Xcode's native Embed KotonohaGameHost in Framework phase). On
+# incremental Xcode builds, Embed Frameworks can replace
+# KotonohaLauncherCore.framework while skipping the helper CopyFiles phase when
+# KotonohaGameHost itself did not recompile; re-stage it from BUILT_PRODUCTS_DIR
+# whenever missing or stale, keep the standard Helpers symlink, and re-sign.
 if [[ "${KOTONOHA_GAME_DIR:-}" == "launcher" ]]; then
-  host_source="${TARGET_BUILD_DIR}/KotonohaGameHost"
-  if [[ -f "${host_source}" ]]; then
-    host_dir="$(dirname "${TARGET_BUILD_DIR}/${EXECUTABLE_PATH}")"
-    mkdir -p "${host_dir}"
-    ditto "${host_source}" "${host_dir}/KotonohaGameHost"
+  core_fw="${framework_destination}/KotonohaLauncherCore.framework"
+  if [[ -d "${core_fw}/Versions/A" ]]; then
+    built_host="${BUILT_PRODUCTS_DIR}/KotonohaGameHost"
+    core_helper="${core_fw}/Versions/A/Helpers/KotonohaGameHost"
+    if [[ -f "${built_host}" ]]; then
+      if [[ ! -f "${core_helper}" || "${built_host}" -nt "${core_helper}" ]]; then
+        mkdir -p "${core_fw}/Versions/A/Helpers"
+        cp -f "${built_host}" "${core_helper}"
+        chmod +x "${core_helper}"
+      fi
+    fi
+    if [[ ! -f "${core_helper}" ]]; then
+      fatal "KotonohaGameHost missing inside ${core_fw}/Versions/A/Helpers (expected ${built_host})"
+    fi
+    stale_macos_host="$(dirname "${TARGET_BUILD_DIR}/${EXECUTABLE_PATH}")/KotonohaGameHost"
+    rm -f "${stale_macos_host}"
+    if [[ ! -L "${core_fw}/Helpers" && ! -e "${core_fw}/Helpers" ]]; then
+      ln -s "Versions/Current/Helpers" "${core_fw}/Helpers"
+    fi
     if [[ "${CODE_SIGNING_ALLOWED:-NO}" == "YES" ]]; then
       local_identity="${EXPANDED_CODE_SIGN_IDENTITY:-}"
       [[ -n "${local_identity}" ]] || local_identity='-'
       codesign --force --sign "${local_identity}" --timestamp=none \
-        "${host_dir}/KotonohaGameHost" ||
+        "${core_helper}" ||
         fatal "Could not sign embedded KotonohaGameHost"
+      codesign --force --sign "${local_identity}" --timestamp=none \
+        "${core_fw}" ||
+        fatal "Could not re-sign KotonohaLauncherCore.framework after embedding KotonohaGameHost"
     fi
-    note "Embedded KotonohaGameHost into the launcher app"
+    note "Verified KotonohaGameHost inside KotonohaLauncherCore.framework/Helpers"
   fi
 fi
 
@@ -154,7 +175,7 @@ fi
 # the bundle root (the location CFBundleIcons expects) without changing the
 # shared Info.plist. Never stage the design/ folder as a generic asset.
 if [[ "${PLATFORM_NAME:-}" == iphoneos || "${PLATFORM_NAME:-}" == iphonesimulator ]]; then
-  # The Xcode pre-action (tools/PrepareApple.py) generates the brand assets
+  # The Xcode pre-action (tools/apple/PrepareApple.py) generates the brand assets
   # once; only import the files the iOS bundle needs, and only copy the
   # splash when changed so repeated builds never stage it twice.
   brand="${repo}/design/generated"

@@ -2,7 +2,7 @@
 
 **English (US)** | [Português (Brasil)](README.pt-BR.md)
 
-This README and `tools/generate_brand_assets.py` are the permanent reference for the Kotonoha visual identity. Future changes must preserve the canonical K monogram coordinates and legibility; preview mockups are not build inputs.
+This README and `tools/brand/generate_brand_assets.py` are the permanent reference for the Kotonoha visual identity. Future changes must preserve the canonical K monogram coordinates and legibility; preview mockups are not build inputs.
 
 ## Invariant K Monogram
 
@@ -55,19 +55,19 @@ The `design/` folder is the single source of truth for Kotonoha brand assets. Th
 Generate all brand assets with:
 
 ```sh
-python3 tools/generate_brand_assets.py --kind all
+python3 tools/brand/generate_brand_assets.py --kind all
 ```
 
 For macOS Icon Composer (`.icon` export), generate the full-bleed `1024x1024` Apple PNG:
 
 ```sh
-python3 tools/generate_brand_assets.py --kind apple
+python3 tools/brand/generate_brand_assets.py --kind apple
 # -> design/generated/apple/AppIcon-1024.png
 ```
 
 Pass `--out <dir>` whenever running isolated tests or ad-hoc exports so tracked `design/generated/` files are not mutated.
 
-`--kind desktop` also emits the same full-bleed `1024x1024` PNG (`alpha=255` in all four corners, eliminating white corner halos on macOS). Files inside `design/generated/` are derived artifacts and must not be hand-edited. `design/tokens.json` stores the machine-readable token table, and `tools/generate_pwa_icons.py` defines the reference K geometry.
+`--kind desktop` also emits the same full-bleed `1024x1024` PNG (`alpha=255` in all four corners, eliminating white corner halos on macOS). Files inside `design/generated/` are derived artifacts and must not be hand-edited. `design/tokens.json` stores the machine-readable token table, and `tools/web/generate_pwa_icons.py` defines the reference K geometry.
 
 ## PWA and Packaging Notes
 

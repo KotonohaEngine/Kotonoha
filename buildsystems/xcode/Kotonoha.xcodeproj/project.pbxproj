@@ -7,39 +7,13 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		37FB4429924CE83B139070B7 /* RichPresence.cpp in Sources */ = {isa = PBXBuildFile; fileRef = B55FEFD0E27935F752B91119 /* RichPresence.cpp */; };
-		F8EADAEDF1CE96D7CA752FE1 /* DiscordUnix.cpp in Sources */ = {isa = PBXBuildFile; fileRef = D1C000000000000000000001 /* DiscordUnix.cpp */; };
-		7B2E2BE37CFA8C6A74A7E59F /* RichPresence.cpp in Sources */ = {isa = PBXBuildFile; fileRef = B55FEFD0E27935F752B91119 /* RichPresence.cpp */; };
-		7A4594B250A72F30E3A75CA1 /* NullPresence.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 279A29EC61457F4BDA33EE6C /* NullPresence.cpp */; };
-		F2F000000000000000000104 /* SchoolDaysAssetMount.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F2F000000000000000000001 /* SchoolDaysAssetMount.cpp */; };
-		F2F000000000000000000103 /* SchoolDaysAssetMount.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F2F000000000000000000001 /* SchoolDaysAssetMount.cpp */; };
-		F2F000000000000000000102 /* SchoolDaysAssetMount.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F2F000000000000000000001 /* SchoolDaysAssetMount.cpp */; };
-		F2F000000000000000000101 /* SchoolDaysAssetMount.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F2F000000000000000000001 /* SchoolDaysAssetMount.cpp */; };
-		F2E000000000000000000002 /* SchoolDaysRuntimePresence.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 2E3C944C1ECD2E2243DCFEC5 /* SchoolDaysRuntimePresence.cpp */; };
-		F2E000000000000000000001 /* SchoolDaysRuntimePresence.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 2E3C944C1ECD2E2243DCFEC5 /* SchoolDaysRuntimePresence.cpp */; };
-		F2D000000000000000000102 /* RichPresence.cpp in Sources */ = {isa = PBXBuildFile; fileRef = B55FEFD0E27935F752B91119 /* RichPresence.cpp */; };
-		F2D000000000000000000002 /* RichPresence.cpp in Sources */ = {isa = PBXBuildFile; fileRef = B55FEFD0E27935F752B91119 /* RichPresence.cpp */; };
-		F2C000000000000000000104 /* NullPresence.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 279A29EC61457F4BDA33EE6C /* NullPresence.cpp */; };
-		F2C000000000000000000101 /* SchoolDaysPresencePolicy.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 2D82F2DA9F3E164016ED8D03 /* SchoolDaysPresencePolicy.cpp */; };
-		F2C000000000000000000102 /* SchoolDaysPresencePreference.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 214CB1BFEC5AB7168B53A68B /* SchoolDaysPresencePreference.cpp */; };
-		F2C000000000000000000103 /* SchoolDaysDiscordPresence.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 0651FAE21E7E432CD89F4384 /* SchoolDaysDiscordPresence.cpp */; };
-		F2C000000000000000000001 /* SchoolDaysPresencePolicy.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 2D82F2DA9F3E164016ED8D03 /* SchoolDaysPresencePolicy.cpp */; };
-		F2C000000000000000000002 /* SchoolDaysPresencePreference.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 214CB1BFEC5AB7168B53A68B /* SchoolDaysPresencePreference.cpp */; };
-		F2C000000000000000000003 /* SchoolDaysDiscordPresence.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 0651FAE21E7E432CD89F4384 /* SchoolDaysDiscordPresence.cpp */; };
-		F2B000000000000000000108 /* SchoolDaysTranslationCoverage.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F2B000000000000000000008 /* SchoolDaysTranslationCoverage.cpp */; };
-		F2B000000000000000000107 /* SchoolDaysSaveProvenance.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F2B000000000000000000007 /* SchoolDaysSaveProvenance.cpp */; };
-		F2B000000000000000000106 /* SchoolDaysLxhPreference.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F2B000000000000000000006 /* SchoolDaysLxhPreference.cpp */; };
-		F2B000000000000000000105 /* SchoolDaysLauncherLocale.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F2B000000000000000000005 /* SchoolDaysLauncherLocale.cpp */; };
-		F2B000000000000000000104 /* SchoolDaysGpkIndex.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F2B000000000000000000004 /* SchoolDaysGpkIndex.cpp */; };
-		F2B000000000000000000103 /* SchoolDaysGpkArchive.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F2B000000000000000000003 /* SchoolDaysGpkArchive.cpp */; };
-		F2B000000000000000000102 /* SchoolDaysDisplayNarrativeMarkup.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F2B000000000000000000002 /* SchoolDaysDisplayNarrativeMarkup.cpp */; };
-		F2B000000000000000000101 /* SchoolDaysAssets.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F2B000000000000000000001 /* SchoolDaysAssets.cpp */; };
 		001D06FD0DBB1EFC6A22EB48 /* LucaSystemScript.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 6CEE45A84649AE37A49032B7 /* LucaSystemScript.cpp */; };
 		003F4534DA3A1B2D0F0B3F0F /* main.cpp in Sources */ = {isa = PBXBuildFile; fileRef = D9932D19AEFC21BCAB4F7360 /* main.cpp */; };
 		006067031992234D2BCCB4A0 /* GameMenu.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 01543A93C8494078A7ED03BB /* GameMenu.cpp */; };
 		0075B8162F6FF9773752004E /* SchoolDaysCmap.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 70350B0C081AF7299E279C76 /* SchoolDaysCmap.cpp */; };
 		009BD09355ED89AE2A71FAF3 /* KotonohaEngine.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 4A9582677B40D6ECCD2770E2 /* KotonohaEngine.framework */; };
 		00A38EF07C64C86C512A3120 /* Script.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 60D5B6274B9869891928D08D /* Script.cpp */; };
+		00A84D7790C292B992F8DBB4 /* StartupStage.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 02659DE8B6EE867EB1DF8BA6 /* StartupStage.cpp */; };
 		0101FB324A636DDD10CF304D /* SchoolDaysRetailConfigPolicy.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5591B8819718BEC4E78682AF /* SchoolDaysRetailConfigPolicy.cpp */; };
 		018F5AB54EEABD3053AF5631 /* Media.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 19112695FD55F58CBC83DE39 /* Media.cpp */; };
 		025EDF69E2843E2A89DA9586 /* SchoolDaysKtrfProfile.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A0BB04C014A9271AFB3B4364 /* SchoolDaysKtrfProfile.cpp */; };
@@ -64,6 +38,7 @@
 		07954AFCFA975D21E6A03E62 /* VNTextBox.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 4D3188B0A95062D67F93854C /* VNTextBox.cpp */; };
 		07AA955AAB5C65431861E77B /* SchoolDaysKtrfGameplayBridge.cpp in Sources */ = {isa = PBXBuildFile; fileRef = CA2D4B79E4E945CAE63D2610 /* SchoolDaysKtrfGameplayBridge.cpp */; };
 		07B0733D9325410C648A90F4 /* game-assets in Resources */ = {isa = PBXBuildFile; fileRef = 520B225442065EBAD6815C41 /* game-assets */; };
+		080F540815FA31C5E6C727AB /* StartupStage.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 02659DE8B6EE867EB1DF8BA6 /* StartupStage.cpp */; };
 		0813D203F572539202994EAD /* Game.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 58F9A200D3871F37F849750E /* Game.cpp */; };
 		081751EC29F939A54930BAF7 /* game-assets in Resources */ = {isa = PBXBuildFile; fileRef = 933456486A0DCFC48D1015CB /* game-assets */; };
 		0822F9FA01BD6E05DAF5D34B /* KotonohaEngine.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 4A9582677B40D6ECCD2770E2 /* KotonohaEngine.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
@@ -88,10 +63,10 @@
 		0BEAF5A2140DCC13CB18334F /* DiscImage.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 9BE4FE61A2DEA0B5468C0CA1 /* DiscImage.cpp */; };
 		0C154311C0F05632081BD6BD /* SchoolDaysSaveProfile.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 780A7ADC9019B8F33BE1D3E5 /* SchoolDaysSaveProfile.cpp */; };
 		0C3C85D5D3BFF8F76A0371BF /* SchoolDaysSaveProfile.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 780A7ADC9019B8F33BE1D3E5 /* SchoolDaysSaveProfile.cpp */; };
-		0C59429BD2B57D1BA72AB478 /* imgui.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 103E1C1B1A991352888811DC /* imgui.cpp */; };
 		0C649E04949598565AC5FC6E /* SchoolDaysPersistenceCodec.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F3E089F29CF0373043C48D52 /* SchoolDaysPersistenceCodec.cpp */; };
 		0C7C35C2F7E5CDE521E277A6 /* Scene.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 6C4FC97B6BFABD20E782D042 /* Scene.cpp */; };
 		0CC72DE4E67F1141090791B0 /* VitaCpk.cpp in Sources */ = {isa = PBXBuildFile; fileRef = C7C70000000000000000001E /* VitaCpk.cpp */; };
+		0CF181B9E0BE0CEA461EB03E /* DubbingOverlay.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 2EF2FF17DDC2EF7B54594909 /* DubbingOverlay.cpp */; };
 		0D19A1172E76837C509EBC36 /* assets in Resources */ = {isa = PBXBuildFile; fileRef = 8296A210E862BB77BA0DFFF8 /* assets */; };
 		0D3D89E619C39E058A0DB340 /* SaveSerializer.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 18D58932EC2483DD04214A21 /* SaveSerializer.cpp */; };
 		0D44326F6EB577A66F6FAFE8 /* SummerAssets.cpp in Sources */ = {isa = PBXBuildFile; fileRef = AC4B76E74D4407182235347D /* SummerAssets.cpp */; };
@@ -104,6 +79,7 @@
 		0E32C38DC7F96A26E90293BC /* ArtemisVm.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 38261586909F755BA397E538 /* ArtemisVm.cpp */; };
 		0E56E9F325BB0880BB243580 /* PonscripterTypes.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 1E68409B2FB7E5B8920D7856 /* PonscripterTypes.cpp */; };
 		0E6C791D692C0E7A0581592C /* Display.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 4DA44EA779EF5ED5B0159EB0 /* Display.cpp */; };
+		0EA4772245595C64D3FFA85F /* SchoolDaysPresencePolicy.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 2D82F2DA9F3E164016ED8D03 /* SchoolDaysPresencePolicy.cpp */; };
 		0F1E16D454F93F6D90D01CA1 /* SaveState.cpp in Sources */ = {isa = PBXBuildFile; fileRef = C8048E50DB6AEBB3E39E5A74 /* SaveState.cpp */; };
 		0F439592D36CC34B270D2348 /* KirikiriRuntime.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 21399AF4EDC475966F00B67C /* KirikiriRuntime.cpp */; };
 		0F810339230E420D858AAD37 /* Session.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E9FC32439DA5680D8113B0C /* Session.cpp */; };
@@ -156,6 +132,7 @@
 		1F0B4729F64694C82A2EC0A5 /* KotonohaEngine.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 03728BEA8C79EFB39BEF2440 /* KotonohaEngine.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		1F6D1237B54F4C2AF9FDEEBE /* SnowSession.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 27BCE616C3E92D664BB9EFDB /* SnowSession.cpp */; };
 		2018795A730FA3D6DBE07B5E /* PmailTextBox.cpp in Sources */ = {isa = PBXBuildFile; fileRef = BA1A2231F5DE9908D1FFD3EB /* PmailTextBox.cpp */; };
+		201CF55245A2F2059AF8955B /* SchoolDaysPresencePolicy.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 2D82F2DA9F3E164016ED8D03 /* SchoolDaysPresencePolicy.cpp */; };
 		2023C02A5E963FC552B4D45A /* KotonohaEngine.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 03728BEA8C79EFB39BEF2440 /* KotonohaEngine.framework */; };
 		2054D22663205373DF075062 /* VitaGraphics.cpp in Sources */ = {isa = PBXBuildFile; fileRef = C7C700000000000000000022 /* VitaGraphics.cpp */; };
 		20BD8546E070BC412B868E10 /* ScriptVm.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A039740292658EB792C886C9 /* ScriptVm.cpp */; };
@@ -168,6 +145,7 @@
 		227AB298B00864CA229BF98F /* Runtime.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 187CC833D963E02878C79311 /* Runtime.cpp */; };
 		22C2BB0649B5F57BE0B77D1C /* UI.cpp in Sources */ = {isa = PBXBuildFile; fileRef = CAF48EF950A800145272C8C0 /* UI.cpp */; };
 		22C50124F2A956E969A4568C /* PmailComponents.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 10AD1DF9A3EA1A0FF604E678 /* PmailComponents.cpp */; };
+		22DA4F39042EF1D0A605707F /* SchoolDaysPresencePreference.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 214CB1BFEC5AB7168B53A68B /* SchoolDaysPresencePreference.cpp */; };
 		22E688ECB053D46FA9DA3ED3 /* N2Runtime.cpp in Sources */ = {isa = PBXBuildFile; fileRef = EF37725F3CC934BDF93D8B09 /* N2Runtime.cpp */; };
 		2303B6012F2C05B0F53C2434 /* Display.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 4DA44EA779EF5ED5B0159EB0 /* Display.cpp */; };
 		2341F5D9F677F0802AF749C1 /* Media.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 19112695FD55F58CBC83DE39 /* Media.cpp */; };
@@ -176,7 +154,6 @@
 		23E68FFBE5EABDECFD1BD8E0 /* SchoolDaysSaveMetadata.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 31DB4FD263CB2B7E0A026B54 /* SchoolDaysSaveMetadata.cpp */; };
 		2407FD498E01EF2F4EA7FB38 /* SchoolDaysRetailConfigPolicy.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5591B8819718BEC4E78682AF /* SchoolDaysRetailConfigPolicy.cpp */; };
 		2436BDC872BBDD8107F3B571 /* PonscripterVm.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 4DA71E6C6B0DC29DAA0C1AAA /* PonscripterVm.cpp */; };
-		2453BFBB3B3471197036F076 /* imgui_impl_sdl3.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 6576FD8B6C0C14B6BD6C4403 /* imgui_impl_sdl3.cpp */; };
 		24D56E9EC30F05010E4B7569 /* SchoolDaysSaveMetadataState.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 0889A624989F7E3085C489DC /* SchoolDaysSaveMetadataState.cpp */; };
 		25066437656932664120A4C2 /* VNTextBox.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 4D3188B0A95062D67F93854C /* VNTextBox.cpp */; };
 		25286771D728A8F489DDFF19 /* LargePonPonVm.cpp in Sources */ = {isa = PBXBuildFile; fileRef = CF118C84F3AA495CD78BBE9D /* LargePonPonVm.cpp */; };
@@ -233,7 +210,9 @@
 		2F3FE8E81D863CCCF7457153 /* PmailComponents.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 10AD1DF9A3EA1A0FF604E678 /* PmailComponents.cpp */; };
 		2FE2277D88C46CFD3A020D23 /* PmailAssets.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A22FC35904554B40EEB8BF84 /* PmailAssets.cpp */; };
 		2FEEC71A60E6C9AC576E958A /* SnowLauncher.cpp in Sources */ = {isa = PBXBuildFile; fileRef = CDA95F2216A98537A0054444 /* SnowLauncher.cpp */; };
+		3019480E18F79CC5C79C5230 /* DubbingOverlay.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 2EF2FF17DDC2EF7B54594909 /* DubbingOverlay.cpp */; };
 		301BEC48E6E02CF3D12CA22E /* Python-macOS.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = 7A99BDAEF7E3EDA577E9E91D /* Python-macOS.xcframework */; };
+		306BEF5A17245620E8D68E86 /* SchoolDaysDiscordPresence.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 0651FAE21E7E432CD89F4384 /* SchoolDaysDiscordPresence.cpp */; };
 		30D3C9DAE1C6D2C3DEEB0466 /* SchoolDaysSaveStorage.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5CA619DF85A2D64DC71181D0 /* SchoolDaysSaveStorage.cpp */; };
 		31323AFE207FBB2DB01A98EB /* SchoolDaysFontData.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5896982C3DAB54827C102C60 /* SchoolDaysFontData.cpp */; };
 		31D224852816FC8C3A7F9B6B /* PmailTitleMenu.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 3D1D2B56AF4EAA3118FF3A1D /* PmailTitleMenu.cpp */; };
@@ -267,6 +246,7 @@
 		376CDE23323ADBD917C238D0 /* TimelineParser.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 7844705E0B00AF60488FA150 /* TimelineParser.cpp */; };
 		378DADB8D642E3BC50797BBE /* AssetProvider.cpp in Sources */ = {isa = PBXBuildFile; fileRef = C68346DF0F4C502F914FB431 /* AssetProvider.cpp */; };
 		37B7039E1E7C8549774ED9FF /* Clock.cpp in Sources */ = {isa = PBXBuildFile; fileRef = EA012E1118407A93D2729088 /* Clock.cpp */; };
+		37FB4429924CE83B139070B7 /* RichPresence.cpp in Sources */ = {isa = PBXBuildFile; fileRef = B55FEFD0E27935F752B91119 /* RichPresence.cpp */; };
 		382A157AAA8702330DB9AC01 /* PackAnimation.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F20000000000000000000002 /* PackAnimation.cpp */; };
 		384728E3BA93E0BE8DE48F52 /* assets in Resources */ = {isa = PBXBuildFile; fileRef = 8296A210E862BB77BA0DFFF8 /* assets */; };
 		388EDCE1FD7695F1414A02CF /* Smfd.cpp in Sources */ = {isa = PBXBuildFile; fileRef = AA5500000000000000000002 /* Smfd.cpp */; };
@@ -312,12 +292,6 @@
 		4332F5A89D1EAFBE1B815ABB /* SchoolDaysCmap.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 70350B0C081AF7299E279C76 /* SchoolDaysCmap.cpp */; };
 		43579D17B2A69B5F888C4ED0 /* SchoolDaysRetailConfigPolicy.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5591B8819718BEC4E78682AF /* SchoolDaysRetailConfigPolicy.cpp */; };
 		4364CDC290D180F803B90DD5 /* Catalog.cpp in Sources */ = {isa = PBXBuildFile; fileRef = B5D6FE67ABAF25925E010354 /* Catalog.cpp */; };
-		6688CE99EFF3BEF2F3DE340D /* SchoolDaysDiscordPresence.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 0651FAE21E7E432CD89F4384 /* SchoolDaysDiscordPresence.cpp */; };
-		ACA353B43313FF6C91A71B34 /* SchoolDaysPresencePreference.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 214CB1BFEC5AB7168B53A68B /* SchoolDaysPresencePreference.cpp */; };
-		0EA4772245595C64D3FFA85F /* SchoolDaysPresencePolicy.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 2D82F2DA9F3E164016ED8D03 /* SchoolDaysPresencePolicy.cpp */; };
-		E295F4CE1CD91B5A5992441E /* SchoolDaysRuntimePresence.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 2E3C944C1ECD2E2243DCFEC5 /* SchoolDaysRuntimePresence.cpp */; };
-		49CC482463BB1D404191461B /* RichPresence.cpp in Sources */ = {isa = PBXBuildFile; fileRef = B55FEFD0E27935F752B91119 /* RichPresence.cpp */; };
-		6426D32ADFC5EE674619A892 /* NullPresence.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 279A29EC61457F4BDA33EE6C /* NullPresence.cpp */; };
 		43B41D7390F1389516092E63 /* main.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 2BCDD65DDEFCFD0B2650E483 /* main.cpp */; };
 		43DF1DC8E74EE3EE4626B2F1 /* SchoolDaysSubtitleTypography.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 3B00210150B5407CBD46C59A /* SchoolDaysSubtitleTypography.cpp */; };
 		44317D469FC8A2AA4136038B /* ImoutoScript.cpp in Sources */ = {isa = PBXBuildFile; fileRef = BF76092AA05281FD2588DF35 /* ImoutoScript.cpp */; };
@@ -338,18 +312,21 @@
 		46D6985810BE21391BAD8D37 /* DdlcLauncher.cpp in Sources */ = {isa = PBXBuildFile; fileRef = C15343D0644A446E927EF7E0 /* DdlcLauncher.cpp */; };
 		46EA32ED325A817580A819AE /* PmailAssets.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A22FC35904554B40EEB8BF84 /* PmailAssets.cpp */; };
 		47100CD435C05A552B1104D3 /* KotonohaLauncherCore.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 822A0327CAD17AE7FBBF2FB2 /* KotonohaLauncherCore.framework */; };
-		47165DEC757E003ACDD017F6 /* imgui_draw.cpp in Sources */ = {isa = PBXBuildFile; fileRef = CD147B8DCD5C1DB9C4C6545E /* imgui_draw.cpp */; };
 		471BCB7FEA1565BF94446DA0 /* PmailPack.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 398635A8C71257F8CFD5A4DA /* PmailPack.cpp */; };
+		4800CD1A0F722DC20AE1ADDD /* SchoolDaysPresencePreference.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 214CB1BFEC5AB7168B53A68B /* SchoolDaysPresencePreference.cpp */; };
 		48A36C3525C3E8831D6E0FA8 /* KagScript.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 514EC6ADE8BF32609E55E456 /* KagScript.cpp */; };
 		490A7EC07227968925FA5AD5 /* Ors.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 69E85125B2EC7568FC019582 /* Ors.cpp */; };
 		493267AB5A0B0891CD58882E /* LargePonPonCodecs.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 9B1FAE38311087744DC53F36 /* LargePonPonCodecs.cpp */; };
 		49415D340B9585F989476EB0 /* KotonohaEngine.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 4A9582677B40D6ECCD2770E2 /* KotonohaEngine.framework */; };
+		49CC482463BB1D404191461B /* RichPresence.cpp in Sources */ = {isa = PBXBuildFile; fileRef = B55FEFD0E27935F752B91119 /* RichPresence.cpp */; };
 		4A1EAB729926CE963AE0E9D0 /* DebugOverlay.cpp in Sources */ = {isa = PBXBuildFile; fileRef = D31A702A792A5505E0A79948 /* DebugOverlay.cpp */; };
 		4A384935622AB6460AF5C412 /* SchoolDaysTitleModel.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 9DF50A6E55898419DBE03DF9 /* SchoolDaysTitleModel.cpp */; };
 		4AF18DD3CA7E27C300A0B50A /* SchoolDaysReplayModel.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 268A2F47C9EAEB16EDAA405D /* SchoolDaysReplayModel.cpp */; };
 		4AFFFF32E92276437AB7949A /* assets in Resources */ = {isa = PBXBuildFile; fileRef = 8296A210E862BB77BA0DFFF8 /* assets */; };
+		4B0BC76DA438F5A755FEDCC4 /* SchoolDaysDiscordPresence.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 0651FAE21E7E432CD89F4384 /* SchoolDaysDiscordPresence.cpp */; };
 		4B0F4FF468CA8B3033001DD9 /* main.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F000ECDE541D4B98EDB011F4 /* main.cpp */; };
 		4B218F02D9F7C2261CDD3249 /* Ps2Tim2.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 823AECB09BB754F38EE2E3F6 /* Ps2Tim2.cpp */; };
+		4B50F3746E670DE76BC4CC01 /* SchoolDaysRuntimePresence.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 2E3C944C1ECD2E2243DCFEC5 /* SchoolDaysRuntimePresence.cpp */; };
 		4B806A0DEE338E97475DE5A6 /* assets in Resources */ = {isa = PBXBuildFile; fileRef = 8296A210E862BB77BA0DFFF8 /* assets */; };
 		4B962571DF6AFDE6BB60414B /* PresentedFrame.cpp in Sources */ = {isa = PBXBuildFile; fileRef = BECA37F407A19BDF0265EBC3 /* PresentedFrame.cpp */; };
 		4BBFA9E77E00B8E6CAACCF80 /* ChoiceQuestionScene.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 95B0FC8ABDE10AAFBC564358 /* ChoiceQuestionScene.cpp */; };
@@ -466,6 +443,7 @@
 		639C77629E0935CF4A092DC7 /* SchoolDaysMenuBarPresenter.cpp in Sources */ = {isa = PBXBuildFile; fileRef = FF43CE57F88486C6645207F5 /* SchoolDaysMenuBarPresenter.cpp */; };
 		63A93B9EFBB4F410BB78F3A4 /* Replay.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 59EDD75E548BEEB417C71E02 /* Replay.cpp */; };
 		640B9F931EFD3E9058D174C4 /* SceneGraph.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 2A3CD07849C395B9908654AE /* SceneGraph.cpp */; };
+		6426D32ADFC5EE674619A892 /* NullPresence.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 279A29EC61457F4BDA33EE6C /* NullPresence.cpp */; };
 		649241578AF6DC31196C43B4 /* Session.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E9FC32439DA5680D8113B0C /* Session.cpp */; };
 		64B53D188E48F011EC137CEF /* PonscripterAssets.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 02244B9FBB75E4DC31E5ECB0 /* PonscripterAssets.cpp */; };
 		64CAE753A38D9DE5B59CDFCE /* Vm.cpp in Sources */ = {isa = PBXBuildFile; fileRef = E94739250EC5458B6C11E2B1 /* Vm.cpp */; };
@@ -474,6 +452,7 @@
 		658787D50390AA6D012BA130 /* KotonohaLauncherCore.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 3BAEAB838DE491EFDC616B11 /* KotonohaLauncherCore.framework */; };
 		65FD5F11EABD1EC97B248DF6 /* Python-iOS.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = 22958217A619E67794485CB5 /* Python-iOS.xcframework */; };
 		663ACE3F1C649B05B8EBEE84 /* Python.cpp in Sources */ = {isa = PBXBuildFile; fileRef = FC2BC0CC5C1C4CDAE4E355A5 /* Python.cpp */; };
+		6688CE99EFF3BEF2F3DE340D /* SchoolDaysDiscordPresence.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 0651FAE21E7E432CD89F4384 /* SchoolDaysDiscordPresence.cpp */; };
 		6702A43A1E9AA4448A164BEC /* SchoolDaysEndBackgroundResolver.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 8C9468B2F50950EA58F77F77 /* SchoolDaysEndBackgroundResolver.cpp */; };
 		6703CAC770EB1D88227681C1 /* TextureAlpha.cpp in Sources */ = {isa = PBXBuildFile; fileRef = CCB3836321FF404DEC3F2554 /* TextureAlpha.cpp */; };
 		671CE6B3C1A70CBB5D7EE367 /* main.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 0D0C1CB68431A438687040FB /* main.cpp */; };
@@ -563,17 +542,21 @@
 		7966441DEFDD3CEBD9F9BDC3 /* SchoolDaysReplayScriptOracle.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F0F4CCEBB9B31A0A778B9994 /* SchoolDaysReplayScriptOracle.cpp */; };
 		7983FACC7700FD08F40E2DD4 /* Campaign.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 2BC48D9E2880CEA0BF73F649 /* Campaign.cpp */; };
 		798DD42F39B27B5CDE0365A7 /* AndroidDisplay.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 18A81A34E8C7B94A1F557290 /* AndroidDisplay.cpp */; };
+		79B021011846D42449A0333A /* RichPresence.cpp in Sources */ = {isa = PBXBuildFile; fileRef = B55FEFD0E27935F752B91119 /* RichPresence.cpp */; };
 		79CD16D5E96ADD854656F605 /* SchoolDaysExitViewRenderPlan.cpp in Sources */ = {isa = PBXBuildFile; fileRef = C69AF4FF207AB433644FC3C5 /* SchoolDaysExitViewRenderPlan.cpp */; };
 		7A0E2C8A88B633C062E56670 /* MPVCompatibleUpscaler.cpp in Sources */ = {isa = PBXBuildFile; fileRef = FE63135BA17021209CA24FFB /* MPVCompatibleUpscaler.cpp */; };
+		7A4594B250A72F30E3A75CA1 /* NullPresence.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 279A29EC61457F4BDA33EE6C /* NullPresence.cpp */; };
 		7A4D336610A4093EF2F447AA /* KotonohaEngine.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 03728BEA8C79EFB39BEF2440 /* KotonohaEngine.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		7AA5757FFE9374AA7FA868EF /* Replay.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 59EDD75E548BEEB417C71E02 /* Replay.cpp */; };
 		7AB3155A8996D6BE6F7EA753 /* ZeroLauncher.cpp in Sources */ = {isa = PBXBuildFile; fileRef = BEB4A5936E2DA9ED50D85D1C /* ZeroLauncher.cpp */; };
 		7AC5A18401A3EF09D8587F09 /* Frontend.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 49C06E159552485B927062F8 /* Frontend.cpp */; };
 		7AE9469181F3BB127AAB17F8 /* filemap.cc in Sources */ = {isa = PBXBuildFile; fileRef = ED4EFA6784E9327D825AC454 /* filemap.cc */; };
+		7B2E2BE37CFA8C6A74A7E59F /* RichPresence.cpp in Sources */ = {isa = PBXBuildFile; fileRef = B55FEFD0E27935F752B91119 /* RichPresence.cpp */; };
 		7B491842C7108BD868346869 /* assets in Resources */ = {isa = PBXBuildFile; fileRef = 8296A210E862BB77BA0DFFF8 /* assets */; };
 		7B5A47D5D9652FC332D4A968 /* SnowAssets.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 44878821F495891FD2362550 /* SnowAssets.cpp */; };
 		7B9C3A40765901EAED0DB465 /* Lz.cpp in Sources */ = {isa = PBXBuildFile; fileRef = D723EA7A17B9706EC59D043A /* Lz.cpp */; };
 		7BF1AC1227A4C2E3FCB62143 /* MeoAudio.cpp in Sources */ = {isa = PBXBuildFile; fileRef = CE0187A630B160B400A74244 /* MeoAudio.cpp */; };
+		7C1C60669824D0D6D1659C03 /* SchoolDaysRuntimePresence.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 2E3C944C1ECD2E2243DCFEC5 /* SchoolDaysRuntimePresence.cpp */; };
 		7C617C2B1E73FC076C4B59BB /* filemap.cc in Sources */ = {isa = PBXBuildFile; fileRef = ED4EFA6784E9327D825AC454 /* filemap.cc */; };
 		7C7B94C2DB0CF2898E4BE990 /* SchoolDaysHistory.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F0B2149FF23014807BCA7B58 /* SchoolDaysHistory.cpp */; };
 		7C9C83E76F28D8424DAC5906 /* ScriptIndex.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F7684BA2CC0FEC25FB9CE283 /* ScriptIndex.cpp */; };
@@ -633,6 +616,7 @@
 		8C37767ED7B70352FAF17875 /* KotonohaLauncherCore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7398ACF23A3F5278E163D886 /* KotonohaLauncherCore.swift */; };
 		8CABE9DD774EB76884C412AF /* Voice.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 60FF7E28B850F9BF1AE57DC2 /* Voice.cpp */; };
 		8D167A7D37AE2A3610DC0A3A /* Source.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 940698E23CA94DA1B92F0074 /* Source.cpp */; };
+		8DB01CBA3C007AA6FB489BF6 /* SchoolDaysRuntimePresence.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 2E3C944C1ECD2E2243DCFEC5 /* SchoolDaysRuntimePresence.cpp */; };
 		8DF9F3A9B0992E07E5A9529D /* ZeroSession.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 4472A9E75D52E9DCED7B74D4 /* ZeroSession.cpp */; };
 		8E023593DB70E92DF94C303F /* Python-iOS.xcframework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 22958217A619E67794485CB5 /* Python-iOS.xcframework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		8E74E477C2FF35213C16989E /* SchoolDaysConfigStorage.cpp in Sources */ = {isa = PBXBuildFile; fileRef = EEEE40FBDD2849CBAEEEE378 /* SchoolDaysConfigStorage.cpp */; };
@@ -667,7 +651,6 @@
 		938B7AC1EE5913576E18E03B /* Upscaler.cpp in Sources */ = {isa = PBXBuildFile; fileRef = E2B226AECE46EF3EACBEB799 /* Upscaler.cpp */; };
 		94081BE1E0F9BE5CB1C7C94C /* PonscripterRuntime.cpp in Sources */ = {isa = PBXBuildFile; fileRef = AFF3E2A6496DED8FA9ACD68D /* PonscripterRuntime.cpp */; };
 		944D8937A0125B994947C6C6 /* GameMenu.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 01543A93C8494078A7ED03BB /* GameMenu.cpp */; };
-		947490FAA5E5B1E35DD1138D /* imgui_impl_sdlrenderer3.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 11BE528C7D3C993BD9029E17 /* imgui_impl_sdlrenderer3.cpp */; };
 		94CE8673F165CE5D1D73ADD1 /* TextFormatter.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 2546EE42B786DD73AB620B7E /* TextFormatter.cpp */; };
 		94D808D0984BD35ECC265540 /* Lexer.cpp in Sources */ = {isa = PBXBuildFile; fileRef = BB015B091994938C4CCCECA9 /* Lexer.cpp */; };
 		95177050F87E726900B2FA5F /* Archive.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 3E6AB84CE0219CD8D488E0F1 /* Archive.cpp */; };
@@ -683,6 +666,7 @@
 		96A28766EE11EAC5D9E5C884 /* KirikiriAssets.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 59F397CB2CDBECCF07A600C2 /* KirikiriAssets.cpp */; };
 		96C159F5FF28F5CBD600C21E /* SchoolDaysCmap.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 70350B0C081AF7299E279C76 /* SchoolDaysCmap.cpp */; };
 		96C1A78EEFDDA3C713E246A5 /* CzImage.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 196840683DC0B0DF058B04D6 /* CzImage.cpp */; };
+		96C45F68857B9BAE513BC24D /* SchoolDaysPresencePolicy.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 2D82F2DA9F3E164016ED8D03 /* SchoolDaysPresencePolicy.cpp */; };
 		971815032ED8DE73169C1E61 /* N2Runtime.cpp in Sources */ = {isa = PBXBuildFile; fileRef = EF37725F3CC934BDF93D8B09 /* N2Runtime.cpp */; };
 		972A36126EC277E9AE6F0346 /* assets in Resources */ = {isa = PBXBuildFile; fileRef = 8296A210E862BB77BA0DFFF8 /* assets */; };
 		9754C6A978A81628FAFA169E /* game-assets in Resources */ = {isa = PBXBuildFile; fileRef = B6E17E938090A37BA118FBBC /* game-assets */; };
@@ -747,6 +731,7 @@
 		A1AC00000000000000000001 /* KotonohaMacLauncherView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1AC00000000000000000011 /* KotonohaMacLauncherView.swift */; };
 		A1AC00000000000000000002 /* KotonohaMacLauncherHost.mm in Sources */ = {isa = PBXBuildFile; fileRef = A1AC00000000000000000012 /* KotonohaMacLauncherHost.mm */; };
 		A1AC00000000000000000003 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A1AC00000000000000000015 /* Assets.xcassets */; };
+		A1C714F2D16DA5183C979CB0 /* NullPresence.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 279A29EC61457F4BDA33EE6C /* NullPresence.cpp */; };
 		A1CF89CD77D78A2743E48C92 /* ScriptVm.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A039740292658EB792C886C9 /* ScriptVm.cpp */; };
 		A1DC46FFAD31A0EBC955B124 /* GcPack.cpp in Sources */ = {isa = PBXBuildFile; fileRef = ABB4CA81D50B8F5EDE127C05 /* GcPack.cpp */; };
 		A20D7B73C4B8E2D25505FFED /* SchoolDaysTitleModel.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 9DF50A6E55898419DBE03DF9 /* SchoolDaysTitleModel.cpp */; };
@@ -836,11 +821,13 @@
 		AB243D6EBEC1BA27450D81A7 /* game-assets in Resources */ = {isa = PBXBuildFile; fileRef = A7C14AC64EDF57AAA9F2134E /* game-assets */; };
 		AB469736F4EEB7B8EACD14D7 /* SchoolDaysSaveLoadModel.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 71A9BEB3F5D3A20614522643 /* SchoolDaysSaveLoadModel.cpp */; };
 		AB6A62BDBDA54EC9BCBDDB67 /* KotonohaEngine.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 4A9582677B40D6ECCD2770E2 /* KotonohaEngine.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+		ABA81BE967C68859D6D7C21F /* SchoolDaysPresencePolicy.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 2D82F2DA9F3E164016ED8D03 /* SchoolDaysPresencePolicy.cpp */; };
 		AC0AEE43BBB55E07F99AC486 /* N2ArchiveAssets.cpp in Sources */ = {isa = PBXBuildFile; fileRef = D3683F089CA573ACAEA3AE74 /* N2ArchiveAssets.cpp */; };
 		AC5D0736D9793247ECEEC915 /* Script.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 7EF4F9023D498F09F8041F36 /* Script.cpp */; };
 		AC74D419239DE9FC20E4B487 /* SaveSerializer.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 18D58932EC2483DD04214A21 /* SaveSerializer.cpp */; };
 		AC86D456EE55DFF8FF027481 /* SchoolDaysReplayModel.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 268A2F47C9EAEB16EDAA405D /* SchoolDaysReplayModel.cpp */; };
 		AC965499C6D5C19782389BED /* Python.cpp in Sources */ = {isa = PBXBuildFile; fileRef = FC2BC0CC5C1C4CDAE4E355A5 /* Python.cpp */; };
+		ACA353B43313FF6C91A71B34 /* SchoolDaysPresencePreference.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 214CB1BFEC5AB7168B53A68B /* SchoolDaysPresencePreference.cpp */; };
 		ACAB39E739C6A08DC170DFE2 /* Vag.cpp in Sources */ = {isa = PBXBuildFile; fileRef = DF9EB911E757B53D9E52AEC5 /* Vag.cpp */; };
 		AD3C0B520715A01D68409702 /* Script.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 60D5B6274B9869891928D08D /* Script.cpp */; };
 		AD8F807EB5DB364DAEFF2B30 /* PmailPauseMenu.cpp in Sources */ = {isa = PBXBuildFile; fileRef = E085600FDC5B674373709D53 /* PmailPauseMenu.cpp */; };
@@ -880,6 +867,7 @@
 		B556A4AD796D0D09E4B2E568 /* DiscAssetProvider.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 3AA271E48E3E6DCF85B61089 /* DiscAssetProvider.cpp */; };
 		B59728C85D2F52CD54BCD71E /* VariableStore.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F7A7B3492CE48639D7D84CBD /* VariableStore.cpp */; };
 		B5987908D3B730059EBDAFFC /* PonscripterCommands.cpp in Sources */ = {isa = PBXBuildFile; fileRef = DD28A9453E7FAAF5E2424C0A /* PonscripterCommands.cpp */; };
+		B5BA432A7949CDCEA45D697E /* DocumentMount.cpp in Sources */ = {isa = PBXBuildFile; fileRef = C66D4A7F7155B146D1EC6757 /* DocumentMount.cpp */; };
 		B61D02B3DAD092E521B33407 /* SchoolDaysTitleProfile.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 66D8FCA228CF79166F2651A9 /* SchoolDaysTitleProfile.cpp */; };
 		B6929F7C10A67A512866076E /* compression.cc in Sources */ = {isa = PBXBuildFile; fileRef = D7EAC5281C319934868F14C9 /* compression.cc */; };
 		B6A03631D6DBADB838230817 /* Python-iOS.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = 22958217A619E67794485CB5 /* Python-iOS.xcframework */; };
@@ -890,11 +878,6 @@
 		B6B600000000000000000035 /* N2ArchiveAssets.cpp in Sources */ = {isa = PBXBuildFile; fileRef = D3683F089CA573ACAEA3AE74 /* N2ArchiveAssets.cpp */; };
 		B6B600000000000000000036 /* N2Runtime.cpp in Sources */ = {isa = PBXBuildFile; fileRef = EF37725F3CC934BDF93D8B09 /* N2Runtime.cpp */; };
 		B6B600000000000000000037 /* Native.cpp in Sources */ = {isa = PBXBuildFile; fileRef = E4C2E1634FC1DAEE8E650A08 /* Native.cpp */; };
-		F2000000000000000000007C /* PackImage.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F20000000000000000000001 /* PackImage.cpp */; };
-		F2000000000000000000007D /* PackAnimation.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F20000000000000000000002 /* PackAnimation.cpp */; };
-		F2000000000000000000007E /* PackAudio.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F20000000000000000000003 /* PackAudio.cpp */; };
-		F30000000000000000000068 /* Codec.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F30000000000000000000001 /* Codec.cpp */; };
-		F30000000000000000000069 /* Images.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F30000000000000000000002 /* Images.cpp */; };
 		B6B60000000000000000003A /* PmailAssets.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A22FC35904554B40EEB8BF84 /* PmailAssets.cpp */; };
 		B6B60000000000000000003B /* PmailAudio.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A31D21EDCFBFACFB87FBC4B2 /* PmailAudio.cpp */; };
 		B6B60000000000000000003C /* PmailBacklog.cpp in Sources */ = {isa = PBXBuildFile; fileRef = C691896FFE305192A639A31D /* PmailBacklog.cpp */; };
@@ -955,12 +938,6 @@
 		B6B600000000000000000078 /* SchoolDaysRouteMapOracle.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 57241482EA1CD3F8C73F4261 /* SchoolDaysRouteMapOracle.cpp */; };
 		B6B600000000000000000079 /* SchoolDaysRouteMapRenderPlan.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 7130DA4E830697FB022B5F58 /* SchoolDaysRouteMapRenderPlan.cpp */; };
 		B6B60000000000000000007A /* SchoolDaysRuntime.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 3B99363D08A5E9E143411652 /* SchoolDaysRuntime.cpp */; };
-		4B0BC76DA438F5A755FEDCC4 /* SchoolDaysDiscordPresence.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 0651FAE21E7E432CD89F4384 /* SchoolDaysDiscordPresence.cpp */; };
-		BA55D9CDA696199A90EBF13A /* SchoolDaysPresencePreference.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 214CB1BFEC5AB7168B53A68B /* SchoolDaysPresencePreference.cpp */; };
-		96C45F68857B9BAE513BC24D /* SchoolDaysPresencePolicy.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 2D82F2DA9F3E164016ED8D03 /* SchoolDaysPresencePolicy.cpp */; };
-		4B50F3746E670DE76BC4CC01 /* SchoolDaysRuntimePresence.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 2E3C944C1ECD2E2243DCFEC5 /* SchoolDaysRuntimePresence.cpp */; };
-		79B021011846D42449A0333A /* RichPresence.cpp in Sources */ = {isa = PBXBuildFile; fileRef = B55FEFD0E27935F752B91119 /* RichPresence.cpp */; };
-		F38AEE674A37FFB68322099A /* NullPresence.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 279A29EC61457F4BDA33EE6C /* NullPresence.cpp */; };
 		B6B60000000000000000007B /* SchoolDaysSaveFeelModel.cpp in Sources */ = {isa = PBXBuildFile; fileRef = C87403999D2B9C01A08AF7EF /* SchoolDaysSaveFeelModel.cpp */; };
 		B6B60000000000000000007C /* SchoolDaysSaveFeelRenderPlan.cpp in Sources */ = {isa = PBXBuildFile; fileRef = CC4D2C5469D80A95E62440C6 /* SchoolDaysSaveFeelRenderPlan.cpp */; };
 		B6B60000000000000000007D /* SchoolDaysSaveLoadModel.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 71A9BEB3F5D3A20614522643 /* SchoolDaysSaveLoadModel.cpp */; };
@@ -1035,16 +1012,11 @@
 		B9AB7A4ADFAD16FEE348BD53 /* PackAudio.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F20000000000000000000003 /* PackAudio.cpp */; };
 		B9E27FA9B9F66DFA156D93CB /* main.cpp in Sources */ = {isa = PBXBuildFile; fileRef = D65B8B7973FC33F801238449 /* main.cpp */; };
 		BA37219658DB021D7D224464 /* DdlcAssets.cpp in Sources */ = {isa = PBXBuildFile; fileRef = DC4ED3DFF3AB6D211D5F95B6 /* DdlcAssets.cpp */; };
+		BA55D9CDA696199A90EBF13A /* SchoolDaysPresencePreference.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 214CB1BFEC5AB7168B53A68B /* SchoolDaysPresencePreference.cpp */; };
 		BAAD53603427D456265D9D79 /* KtrfStateStore.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 23224AC725437164C13D3D42 /* KtrfStateStore.cpp */; };
 		BAD898863D72131944D05FA9 /* bytecode.cc in Sources */ = {isa = PBXBuildFile; fileRef = DAD6436D0624C8A1998CFF1D /* bytecode.cc */; };
 		BADFE096FD9BA106B17B7C31 /* PcmPlayer.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F3D97835A95238791202E8E9 /* PcmPlayer.cpp */; };
 		BB12AC3EC734485EDCE27417 /* SchoolDaysRuntime.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 3B99363D08A5E9E143411652 /* SchoolDaysRuntime.cpp */; };
-		306BEF5A17245620E8D68E86 /* SchoolDaysDiscordPresence.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 0651FAE21E7E432CD89F4384 /* SchoolDaysDiscordPresence.cpp */; };
-		4800CD1A0F722DC20AE1ADDD /* SchoolDaysPresencePreference.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 214CB1BFEC5AB7168B53A68B /* SchoolDaysPresencePreference.cpp */; };
-		ABA81BE967C68859D6D7C21F /* SchoolDaysPresencePolicy.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 2D82F2DA9F3E164016ED8D03 /* SchoolDaysPresencePolicy.cpp */; };
-		8DB01CBA3C007AA6FB489BF6 /* SchoolDaysRuntimePresence.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 2E3C944C1ECD2E2243DCFEC5 /* SchoolDaysRuntimePresence.cpp */; };
-		CFF75D8EC66F9A35084021F7 /* RichPresence.cpp in Sources */ = {isa = PBXBuildFile; fileRef = B55FEFD0E27935F752B91119 /* RichPresence.cpp */; };
-		D245BC0EA934BB6C5C80CAFD /* NullPresence.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 279A29EC61457F4BDA33EE6C /* NullPresence.cpp */; };
 		BB57C77D69734A293012B9B5 /* KtrfRuntime.cpp in Sources */ = {isa = PBXBuildFile; fileRef = FE4D3B71392CBBCCC90D9235 /* KtrfRuntime.cpp */; };
 		BB898AD35D50D84BBBC99B29 /* Source.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 369BEFED27D0BB808D48CC69 /* Source.cpp */; };
 		BBDB4159D97146F17696E390 /* PmailAssets.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A22FC35904554B40EEB8BF84 /* PmailAssets.cpp */; };
@@ -1071,7 +1043,6 @@
 		C179598D0BB11CAE1B96FAF4 /* SchoolDaysSaveMetadataState.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 0889A624989F7E3085C489DC /* SchoolDaysSaveMetadataState.cpp */; };
 		C180C1BCC34DFBCE62162D8F /* PmailSession.cpp in Sources */ = {isa = PBXBuildFile; fileRef = C8FC4F26F74C05F0AA51508B /* PmailSession.cpp */; };
 		C27A2742439EC8D52E8E1F7E /* AmagamiRuntime.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 825899848BE41CBA62F28A87 /* AmagamiRuntime.cpp */; };
-		C2A64A979055CB87457CAEF1 /* imgui_widgets.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 91E75ED2AA683074D387C16B /* imgui_widgets.cpp */; };
 		C2C538F7A71931ECE020520A /* NsbScript.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 248EF79FD78FF46D9075D278 /* NsbScript.cpp */; };
 		C2D27B67DDB304B4F4BDD24F /* SchoolDaysSubtitleTypography.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 3B00210150B5407CBD46C59A /* SchoolDaysSubtitleTypography.cpp */; };
 		C2E2EF4046EEDD4E6533BCBC /* SummerRuntime.cpp in Sources */ = {isa = PBXBuildFile; fileRef = FE4550E52D8FF52E9957E326 /* SummerRuntime.cpp */; };
@@ -1127,6 +1098,7 @@
 		C9446E4D79741EBFF055D506 /* SchoolDaysPersistenceCodec.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F3E089F29CF0373043C48D52 /* SchoolDaysPersistenceCodec.cpp */; };
 		C9653454727C1A54B99EEDB1 /* SchoolDaysRuntime.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 3B99363D08A5E9E143411652 /* SchoolDaysRuntime.cpp */; };
 		C97B5B4BECE1B3ADBB31C915 /* RealLiveRuntime.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 6CCEEC7CC335B1CBE767AEBA /* RealLiveRuntime.cpp */; };
+		C9AC662193EC4788E5ED0E18 /* SchoolDaysDiscordPresence.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 0651FAE21E7E432CD89F4384 /* SchoolDaysDiscordPresence.cpp */; };
 		C9DA4A961A902BD1637CE889 /* VitaCpk.cpp in Sources */ = {isa = PBXBuildFile; fileRef = C7C70000000000000000001E /* VitaCpk.cpp */; };
 		C9F716E2B49AB6E8A04F3C41 /* KotonohaEngine.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 4A9582677B40D6ECCD2770E2 /* KotonohaEngine.framework */; };
 		CA1E6B94586D623D2870746F /* SchoolDaysBackLog.cpp in Sources */ = {isa = PBXBuildFile; fileRef = E9EFF082D1157F2E14352985 /* SchoolDaysBackLog.cpp */; };
@@ -1136,6 +1108,7 @@
 		CAFF7B8D27768E1F557BEDE8 /* TjsStartupVm.cpp in Sources */ = {isa = PBXBuildFile; fileRef = C7C70000000000000000001A /* TjsStartupVm.cpp */; };
 		CB07C526314208072013BD3A /* main.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 3D216FD739A4CDADA245F32C /* main.cpp */; };
 		CB0A970031BD2DF142F4C4DE /* Session.cpp in Sources */ = {isa = PBXBuildFile; fileRef = C7393DCCC9970E48C7D54966 /* Session.cpp */; };
+		CB0B5914D336F2CDC235190B /* RichPresence.cpp in Sources */ = {isa = PBXBuildFile; fileRef = B55FEFD0E27935F752B91119 /* RichPresence.cpp */; };
 		CB4B35A1D2C320C5496A75B9 /* SchoolDaysScenes.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 051BE4DA1D87AB250C0FDFF0 /* SchoolDaysScenes.cpp */; };
 		CB56FE97224D7071BBC2ACEA /* DdlcLauncher.cpp in Sources */ = {isa = PBXBuildFile; fileRef = C15343D0644A446E927EF7E0 /* DdlcLauncher.cpp */; };
 		CB813AE780360BF399D481DA /* main.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 58ECC13021C822AE658D4A17 /* main.cpp */; };
@@ -1159,6 +1132,31 @@
 		CE06AEE0CFE03CD546F6FDD3 /* SummerAssets.cpp in Sources */ = {isa = PBXBuildFile; fileRef = AC4B76E74D4407182235347D /* SummerAssets.cpp */; };
 		CE386901D23E1356B3B39D64 /* bytecode.cc in Sources */ = {isa = PBXBuildFile; fileRef = DAD6436D0624C8A1998CFF1D /* bytecode.cc */; };
 		CE3BFE1B5B0EE776AC588E3E /* SchoolDaysBackRules.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 070BE1DBD7F6734D963AD180 /* SchoolDaysBackRules.cpp */; };
+		CE63D0F530BB6DD900D213E5 /* SchoolDaysAssets.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F2B000000000000000000001 /* SchoolDaysAssets.cpp */; };
+		CE63D0F630BB6DD900D213E5 /* SchoolDaysDisplayNarrativeMarkup.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F2B000000000000000000002 /* SchoolDaysDisplayNarrativeMarkup.cpp */; };
+		CE63D0F730BB6DD900D213E5 /* SchoolDaysGpkArchive.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F2B000000000000000000003 /* SchoolDaysGpkArchive.cpp */; };
+		CE63D0F830BB6DD900D213E5 /* SchoolDaysGpkIndex.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F2B000000000000000000004 /* SchoolDaysGpkIndex.cpp */; };
+		CE63D0F930BB6DD900D213E5 /* SchoolDaysLauncherLocale.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F2B000000000000000000005 /* SchoolDaysLauncherLocale.cpp */; };
+		CE63D0FA30BB6DD900D213E5 /* SchoolDaysLxhPreference.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F2B000000000000000000006 /* SchoolDaysLxhPreference.cpp */; };
+		CE63D0FB30BB6DD900D213E5 /* SchoolDaysSaveProvenance.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F2B000000000000000000007 /* SchoolDaysSaveProvenance.cpp */; };
+		CE63D0FC30BB6DD900D213E5 /* SchoolDaysTranslationCoverage.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F2B000000000000000000008 /* SchoolDaysTranslationCoverage.cpp */; };
+		CE63D0FD30BB6DD900D213E5 /* SchoolDaysAssets.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F2B000000000000000000001 /* SchoolDaysAssets.cpp */; };
+		CE63D0FE30BB6DD900D213E5 /* SchoolDaysDisplayNarrativeMarkup.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F2B000000000000000000002 /* SchoolDaysDisplayNarrativeMarkup.cpp */; };
+		CE63D0FF30BB6DD900D213E5 /* SchoolDaysGpkArchive.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F2B000000000000000000003 /* SchoolDaysGpkArchive.cpp */; };
+		CE63D10030BB6DD900D213E5 /* SchoolDaysGpkIndex.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F2B000000000000000000004 /* SchoolDaysGpkIndex.cpp */; };
+		CE63D10130BB6DD900D213E5 /* SchoolDaysLauncherLocale.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F2B000000000000000000005 /* SchoolDaysLauncherLocale.cpp */; };
+		CE63D10230BB6DD900D213E5 /* SchoolDaysLxhPreference.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F2B000000000000000000006 /* SchoolDaysLxhPreference.cpp */; };
+		CE63D10330BB6DD900D213E5 /* SchoolDaysSaveProvenance.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F2B000000000000000000007 /* SchoolDaysSaveProvenance.cpp */; };
+		CE63D10430BB6DD900D213E5 /* SchoolDaysTranslationCoverage.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F2B000000000000000000008 /* SchoolDaysTranslationCoverage.cpp */; };
+		CE63D10530BB6DD900D213E5 /* AppleDocuments.mm in Sources */ = {isa = PBXBuildFile; fileRef = D7D700000000000000000003 /* AppleDocuments.mm */; };
+		CE63D10630BB6DD900D213E5 /* SchoolDaysAssets.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F2B000000000000000000001 /* SchoolDaysAssets.cpp */; };
+		CE63D10730BB6DD900D213E5 /* SchoolDaysDisplayNarrativeMarkup.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F2B000000000000000000002 /* SchoolDaysDisplayNarrativeMarkup.cpp */; };
+		CE63D10830BB6DD900D213E5 /* SchoolDaysGpkArchive.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F2B000000000000000000003 /* SchoolDaysGpkArchive.cpp */; };
+		CE63D10930BB6DD900D213E5 /* SchoolDaysGpkIndex.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F2B000000000000000000004 /* SchoolDaysGpkIndex.cpp */; };
+		CE63D10A30BB6DD900D213E5 /* SchoolDaysLauncherLocale.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F2B000000000000000000005 /* SchoolDaysLauncherLocale.cpp */; };
+		CE63D10B30BB6DD900D213E5 /* SchoolDaysLxhPreference.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F2B000000000000000000006 /* SchoolDaysLxhPreference.cpp */; };
+		CE63D10C30BB6DD900D213E5 /* SchoolDaysSaveProvenance.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F2B000000000000000000007 /* SchoolDaysSaveProvenance.cpp */; };
+		CE63D10D30BB6DD900D213E5 /* SchoolDaysTranslationCoverage.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F2B000000000000000000008 /* SchoolDaysTranslationCoverage.cpp */; };
 		CE8E832B30B618EA00322FE6 /* SubtitleSourceDirector.cpp in Sources */ = {isa = PBXBuildFile; fileRef = E8A000000000000000000062 /* SubtitleSourceDirector.cpp */; };
 		CE8E832C30B618EA00322FE6 /* EmbeddedSubtitleExtractor.cpp in Sources */ = {isa = PBXBuildFile; fileRef = E8A000000000000000000061 /* EmbeddedSubtitleExtractor.cpp */; };
 		CE8E832D30B618EA00322FE6 /* SubtitleFontRegistry.cpp in Sources */ = {isa = PBXBuildFile; fileRef = E8A000000000000000000060 /* SubtitleFontRegistry.cpp */; };
@@ -1175,6 +1173,7 @@
 		CF178F71E2941127FFF00A21 /* TextFormatter.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 2546EE42B786DD73AB620B7E /* TextFormatter.cpp */; };
 		CF277F3293232B3FF0B4E4BD /* Log.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 93E3F79FB02F2D2821A706AA /* Log.cpp */; };
 		CF61A305FCBC87A7E76D9B95 /* SchoolDaysTitleModel.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 9DF50A6E55898419DBE03DF9 /* SchoolDaysTitleModel.cpp */; };
+		CFF75D8EC66F9A35084021F7 /* RichPresence.cpp in Sources */ = {isa = PBXBuildFile; fileRef = B55FEFD0E27935F752B91119 /* RichPresence.cpp */; };
 		D00D1EEE804EE515690E3771 /* Config.cpp in Sources */ = {isa = PBXBuildFile; fileRef = FF242C49F26C09A041D6631C /* Config.cpp */; };
 		D03F647F88CB3FB538832D9B /* LargePonPonCodecs.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 9B1FAE38311087744DC53F36 /* LargePonPonCodecs.cpp */; };
 		D07DA74E82B20D3665B3D5D8 /* compression.cc in Sources */ = {isa = PBXBuildFile; fileRef = D7EAC5281C319934868F14C9 /* compression.cc */; };
@@ -1185,8 +1184,12 @@
 		D16DA3B7DC8A2200371A4390 /* SnowAssets.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 44878821F495891FD2362550 /* SnowAssets.cpp */; };
 		D17778C44DCD57C05119382E /* ZeroLauncher.cpp in Sources */ = {isa = PBXBuildFile; fileRef = BEB4A5936E2DA9ED50D85D1C /* ZeroLauncher.cpp */; };
 		D19B4586C99D2D812FEEE6D7 /* Value.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 73AE439517659FF3DAE39A4A /* Value.cpp */; };
+		D1C000000000000000000002 /* DiscordUnix.cpp in Sources */ = {isa = PBXBuildFile; fileRef = D1C000000000000000000001 /* DiscordUnix.cpp */; };
+		D1C000000000000000000003 /* DiscordUnix.cpp in Sources */ = {isa = PBXBuildFile; fileRef = D1C000000000000000000001 /* DiscordUnix.cpp */; };
+		D1C000000000000000000004 /* DiscordUnix.cpp in Sources */ = {isa = PBXBuildFile; fileRef = D1C000000000000000000001 /* DiscordUnix.cpp */; };
 		D1EE6C5E759385149531FEF0 /* Vag.cpp in Sources */ = {isa = PBXBuildFile; fileRef = DF9EB911E757B53D9E52AEC5 /* Vag.cpp */; };
 		D20C0A562EB394EC9500CF80 /* main.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 2BCDD65DDEFCFD0B2650E483 /* main.cpp */; };
+		D20D0899C5E814EFC1DFDD8C /* DocumentMount.cpp in Sources */ = {isa = PBXBuildFile; fileRef = C66D4A7F7155B146D1EC6757 /* DocumentMount.cpp */; };
 		D225FCC7D1F7F18025624E59 /* Images.cpp in Sources */ = {isa = PBXBuildFile; fileRef = BEE8A43B97669A7DAA56299B /* Images.cpp */; };
 		D2CCB7DA58695BD6AFB330A3 /* SchoolDaysRuntime.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 3B99363D08A5E9E143411652 /* SchoolDaysRuntime.cpp */; };
 		D2EA67615C51726C6DF9861A /* main.cpp in Sources */ = {isa = PBXBuildFile; fileRef = B83C082FC0962DAF7B1758AA /* main.cpp */; };
@@ -1228,11 +1231,6 @@
 		D7D700000000000000000042 /* N2ArchiveAssets.cpp in Sources */ = {isa = PBXBuildFile; fileRef = D3683F089CA573ACAEA3AE74 /* N2ArchiveAssets.cpp */; };
 		D7D700000000000000000043 /* N2Runtime.cpp in Sources */ = {isa = PBXBuildFile; fileRef = EF37725F3CC934BDF93D8B09 /* N2Runtime.cpp */; };
 		D7D700000000000000000044 /* Native.cpp in Sources */ = {isa = PBXBuildFile; fileRef = E4C2E1634FC1DAEE8E650A08 /* Native.cpp */; };
-		F20000000000000000000082 /* PackImage.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F20000000000000000000001 /* PackImage.cpp */; };
-		F20000000000000000000083 /* PackAnimation.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F20000000000000000000002 /* PackAnimation.cpp */; };
-		F20000000000000000000084 /* PackAudio.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F20000000000000000000003 /* PackAudio.cpp */; };
-		F3000000000000000000006A /* Codec.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F30000000000000000000001 /* Codec.cpp */; };
-		F3000000000000000000006B /* Images.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F30000000000000000000002 /* Images.cpp */; };
 		D7D700000000000000000047 /* PmailAssets.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A22FC35904554B40EEB8BF84 /* PmailAssets.cpp */; };
 		D7D700000000000000000048 /* PmailAudio.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A31D21EDCFBFACFB87FBC4B2 /* PmailAudio.cpp */; };
 		D7D700000000000000000049 /* PmailBacklog.cpp in Sources */ = {isa = PBXBuildFile; fileRef = C691896FFE305192A639A31D /* PmailBacklog.cpp */; };
@@ -1293,15 +1291,6 @@
 		D7D700000000000000000085 /* SchoolDaysRouteMapOracle.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 57241482EA1CD3F8C73F4261 /* SchoolDaysRouteMapOracle.cpp */; };
 		D7D700000000000000000086 /* SchoolDaysRouteMapRenderPlan.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 7130DA4E830697FB022B5F58 /* SchoolDaysRouteMapRenderPlan.cpp */; };
 		D7D700000000000000000087 /* SchoolDaysRuntime.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 3B99363D08A5E9E143411652 /* SchoolDaysRuntime.cpp */; };
-		C9AC662193EC4788E5ED0E18 /* SchoolDaysDiscordPresence.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 0651FAE21E7E432CD89F4384 /* SchoolDaysDiscordPresence.cpp */; };
-		22DA4F39042EF1D0A605707F /* SchoolDaysPresencePreference.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 214CB1BFEC5AB7168B53A68B /* SchoolDaysPresencePreference.cpp */; };
-		201CF55245A2F2059AF8955B /* SchoolDaysPresencePolicy.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 2D82F2DA9F3E164016ED8D03 /* SchoolDaysPresencePolicy.cpp */; };
-		7C1C60669824D0D6D1659C03 /* SchoolDaysRuntimePresence.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 2E3C944C1ECD2E2243DCFEC5 /* SchoolDaysRuntimePresence.cpp */; };
-		CB0B5914D336F2CDC235190B /* RichPresence.cpp in Sources */ = {isa = PBXBuildFile; fileRef = B55FEFD0E27935F752B91119 /* RichPresence.cpp */; };
-		A1C714F2D16DA5183C979CB0 /* NullPresence.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 279A29EC61457F4BDA33EE6C /* NullPresence.cpp */; };
-		D1C000000000000000000002 /* DiscordUnix.cpp in Sources */ = {isa = PBXBuildFile; fileRef = D1C000000000000000000001 /* DiscordUnix.cpp */; };
-		D1C000000000000000000003 /* DiscordUnix.cpp in Sources */ = {isa = PBXBuildFile; fileRef = D1C000000000000000000001 /* DiscordUnix.cpp */; };
-		D1C000000000000000000004 /* DiscordUnix.cpp in Sources */ = {isa = PBXBuildFile; fileRef = D1C000000000000000000001 /* DiscordUnix.cpp */; };
 		D7D700000000000000000088 /* SchoolDaysSaveFeelModel.cpp in Sources */ = {isa = PBXBuildFile; fileRef = C87403999D2B9C01A08AF7EF /* SchoolDaysSaveFeelModel.cpp */; };
 		D7D700000000000000000089 /* SchoolDaysSaveFeelRenderPlan.cpp in Sources */ = {isa = PBXBuildFile; fileRef = CC4D2C5469D80A95E62440C6 /* SchoolDaysSaveFeelRenderPlan.cpp */; };
 		D7D70000000000000000008A /* SchoolDaysSaveLoadModel.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 71A9BEB3F5D3A20614522643 /* SchoolDaysSaveLoadModel.cpp */; };
@@ -1411,6 +1400,7 @@
 		E11E6408A191C6FE53761EF6 /* PonscripterCommands.cpp in Sources */ = {isa = PBXBuildFile; fileRef = DD28A9453E7FAAF5E2424C0A /* PonscripterCommands.cpp */; };
 		E1E6C561EB5E8F950239C7A0 /* SnowAssets.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 44878821F495891FD2362550 /* SnowAssets.cpp */; };
 		E23821B4573DF9B0E60DF718 /* ScriptBuffer.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5FD846ABD52229FF1A602543 /* ScriptBuffer.cpp */; };
+		E295F4CE1CD91B5A5992441E /* SchoolDaysRuntimePresence.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 2E3C944C1ECD2E2243DCFEC5 /* SchoolDaysRuntimePresence.cpp */; };
 		E2FDF4FF6CFC0E6A9A60C15E /* PmailRuntime.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 35E9BCF53B0390115C61637A /* PmailRuntime.cpp */; };
 		E33B03712E57E24BACAA7D20 /* SchoolDaysSaveStorage.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5CA619DF85A2D64DC71181D0 /* SchoolDaysSaveStorage.cpp */; };
 		E3BCC2C8760E6C4B4CBDFBA4 /* SchoolDaysBackRules.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 070BE1DBD7F6734D963AD180 /* SchoolDaysBackRules.cpp */; };
@@ -1478,7 +1468,6 @@
 		EEF96BFF8780D04E027C7321 /* Vm.cpp in Sources */ = {isa = PBXBuildFile; fileRef = E94739250EC5458B6C11E2B1 /* Vm.cpp */; };
 		EF131E568C36DF06C71E403A /* LucaSystemAssets.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 36AB3541375B3CA51CECE3A9 /* LucaSystemAssets.cpp */; };
 		EF8D119E5E02D2C6FF52B073 /* game-assets in Resources */ = {isa = PBXBuildFile; fileRef = 6360E6F008913111F5D43A1F /* game-assets */; };
-		EFA416FF3E5879136E9CFABF /* imgui_stdlib.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5306B792EBD5809B1825F58D /* imgui_stdlib.cpp */; };
 		EFD7CC15879CC6AE462DF068 /* SubtitleScene.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5EC83EF0F15835940875BAB4 /* SubtitleScene.cpp */; };
 		EFD8FB164AAC8AAAE0885941 /* MetalFXUpscaler.mm in Sources */ = {isa = PBXBuildFile; fileRef = 85AA5C9FA85B655CBFE5AE68 /* MetalFXUpscaler.mm */; settings = {COMPILER_FLAGS = "-fobjc-arc"; }; };
 		EFE26918E1AFEC505E3613EE /* SchoolDaysKtrfGameplayBridge.cpp in Sources */ = {isa = PBXBuildFile; fileRef = CA2D4B79E4E945CAE63D2610 /* SchoolDaysKtrfGameplayBridge.cpp */; };
@@ -1486,7 +1475,6 @@
 		EFF14E5D152FC9678630AE84 /* BacklogEvents.cpp in Sources */ = {isa = PBXBuildFile; fileRef = FA70A1D23033480A2BD47AFD /* BacklogEvents.cpp */; };
 		F034DF0C167574FACE5C03C6 /* SchoolDaysKtrfSession.cpp in Sources */ = {isa = PBXBuildFile; fileRef = FCEB3EB28E661CF01E787621 /* SchoolDaysKtrfSession.cpp */; };
 		F0549F51D45CB83D870D3FF0 /* GcPack.cpp in Sources */ = {isa = PBXBuildFile; fileRef = ABB4CA81D50B8F5EDE127C05 /* GcPack.cpp */; };
-		F057FF5367E047082D54E13D /* imgui_tables.cpp in Sources */ = {isa = PBXBuildFile; fileRef = E7A0A915B2FD3102490280F0 /* imgui_tables.cpp */; };
 		F06C76BACBE0C1A6698C119D /* InputActions.cpp in Sources */ = {isa = PBXBuildFile; fileRef = BAA89177157C1A92B02F0889 /* InputActions.cpp */; };
 		F09ACE546BBB01EF386BA398 /* Map.cpp in Sources */ = {isa = PBXBuildFile; fileRef = EA79F738679D8D14664576A6 /* Map.cpp */; };
 		F0F12AF43F6DDEC41683E6B8 /* LargePonPonRuntime.cpp in Sources */ = {isa = PBXBuildFile; fileRef = CBEE31AB460081E8C66C345A /* LargePonPonRuntime.cpp */; };
@@ -1550,9 +1538,15 @@
 		F20000000000000000000079 /* PackImage.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F20000000000000000000001 /* PackImage.cpp */; };
 		F2000000000000000000007A /* PackAnimation.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F20000000000000000000002 /* PackAnimation.cpp */; };
 		F2000000000000000000007B /* PackAudio.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F20000000000000000000003 /* PackAudio.cpp */; };
+		F2000000000000000000007C /* PackImage.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F20000000000000000000001 /* PackImage.cpp */; };
+		F2000000000000000000007D /* PackAnimation.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F20000000000000000000002 /* PackAnimation.cpp */; };
+		F2000000000000000000007E /* PackAudio.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F20000000000000000000003 /* PackAudio.cpp */; };
 		F2000000000000000000007F /* PackImage.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F20000000000000000000001 /* PackImage.cpp */; };
 		F20000000000000000000080 /* PackAnimation.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F20000000000000000000002 /* PackAnimation.cpp */; };
 		F20000000000000000000081 /* PackAudio.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F20000000000000000000003 /* PackAudio.cpp */; };
+		F20000000000000000000082 /* PackImage.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F20000000000000000000001 /* PackImage.cpp */; };
+		F20000000000000000000083 /* PackAnimation.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F20000000000000000000002 /* PackAnimation.cpp */; };
+		F20000000000000000000084 /* PackAudio.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F20000000000000000000003 /* PackAudio.cpp */; };
 		F20000000000000000000085 /* PackImage.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F20000000000000000000001 /* PackImage.cpp */; };
 		F20000000000000000000086 /* PackAnimation.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F20000000000000000000002 /* PackAnimation.cpp */; };
 		F20000000000000000000087 /* PackAudio.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F20000000000000000000003 /* PackAudio.cpp */; };
@@ -1569,10 +1563,37 @@
 		F23FAC086736C0773A8E5CE5 /* PmailRuntime.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 35E9BCF53B0390115C61637A /* PmailRuntime.cpp */; };
 		F2658DC32E37D3B414418461 /* assets in Resources */ = {isa = PBXBuildFile; fileRef = 8296A210E862BB77BA0DFFF8 /* assets */; };
 		F2A608F647E54E2ABD6A8ED1 /* KotonohaEngine.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 4A9582677B40D6ECCD2770E2 /* KotonohaEngine.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+		F2B000000000000000000101 /* SchoolDaysAssets.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F2B000000000000000000001 /* SchoolDaysAssets.cpp */; };
+		F2B000000000000000000102 /* SchoolDaysDisplayNarrativeMarkup.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F2B000000000000000000002 /* SchoolDaysDisplayNarrativeMarkup.cpp */; };
+		F2B000000000000000000103 /* SchoolDaysGpkArchive.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F2B000000000000000000003 /* SchoolDaysGpkArchive.cpp */; };
+		F2B000000000000000000104 /* SchoolDaysGpkIndex.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F2B000000000000000000004 /* SchoolDaysGpkIndex.cpp */; };
+		F2B000000000000000000105 /* SchoolDaysLauncherLocale.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F2B000000000000000000005 /* SchoolDaysLauncherLocale.cpp */; };
+		F2B000000000000000000106 /* SchoolDaysLxhPreference.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F2B000000000000000000006 /* SchoolDaysLxhPreference.cpp */; };
+		F2B000000000000000000107 /* SchoolDaysSaveProvenance.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F2B000000000000000000007 /* SchoolDaysSaveProvenance.cpp */; };
+		F2B000000000000000000108 /* SchoolDaysTranslationCoverage.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F2B000000000000000000008 /* SchoolDaysTranslationCoverage.cpp */; };
+		F2C000000000000000000001 /* SchoolDaysPresencePolicy.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 2D82F2DA9F3E164016ED8D03 /* SchoolDaysPresencePolicy.cpp */; };
+		F2C000000000000000000002 /* SchoolDaysPresencePreference.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 214CB1BFEC5AB7168B53A68B /* SchoolDaysPresencePreference.cpp */; };
+		F2C000000000000000000003 /* SchoolDaysDiscordPresence.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 0651FAE21E7E432CD89F4384 /* SchoolDaysDiscordPresence.cpp */; };
+		F2C000000000000000000101 /* SchoolDaysPresencePolicy.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 2D82F2DA9F3E164016ED8D03 /* SchoolDaysPresencePolicy.cpp */; };
+		F2C000000000000000000102 /* SchoolDaysPresencePreference.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 214CB1BFEC5AB7168B53A68B /* SchoolDaysPresencePreference.cpp */; };
+		F2C000000000000000000103 /* SchoolDaysDiscordPresence.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 0651FAE21E7E432CD89F4384 /* SchoolDaysDiscordPresence.cpp */; };
+		F2C000000000000000000104 /* NullPresence.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 279A29EC61457F4BDA33EE6C /* NullPresence.cpp */; };
+		F2D000000000000000000002 /* RichPresence.cpp in Sources */ = {isa = PBXBuildFile; fileRef = B55FEFD0E27935F752B91119 /* RichPresence.cpp */; };
+		F2D000000000000000000102 /* RichPresence.cpp in Sources */ = {isa = PBXBuildFile; fileRef = B55FEFD0E27935F752B91119 /* RichPresence.cpp */; };
+		F2E000000000000000000001 /* SchoolDaysRuntimePresence.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 2E3C944C1ECD2E2243DCFEC5 /* SchoolDaysRuntimePresence.cpp */; };
+		F2E000000000000000000002 /* SchoolDaysRuntimePresence.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 2E3C944C1ECD2E2243DCFEC5 /* SchoolDaysRuntimePresence.cpp */; };
+		F2F000000000000000000101 /* SchoolDaysAssetMount.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F2F000000000000000000001 /* SchoolDaysAssetMount.cpp */; };
+		F2F000000000000000000102 /* SchoolDaysAssetMount.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F2F000000000000000000001 /* SchoolDaysAssetMount.cpp */; };
+		F2F000000000000000000103 /* SchoolDaysAssetMount.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F2F000000000000000000001 /* SchoolDaysAssetMount.cpp */; };
+		F2F000000000000000000104 /* SchoolDaysAssetMount.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F2F000000000000000000001 /* SchoolDaysAssetMount.cpp */; };
 		F30000000000000000000064 /* Codec.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F30000000000000000000001 /* Codec.cpp */; };
 		F30000000000000000000065 /* Images.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F30000000000000000000002 /* Images.cpp */; };
 		F30000000000000000000066 /* Codec.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F30000000000000000000001 /* Codec.cpp */; };
 		F30000000000000000000067 /* Images.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F30000000000000000000002 /* Images.cpp */; };
+		F30000000000000000000068 /* Codec.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F30000000000000000000001 /* Codec.cpp */; };
+		F30000000000000000000069 /* Images.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F30000000000000000000002 /* Images.cpp */; };
+		F3000000000000000000006A /* Codec.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F30000000000000000000001 /* Codec.cpp */; };
+		F3000000000000000000006B /* Images.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F30000000000000000000002 /* Images.cpp */; };
 		F3000000000000000000006C /* Codec.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F30000000000000000000001 /* Codec.cpp */; };
 		F3000000000000000000006D /* Images.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F30000000000000000000002 /* Images.cpp */; };
 		F3000000000000000000006E /* Codec.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F30000000000000000000001 /* Codec.cpp */; };
@@ -1599,6 +1620,9 @@
 		F6C404113BDF5501082053BE /* PmailGame.cpp in Sources */ = {isa = PBXBuildFile; fileRef = CCFBCB04C6B7A6FDE92053A2 /* PmailGame.cpp */; };
 		F768D3C9FA01B1D05DFF9EE6 /* DdlcRuntime.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 0C39091D0D47DD2D9C982286 /* DdlcRuntime.cpp */; };
 		F7BBD48E1881ED79FE8145D3 /* DdlcAssets.cpp in Sources */ = {isa = PBXBuildFile; fileRef = DC4ED3DFF3AB6D211D5F95B6 /* DdlcAssets.cpp */; };
+		F7E80000000000000000000B /* GameHost.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F7E800000000000000000006 /* GameHost.cpp */; };
+		F7E80000000000000000000C /* KotonohaLauncherCore.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 822A0327CAD17AE7FBBF2FB2 /* KotonohaLauncherCore.framework */; };
+		F7E800000000000000000012 /* KotonohaGameHost in Embed KotonohaGameHost in Framework */ = {isa = PBXBuildFile; fileRef = F7E800000000000000000005 /* KotonohaGameHost */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
 		F7EA163BC2240E81F48A3CAA /* KotonohaEngine.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 4A9582677B40D6ECCD2770E2 /* KotonohaEngine.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		F81214221B9DA4285472C5DC /* VoiceDubbingApplet.cpp in Sources */ = {isa = PBXBuildFile; fileRef = C98208D243C8534A4A1D8CE9 /* VoiceDubbingApplet.cpp */; };
 		F8179E2108A34FDA92265308 /* SchoolDaysExitViewModel.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 750FFD6471EB984A3CE519CB /* SchoolDaysExitViewModel.cpp */; };
@@ -1606,6 +1630,7 @@
 		F8976959EEAFAC9DF551D6E7 /* PonscripterRuntime.cpp in Sources */ = {isa = PBXBuildFile; fileRef = AFF3E2A6496DED8FA9ACD68D /* PonscripterRuntime.cpp */; };
 		F8A9D0E4A2445946198F7FDB /* Replay.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 59EDD75E548BEEB417C71E02 /* Replay.cpp */; };
 		F8B09A353AAA95D31ADF34FC /* Ps2SoundBank.cpp in Sources */ = {isa = PBXBuildFile; fileRef = BDB627B41F00994945F9190D /* Ps2SoundBank.cpp */; };
+		F8EADAEDF1CE96D7CA752FE1 /* DiscordUnix.cpp in Sources */ = {isa = PBXBuildFile; fileRef = D1C000000000000000000001 /* DiscordUnix.cpp */; };
 		F937A1EA9AEEFEE04024F1DB /* VisualTransition.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 0B231FF8B95DB7E64FA3EE8D /* VisualTransition.cpp */; };
 		F97BC13E666F4E4640E26AA0 /* SnowAssets.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 44878821F495891FD2362550 /* SnowAssets.cpp */; };
 		F9D0D068C3572B5DDF2C2F0C /* SceneGraph.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 2A3CD07849C395B9908654AE /* SceneGraph.cpp */; };
@@ -1637,12 +1662,6 @@
 		FF0F1D3071B7FF3964ADF9E9 /* PmailSession.cpp in Sources */ = {isa = PBXBuildFile; fileRef = C8FC4F26F74C05F0AA51508B /* PmailSession.cpp */; };
 		FF89A9E9B1E594E4E5F12062 /* Ps2SoundBank.cpp in Sources */ = {isa = PBXBuildFile; fileRef = BDB627B41F00994945F9190D /* Ps2SoundBank.cpp */; };
 		FFBA4A0F4CBB3C0FF9662E59 /* SummerRuntime.cpp in Sources */ = {isa = PBXBuildFile; fileRef = FE4550E52D8FF52E9957E326 /* SummerRuntime.cpp */; };
-		3019480E18F79CC5C79C5230 /* DubbingOverlay.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 2EF2FF17DDC2EF7B54594909 /* DubbingOverlay.cpp */; };
-		0CF181B9E0BE0CEA461EB03E /* DubbingOverlay.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 2EF2FF17DDC2EF7B54594909 /* DubbingOverlay.cpp */; };
-		B5BA432A7949CDCEA45D697E /* DocumentMount.cpp in Sources */ = {isa = PBXBuildFile; fileRef = C66D4A7F7155B146D1EC6757 /* DocumentMount.cpp */; };
-		D20D0899C5E814EFC1DFDD8C /* DocumentMount.cpp in Sources */ = {isa = PBXBuildFile; fileRef = C66D4A7F7155B146D1EC6757 /* DocumentMount.cpp */; };
-		080F540815FA31C5E6C727AB /* StartupStage.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 02659DE8B6EE867EB1DF8BA6 /* StartupStage.cpp */; };
-		00A84D7790C292B992F8DBB4 /* StartupStage.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 02659DE8B6EE867EB1DF8BA6 /* StartupStage.cpp */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -1890,6 +1909,20 @@
 			proxyType = 1;
 			remoteGlobalIDString = F20A323ED8754B150319722C;
 			remoteInfo = "KotonohaEngine-iOS";
+		};
+		F7E80000000000000000000D /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 20E453B9D89A8F84BFF2FD44 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 0B02DA77294C5F6D5A3DD4D7;
+			remoteInfo = "KotonohaLauncherCore-macOS";
+		};
+		F7E80000000000000000000F /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 20E453B9D89A8F84BFF2FD44 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = F7E800000000000000000001;
+			remoteInfo = "KotonohaGameHost-macOS";
 		};
 		F9B5E59E0BAE3824B9FF47A5 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
@@ -2283,27 +2316,31 @@
 			name = "Embed Frameworks";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		F7E800000000000000000011 /* Embed KotonohaGameHost in Framework */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = KotonohaLauncherCore.framework/Versions/A/Helpers;
+			dstSubfolderSpec = 10;
+			files = (
+				F7E800000000000000000012 /* KotonohaGameHost in Embed KotonohaGameHost in Framework */,
+			);
+			name = "Embed KotonohaGameHost in Framework";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
-		F2F000000000000000000001 /* SchoolDaysAssetMount.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = SchoolDaysAssetMount.cpp; path = ../../games/school-days/src/SchoolDaysAssetMount.cpp; sourceTree = SOURCE_ROOT; };
-		F2B000000000000000000008 /* SchoolDaysTranslationCoverage.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = SchoolDaysTranslationCoverage.cpp; path = ../../games/school-days/src/SchoolDaysTranslationCoverage.cpp; sourceTree = SOURCE_ROOT; };
-		F2B000000000000000000007 /* SchoolDaysSaveProvenance.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = SchoolDaysSaveProvenance.cpp; path = ../../games/school-days/src/SchoolDaysSaveProvenance.cpp; sourceTree = SOURCE_ROOT; };
-		F2B000000000000000000006 /* SchoolDaysLxhPreference.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = SchoolDaysLxhPreference.cpp; path = ../../games/school-days/src/SchoolDaysLxhPreference.cpp; sourceTree = SOURCE_ROOT; };
-		F2B000000000000000000005 /* SchoolDaysLauncherLocale.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = SchoolDaysLauncherLocale.cpp; path = ../../games/school-days/src/SchoolDaysLauncherLocale.cpp; sourceTree = SOURCE_ROOT; };
-		F2B000000000000000000004 /* SchoolDaysGpkIndex.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = SchoolDaysGpkIndex.cpp; path = ../../games/school-days/src/SchoolDaysGpkIndex.cpp; sourceTree = SOURCE_ROOT; };
-		F2B000000000000000000003 /* SchoolDaysGpkArchive.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = SchoolDaysGpkArchive.cpp; path = ../../games/school-days/src/SchoolDaysGpkArchive.cpp; sourceTree = SOURCE_ROOT; };
-		F2B000000000000000000002 /* SchoolDaysDisplayNarrativeMarkup.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = SchoolDaysDisplayNarrativeMarkup.cpp; path = ../../games/school-days/src/SchoolDaysDisplayNarrativeMarkup.cpp; sourceTree = SOURCE_ROOT; };
-		F2B000000000000000000001 /* SchoolDaysAssets.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = SchoolDaysAssets.cpp; path = ../../games/school-days/src/SchoolDaysAssets.cpp; sourceTree = SOURCE_ROOT; };
 		0066FBB8946FB87584BBC8EB /* Pmail.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Pmail.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		01543A93C8494078A7ED03BB /* GameMenu.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = GameMenu.cpp; path = ../../lib/src/components/GameMenu.cpp; sourceTree = SOURCE_ROOT; };
 		02244B9FBB75E4DC31E5ECB0 /* PonscripterAssets.cpp */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.cpp; name = PonscripterAssets.cpp; path = ../../modules/providers/ponscripter/src/PonscripterAssets.cpp; sourceTree = SOURCE_ROOT; };
+		02659DE8B6EE867EB1DF8BA6 /* StartupStage.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = StartupStage.cpp; path = ../../lib/src/mobile/StartupStage.cpp; sourceTree = SOURCE_ROOT; };
 		02D263E32C2F18BD345EEF6E /* FadeScene.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = FadeScene.cpp; path = ../../lib/src/components/FadeScene.cpp; sourceTree = SOURCE_ROOT; };
 		03728BEA8C79EFB39BEF2440 /* KotonohaEngine.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = KotonohaEngine.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 		04C29A9EA7CE0AE5ECC40C87 /* SchoolDaysDisplayPolicy.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = SchoolDaysDisplayPolicy.cpp; path = "../../games/school-days/src/SchoolDaysDisplayPolicy.cpp"; sourceTree = SOURCE_ROOT; };
 		04CBBF8E1E179D8024005C19 /* archive.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = archive.h; path = ../../games/reallive/vendor/libreallive/archive.h; sourceTree = SOURCE_ROOT; };
 		051BE4DA1D87AB250C0FDFF0 /* SchoolDaysScenes.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = SchoolDaysScenes.cpp; path = "../../games/school-days/src/SchoolDaysScenes.cpp"; sourceTree = SOURCE_ROOT; };
 		06439E9FBD83DAEF5EBF50FE /* VNSave.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = VNSave.cpp; path = ../../lib/src/components/VNSave.cpp; sourceTree = SOURCE_ROOT; };
+		0651FAE21E7E432CD89F4384 /* SchoolDaysDiscordPresence.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = SchoolDaysDiscordPresence.cpp; path = "../../games/school-days/src/SchoolDaysDiscordPresence.cpp"; sourceTree = SOURCE_ROOT; };
 		070BE1DBD7F6734D963AD180 /* SchoolDaysBackRules.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = SchoolDaysBackRules.cpp; path = "../../games/school-days/src/SchoolDaysBackRules.cpp"; sourceTree = SOURCE_ROOT; };
 		0889A624989F7E3085C489DC /* SchoolDaysSaveMetadataState.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = SchoolDaysSaveMetadataState.cpp; path = "../../games/school-days/src/SchoolDaysSaveMetadataState.cpp"; sourceTree = SOURCE_ROOT; };
 		089014A90823BE002DB60B26 /* KtrfAssetResolver.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = KtrfAssetResolver.cpp; path = "../../games/school-days/src/KtrfAssetResolver.cpp"; sourceTree = SOURCE_ROOT; };
@@ -2337,6 +2374,7 @@
 		1E68409B2FB7E5B8920D7856 /* PonscripterTypes.cpp */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.cpp; name = PonscripterTypes.cpp; path = ../../modules/vms/ponscripter/src/PonscripterTypes.cpp; sourceTree = SOURCE_ROOT; };
 		211037564817A2932CBA705A /* game-assets */ = {isa = PBXFileReference; lastKnownFileType = folder; name = "game-assets"; path = "../../games/zero-no-tsukaima/game-assets"; sourceTree = SOURCE_ROOT; };
 		21399AF4EDC475966F00B67C /* KirikiriRuntime.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = KirikiriRuntime.cpp; path = ../../games/kirikiri/src/KirikiriRuntime.cpp; sourceTree = SOURCE_ROOT; };
+		214CB1BFEC5AB7168B53A68B /* SchoolDaysPresencePreference.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = SchoolDaysPresencePreference.cpp; path = "../../games/school-days/src/SchoolDaysPresencePreference.cpp"; sourceTree = SOURCE_ROOT; };
 		226C941B21C1F85269ADD270 /* RealLiveAssets.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = RealLiveAssets.cpp; path = ../../modules/providers/reallive/src/RealLiveAssets.cpp; sourceTree = SOURCE_ROOT; };
 		22958217A619E67794485CB5 /* Python-iOS.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = "Python-iOS.xcframework"; path = python/iOS/Python.xcframework; sourceTree = SOURCE_ROOT; };
 		2319DDB5DFBEE4A94378AE61 /* Pmail.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Pmail.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -2348,6 +2386,7 @@
 		25D4F7ED89890B0AA3BABA20 /* SchoolDaysSaveServiceRead.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = SchoolDaysSaveServiceRead.cpp; path = "../../games/school-days/src/SchoolDaysSaveServiceRead.cpp"; sourceTree = SOURCE_ROOT; };
 		268A2F47C9EAEB16EDAA405D /* SchoolDaysReplayModel.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = SchoolDaysReplayModel.cpp; path = "../../games/school-days/src/SchoolDaysReplayModel.cpp"; sourceTree = SOURCE_ROOT; };
 		26FE9B9F0EB84A2F4135EF06 /* VariableStore.cpp */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.cpp; name = VariableStore.cpp; path = ../../modules/vms/n2system/src/VariableStore.cpp; sourceTree = SOURCE_ROOT; };
+		279A29EC61457F4BDA33EE6C /* NullPresence.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = NullPresence.cpp; path = ../../lib/src/integrations/NullPresence.cpp; sourceTree = SOURCE_ROOT; };
 		27BCE616C3E92D664BB9EFDB /* SnowSession.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = SnowSession.cpp; path = "../../games/snow-radish-vacation/src/SnowSession.cpp"; sourceTree = SOURCE_ROOT; };
 		288099B0D83BCE4D70C3C9DF /* Assets.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = Assets.cpp; path = ../../modules/providers/amagami/src/Assets.cpp; sourceTree = SOURCE_ROOT; };
 		28A0DA855E1491FB55B62D02 /* Engine.iOS.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = Engine.iOS.xcconfig; path = Config/Engine.iOS.xcconfig; sourceTree = SOURCE_ROOT; };
@@ -2357,7 +2396,10 @@
 		2AFCC1CC8CDFB620840B2A49 /* expression.cc */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = expression.cc; path = ../../games/reallive/vendor/libreallive/expression.cc; sourceTree = SOURCE_ROOT; };
 		2BC48D9E2880CEA0BF73F649 /* Campaign.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = Campaign.cpp; path = ../../games/amagami/src/Campaign.cpp; sourceTree = SOURCE_ROOT; };
 		2BCDD65DDEFCFD0B2650E483 /* main.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = main.cpp; path = ../../games/pmail/src/main.cpp; sourceTree = SOURCE_ROOT; };
+		2D82F2DA9F3E164016ED8D03 /* SchoolDaysPresencePolicy.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = SchoolDaysPresencePolicy.cpp; path = "../../games/school-days/src/SchoolDaysPresencePolicy.cpp"; sourceTree = SOURCE_ROOT; };
 		2E33AD66461DFFEBDB88BD39 /* LauncherCore.macOS.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = LauncherCore.macOS.xcconfig; path = Config/LauncherCore.macOS.xcconfig; sourceTree = SOURCE_ROOT; };
+		2E3C944C1ECD2E2243DCFEC5 /* SchoolDaysRuntimePresence.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = SchoolDaysRuntimePresence.cpp; path = "../../games/school-days/src/SchoolDaysRuntimePresence.cpp"; sourceTree = SOURCE_ROOT; };
+		2EF2FF17DDC2EF7B54594909 /* DubbingOverlay.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = DubbingOverlay.cpp; path = ../../lib/src/debug/DubbingOverlay.cpp; sourceTree = SOURCE_ROOT; };
 		2F4DE7023CBD70185A97C746 /* VNManager.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = VNManager.cpp; path = ../../lib/src/components/VNManager.cpp; sourceTree = SOURCE_ROOT; };
 		309615A4698503873574DEF6 /* KtrfRouter.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = KtrfRouter.cpp; path = ../../lib/src/routing/KtrfRouter.cpp; sourceTree = SOURCE_ROOT; };
 		3106CA759CAF0ED179DC2490 /* SchoolDaysMenuBarLayout.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = SchoolDaysMenuBarLayout.cpp; path = "../../games/school-days/src/SchoolDaysMenuBarLayout.cpp"; sourceTree = SOURCE_ROOT; };
@@ -2375,13 +2417,6 @@
 		3B00210150B5407CBD46C59A /* SchoolDaysSubtitleTypography.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = SchoolDaysSubtitleTypography.cpp; path = "../../games/school-days/src/SchoolDaysSubtitleTypography.cpp"; sourceTree = SOURCE_ROOT; };
 		3B99363D08A5E9E143411652 /* SchoolDaysRuntime.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = SchoolDaysRuntime.cpp; path = "../../games/school-days/src/SchoolDaysRuntime.cpp"; sourceTree = SOURCE_ROOT; };
 		3BAEAB838DE491EFDC616B11 /* KotonohaLauncherCore.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = KotonohaLauncherCore.framework; sourceTree = BUILT_PRODUCTS_DIR; };
-		0651FAE21E7E432CD89F4384 /* SchoolDaysDiscordPresence.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = SchoolDaysDiscordPresence.cpp; path = "../../games/school-days/src/SchoolDaysDiscordPresence.cpp"; sourceTree = SOURCE_ROOT; };
-		214CB1BFEC5AB7168B53A68B /* SchoolDaysPresencePreference.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = SchoolDaysPresencePreference.cpp; path = "../../games/school-days/src/SchoolDaysPresencePreference.cpp"; sourceTree = SOURCE_ROOT; };
-		2D82F2DA9F3E164016ED8D03 /* SchoolDaysPresencePolicy.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = SchoolDaysPresencePolicy.cpp; path = "../../games/school-days/src/SchoolDaysPresencePolicy.cpp"; sourceTree = SOURCE_ROOT; };
-		2E3C944C1ECD2E2243DCFEC5 /* SchoolDaysRuntimePresence.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = SchoolDaysRuntimePresence.cpp; path = "../../games/school-days/src/SchoolDaysRuntimePresence.cpp"; sourceTree = SOURCE_ROOT; };
-		B55FEFD0E27935F752B91119 /* RichPresence.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = RichPresence.cpp; path = "../../lib/src/integrations/RichPresence.cpp"; sourceTree = SOURCE_ROOT; };
-		279A29EC61457F4BDA33EE6C /* NullPresence.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = NullPresence.cpp; path = "../../lib/src/integrations/NullPresence.cpp"; sourceTree = SOURCE_ROOT; };
-		D1C000000000000000000001 /* DiscordUnix.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = DiscordUnix.cpp; path = "../../lib/src/integrations/DiscordUnix.cpp"; sourceTree = SOURCE_ROOT; };
 		3C5A9DABEDBC8EBC44761F06 /* game-assets */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder; name = "game-assets"; path = "../../games/n2system/game-assets"; sourceTree = SOURCE_ROOT; };
 		3D1D2B56AF4EAA3118FF3A1D /* PmailTitleMenu.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = PmailTitleMenu.cpp; path = ../../games/pmail/src/PmailTitleMenu.cpp; sourceTree = SOURCE_ROOT; };
 		3D216FD739A4CDADA245F32C /* main.cpp */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.cpp; name = main.cpp; path = ../../games/meo/src/main.cpp; sourceTree = SOURCE_ROOT; };
@@ -2564,6 +2599,7 @@
 		AFF3E2A6496DED8FA9ACD68D /* PonscripterRuntime.cpp */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.cpp; name = PonscripterRuntime.cpp; path = ../../games/ponscripter/src/PonscripterRuntime.cpp; sourceTree = SOURCE_ROOT; };
 		B3841B12E3F312D33A2D52C9 /* SnowRadish.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SnowRadish.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		B488C0332A52E71ECC08033B /* DisplayModeCatalog.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = DisplayModeCatalog.cpp; path = ../../lib/src/components/DisplayModeCatalog.cpp; sourceTree = SOURCE_ROOT; };
+		B55FEFD0E27935F752B91119 /* RichPresence.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = RichPresence.cpp; path = ../../lib/src/integrations/RichPresence.cpp; sourceTree = SOURCE_ROOT; };
 		B5B500000000000000000007 /* main.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = main.cpp; path = ../../launcher/app/main.cpp; sourceTree = SOURCE_ROOT; };
 		B5B500000000000000000008 /* GameFactories.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = GameFactories.cpp; path = ../../launcher/core/GameFactories.cpp; sourceTree = SOURCE_ROOT; };
 		B5B500000000000000000009 /* UnifiedLauncher.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = UnifiedLauncher.cpp; path = ../../launcher/core/UnifiedLauncher.cpp; sourceTree = SOURCE_ROOT; };
@@ -2594,6 +2630,7 @@
 		C0EAE8D2031665EF1F6BB570 /* module.modulemap */ = {isa = PBXFileReference; lastKnownFileType = text; name = module.modulemap; path = ../../launcher/bridge/swift/module.modulemap; sourceTree = SOURCE_ROOT; };
 		C15343D0644A446E927EF7E0 /* DdlcLauncher.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = DdlcLauncher.cpp; path = "../../games/doki-doki-literature-club/src/DdlcLauncher.cpp"; sourceTree = SOURCE_ROOT; };
 		C327919824D2D650ED44A512 /* EmbedSDLFrameworks.sh */ = {isa = PBXFileReference; lastKnownFileType = text.script.sh; name = EmbedSDLFrameworks.sh; path = Scripts/EmbedSDLFrameworks.sh; sourceTree = SOURCE_ROOT; };
+		C66D4A7F7155B146D1EC6757 /* DocumentMount.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = DocumentMount.cpp; path = ../../lib/src/mobile/DocumentMount.cpp; sourceTree = SOURCE_ROOT; };
 		C68346DF0F4C502F914FB431 /* AssetProvider.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = AssetProvider.cpp; path = ../../lib/src/core/AssetProvider.cpp; sourceTree = SOURCE_ROOT; };
 		C691896FFE305192A639A31D /* PmailBacklog.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = PmailBacklog.cpp; path = ../../games/pmail/src/PmailBacklog.cpp; sourceTree = SOURCE_ROOT; };
 		C69AF4FF207AB433644FC3C5 /* SchoolDaysExitViewRenderPlan.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = SchoolDaysExitViewRenderPlan.cpp; path = "../../games/school-days/src/SchoolDaysExitViewRenderPlan.cpp"; sourceTree = SOURCE_ROOT; };
@@ -2639,6 +2676,7 @@
 		CECBF67430B340B1007CF3B9 /* NsbSnapshot.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = NsbSnapshot.cpp; path = ../../modules/vms/n2system/src/NsbSnapshot.cpp; sourceTree = SOURCE_ROOT; };
 		CF118C84F3AA495CD78BBE9D /* LargePonPonVm.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = LargePonPonVm.cpp; path = ../../modules/vms/pmail/src/LargePonPonVm.cpp; sourceTree = SOURCE_ROOT; };
 		CF96F1307DEFE04F63539C65 /* ZeroComponents.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = ZeroComponents.cpp; path = "../../games/zero-no-tsukaima/src/ZeroComponents.cpp"; sourceTree = SOURCE_ROOT; };
+		D1C000000000000000000001 /* DiscordUnix.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = DiscordUnix.cpp; path = ../../lib/src/integrations/DiscordUnix.cpp; sourceTree = SOURCE_ROOT; };
 		D31A702A792A5505E0A79948 /* DebugOverlay.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = DebugOverlay.cpp; path = ../../lib/src/debug/DebugOverlay.cpp; sourceTree = SOURCE_ROOT; };
 		D33B078112567AB0EF8AD765 /* MEO.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = MEO.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		D3683F089CA573ACAEA3AE74 /* N2ArchiveAssets.cpp */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.cpp; name = N2ArchiveAssets.cpp; path = ../../modules/providers/n2/src/N2ArchiveAssets.cpp; sourceTree = SOURCE_ROOT; };
@@ -2744,7 +2782,16 @@
 		F20000000000000000000003 /* PackAudio.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = PackAudio.cpp; path = ../../modules/formats/audio/adpcm/src/PackAudio.cpp; sourceTree = SOURCE_ROOT; };
 		F20000000000000000000090 /* Pack.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = Pack.cpp; path = ../../modules/providers/adv/src/Pack.cpp; sourceTree = SOURCE_ROOT; };
 		F2323B73AF87856D39A096CB /* SnowComponents.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = SnowComponents.cpp; path = "../../games/snow-radish-vacation/src/SnowComponents.cpp"; sourceTree = SOURCE_ROOT; };
+		F2B000000000000000000001 /* SchoolDaysAssets.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = SchoolDaysAssets.cpp; path = "../../games/school-days/src/SchoolDaysAssets.cpp"; sourceTree = SOURCE_ROOT; };
+		F2B000000000000000000002 /* SchoolDaysDisplayNarrativeMarkup.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = SchoolDaysDisplayNarrativeMarkup.cpp; path = "../../games/school-days/src/SchoolDaysDisplayNarrativeMarkup.cpp"; sourceTree = SOURCE_ROOT; };
+		F2B000000000000000000003 /* SchoolDaysGpkArchive.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = SchoolDaysGpkArchive.cpp; path = "../../games/school-days/src/SchoolDaysGpkArchive.cpp"; sourceTree = SOURCE_ROOT; };
+		F2B000000000000000000004 /* SchoolDaysGpkIndex.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = SchoolDaysGpkIndex.cpp; path = "../../games/school-days/src/SchoolDaysGpkIndex.cpp"; sourceTree = SOURCE_ROOT; };
+		F2B000000000000000000005 /* SchoolDaysLauncherLocale.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = SchoolDaysLauncherLocale.cpp; path = "../../games/school-days/src/SchoolDaysLauncherLocale.cpp"; sourceTree = SOURCE_ROOT; };
+		F2B000000000000000000006 /* SchoolDaysLxhPreference.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = SchoolDaysLxhPreference.cpp; path = "../../games/school-days/src/SchoolDaysLxhPreference.cpp"; sourceTree = SOURCE_ROOT; };
+		F2B000000000000000000007 /* SchoolDaysSaveProvenance.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = SchoolDaysSaveProvenance.cpp; path = "../../games/school-days/src/SchoolDaysSaveProvenance.cpp"; sourceTree = SOURCE_ROOT; };
+		F2B000000000000000000008 /* SchoolDaysTranslationCoverage.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = SchoolDaysTranslationCoverage.cpp; path = "../../games/school-days/src/SchoolDaysTranslationCoverage.cpp"; sourceTree = SOURCE_ROOT; };
 		F2BC27C53F62A184517430AC /* LauncherCore.iOS.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = LauncherCore.iOS.xcconfig; path = Config/LauncherCore.iOS.xcconfig; sourceTree = SOURCE_ROOT; };
+		F2F000000000000000000001 /* SchoolDaysAssetMount.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = SchoolDaysAssetMount.cpp; path = "../../games/school-days/src/SchoolDaysAssetMount.cpp"; sourceTree = SOURCE_ROOT; };
 		F30000000000000000000001 /* Codec.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = Codec.cpp; path = ../../modules/formats/image/tex/src/Codec.cpp; sourceTree = SOURCE_ROOT; };
 		F30000000000000000000002 /* Images.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = Images.cpp; path = ../../modules/formats/image/tex/src/Images.cpp; sourceTree = SOURCE_ROOT; };
 		F3D97835A95238791202E8E9 /* PcmPlayer.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = PcmPlayer.cpp; path = ../../lib/src/media/PcmPlayer.cpp; sourceTree = SOURCE_ROOT; };
@@ -2752,6 +2799,9 @@
 		F5D0B1722C71D9F02EDB7E45 /* KotonohaExample.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = KotonohaExample.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		F7684BA2CC0FEC25FB9CE283 /* ScriptIndex.cpp */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.cpp; name = ScriptIndex.cpp; path = ../../modules/vms/n2system/src/ScriptIndex.cpp; sourceTree = SOURCE_ROOT; };
 		F7A7B3492CE48639D7D84CBD /* VariableStore.cpp */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.cpp; name = VariableStore.cpp; path = ../../modules/vms/ponscripter/src/VariableStore.cpp; sourceTree = SOURCE_ROOT; };
+		F7E800000000000000000005 /* KotonohaGameHost */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; includeInIndex = 0; path = KotonohaGameHost; sourceTree = BUILT_PRODUCTS_DIR; };
+		F7E800000000000000000006 /* GameHost.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = GameHost.cpp; path = ../../launcher/host/GameHost.cpp; sourceTree = SOURCE_ROOT; };
+		F7E800000000000000000007 /* GameHost.macOS.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = GameHost.macOS.xcconfig; path = Config/GameHost.macOS.xcconfig; sourceTree = SOURCE_ROOT; };
 		F9EF1470FDC8991EFDC03605 /* archive.cc */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = archive.cc; path = ../../games/reallive/vendor/libreallive/archive.cc; sourceTree = SOURCE_ROOT; };
 		FA70A1D23033480A2BD47AFD /* BacklogEvents.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = BacklogEvents.cpp; path = ../../lib/src/events/BacklogEvents.cpp; sourceTree = SOURCE_ROOT; };
 		FC2BC0CC5C1C4CDAE4E355A5 /* Python.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = Python.cpp; path = ../../modules/vms/renpy/src/Python.cpp; sourceTree = SOURCE_ROOT; };
@@ -2763,9 +2813,6 @@
 		FF242C49F26C09A041D6631C /* Config.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = Config.cpp; path = ../../games/reallive/src/Config.cpp; sourceTree = SOURCE_ROOT; };
 		FF43CE57F88486C6645207F5 /* SchoolDaysMenuBarPresenter.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = SchoolDaysMenuBarPresenter.cpp; path = "../../games/school-days/src/SchoolDaysMenuBarPresenter.cpp"; sourceTree = SOURCE_ROOT; };
 		FFB62FA9D91BB0AE5ADD83BC /* PonscripterGame.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = PonscripterGame.app; sourceTree = BUILT_PRODUCTS_DIR; };
-		2EF2FF17DDC2EF7B54594909 /* DubbingOverlay.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = DubbingOverlay.cpp; path = ../../lib/src/debug/DubbingOverlay.cpp; sourceTree = SOURCE_ROOT; };
-		C66D4A7F7155B146D1EC6757 /* DocumentMount.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = DocumentMount.cpp; path = ../../lib/src/mobile/DocumentMount.cpp; sourceTree = SOURCE_ROOT; };
-		02659DE8B6EE867EB1DF8BA6 /* StartupStage.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = StartupStage.cpp; path = ../../lib/src/mobile/StartupStage.cpp; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -3073,6 +3120,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		F7E80000000000000000000A /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				F7E80000000000000000000C /* KotonohaLauncherCore.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		FB1685D1565D11880C9764BF /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
@@ -3207,6 +3262,7 @@
 			children = (
 				C0FFEE000000000000000030 /* core */,
 				C0FFEE0000000000000000B0 /* bridge */,
+				F7E800000000000000000008 /* host */,
 				C0FFEE00000000000000002F /* include */,
 			);
 			name = KotonohaLauncherCore;
@@ -3264,6 +3320,7 @@
 				E158C73BAA0F7BE672B1A0B4 /* RealLive.macOS.xcconfig */,
 				2E33AD66461DFFEBDB88BD39 /* LauncherCore.macOS.xcconfig */,
 				F2BC27C53F62A184517430AC /* LauncherCore.iOS.xcconfig */,
+				F7E800000000000000000007 /* GameHost.macOS.xcconfig */,
 			);
 			name = Config;
 			sourceTree = "<group>";
@@ -3648,15 +3705,15 @@
 		C0FFEE00000000000000002B /* src */ = {
 			isa = PBXGroup;
 			children = (
-				F2F000000000000000000001 /* school-days source */,
-				F2B000000000000000000008 /* school-days source */,
-				F2B000000000000000000007 /* school-days source */,
-				F2B000000000000000000006 /* school-days source */,
-				F2B000000000000000000005 /* school-days source */,
-				F2B000000000000000000004 /* school-days source */,
-				F2B000000000000000000003 /* school-days source */,
-				F2B000000000000000000002 /* school-days source */,
-				F2B000000000000000000001 /* school-days source */,
+				F2F000000000000000000001 /* SchoolDaysAssetMount.cpp */,
+				F2B000000000000000000008 /* SchoolDaysTranslationCoverage.cpp */,
+				F2B000000000000000000007 /* SchoolDaysSaveProvenance.cpp */,
+				F2B000000000000000000006 /* SchoolDaysLxhPreference.cpp */,
+				F2B000000000000000000005 /* SchoolDaysLauncherLocale.cpp */,
+				F2B000000000000000000004 /* SchoolDaysGpkIndex.cpp */,
+				F2B000000000000000000003 /* SchoolDaysGpkArchive.cpp */,
+				F2B000000000000000000002 /* SchoolDaysDisplayNarrativeMarkup.cpp */,
+				F2B000000000000000000001 /* SchoolDaysAssets.cpp */,
 				089014A90823BE002DB60B26 /* KtrfAssetResolver.cpp */,
 				23224AC725437164C13D3D42 /* KtrfStateStore.cpp */,
 				ABEC67FE33BE7B58E862CCDE /* main.cpp */,
@@ -5023,8 +5080,17 @@
 				1B15FA4158C3214E44CCC1B6 /* ZeroNoTsukaima.app */,
 				822A0327CAD17AE7FBBF2FB2 /* KotonohaLauncherCore.framework */,
 				3BAEAB838DE491EFDC616B11 /* KotonohaLauncherCore.framework */,
+				F7E800000000000000000005 /* KotonohaGameHost */,
 			);
 			name = macOS;
+			sourceTree = "<group>";
+		};
+		F7E800000000000000000008 /* host */ = {
+			isa = PBXGroup;
+			children = (
+				F7E800000000000000000006 /* GameHost.cpp */,
+			);
+			name = host;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -5493,7 +5559,7 @@
 				B6B600000000000000000002 /* Frameworks */,
 				B6B600000000000000000003 /* Resources */,
 				B6B600000000000000000004 /* Embed Frameworks */,
-				B6B6000000000000000000C0 /* Build KotonohaGameHost */,
+				F7E800000000000000000011 /* Embed KotonohaGameHost in Framework */,
 				B6B6000000000000000000BC /* Embed SDL3 + SDL3_ttf and Verify Assets */,
 				B6B6000000000000000000BD /* Install shared macOS app icon */,
 				B6B6000000000000000000BE /* Embed shared RenPy CPython */,
@@ -5503,6 +5569,7 @@
 			dependencies = (
 				C21621F6AD2F83C9C31D00A3 /* PBXTargetDependency */,
 				44AB3E424030EF7A4F33B5B2 /* PBXTargetDependency */,
+				F7E800000000000000000010 /* PBXTargetDependency */,
 			);
 			name = "KotonohaLauncher-macOS";
 			productName = KotonohaLauncher;
@@ -5848,6 +5915,23 @@
 			productReference = E019E242DC9B1498E7C1E693 /* N2SystemGame.app */;
 			productType = "com.apple.product-type.application";
 		};
+		F7E800000000000000000001 /* KotonohaGameHost-macOS */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = F7E800000000000000000002 /* Build configuration list for PBXNativeTarget "KotonohaGameHost-macOS" */;
+			buildPhases = (
+				F7E800000000000000000009 /* Sources */,
+				F7E80000000000000000000A /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				F7E80000000000000000000E /* PBXTargetDependency */,
+			);
+			name = "KotonohaGameHost-macOS";
+			productName = KotonohaGameHost;
+			productReference = F7E800000000000000000005 /* KotonohaGameHost */;
+			productType = "com.apple.product-type.tool";
+		};
 		F9F69A7C90C1366A40BBEB2A /* Amagami-iOS */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = 6CE7AFBB230EE2A5011A49FF /* Build configuration list for PBXNativeTarget "Amagami-iOS" */;
@@ -5999,6 +6083,7 @@
 				D7D700000000000000000001 /* KotonohaLauncher-iOS */,
 				0B02DA77294C5F6D5A3DD4D7 /* KotonohaLauncherCore-macOS */,
 				9746A19C9CDBD4043E515EA2 /* KotonohaLauncherCore-iOS */,
+				F7E800000000000000000001 /* KotonohaGameHost-macOS */,
 			);
 		};
 /* End PBXProject section */
@@ -6662,7 +6747,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "/usr/bin/env python3 \"${SRCROOT}/../../tools/PrepareApple.py\" --platform ios --vcpkg check";
+			shellScript = "/usr/bin/env python3 \"${SRCROOT}/../../tools/apple/PrepareApple.py\" --platform ios --vcpkg check";
 		};
 		46562E8C221C482B7284183A /* Install shared macOS app icon */ = {
 			isa = PBXShellScriptBuildPhase;
@@ -7267,7 +7352,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "/usr/bin/env python3 \"${SRCROOT}/../../tools/PrepareApple.py\" --platform ios --vcpkg check";
+			shellScript = "/usr/bin/env python3 \"${SRCROOT}/../../tools/apple/PrepareApple.py\" --platform ios --vcpkg check";
 		};
 		A9BA1E88A9BA1E88A9BA1E88 /* Prepare CPython SDK before linking (direct target builds) */ = {
 			isa = PBXShellScriptBuildPhase;
@@ -7282,7 +7367,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "/usr/bin/env python3 \"${SRCROOT}/../../tools/PrepareApple.py\" --platform macos --vcpkg check";
+			shellScript = "/usr/bin/env python3 \"${SRCROOT}/../../tools/apple/PrepareApple.py\" --platform macos --vcpkg check";
 		};
 		AC5F1CB868293E7CFBFF56A0 /* Install shared macOS app icon */ = {
 			isa = PBXShellScriptBuildPhase;
@@ -7374,7 +7459,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "/usr/bin/env python3 \"${SRCROOT}/../../tools/PrepareApple.py\" --platform macos --vcpkg check";
+			shellScript = "/usr/bin/env python3 \"${SRCROOT}/../../tools/apple/PrepareApple.py\" --platform macos --vcpkg check";
 		};
 		B6B6000000000000000000BC /* Embed SDL3 + SDL3_ttf and Verify Assets */ = {
 			isa = PBXShellScriptBuildPhase;
@@ -7420,21 +7505,6 @@
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
 			shellScript = "\"${SRCROOT}/Scripts/EmbedDokiDokiPython.sh\"";
-		};
-		B6B6000000000000000000C0 /* Build KotonohaGameHost */ = {
-			isa = PBXShellScriptBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			inputPaths = (
-			);
-			name = "Build KotonohaGameHost";
-			outputPaths = (
-				"$(BUILT_PRODUCTS_DIR)/KotonohaGameHost",
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-			shellPath = /bin/sh;
-			shellScript = "bash \"${SRCROOT}/Scripts/BuildGameHost.sh\"";
 		};
 		BD1AA8B8F19F51223D81409D /* Install shared macOS app icon */ = {
 			isa = PBXShellScriptBuildPhase;
@@ -7602,7 +7672,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "/usr/bin/env python3 \"${SRCROOT}/../../tools/PrepareApple.py\" --platform ios --vcpkg check";
+			shellScript = "/usr/bin/env python3 \"${SRCROOT}/../../tools/apple/PrepareApple.py\" --platform ios --vcpkg check";
 		};
 		D7D7000000000000000000CE /* Embed SDL3 + SDL3_ttf and Verify Assets */ = {
 			isa = PBXShellScriptBuildPhase;
@@ -7617,7 +7687,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "bash \"${SRCROOT}/Scripts/EmbedSDLFrameworks.sh\"";
+			shellScript = "bash \"${SRCROOT}/Scripts/EmbedSDLFrameworks.sh\"\n";
 		};
 		D7D7000000000000000000CF /* Embed shared RenPy CPython */ = {
 			isa = PBXShellScriptBuildPhase;
@@ -7632,7 +7702,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "\"${SRCROOT}/Scripts/EmbedDokiDokiPython.sh\"";
+			shellScript = "\"${SRCROOT}/Scripts/EmbedDokiDokiPython.sh\"\n";
 		};
 		D95FC72FB6F86EF2AEDC729D /* Embed SDL3 + SDL3_ttf and Verify Assets */ = {
 			isa = PBXShellScriptBuildPhase;
@@ -7876,7 +7946,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "/usr/bin/env python3 \"${SRCROOT}/../../tools/PrepareApple.py\" --platform macos --vcpkg check";
+			shellScript = "/usr/bin/env python3 \"${SRCROOT}/../../tools/apple/PrepareApple.py\" --platform macos --vcpkg check";
 		};
 /* End PBXShellScriptBuildPhase section */
 
@@ -8095,14 +8165,14 @@
 			buildActionMask = 2147483647;
 			files = (
 				F2F000000000000000000104 /* SchoolDaysAssetMount.cpp in Sources */,
-				F2B000000000000000000101 /* SchoolDaysAssets.cpp in Sources */,
-				F2B000000000000000000102 /* SchoolDaysDisplayNarrativeMarkup.cpp in Sources */,
-				F2B000000000000000000103 /* SchoolDaysGpkArchive.cpp in Sources */,
-				F2B000000000000000000104 /* SchoolDaysGpkIndex.cpp in Sources */,
-				F2B000000000000000000105 /* SchoolDaysLauncherLocale.cpp in Sources */,
-				F2B000000000000000000106 /* SchoolDaysLxhPreference.cpp in Sources */,
-				F2B000000000000000000107 /* SchoolDaysSaveProvenance.cpp in Sources */,
-				F2B000000000000000000108 /* SchoolDaysTranslationCoverage.cpp in Sources */,
+				CE63D0FD30BB6DD900D213E5 /* SchoolDaysAssets.cpp in Sources */,
+				CE63D0FE30BB6DD900D213E5 /* SchoolDaysDisplayNarrativeMarkup.cpp in Sources */,
+				CE63D0FF30BB6DD900D213E5 /* SchoolDaysGpkArchive.cpp in Sources */,
+				CE63D10030BB6DD900D213E5 /* SchoolDaysGpkIndex.cpp in Sources */,
+				CE63D10130BB6DD900D213E5 /* SchoolDaysLauncherLocale.cpp in Sources */,
+				CE63D10230BB6DD900D213E5 /* SchoolDaysLxhPreference.cpp in Sources */,
+				CE63D10330BB6DD900D213E5 /* SchoolDaysSaveProvenance.cpp in Sources */,
+				CE63D10430BB6DD900D213E5 /* SchoolDaysTranslationCoverage.cpp in Sources */,
 				610308277DFE96CFAE5174F4 /* SchoolDaysBackRules.cpp in Sources */,
 				B0450F57F35BD250171EAFBF /* SchoolDaysTopMeterModel.cpp in Sources */,
 				52EE18E236BA361986A37B07 /* SchoolDaysFontData.cpp in Sources */,
@@ -8337,8 +8407,8 @@
 				72361004DE90A3BF437FFB39 /* CriAudio.cpp in Sources */,
 				4B218F02D9F7C2261CDD3249 /* Ps2Tim2.cpp in Sources */,
 				E8A000000000000000000002 /* SaveImage.cpp in Sources */,
-				37FB4429924CE83B139070B7,
-				F8EADAEDF1CE96D7CA752FE1,
+				37FB4429924CE83B139070B7 /* RichPresence.cpp in Sources */,
+				F8EADAEDF1CE96D7CA752FE1 /* DiscordUnix.cpp in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -8353,14 +8423,14 @@
 				F2C000000000000000000102 /* SchoolDaysPresencePreference.cpp in Sources */,
 				F2C000000000000000000101 /* SchoolDaysPresencePolicy.cpp in Sources */,
 				F2C000000000000000000104 /* NullPresence.cpp in Sources */,
-				F2B000000000000000000101 /* SchoolDaysAssets.cpp in Sources */,
-				F2B000000000000000000102 /* SchoolDaysDisplayNarrativeMarkup.cpp in Sources */,
-				F2B000000000000000000103 /* SchoolDaysGpkArchive.cpp in Sources */,
-				F2B000000000000000000104 /* SchoolDaysGpkIndex.cpp in Sources */,
-				F2B000000000000000000105 /* SchoolDaysLauncherLocale.cpp in Sources */,
-				F2B000000000000000000106 /* SchoolDaysLxhPreference.cpp in Sources */,
-				F2B000000000000000000107 /* SchoolDaysSaveProvenance.cpp in Sources */,
-				F2B000000000000000000108 /* SchoolDaysTranslationCoverage.cpp in Sources */,
+				CE63D10630BB6DD900D213E5 /* SchoolDaysAssets.cpp in Sources */,
+				CE63D10730BB6DD900D213E5 /* SchoolDaysDisplayNarrativeMarkup.cpp in Sources */,
+				CE63D10830BB6DD900D213E5 /* SchoolDaysGpkArchive.cpp in Sources */,
+				CE63D10930BB6DD900D213E5 /* SchoolDaysGpkIndex.cpp in Sources */,
+				CE63D10A30BB6DD900D213E5 /* SchoolDaysLauncherLocale.cpp in Sources */,
+				CE63D10B30BB6DD900D213E5 /* SchoolDaysLxhPreference.cpp in Sources */,
+				CE63D10C30BB6DD900D213E5 /* SchoolDaysSaveProvenance.cpp in Sources */,
+				CE63D10D30BB6DD900D213E5 /* SchoolDaysTranslationCoverage.cpp in Sources */,
 				D7D7000000000000000000BF /* AppleDocuments.mm in Sources */,
 				A5DC3A46D34CCE296B21DA59 /* ImoutoScript.cpp in Sources */,
 				F0F12AF43F6DDEC41683E6B8 /* LargePonPonRuntime.cpp in Sources */,
@@ -8757,8 +8827,8 @@
 				043E96E019801925709AFB80 /* CriAudio.cpp in Sources */,
 				5F4E576345FC5FE699AC9CD1 /* Ps2Tim2.cpp in Sources */,
 				E8A000000000000000000003 /* SaveImage.cpp in Sources */,
-				7B2E2BE37CFA8C6A74A7E59F,
-				7A4594B250A72F30E3A75CA1,
+				7B2E2BE37CFA8C6A74A7E59F /* RichPresence.cpp in Sources */,
+				7A4594B250A72F30E3A75CA1 /* NullPresence.cpp in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -9223,7 +9293,7 @@
 				D7D7000000000000000000BC /* ZeroLauncher.cpp in Sources */,
 				D7D7000000000000000000BD /* ZeroRuntime.cpp in Sources */,
 				D7D7000000000000000000BE /* ZeroSession.cpp in Sources */,
-				D7D7000000000000000000BF /* AppleDocuments.mm in Sources */,
+				CE63D10530BB6DD900D213E5 /* AppleDocuments.mm in Sources */,
 				E8A000000000000000000021 /* KotonohaIOSBookmarkStore.swift in Sources */,
 				E8A000000000000000000023 /* KotonohaLauncherView.swift in Sources */,
 				E8A000000000000000000025 /* KotonohaIOSLauncherHost.mm in Sources */,
@@ -9241,14 +9311,14 @@
 				F2C000000000000000000002 /* SchoolDaysPresencePreference.cpp in Sources */,
 				F2C000000000000000000001 /* SchoolDaysPresencePolicy.cpp in Sources */,
 				D1C000000000000000000003 /* DiscordUnix.cpp in Sources */,
-				F2B000000000000000000101 /* SchoolDaysAssets.cpp in Sources */,
-				F2B000000000000000000102 /* SchoolDaysDisplayNarrativeMarkup.cpp in Sources */,
-				F2B000000000000000000103 /* SchoolDaysGpkArchive.cpp in Sources */,
-				F2B000000000000000000104 /* SchoolDaysGpkIndex.cpp in Sources */,
-				F2B000000000000000000105 /* SchoolDaysLauncherLocale.cpp in Sources */,
-				F2B000000000000000000106 /* SchoolDaysLxhPreference.cpp in Sources */,
-				F2B000000000000000000107 /* SchoolDaysSaveProvenance.cpp in Sources */,
-				F2B000000000000000000108 /* SchoolDaysTranslationCoverage.cpp in Sources */,
+				CE63D0F530BB6DD900D213E5 /* SchoolDaysAssets.cpp in Sources */,
+				CE63D0F630BB6DD900D213E5 /* SchoolDaysDisplayNarrativeMarkup.cpp in Sources */,
+				CE63D0F730BB6DD900D213E5 /* SchoolDaysGpkArchive.cpp in Sources */,
+				CE63D0F830BB6DD900D213E5 /* SchoolDaysGpkIndex.cpp in Sources */,
+				CE63D0F930BB6DD900D213E5 /* SchoolDaysLauncherLocale.cpp in Sources */,
+				CE63D0FA30BB6DD900D213E5 /* SchoolDaysLxhPreference.cpp in Sources */,
+				CE63D0FB30BB6DD900D213E5 /* SchoolDaysSaveProvenance.cpp in Sources */,
+				CE63D0FC30BB6DD900D213E5 /* SchoolDaysTranslationCoverage.cpp in Sources */,
 				46A9828BD8B450D6A4F7C6DF /* ImoutoScript.cpp in Sources */,
 				D6453A66179566632BCE589B /* LargePonPonRuntime.cpp in Sources */,
 				702CD95B3946FCBBC0B051E3 /* LargePonPonVm.cpp in Sources */,
@@ -9640,6 +9710,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		F7E800000000000000000009 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				F7E80000000000000000000B /* GameHost.cpp in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -9832,6 +9910,16 @@
 			isa = PBXTargetDependency;
 			target = F20A323ED8754B150319722C /* KotonohaEngine-iOS */;
 			targetProxy = F35D6C6F4B06B2D76ED2C73B /* PBXContainerItemProxy */;
+		};
+		F7E80000000000000000000E /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 0B02DA77294C5F6D5A3DD4D7 /* KotonohaLauncherCore-macOS */;
+			targetProxy = F7E80000000000000000000D /* PBXContainerItemProxy */;
+		};
+		F7E800000000000000000010 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = F7E800000000000000000001 /* KotonohaGameHost-macOS */;
+			targetProxy = F7E80000000000000000000F /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -11505,6 +11593,20 @@
 			};
 			name = Debug;
 		};
+		F7E800000000000000000003 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = F7E800000000000000000007 /* GameHost.macOS.xcconfig */;
+			buildSettings = {
+			};
+			name = Debug;
+		};
+		F7E800000000000000000004 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = F7E800000000000000000007 /* GameHost.macOS.xcconfig */;
+			buildSettings = {
+			};
+			name = Release;
+		};
 		FC95369687A895F19623343A /* Release */ = {
 			isa = XCBuildConfiguration;
 			baseConfigurationReference = 1D0C1E5C0F9A1B2C3D4E5002 /* DokiDoki.iOS.xcconfig */;
@@ -11870,6 +11972,15 @@
 			buildConfigurations = (
 				75CD7019EAC172403BB442A6 /* Debug */,
 				F2F662597E4DC3FE1541E44A /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		F7E800000000000000000002 /* Build configuration list for PBXNativeTarget "KotonohaGameHost-macOS" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				F7E800000000000000000003 /* Debug */,
+				F7E800000000000000000004 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

@@ -51,7 +51,7 @@
   <PropertyGroup Label="UserMacros" />
   <PropertyGroup><LanguageStandard>stdcpp17</LanguageStandard></PropertyGroup>
   <ItemGroup>
-    <ClCompile Include="$(RepoRoot)modules\providers\gpk\src\*.cpp" Exclude="$(RepoRoot)modules\providers\gpk\tests\**\*.cpp" />
+    <ClCompile Include="$(RepoRoot)modules\providers\gpk\src\SchoolDaysAssetMount.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="KotonohaEngine.vcxproj">

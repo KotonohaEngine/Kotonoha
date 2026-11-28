@@ -23,8 +23,8 @@ Os providers compartilhados `FileSystemAssetProvider` e `IndexedFileSystemAssetP
 ## Auditar os códigos
 
 ```sh
-python3 tools/audit_filesystem_v2.py
-python3 tools/audit_filesystem_v2.py --strict
+python3 tools/checks/audit_filesystem_v2.py
+python3 tools/checks/audit_filesystem_v2.py --strict
 ```
 
 O comando padrão encontra acessos diretos legados e confere CMake/Xcode; `--strict` falha se restarem chamadas diretas. A auditoria não substitui compilação, CTest, testes dos jogos nem navegador.

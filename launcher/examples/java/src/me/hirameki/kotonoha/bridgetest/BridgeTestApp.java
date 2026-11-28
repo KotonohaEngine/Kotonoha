@@ -7,6 +7,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.time.LocalTime;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -40,6 +41,8 @@ import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
 import javafx.scene.control.TitledPane;
 import javafx.scene.control.Tooltip;
+import javafx.scene.input.Clipboard;
+import javafx.scene.input.ClipboardContent;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
@@ -89,6 +92,8 @@ public final class BridgeTestApp extends Application {
     private final CheckBox splitBox = new CheckBox("Split saves by game");
     private final CheckBox dryRunBox = new CheckBox("Test launcher only");
     private final Label statusLabel = new Label("Pronto.");
+    private Button launchOneButton;
+    private Button closeGameButton;
 
     // Todos os parametros opcionais da request; preenchidos a partir do JSON.
     private final TextField overlayField = new TextField();
@@ -272,11 +277,24 @@ public final class BridgeTestApp extends Application {
                         nullToEmpty(profileField.getText()), splitBox.isSelected(),
                         nullToEmpty(saveRootField.getText())));
 
-        Button launchOne = new Button("Launch game");
-        launchOne.setStyle("-fx-base: #356635; -fx-text-fill: white;");
-        launchOne.setTooltip(new Tooltip(
-                "Inicia somente o jogo selecionado na tabela (request completo)"));
-        launchOne.setOnAction(e -> launchSelected(false));
+        launchOneButton = new Button("Launch game");
+        launchOneButton.setStyle("-fx-base: #356635; -fx-text-fill: white;");
+        launchOneButton.setTooltip(new Tooltip(
+                "Inicia somente o jogo selecionado na tabela (ou fecha se já estiver aberto)"));
+        launchOneButton.setOnAction(e -> {
+            GameRow row = gamesTable.getSelectionModel().getSelectedItem();
+            if (row != null && row.running.get()) {
+                closeRunningGame(row);
+            } else {
+                launchSelected(false);
+            }
+        });
+
+        closeGameButton = new Button("Fechar jogo");
+        closeGameButton.setStyle("-fx-base: #8B2C3B; -fx-text-fill: white;");
+        closeGameButton.setDisable(true);
+        closeGameButton.setOnAction(e -> closeRunningGame(
+                gamesTable.getSelectionModel().getSelectedItem()));
 
         Button validateRequest = new Button("Validate request");
         validateRequest.setTooltip(new Tooltip(
@@ -291,7 +309,7 @@ public final class BridgeTestApp extends Application {
         HBox.setHgrow(ktrfField, Priority.ALWAYS);
         ktrfField.setPrefWidth(240);
 
-        HBox third = new HBox(8, launchOne, validateRequest);
+        HBox third = new HBox(8, launchOneButton, closeGameButton, validateRequest);
         third.setAlignment(Pos.CENTER_LEFT);
 
         TitledPane pane = new TitledPane("Ações da ponte JNI (chamadas nativas reais)",
@@ -327,7 +345,11 @@ public final class BridgeTestApp extends Application {
                     return;
                 }
                 boolean running = Boolean.TRUE.equals(item);
-                setText(running ? "● RUNNING" : "—");
+                GameRow row = getTableRow() != null ? getTableRow().getItem() : null;
+                long pid = row != null ? row.pid : 0;
+                setText(running
+                        ? (pid > 0 ? "● ABERTO (" + pid + ")" : "● ABERTO")
+                        : "—");
                 setStyle(running ? GREEN_CELL : "");
             }
         });
@@ -341,6 +363,7 @@ public final class BridgeTestApp extends Application {
                     if (row != null) fillOptionalFields(row.info);
                     // Clicar em um jogo mostra o log daquele launch/engine.
                     showGameLog(row);
+                    updateLaunchButtons(row);
                 });
         gamesTable.setRowFactory(tv -> new TableRow<GameRow>() {
             private final ChangeListener<Boolean> launchListener =
@@ -370,11 +393,27 @@ public final class BridgeTestApp extends Application {
         gameLogArea.setStyle("-fx-font-family: 'Menlo'; -fx-font-size: 11px;");
         showGameLog(null);
 
+        Button copyGameLog = new Button("Copiar log do jogo");
+        copyGameLog.setOnAction(e -> copyToClipboard(gameLogArea.getText(),
+                "Log do jogo copiado para a área de transferência."));
+        Button clearGameLog = new Button("Limpar log do jogo");
+        clearGameLog.setOnAction(e -> {
+            GameRow selected = gamesTable.getSelectionModel().getSelectedItem();
+            if (selected != null) {
+                gameLogs.remove(selected.path.get());
+                showGameLog(selected);
+            }
+        });
+        HBox gameLogActions = new HBox(8, copyGameLog, clearGameLog);
+        gameLogActions.setAlignment(Pos.CENTER_LEFT);
+        VBox gameLogContent = new VBox(6, gameLogActions, gameLogArea);
+        VBox.setVgrow(gameLogArea, Priority.ALWAYS);
+
         TitledPane tablePane = new TitledPane(
                 "Jogos detectados (selecione UM e clique em Launch game)", gamesTable);
         VBox.setVgrow(tablePane, Priority.ALWAYS);
         TitledPane gameLogPane = new TitledPane(
-                "Log do jogo selecionado (launch / engine)", gameLogArea);
+                "Log do jogo selecionado (tempo real)", gameLogContent);
         VBox.setVgrow(gameLogPane, Priority.ALWAYS);
         VBox right = new VBox(6, tablePane, gameLogPane);
         right.setPadding(new Insets(4, 10, 10, 6));
@@ -413,7 +452,68 @@ public final class BridgeTestApp extends Application {
         logArea.setEditable(false);
         logArea.setPrefHeight(110);
         logArea.setStyle("-fx-font-family: 'Menlo'; -fx-font-size: 11px;");
-        return new VBox(new TitledPane("Log geral da ponte", logArea));
+        Button copyGeneral = new Button("Copiar log geral");
+        copyGeneral.setOnAction(e -> copyToClipboard(logArea.getText(),
+                "Log geral copiado para a área de transferência."));
+        Button clearGeneral = new Button("Limpar");
+        clearGeneral.setOnAction(e -> logArea.clear());
+        HBox actions = new HBox(8, copyGeneral, clearGeneral);
+        VBox content = new VBox(4, actions, logArea);
+        return new VBox(new TitledPane("Log geral da ponte", content));
+    }
+
+    private void copyToClipboard(String text, String feedback) {
+        if (text == null || text.isEmpty()) return;
+        ClipboardContent content = new ClipboardContent();
+        content.putString(text);
+        Clipboard.getSystemClipboard().setContent(content);
+        status(feedback);
+    }
+
+    private void updateLaunchButtons(GameRow row) {
+        boolean running = row != null && row.running.get();
+        if (launchOneButton != null) {
+            if (running) {
+                launchOneButton.setText(row.pid > 0
+                        ? "Fechar jogo (PID " + row.pid + ")" : "Fechar jogo");
+                launchOneButton.setStyle("-fx-base: #8B2C3B; -fx-text-fill: white;");
+            } else {
+                launchOneButton.setText("Launch game");
+                launchOneButton.setStyle("-fx-base: #356635; -fx-text-fill: white;");
+            }
+        }
+        if (closeGameButton != null) {
+            closeGameButton.setDisable(!running);
+        }
+    }
+
+    private void closeRunningGame(GameRow row) {
+        if (row == null) return;
+        Map.Entry<Long, HostState> found = null;
+        for (Map.Entry<Long, HostState> entry : hosts.entrySet()) {
+            if (entry.getValue().row == row) {
+                found = entry;
+                break;
+            }
+        }
+        if (found == null) {
+            row.pid = 0;
+            row.running.set(false);
+            updateLaunchButtons(gamesTable.getSelectionModel().getSelectedItem());
+            gamesTable.refresh();
+            return;
+        }
+        long pid = found.getKey();
+        HostState state = found.getValue();
+        String termResult = KotonohaLauncherBridge.nativeTerminateGame((int) pid);
+        tailHostLog(state);
+        logFor(row, "Fechar jogo (PID " + pid + ") => " + termResult);
+        row.pid = 0;
+        row.running.set(false);
+        hosts.remove(pid);
+        status("Jogo fechado: " + row.title.get());
+        updateLaunchButtons(gamesTable.getSelectionModel().getSelectedItem());
+        gamesTable.refresh();
     }
 
     private void addRoot(String path) {
@@ -549,6 +649,30 @@ public final class BridgeTestApp extends Application {
         Platform.runLater(() -> doLaunch(row, request));
     }
 
+    private static String extractJsonString(String json, String key) {
+        if (json == null) return null;
+        String prefix = "\"" + key + "\":\"";
+        int idx = json.indexOf(prefix);
+        if (idx < 0) return null;
+        StringBuilder out = new StringBuilder();
+        for (int i = idx + prefix.length(); i < json.length(); i++) {
+            char c = json.charAt(i);
+            if (c == '\\' && i + 1 < json.length()) {
+                char next = json.charAt(++i);
+                if (next == '"' || next == '\\' || next == '/') out.append(next);
+                else if (next == 'n') out.append('\n');
+                else if (next == 'r') out.append('\r');
+                else if (next == 't') out.append('\t');
+                else out.append(next);
+            } else if (c == '"') {
+                break;
+            } else {
+                out.append(c);
+            }
+        }
+        return out.toString();
+    }
+
     /** Spawns KotonohaGameHost and polls its PID until the game exits. */
     private void doLaunch(GameRow row, LaunchRequest request) {
         try {
@@ -566,51 +690,67 @@ public final class BridgeTestApp extends Application {
             if (!ok || pid <= 0) {
                 status("Launch ERRO: " + row.title.get());
                 logFor(row, "REQUEST " + request.describe().replace('\n', ' '));
+                row.pid = 0;
                 row.running.set(false);
-                    gamesTable.refresh();
+                updateLaunchButtons(row);
+                gamesTable.refresh();
                 return;
             }
+            String returnedLog = extractJsonString(result, "logPath");
             String configuredLog = System.getenv("KOTONOHA_DETACHED_LOG");
-            Path log = configuredLog != null && !configuredLog.isBlank()
-                    ? Paths.get(configuredLog)
-                    : Paths.get(System.getProperty("java.io.tmpdir"),
-                                "kotonoha-game-" + pid + ".log");
+            Path log = returnedLog != null && !returnedLog.isBlank()
+                    ? Paths.get(returnedLog)
+                    : (configuredLog != null && !configuredLog.isBlank()
+                            ? Paths.get(configuredLog)
+                            : Paths.get(System.getProperty("java.io.tmpdir"),
+                                        "kotonoha-game-" + pid + ".log"));
+            row.pid = pid;
             hosts.put(pid, new HostState(row, log));
             startHostPolling();
-            status("Launched OK: " + row.title.get() + " (PID " + pid + ")");
+            updateLaunchButtons(row);
+            gamesTable.refresh();
+            status("Aberto: " + row.title.get() + " (PID " + pid + ")");
         } catch (Throwable t) {
             fail("Launch game", t);
             logFor(row, "Launch game ERRO: " + t);
+            row.pid = 0;
             row.running.set(false);
-        } finally {
+            updateLaunchButtons(row);
         }
     }
 
     private void startHostPolling() {
         if (hostPoll != null) return;
-        hostPoll = new Timeline(new KeyFrame(Duration.seconds(1), event -> pollHosts()));
+        hostPoll = new Timeline(new KeyFrame(Duration.millis(300), event -> pollHosts()));
         hostPoll.setCycleCount(Timeline.INDEFINITE);
         hostPoll.play();
     }
 
     private void pollHosts() {
-        for (Map.Entry<Long, HostState> entry : hosts.entrySet()) {
+        boolean stateChanged = false;
+        for (Map.Entry<Long, HostState> entry : new ArrayList<>(hosts.entrySet())) {
+            long pid = entry.getKey();
             HostState state = entry.getValue();
-            boolean alive = ProcessHandle.of(entry.getKey())
-                    .map(ProcessHandle::isAlive).orElse(false);
+            tailHostLog(state);
+            boolean alive = KotonohaLauncherBridge.nativeIsGameRunning((int) pid);
             if (!alive) {
+                tailHostLog(state);
+                state.row.pid = 0;
                 state.row.running.set(false);
                 status("Game exited: " + state.row.title.get());
-                logFor(state.row, "Game host " + entry.getKey() + " exited");
-                hosts.remove(entry.getKey());
-                if (hosts.isEmpty() && hostPoll != null) {
-                    hostPoll.stop();
-                    hostPoll = null;
-                }
+                logFor(state.row, "Game host " + pid + " exited");
+                hosts.remove(pid);
+                stateChanged = true;
             }
-            tailHostLog(state);
         }
-        gamesTable.refresh();
+        if (hosts.isEmpty() && hostPoll != null) {
+            hostPoll.stop();
+            hostPoll = null;
+        }
+        if (stateChanged) {
+            updateLaunchButtons(gamesTable.getSelectionModel().getSelectedItem());
+            gamesTable.refresh();
+        }
     }
 
     private void tailHostLog(HostState state) {
@@ -647,6 +787,10 @@ public final class BridgeTestApp extends Application {
         logArea.appendText(line);
         if (row != null) {
             gameLogs.computeIfAbsent(row.path.get(), key -> new StringBuilder()).append(line);
+            GameRow selected = gamesTable.getSelectionModel().getSelectedItem();
+            if (selected != null && selected.path.get().equals(row.path.get())) {
+                showGameLog(selected);
+            }
         }
     }
 
@@ -673,8 +817,9 @@ public final class BridgeTestApp extends Application {
         final SimpleStringProperty engine = new SimpleStringProperty();
         final SimpleStringProperty saveProfileId = new SimpleStringProperty();
         final SimpleStringProperty path = new SimpleStringProperty();
-        // true enquanto o launch deste jogo bloqueia a main thread: linha verde.
+        // true enquanto o host isolado deste jogo estiver aberto: linha verde.
         final SimpleBooleanProperty running = new SimpleBooleanProperty(false);
+        long pid;
         GameInfo info;
     }
 

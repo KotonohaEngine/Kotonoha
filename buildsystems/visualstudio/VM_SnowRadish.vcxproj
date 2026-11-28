@@ -51,7 +51,7 @@
   <PropertyGroup Label="UserMacros" />
   <PropertyGroup><LanguageStandard>stdcpp17</LanguageStandard></PropertyGroup>
   <ItemGroup>
-    <ClCompile Include="$(RepoRoot)modules\vms\snow-radish\src\*.cpp" Exclude="$(RepoRoot)modules\vms\snow-radish\tests\**\*.cpp" />
+    <ClCompile Include="$(RepoRoot)modules\vms\snow-radish\src\Vm.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="KotonohaEngine.vcxproj">

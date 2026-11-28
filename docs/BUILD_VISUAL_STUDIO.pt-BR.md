@@ -31,10 +31,10 @@ multiplataforma continuam em Python (`.py`). Na raiz do repositório:
 
 ```powershell
 $env:VCPKG_ROOT = 'C:\Program Files\Microsoft Visual Studio\18\Community\VC\vcpkg'
-powershell -ExecutionPolicy Bypass -File tools\PrepareVisualStudio.ps1 -Mode Generate
-powershell -ExecutionPolicy Bypass -File tools\PrepareVisualStudio.ps1 -Mode Version
-powershell -ExecutionPolicy Bypass -File tools\PrepareVisualStudio.ps1 -Mode Install
-powershell -ExecutionPolicy Bypass -File tools\PrepareVisualStudio.ps1 -Mode Build
+powershell -ExecutionPolicy Bypass -File tools\windows\PrepareVisualStudio.ps1 -Mode Generate
+powershell -ExecutionPolicy Bypass -File tools\windows\PrepareVisualStudio.ps1 -Mode Version
+powershell -ExecutionPolicy Bypass -File tools\windows\PrepareVisualStudio.ps1 -Mode Install
+powershell -ExecutionPolicy Bypass -File tools\windows\PrepareVisualStudio.ps1 -Mode Build
 ```
 
 `-Mode Install` executa `vcpkg install` para `x86-windows`, `x64-windows` e
@@ -56,13 +56,13 @@ não é necessário um `vcpkg integrate install` global.
 Para a matriz completa Win32/x64/ARM64 × Debug/Release e os presets CMake do
 MSVC correspondentes, use o driver compartilhado descrito em
 [BUILD_WINDOWS.md](BUILD_WINDOWS.md#windows-build-driver):
-`powershell -ExecutionPolicy Bypass -File tools\BuildWindows.ps1`.
+`powershell -ExecutionPolicy Bypass -File tools\windows\BuildWindows.ps1`.
 
 ## Verificação
 
 ```sh
-python3 tools/ValidateBuildMetadata.py
-python3 tools/check_visual_studio_sources.py
+python3 tools/checks/ValidateBuildMetadata.py
+python3 tools/checks/check_visual_studio_sources.py
 ```
 
 Ambos são somente leitura. O primeiro verifica a consistência dos metadados

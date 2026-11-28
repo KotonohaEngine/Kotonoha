@@ -27,6 +27,13 @@ public sealed class SettingsViewModel : ViewModelBase
         UpscalerPreset = settings.UpscalerPreset ?? GlobalLabel;
         PresetOptions.Add(GlobalLabel);
         UpscalerFactor = ParseFactor(settings.UpscalerFactor);
+        if (IsMacOS)
+        {
+            try { MetalHud = KotonohaLauncher.GetMetalHud(); }
+            catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException) { }
+        }
+        try { DiscordPresence = KotonohaLauncher.GetDiscordPresence(); }
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException) { }
 
         try
         {
@@ -58,13 +65,23 @@ public sealed class SettingsViewModel : ViewModelBase
     {
         "Anime4K: Mode A (HQ)", "Anime4K: Mode B", "ArtCNN: RCA FSR4"
     };
+    public bool IsMacOS { get; } = OperatingSystem.IsMacOS();
     public IReadOnlyList<string> RendererOptions { get; } =
-        new[] { GlobalLabel, "auto", "opengl", "opengles2", "software" };
+        OperatingSystem.IsMacOS()
+            ? new[] { GlobalLabel, "auto", "metal", "opengl", "software" }
+        : OperatingSystem.IsWindows()
+            ? new[] { GlobalLabel, "auto", "direct3d12", "direct3d11", "vulkan", "opengl", "software" }
+            : new[] { GlobalLabel, "auto", "vulkan", "opengl", "opengles2", "software" };
     public IReadOnlyList<string> UpscalerOptions { get; } =
         new[] { GlobalLabel, "auto", "none", "linear", "mpv", "metalfx" };
     public ICommand AddRootCommand { get; }
     public ICommand RemoveRootCommand { get; }
     public ICommand SaveCommand { get; }
+
+    private bool _metalHud;
+    public bool MetalHud { get => _metalHud; set => SetProperty(ref _metalHud, value); }
+    private bool _discordPresence;
+    public bool DiscordPresence { get => _discordPresence; set => SetProperty(ref _discordPresence, value); }
 
     private bool _splitSavesByGame;
     public bool SplitSavesByGame { get => _splitSavesByGame; set => SetProperty(ref _splitSavesByGame, value); }
@@ -114,6 +131,13 @@ public sealed class SettingsViewModel : ViewModelBase
         _settings.UpscalerFactor = UpscalerFactor > 1.0
             ? UpscalerFactor.ToString("0.00", CultureInfo.InvariantCulture)
             : null;
+        if (IsMacOS)
+        {
+            try { KotonohaLauncher.SetMetalHud(MetalHud); }
+            catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException) { }
+        }
+        try { KotonohaLauncher.SetDiscordPresence(DiscordPresence); }
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException) { }
         _settings.Save();
         Status = "Ajustes salvos.";
     }

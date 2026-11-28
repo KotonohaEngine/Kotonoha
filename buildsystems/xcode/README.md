@@ -15,7 +15,7 @@ xcodebuild -project buildsystems/xcode/Kotonoha.xcodeproj \
   -destination 'generic/platform=iOS Simulator' build
 ```
 
-**Dependencies:** Configure `Config/*.xcconfig` for locally installed SDL3, SDL3_ttf, FFmpeg, libass, font libraries, and vcpkg libraries. The DokiDoki target additionally requires platform-matching CPython frameworks/standard-library resources; inspect `tools/PrepareApple.py` for the available preparation workflow. SDL frameworks must match the selected SDK and be embedded into application bundles. Commercial game data should remain local.
+**Dependencies:** Configure `Config/*.xcconfig` for locally installed SDL3, SDL3_ttf, FFmpeg, libass, font libraries, and vcpkg libraries. The DokiDoki target additionally requires platform-matching CPython frameworks/standard-library resources; inspect `tools/apple/PrepareApple.py` for the available preparation workflow. SDL frameworks must match the selected SDK and be embedded into application bundles. Commercial game data should remain local.
 
 **Current port coverage:** All 16 game applications plus `KotonohaLauncher` have macOS and iOS schemes (34 total). `ProjectManifest.json` records `xcode_pending: []`; adding a port still requires a real device/simulator build before claiming Apple readiness.
 

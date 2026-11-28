@@ -44,6 +44,8 @@ struct App {
   std::unique_ptr<Game> game;
 
   void start(const std::string &directory) {
+    if (options.gameTitle.empty())
+      options.gameTitle = Kotonoha::gameTitleFromPath(directory);
     auto assets = std::shared_ptr<Kotonoha::Providers::LucaSystemAssets>(
         new Kotonoha::Providers::LucaSystemAssets(
             directory, options.assetOverlayDirectory()));

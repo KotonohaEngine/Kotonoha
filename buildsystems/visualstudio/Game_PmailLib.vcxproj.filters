@@ -4,6 +4,19 @@
     <Filter Include="Sources"><UniqueIdentifier>{9935675A-8414-80F9-649B-13657D1382AD}</UniqueIdentifier></Filter>
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="$(RepoRoot)games\pmail\src\**\*.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)games\pmail\src\LargePonPonRuntime.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)games\pmail\src\PmailAudio.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)games\pmail\src\PmailBacklog.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)games\pmail\src\PmailComponents.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)games\pmail\src\PmailExtrasMenu.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)games\pmail\src\PmailExtrasViewer.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)games\pmail\src\PmailGame.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)games\pmail\src\PmailPack.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)games\pmail\src\PmailPauseMenu.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)games\pmail\src\PmailRuntime.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)games\pmail\src\PmailSession.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)games\pmail\src\PmailStage.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)games\pmail\src\PmailTextBox.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)games\pmail\src\PmailTitleMenu.cpp"><Filter>Sources</Filter></ClCompile>
   </ItemGroup>
 </Project>

@@ -4,6 +4,6 @@
     <Filter Include="Sources"><UniqueIdentifier>{247420B0-CCD1-C097-2D9E-6F07BA10593D}</UniqueIdentifier></Filter>
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="$(RepoRoot)modules\vms\snow-radish\src\*.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)modules\vms\snow-radish\src\Vm.cpp"><Filter>Sources</Filter></ClCompile>
   </ItemGroup>
 </Project>

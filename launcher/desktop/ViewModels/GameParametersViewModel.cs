@@ -63,7 +63,11 @@ public sealed class GameParametersViewModel : ViewModelBase
         "Anime4K: Mode A (HQ)", "Anime4K: Mode B", "ArtCNN: RCA FSR4"
     };
     public IReadOnlyList<string> RendererOptions { get; } =
-        new[] { GlobalLabel, "auto", "opengl", "opengles2", "software" };
+        OperatingSystem.IsMacOS()
+            ? new[] { GlobalLabel, "auto", "metal", "opengl", "software" }
+        : OperatingSystem.IsWindows()
+            ? new[] { GlobalLabel, "auto", "direct3d12", "direct3d11", "vulkan", "opengl", "software" }
+            : new[] { GlobalLabel, "auto", "vulkan", "opengl", "opengles2", "software" };
     public IReadOnlyList<string> UpscalerOptions { get; } =
         new[] { GlobalLabel, "auto", "none", "linear", "mpv", "metalfx" };
     public ObservableCollection<string> PresetOptions { get; } = new();

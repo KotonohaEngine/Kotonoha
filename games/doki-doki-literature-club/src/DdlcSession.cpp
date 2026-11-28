@@ -3422,6 +3422,20 @@ std::string GameSession::dialogueSpeaker() const {
   auto &g = impl_->game;
   return g.vm ? g.displayWindow(g.vm->scene.window).who : std::string();
 }
+std::string GameSession::gameTitle() const {
+  auto &g = impl_->game;
+  if (!g.vm)
+    return {};
+  for (const char *attr : {"window_title", "name"}) {
+    const Value value = g.vm->py.getAttr(g.vm->config, attr);
+    if (value.isStr()) {
+      const std::string text = value.text();
+      if (!text.empty() && text != "A Ren'Py Game")
+        return text;
+    }
+  }
+  return {};
+}
 std::vector<std::pair<std::string, std::string>>
 GameSession::activeAudioAssets() const {
   auto &game = impl_->game;

@@ -1,0 +1,25 @@
+// Native Xcode target for KotonohaGameHost (macOS detached game helper).
+// Embedded inside KotonohaLauncherCore.framework/Versions/A/Helpers/ so the
+// framework carries its own helper executable on macOS.
+#include "Common.xcconfig"
+
+PRODUCT_NAME = KotonohaGameHost
+PRODUCT_BUNDLE_IDENTIFIER = me.hirameki.kotonoha.gamehost
+CLANG_CXX_LANGUAGE_STANDARD = c++17
+SDKROOT = macosx
+SUPPORTED_PLATFORMS = macosx
+MACOSX_DEPLOYMENT_TARGET = 15.0
+SKIP_INSTALL = YES
+
+HEADER_SEARCH_PATHS = $(inherited) "$(KOTONOHA_ROOT)/launcher/include"
+
+// Resolve KotonohaLauncherCore.framework, KotonohaEngine.framework, SDL3 and
+// Python.framework whether executed from:
+//   - Kotonoha.app/Contents/Frameworks/KotonohaLauncherCore.framework/Versions/A/Helpers/
+//   - Kotonoha.app/Contents/MacOS/
+//   - BUILT_PRODUCTS_DIR
+LD_RUNPATH_SEARCH_PATHS = $(inherited) @executable_path/../../../.. @executable_path/../Frameworks @executable_path
+
+CODE_SIGN_STYLE = Manual
+CODE_SIGN_IDENTITY[sdk=macosx*] = -
+DEVELOPMENT_TEAM =

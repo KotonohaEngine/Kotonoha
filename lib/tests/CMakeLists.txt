@@ -267,6 +267,12 @@ add_test(NAME Kotonoha.Prefetch COMMAND KotonohaPrefetchTests)
 set_tests_properties(Kotonoha.Prefetch PROPERTIES
     ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy")
 
+add_executable(KotonohaGameTitleTests GameTitleTests.cpp)
+target_link_libraries(KotonohaGameTitleTests PRIVATE KotonohaEngine)
+add_test(NAME Kotonoha.GameTitle COMMAND KotonohaGameTitleTests)
+set_tests_properties(Kotonoha.GameTitle PROPERTIES
+    ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy")
+
 # The Windows loader does not search the engine DLL output directory when CTest
 # launches test executables from lib/tests/Release. Apply the same runtime path
 # to every executable test; the CMake script fixtures do not load the engine.

@@ -107,10 +107,19 @@ public:
   virtual bool onEvent(EventRef event);
   virtual bool onScreenEvent(EventRef event);
   virtual std::string diagnostic() const { return {}; }
+  // Human-readable title of the currently loaded game when known from game
+  // metadata or scripts (e.g. Gameexe.ini #CAPTION, System.title, system.ini
+  // title, script caption, EditionTitle). Empty defers to EngineOptions::gameTitle
+  // (for generic multi-game runtimes) and then Runtime::name.
+  virtual std::string gameTitle() const { return {}; }
+  // True when Runtime::name identifies a generic multi-game engine rather than
+  // a single specific game. When true, Engine prefers an external launcher or
+  // folder title over Runtime::name whenever gameTitle() is empty.
+  virtual bool hasGenericRuntimeName() const { return false; }
   // Optional Discord Rich Presence data supplied by the running game. The
   // Engine owns the session and never publishes paths, saves or dialogue.
   virtual Integrations::PresenceDescriptor presenceDescriptor() const {
-    return {};
+    return {Integrations::kDefaultDiscordApplicationId, {}, name};
   }
   virtual std::string_view presenceDetails() const { return {}; }
   virtual bool handleNewGameAction() { return false; }

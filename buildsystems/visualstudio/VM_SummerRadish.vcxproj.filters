@@ -4,6 +4,7 @@
     <Filter Include="Sources"><UniqueIdentifier>{0E33B1B5-E1DC-E15A-3B84-496B25023E6B}</UniqueIdentifier></Filter>
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="$(RepoRoot)modules\vms\summer-radish\src\*.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)modules\vms\summer-radish\src\ImoutoScript.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)modules\vms\summer-radish\src\Script.cpp"><Filter>Sources</Filter></ClCompile>
   </ItemGroup>
 </Project>

@@ -43,8 +43,25 @@ const char *field(json_object *obj, const char *key) {
              : "";
 }
 
-// Discord exposes IPC sockets under XDG_RUNTIME_DIR, TMPDIR and /tmp. Try all
-// ten slots on each root so multiple Discord instances/clients are supported.
+// Discord expects details/state fields between 2 and 128 UTF-8 bytes.
+std::string clampField(const std::string &text) {
+  std::string out = text;
+  constexpr std::size_t kMaxBytes = 128;
+  if (out.size() > kMaxBytes) {
+    std::size_t limit = kMaxBytes;
+    while (limit > 0 &&
+           (static_cast<unsigned char>(out[limit]) & 0xC0) == 0x80)
+      --limit;
+    out.resize(limit);
+  }
+  if (out.size() == 1)
+    out.push_back(' ');
+  return out;
+}
+
+// Discord resolves the IPC prefix in order: XDG_RUNTIME_DIR, TMPDIR, TMP,
+// TEMP, then /tmp. On macOS also probe _CS_DARWIN_USER_TEMP_DIR so apps
+// launched from Finder do not depend on a shell TMPDIR.
 std::vector<std::string> socketPaths() {
   std::vector<std::string> paths;
 #ifdef __APPLE__
@@ -61,8 +78,13 @@ std::vector<std::string> socketPaths() {
 #else
   const std::string darwinTemp;
 #endif
-  const char *roots[] = {std::getenv("XDG_RUNTIME_DIR"), std::getenv("TMPDIR"),
-                         darwinTemp.c_str(), "/tmp", "/var/tmp"};
+  const char *roots[] = {std::getenv("XDG_RUNTIME_DIR"),
+                         std::getenv("TMPDIR"),
+                         std::getenv("TMP"),
+                         std::getenv("TEMP"),
+                         darwinTemp.c_str(),
+                         "/tmp",
+                         "/var/tmp"};
   for (const char *root : roots) {
     if (!root || !*root)
       continue;
@@ -87,7 +109,7 @@ public:
 
   bool connect() override {
     close();
-    const auto deadline = Clock::now() + std::chrono::milliseconds(900);
+    const auto deadline = Clock::now() + std::chrono::milliseconds(2500);
     for (const auto &path : socketPaths()) {
       if (Clock::now() >= deadline)
         break;
@@ -140,13 +162,17 @@ public:
 
   bool publish(const std::string &details, const std::string &state,
                std::int64_t start) override {
-    std::string body = "{\"type\":0,\"details\":" + quote(details) +
-                       ",\"state\":" + quote(state) +
-                       ",\"timestamps\":{\"start\":" + std::to_string(start) +
-                       "}";
+    const std::string safeDetails = clampField(details);
+    const std::string safeState = clampField(state);
+    std::string body = "{\"type\":0";
+    if (!safeDetails.empty())
+      body += ",\"details\":" + quote(safeDetails);
+    if (!safeState.empty())
+      body += ",\"state\":" + quote(safeState);
+    body += ",\"timestamps\":{\"start\":" + std::to_string(start) + "}";
     if (!image_.empty())
       body += ",\"assets\":{\"large_image\":" + quote(image_) + "}";
-    const auto deadline = Clock::now() + std::chrono::milliseconds(900);
+    const auto deadline = Clock::now() + std::chrono::milliseconds(2500);
     return activity(body + "}", deadline) && waitReply(false, deadline);
   }
 

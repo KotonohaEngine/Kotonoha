@@ -51,7 +51,9 @@
   <PropertyGroup Label="UserMacros" />
   <PropertyGroup><LanguageStandard>stdcpp17</LanguageStandard></PropertyGroup>
   <ItemGroup>
-    <ClCompile Include="$(RepoRoot)modules\providers\amagami\src\*.cpp" Exclude="$(RepoRoot)modules\providers\amagami\tests\**\*.cpp" />
+    <ClCompile Include="$(RepoRoot)modules\providers\amagami\src\Assets.cpp" />
+    <ClCompile Include="$(RepoRoot)modules\providers\amagami\src\VitaCpk.cpp" />
+    <ClCompile Include="$(RepoRoot)modules\providers\amagami\src\VitaGraphicsAssets.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="KotonohaEngine.vcxproj">

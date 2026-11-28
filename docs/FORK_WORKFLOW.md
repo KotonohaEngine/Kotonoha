@@ -110,10 +110,10 @@ Legacy L4 two-DLL staging scripts (`games/school-days/tools/stage_clean_local_l4
 ## 5. Isolated Testing & Commercial Asset Policy
 
 - Run headless engine/game regression checks with `SDL_VIDEO_DRIVER=dummy` and `SDL_AUDIO_DRIVER=dummy`:
-  - `python3 tools/ValidateBuildMetadata.py`
-  - `python3 tools/check_xcode_sources.py`
-  - `python3 tools/check_visual_studio_sources.py`
-  - `python3 tools/check_school_days_platform_io.py`
+  - `python3 tools/checks/ValidateBuildMetadata.py`
+  - `python3 tools/apple/check_xcode_sources.py`
+  - `python3 tools/checks/check_visual_studio_sources.py`
+  - `python3 tools/checks/check_school_days_platform_io.py`
   - `git diff --check`
   - *(On `tsubaki-0x/Kotonoha:hybrid` only)*: `python3 tools/check_hybrid_android_contracts.py`
   - Windows DEV baseline: `65/65` targeted CTests (`97/98` full suite; historical `#1 Kotonoha.Infrastructure` fails only on the Apple MetalFX software-renderer stub on Windows).

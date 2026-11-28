@@ -4,6 +4,6 @@
     <Filter Include="Sources"><UniqueIdentifier>{5A68D601-3121-FFB9-CD37-AB4745BFBB3A}</UniqueIdentifier></Filter>
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="$(RepoRoot)modules\formats\audio\spu\src\*.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)modules\formats\audio\spu\src\Ps2SoundBank.cpp"><Filter>Sources</Filter></ClCompile>
   </ItemGroup>
 </Project>

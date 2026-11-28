@@ -38,7 +38,11 @@ public sealed class Localization : INotifyPropertyChanged
     public string Quit => T("Sair", "Quit");
     public string Library => T("Biblioteca", "Library");
     public string Play => T("Jogar", "Play");
-    public string Stop => T("Encerrar", "Stop");
+    public string Stop => T("Fechar", "Close");
+    public string CopyLog => T("Copiar log", "Copy log");
+    public string Copied => T("Copiado", "Copied");
+    public string ClearLog => T("Limpar", "Clear");
+    public string NoLogYet => T("Nenhuma saída ainda.", "No output yet.");
     public string Parameters => T("Parâmetros...", "Parameters...");
     public string Path => T("Caminho", "Path");
     public string SaveDirectory => T("Diretório de saves", "Save directory");
@@ -46,7 +50,7 @@ public sealed class Localization : INotifyPropertyChanged
     public string Found => T("jogo(s) encontrado(s).", "game(s) found.");
     public string Searching => T("Procurando jogos...", "Searching for games...");
     public string Ready => T("Pronto.", "Ready.");
-    public string Running => T("em execução", "running");
+    public string Running => T("Aberto", "Open");
     public string Exited => T("encerrado", "exited");
     public string LaunchFailed => T("Falha ao iniciar", "Failed to start");
     public string ScanFailed => T("Falha no scan", "Scan failed");
@@ -57,6 +61,11 @@ public sealed class Localization : INotifyPropertyChanged
     public string IsolateSaves => T("Isolar saves por jogo", "Isolate saves per game");
     public string CustomSaveRoot => T("Raiz personalizada", "Custom save root");
     public string GraphicsDefaults => T("Padrões gráficos", "Graphics defaults");
+    public string Discord => T("Discord", "Discord");
+    public string DiscordRichPresence => T("Discord Rich Presence (RPC)", "Discord Rich Presence (RPC)");
+    public string DiscordRichPresenceHint => T(
+        "Exibe o jogo em execução no Discord. O aplicativo desktop do Discord precisa estar aberto na mesma sessão.",
+        "Shows the running game on Discord. The Discord desktop app must be open in the same user session.");
     public string Renderer => T("Renderer", "Renderer");
     public string Upscaler => T("Upscaler", "Upscaler");
     public string Preset => T("Preset", "Preset");

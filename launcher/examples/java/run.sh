@@ -17,11 +17,10 @@ case "$(uname -s)" in
   Linux*)               OS=linux; CORE_NAME=libKotonohaLauncherCore.so ;;
   *)                    OS=mac; CORE_NAME=libKotonohaLauncherCore.dylib ;;
 esac
-if [[ -n "${KOTONOHA_NATIVE_DIR:-}" ]]; then
-  CORE_LIB="${KOTONOHA_CORE:-$KOTONOHA_NATIVE_DIR/$CORE_NAME}"
-else
-  CORE_LIB="${KOTONOHA_CORE:-$KOTONOHA_REPO/out/build/$([ "$OS" = win ] && echo windows-x64-msvc-vcpkg || echo macos-arm64-vcpkg)/lib/$CORE_NAME}"
-fi
+# shellcheck source=core-path.sh
+source "$APP/core-path.sh"
+CORE_LIB="$(kotonoha_resolve_core "$CORE_NAME" "$OS" "$KOTONOHA_REPO")"
+kotonoha_require_jni_core "$CORE_LIB"
 
 NATIVE_DIR="$(dirname "$CORE_LIB")"
 if [[ "$OS" == win ]]; then
@@ -32,7 +31,9 @@ fi
 BUILD_BIN="$(dirname "$NATIVE_DIR")/bin"
 GAME_HOST="$BUILD_BIN/KotonohaGameHost"
 [[ -f "$GAME_HOST" ]] && export KOTONOHA_DETACHED_HOST="$GAME_HOST"
-export KOTONOHA_DETACHED_LOG="$APP/game-host.log"
+# Deixe KOTONOHA_DETACHED_LOG vazio para que cada jogo receba seu proprio
+# arquivo de log individual via JSON ("logPath").
+unset KOTONOHA_DETACHED_LOG
 [[ -d "$BUILD_BIN" ]] && cd "$BUILD_BIN"
 
 exec "$JAVA_HOME/bin/java" \

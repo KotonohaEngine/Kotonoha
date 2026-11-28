@@ -2946,11 +2946,8 @@ bool RealLiveRuntime::Impl::command(const libreallive::CommandElement &c) {
     case 0:
       saveName =
           decodeText(str(c, 0), archive.Scenario(vm.scenario()).encoding());
-      SDL_SetWindowTitle(
-          &engine->GetWindow(),
-          ("REALLIVE — " +
-           decodeText(str(c, 0), archive.Scenario(vm.scenario()).encoding()))
-              .c_str());
+      if (engine)
+        engine->setWindowSubtitle(saveName);
       return true;
     case 100:
     case 101:
@@ -4948,6 +4945,48 @@ RealLiveRuntime::RealLiveRuntime(
       impl(std::make_unique<Impl>(*this, std::move(a), scene)) {}
 RealLiveRuntime::~RealLiveRuntime() = default;
 std::string RealLiveRuntime::diagnostic() const { return impl->error; }
+std::string RealLiveRuntime::gameTitle() const {
+  if (!impl || !impl->assets)
+    return {};
+  const std::string raw = impl->assets->settings().text("CAPTION");
+  if (raw.empty())
+    return {};
+  bool hasNonAscii = false;
+  bool validUtf8 = true;
+  for (std::size_t i = 0; i < raw.size();) {
+    const unsigned char c = static_cast<unsigned char>(raw[i]);
+    if (c < 0x80) {
+      ++i;
+      continue;
+    }
+    hasNonAscii = true;
+    std::size_t extra = 0;
+    if ((c & 0xE0) == 0xC0 && c >= 0xC2)
+      extra = 1;
+    else if ((c & 0xF0) == 0xE0)
+      extra = 2;
+    else if ((c & 0xF8) == 0xF0 && c <= 0xF4)
+      extra = 3;
+    else {
+      validUtf8 = false;
+      break;
+    }
+    if (i + extra >= raw.size()) {
+      validUtf8 = false;
+      break;
+    }
+    for (std::size_t j = 1; j <= extra; ++j) {
+      if ((static_cast<unsigned char>(raw[i + j]) & 0xC0) != 0x80) {
+        validUtf8 = false;
+        break;
+      }
+    }
+    if (!validUtf8)
+      break;
+    i += extra + 1;
+  }
+  return (hasNonAscii && validUtf8) ? raw : Kotonoha::ShiftJisToUtf8(raw);
+}
 int RealLiveRuntime::debugMouseCursor() const {
   return impl->mouseCursorNumber;
 }

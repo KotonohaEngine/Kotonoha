@@ -51,7 +51,7 @@
   <PropertyGroup Label="UserMacros" />
   <PropertyGroup><LanguageStandard>stdcpp17</LanguageStandard></PropertyGroup>
   <ItemGroup>
-    <ClCompile Include="$(RepoRoot)modules\formats\animation\anm\src\*.cpp" Exclude="$(RepoRoot)modules\formats\animation\anm\tests\**\*.cpp" />
+    <ClCompile Include="$(RepoRoot)modules\formats\animation\anm\src\PackAnimation.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="KotonohaEngine.vcxproj">

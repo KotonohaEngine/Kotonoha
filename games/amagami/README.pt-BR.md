@@ -43,7 +43,7 @@ requisições de rede; não representa suporte integral ao jogo.
 Para conferir Nginx, permissões e `Range` antes de abrir o navegador:
 
 ```sh
-python3 tools/check_wasm_disc.py \
+python3 tools/web/check_wasm_disc.py \
   "http://localhost/games/wasm/Amagami/game-assets/Amagami.bin" \
   --local /var/www/games/wasm/Amagami/game-assets/Amagami.bin
 ```

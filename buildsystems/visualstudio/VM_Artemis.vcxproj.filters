@@ -4,6 +4,7 @@
     <Filter Include="Sources"><UniqueIdentifier>{6983A1FA-E25B-7C68-3B13-2F602DF545EC}</UniqueIdentifier></Filter>
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="$(RepoRoot)modules\vms\artemis\src\*.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)modules\vms\artemis\src\ArtemisVm.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)modules\vms\artemis\src\AstParser.cpp"><Filter>Sources</Filter></ClCompile>
   </ItemGroup>
 </Project>

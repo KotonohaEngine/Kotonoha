@@ -45,6 +45,8 @@ struct App {
   long frames = -1;
 
   void start(const std::string &directory) {
+    if (options.gameTitle.empty())
+      options.gameTitle = Kotonoha::gameTitleFromPath(directory);
     std::shared_ptr<Kotonoha::Providers::DdlcAssets> assets;
     if (std::filesystem::is_regular_file(directory)) {
       auto mounted = Kotonoha::Filesystem::Filesystem::mount(directory);

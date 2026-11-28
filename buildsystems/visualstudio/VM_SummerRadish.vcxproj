@@ -51,7 +51,8 @@
   <PropertyGroup Label="UserMacros" />
   <PropertyGroup><LanguageStandard>stdcpp17</LanguageStandard></PropertyGroup>
   <ItemGroup>
-    <ClCompile Include="$(RepoRoot)modules\vms\summer-radish\src\*.cpp" Exclude="$(RepoRoot)modules\vms\summer-radish\tests\**\*.cpp" />
+    <ClCompile Include="$(RepoRoot)modules\vms\summer-radish\src\ImoutoScript.cpp" />
+    <ClCompile Include="$(RepoRoot)modules\vms\summer-radish\src\Script.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="KotonohaEngine.vcxproj">

@@ -10,7 +10,7 @@
             ActionType = "Xcode.IDEStandardExecutionActionsCore.ExecutionActionType.ShellScriptAction">
             <ActionContent
                title = "Prepare vcpkg dependencies"
-               scriptText = "/usr/bin/env python3 &quot;${SRCROOT}/../../tools/PrepareApple.py&quot; --xcode-pre-action">
+               scriptText = "/usr/bin/env python3 &quot;${SRCROOT}/../../tools/apple/PrepareApple.py&quot; --xcode-pre-action">
                <EnvironmentBuildable>
                   <BuildableReference
                      BuildableIdentifier = "primary"

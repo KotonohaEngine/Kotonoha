@@ -4,6 +4,6 @@
     <Filter Include="Sources"><UniqueIdentifier>{B865254A-A611-AA1A-1A32-6E8E481131A6}</UniqueIdentifier></Filter>
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="$(RepoRoot)modules\formats\image\crgb\src\*.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)modules\formats\image\crgb\src\LargePonPonCodecs.cpp"><Filter>Sources</Filter></ClCompile>
   </ItemGroup>
 </Project>

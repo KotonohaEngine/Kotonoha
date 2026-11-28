@@ -4,6 +4,6 @@
     <Filter Include="Sources"><UniqueIdentifier>{9603C67C-7357-F534-ABFE-F46B17B5F2FD}</UniqueIdentifier></Filter>
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="$(RepoRoot)modules\formats\audio\cri\src\*.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)modules\formats\audio\cri\src\CriAudio.cpp"><Filter>Sources</Filter></ClCompile>
   </ItemGroup>
 </Project>

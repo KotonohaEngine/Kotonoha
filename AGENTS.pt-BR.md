@@ -139,7 +139,7 @@ cmake -S . -B build -DKOTONOHA_BUILD_ALL=ON
 - **Projeto Xcode Nativo**: `buildsystems/xcode/Kotonoha.xcodeproj` (contém 34 esquemas compartilhados: 16 jogos + `KotonohaLauncher` para macOS e iOS).
 - **Script de Preparação**:
   ```sh
-  python3 tools/PrepareApple.py
+  python3 tools/apple/PrepareApple.py
   ```
 - **Compilação com xcodebuild**:
   ```sh
@@ -169,7 +169,7 @@ cmake -S . -B build -DKOTONOHA_BUILD_ALL=ON
 - Servidor de Assets: O servidor HTTP **deve** suportar requisições com intervalo de bytes (`206 Partial Content`).
 - Servidor de Desenvolvimento:
   ```sh
-  python3 tools/serve_web.py --root build-web/outputs --port 3000
+  python3 tools/web/serve_web.py --root build-web/outputs --port 3000
   ```
 
 ---
@@ -181,9 +181,9 @@ Antes de concluir qualquer tarefa de agente ou comitar alterações, execute os 
 ### 1. Validação de Metadados de Build (Crucial)
 Execute imediatamente após modificar `CMakeLists.txt`, `KotonohaGames.cmake`, `KotonohaOptions.cmake`, esquemas do Xcode, `Config/*.xcconfig`, `project.pbxproj` ou arquivos `.vcxproj` do Visual Studio:
 ```sh
-python3 tools/ValidateBuildMetadata.py
-python3 tools/check_xcode_sources.py
-python3 tools/check_visual_studio_sources.py
+python3 tools/checks/ValidateBuildMetadata.py
+python3 tools/apple/check_xcode_sources.py
+python3 tools/checks/check_visual_studio_sources.py
 ```
 *Saída esperada (`ValidateBuildMetadata.py`)*: `[Kotonoha] OK: 16 CMake games; 34 existing Xcode schemes; Xcode pending: none`
 
@@ -199,16 +199,16 @@ ctest --test-dir build -R 'Kotonoha\.(BuildVersion|Launcher)' --output-on-failur
 
 ### 3. Testes Web e Servidor com Suporte a Range
 ```sh
-node tools/check_web_shell.js
-node --check tools/web_selftest.js
-python3 -m unittest discover -s tools -p test_serve_web.py -v
-python3 tools/check_wasm_asyncify.py <caminho/para/jogo.js>
+node tools/web/check_web_shell.js
+node --check tools/web/web_selftest.js
+python3 -m unittest discover -s tools/web -p test_serve_web.py -v
+python3 tools/web/check_wasm_asyncify.py <caminho/para/jogo.js>
 ```
 
 ### 4. Verificação de CPack e Arquivos Gerados
 ```sh
-python3 tools/check_game_zip.py <caminho/para/pacote.zip>
-python3 tools/check_sdl_cpack.py <diretorio_build>
+python3 tools/checks/check_game_zip.py <caminho/para/pacote.zip>
+python3 tools/checks/check_sdl_cpack.py <diretorio_build>
 ```
 
 ---
@@ -217,7 +217,7 @@ python3 tools/check_sdl_cpack.py <diretorio_build>
 
 ### O Que Fazer (DO):
 - **SEMPRE** verifique se ambos `*.md` e `*.pt-BR.md` foram atualizados em conjunto ao editar a documentação.
-- **SEMPRE** execute `python3 tools/ValidateBuildMetadata.py` ao modificar configurações de compilação ou arquivos do Xcode.
+- **SEMPRE** execute `python3 tools/checks/ValidateBuildMetadata.py` ao modificar configurações de compilação ou arquivos do Xcode.
 - **SEMPRE** siga estritamente o ciclo de vida compartilhado do SDL3 (`KOTONOHA_SDL_CALLBACK_APP`).
 - **SEMPRE** gerencie ponteiros do SDL usando os tipos RAII definidos em `Kotonoha/core/SDL.hpp`.
 - **SEMPRE** respeite as regras de `.clang-format` e `.editorconfig` (2 espaços para C++, 4 espaços para CMake).

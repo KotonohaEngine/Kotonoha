@@ -8,6 +8,7 @@
 #include <Kotonoha/core/Launcher.hpp>
 #include <Kotonoha/core/Runtime.hpp>
 
+#include <cstdint>
 #include <functional>
 #include <map>
 #include <memory>
@@ -208,12 +209,26 @@ public:
   DiscoveredGameEntry selectedEntry() const;
   std::string selectedSaveDirectory() const;
 
+  void registerDetachedLaunch(const DiscoveredGameEntry &entry, int pid,
+                              const std::string &logPath);
+  bool isGameRunning(const std::string &gamePath) const;
+  int runningPid(const std::string &gamePath) const;
+  bool terminateRunningGame(const std::string &gamePath);
+  void reportLaunchFailure(const std::string &message);
+
 protected:
   void drawGameOptions() override;
   bool validate(std::string &error) override;
   void save() override;
 
 private:
+  struct DetachedGameSession {
+    int pid = 0;
+    std::string logPath;
+    std::uint64_t logOffset = 0;
+    std::string logText;
+  };
+
   std::string currentLibraryPath;
   std::string customSaveRootPath;
   std::string rememberFilePath;
@@ -223,12 +238,16 @@ private:
   std::string filterText;
   std::vector<DiscoveredGameEntry> catalog;
   std::map<std::string, GameLaunchParameters> savedGameParams;
+  std::map<std::string, DetachedGameSession> detachedSessions;
+  std::uint64_t lastDetachedPollMs = 0;
   int selected = 0;
   bool isolateSavesPerGame = true;
 
   void rescan();
   void loadSavedGameParams();
   void saveGameParams() const;
+  void pollDetachedSessions(bool force = false);
+  void tailSessionLog(DetachedGameSession &session);
 };
 
 } // namespace KotonohaLauncher

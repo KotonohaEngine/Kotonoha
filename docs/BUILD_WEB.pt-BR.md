@@ -36,29 +36,27 @@ Use o preset CMake `wasm-vcpkg` pelo wrapper PowerShell, que exporta
 `EMSCRIPTEN_ROOT`/`EMSDK` para a toolchain de chainload:
 
 ```powershell
-& .\tools\build-wasm.ps1                  # configura + compila
-& .\tools\build-wasm.ps1 -ConfigureOnly   # somente configura
-& .\tools\build-wasm.ps1 -Target Kotonoha # um alvo
+& .\tools\windows\BuildWasm.ps1                  # configura + compila
+& .\tools\windows\BuildWasm.ps1 -ConfigureOnly   # somente configura
+& .\tools\windows\BuildWasm.ps1 -Target Kotonoha # um alvo
 ```
 
-A saída fica em `out/build/wasm-vcpkg/packages/`. No macOS/Linux use
-`tools/build-wasm.sh` ou `tools/configure_wasm.sh` com o mesmo preset.
+A saída fica em `out/build/wasm-vcpkg/packages/`. No Linux/macOS use
+`python3 tools/web/BuildWasm.py`.
 
-## Auxiliar de configuração (`tools/configure_wasm.sh`)
+## Auxiliar de configuração e build (`tools/web/BuildWasm.py`)
 
 Algumas instalações (por exemplo, Emscripten via Homebrew) não exportam
-`EMSCRIPTEN_ROOT`, que o triplet do vcpkg exige. `tools/configure_wasm.sh`
+`EMSCRIPTEN_ROOT`, que o triplet do vcpkg exige. `tools/web/BuildWasm.py`
 descobre a raiz a partir do `emcc` no `PATH` e executa `emcmake cmake` com o
 triplet `wasm32-emscripten`, os overlays de ports e as features `sdl-vcpkg` /
 `imgui-vcpkg` em `build-web/`. `VCPKG_ROOT` deve estar definido. As flags do
 Asyncify continuam em `buildsystems/cmake/games/KotonohaApp.cmake`.
 
 ```sh
-./tools/configure_wasm.sh
-cmake --build build-web --target RealLive
-
-KOTONOHA_WASM_CONFIG=Debug ./tools/configure_wasm.sh
-cmake --build build-web --target Kotonoha
+python3 tools/web/BuildWasm.py --target RealLive -- -DKOTONOHA_BUILD_REALLIVE=ON
+python3 tools/web/BuildWasm.py --config Debug --target Kotonoha
+python3 tools/web/BuildWasm.py --configure-only
 ```
 
 Sobrescreva `KOTONOHA_WASM_BUILD_DIR` ou passe flags extras do CMake como
@@ -150,11 +148,11 @@ dos blocos que permaneceram armazenados.
 ## Armazenamento e assets no navegador
 
 - **Saves:** volume IDBFS em `/save`, sincronizado com IndexedDB pelo adaptador web.
-- **Assets do servidor:** `tools/generate_manifest.py` gera um manifesto com tamanhos; o navegador monta Fetch como `IMount` somente para leitura, prioriza arquivos locais e não duplica bytes HTTP em MEMFS.
+- **Assets do servidor:** `tools/web/generate_manifest.py` gera um manifesto com tamanhos; o navegador monta Fetch como `IMount` somente para leitura, prioriza arquivos locais e não duplica bytes HTTP em MEMFS.
 - **Pasta local:** o seletor da página importa os arquivos escolhidos para o sistema virtual. Áudio/vídeo também podem usar URLs de objetos `File`.
 - **Mídia:** o player tenta decodificação do navegador e usa FFmpeg em WebAssembly como fallback. Arquivos `.webm` opcionais ajudam com codecs antigos; crie-os apenas com material permitido.
 
-Para o autoteste opcional, habilite `-DKOTONOHA_WEB_SELFTEST=ON`, compile `KotonohaWebSelfTest` e execute `node tools/web_selftest.js build-web/outputs/KotonohaWebSelfTest`. Para depurar C++, use `-g3` e suporte DWARF nas DevTools do Chrome.
+Para o autoteste opcional, habilite `-DKOTONOHA_WEB_SELFTEST=ON`, compile `KotonohaWebSelfTest` e execute `node tools/web/web_selftest.js build-web/outputs/KotonohaWebSelfTest`. Para depurar C++, use `-g3` e suporte DWARF nas DevTools do Chrome.
 
 **Limites:** permissões do navegador, downloads assíncronos, suporte a codecs e execução sem threads diferem do desktop. Não trate o disco do usuário como um filesystem POSIX acessível diretamente.
 
@@ -172,8 +170,8 @@ A ferramenta Python recebe **dois argumentos posicionais**:
 `[pasta] [arquivo]` (diretório a indexar e arquivo de saída):
 
 ```sh
-python3 tools/generate_manifest.py build-web/outputs/N2SystemGame/game-assets build-web/outputs/N2SystemGame/manifest.json
-python3 tools/generate_manifest.py /Volumes/Server/data2/Games/SteinsGate /Volumes/Server/data2/Games/manifest.json
+python3 tools/web/generate_manifest.py build-web/outputs/N2SystemGame/game-assets build-web/outputs/N2SystemGame/manifest.json
+python3 tools/web/generate_manifest.py /Volumes/Server/data2/Games/SteinsGate /Volumes/Server/data2/Games/manifest.json
 ```
 
 `[pasta]` é indexada **diretamente e de forma recursiva**, incluindo arquivos
@@ -215,11 +213,11 @@ A escolha local/remota é sempre manual. A antiga configuração
 `window.KotonohaAutoServerAssets` deixou de ser necessária.
 
 ```sh
-python3 tools/audit_filesystem_v2.py
-python3 tools/ValidateBuildMetadata.py
-node --check tools/web_selftest.js
+python3 tools/checks/audit_filesystem_v2.py
+python3 tools/checks/ValidateBuildMetadata.py
+node --check tools/web/web_selftest.js
 # Exige build Emscripten e Playwright configurados:
-node tools/web_selftest.js build-web/outputs/KotonohaWebSelfTest
+node tools/web/web_selftest.js build-web/outputs/KotonohaWebSelfTest
 ```
 
 Esta integração **ainda não foi validada** num build WebAssembly/navegador.
@@ -234,7 +232,7 @@ local ou HTTP(S) é confirmada, não reaparece durante o gameplay e não é
 reaberto pelo modo de tela cheia. O toolbar utiliza `position: fixed`
 em vez de `popover`, evitando a centralização automática do Safari/WebKit;
 o botão fica no canto superior direito, respeitando a área segura da tela.
-O teste `node tools/web_toolbar_layout.js build-web/outputs/KotonohaWebSelfTest`
+O teste `node tools/web/web_toolbar_layout.js build-web/outputs/KotonohaWebSelfTest`
 verifica Chrome e WebKit em orientação vertical, horizontal e desktop.
 Pastas adicionais devem ser importadas
 antes de iniciar o SDL. Selecione uma pasta local e informe seu nome no
@@ -268,8 +266,8 @@ antes da inicialização e publique o manifesto na raiz da página.
 ### Validação do navegador
 
 ```sh
-node tools/check_web_shell.js
-node --check tools/web_selftest.js
+node tools/web/check_web_shell.js
+node --check tools/web/web_selftest.js
 ```
 
 O teste Playwright cobre HTTP com manifesto obrigatório, pastas locais personalizadas,
@@ -286,7 +284,7 @@ compilações diferentes ou cache antigo no navegador/CDN.
 
 O build Web agora usa Asyncify e força **-O2 no link final** para mitigar
 uma combinação de otimização associada a esse erro. O script
-`tools/check_wasm_asyncify.py` valida os quatro exports reais no
+`tools/web/check_wasm_asyncify.py` valida os quatro exports reais no
 arquivo `.wasm` e falha o build antes da publicação se estiverem ausentes.
 Recompile e publique **juntos** os arquivos `.js` e `.wasm`, limpando a
 configuração antiga e invalidando o cache do navegador/CDN:
@@ -295,7 +293,7 @@ configuração antiga e invalidando o cache do navegador/CDN:
 rm -rf build-web
 # Configure novamente com os parâmetros Emscripten/vcpkg acima.
 cmake --build build-web --target SummerRadish
-python3 tools/check_wasm_asyncify.py build-web/outputs/SummerRadish/SummerRadish.js
+python3 tools/web/check_wasm_asyncify.py build-web/outputs/SummerRadish/SummerRadish.js
 ```
 
 O verificador detecta exports ausentes, mas não substitui testes reais em
@@ -378,7 +376,7 @@ Para desenvolvimento local, encerre o servidor anterior na porta 3000
 e use o servidor do repositório, que já implementa esses headers:
 
 ```sh
-python3 tools/serve_web.py --root build-web/outputs --port 3000
+python3 tools/web/serve_web.py --root build-web/outputs --port 3000
 curl -I http://localhost:3000/SchoolDays/game-assets/Event01.GPK
 curl -i -H 'Range: bytes=0-15' \
   http://localhost:3000/SchoolDays/game-assets/Event01.GPK \
@@ -403,7 +401,7 @@ antes do callback Fetch: configure o servidor corretamente.
 Teste independente do servidor:
 
 ```sh
-python3 -m unittest discover -s tools -p test_serve_web.py -v
+python3 -m unittest discover -s tools/web -p test_serve_web.py -v
 ```
 
 Ele utiliza um GPK esparso de 320 MiB, requisitando somente os bytes finais;

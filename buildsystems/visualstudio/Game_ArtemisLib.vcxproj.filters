@@ -4,6 +4,7 @@
     <Filter Include="Sources"><UniqueIdentifier>{E444396B-7C13-A7BD-8623-3E4DD4BB95D2}</UniqueIdentifier></Filter>
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="$(RepoRoot)games\artemis\src\**\*.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)games\artemis\src\ArtemisRuntime.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)games\artemis\src\ArtemisUi.cpp"><Filter>Sources</Filter></ClCompile>
   </ItemGroup>
 </Project>

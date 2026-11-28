@@ -4,6 +4,7 @@
     <Filter Include="Sources"><UniqueIdentifier>{F78D9637-F7A9-C1F2-4451-F21B0A1DE85E}</UniqueIdentifier></Filter>
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="$(RepoRoot)modules\providers\adv\src\*.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)modules\providers\adv\src\Pack.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)modules\providers\adv\src\SnowAssets.cpp"><Filter>Sources</Filter></ClCompile>
   </ItemGroup>
 </Project>

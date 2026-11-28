@@ -4,6 +4,6 @@
     <Filter Include="Sources"><UniqueIdentifier>{9A742109-67BC-6328-F214-666C1148983D}</UniqueIdentifier></Filter>
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="$(RepoRoot)modules\vms\meo\src\*.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)modules\vms\meo\src\TimelineParser.cpp"><Filter>Sources</Filter></ClCompile>
   </ItemGroup>
 </Project>

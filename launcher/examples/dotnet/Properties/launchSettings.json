@@ -1,0 +1,23 @@
+{
+  "$schema": "http://json.schemastore.org/launchsettings.json",
+  "profiles": {
+    "KotonohaBridgeTest Mac": {
+      "commandName": "Project",
+      "environmentVariables": {
+        "KOTONOHA_NATIVE_DIR": "out/build/macos-arm64-brew/lib"
+      }
+    },
+    "KotonohaBridgeTest Windows": {
+      "commandName": "Project",
+      "environmentVariables": {
+        "KOTONOHA_NATIVE_DIR": "out\\build\\windows-x64-mingw-system\\outputs\\KotonohaLauncher"
+      }
+    },
+    "KotonohaBridgeTest Linux": {
+      "commandName": "Project",
+      "environmentVariables": {
+        "KOTONOHA_NATIVE_DIR": "out/build/linux-x64-gcc-system/outputs/KotonohaLauncher"
+      }
+    }
+  }
+}

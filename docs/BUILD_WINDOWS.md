@@ -40,23 +40,29 @@ case `CMAKE_BUILD_TYPE` is ignored.
 ## Windows build driver
 
 Build drivers follow the platform convention: **Windows uses PowerShell
-(`.ps1`)**, while macOS/Linux use Python (`tools/BuildApple.py`,
-`tools/BuildIOS.py`, `tools/BuildMatrix.py`). Do not add a Python driver for
+(`.ps1`)**, while macOS/Linux use Python (`tools/apple/BuildApple.py`,
+`tools/apple/BuildIOS.py`, `tools/apple/BuildMatrix.py`). Do not add a Python driver for
 the Windows/MSVC path.
 
-`tools/BuildWindows.ps1` is the Windows counterpart of `tools/BuildApple.py`. It
+`tools/windows/BuildWindows.ps1` is the Windows counterpart of `tools/apple/BuildApple.py`. It
 runs the native MSBuild matrix and the MSVC CMake presets against the shared
 vcpkg roots under `out/build/windows-<arch>-msvc-vcpkg/vcpkg_installed`:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File tools\BuildWindows.ps1
-powershell -ExecutionPolicy Bypass -File tools\BuildWindows.ps1 -Arch x64 -Configuration Release
-powershell -ExecutionPolicy Bypass -File tools\BuildWindows.ps1 -Target cmake -Arch arm64
-powershell -ExecutionPolicy Bypass -File tools\BuildWindows.ps1 -Install -CleanObjs
+powershell -ExecutionPolicy Bypass -File tools\windows\BuildWindows.ps1
+powershell -ExecutionPolicy Bypass -File tools\windows\BuildWindows.ps1 -Target msbuild -Arch x64
+powershell -ExecutionPolicy Bypass -File tools\windows\BuildWindows.ps1 -Target msbuild -Arch x64 -Configuration Release
+powershell -ExecutionPolicy Bypass -File tools\windows\BuildWindows.ps1 -Target cmake -Arch arm64 -Configuration Release
+powershell -ExecutionPolicy Bypass -File tools\windows\BuildWindows.ps1 -Target msbuild -Install -CleanObjs
 ```
 
-`-Target` selects `all` (default), `msbuild` or `cmake`; `-Arch` and
-`-Configuration` accept `all` or one value. `-Install` runs
+`-Target` selects `msbuild` or `cmake` (when omitted in an interactive terminal,
+the script prompts for the buildsystem). Because MSBuild keeps `Debug` and
+`Release` in separate output directories, `-Target msbuild` defaults to
+`-Configuration all` (both `Debug` and `Release`, or choose a single one).
+Because the CMake presets use Ninja (single-config in `out/build/<preset>`),
+`-Target cmake` requires choosing either `Release` or `Debug` (never `all`).
+`-Arch` accepts `all`, `x86`, `x64`, or `arm64`. `-Install` runs
 `PrepareVisualStudio.ps1 -Mode Install` first; `-CleanObjs` removes stale
 `buildsystems/visualstudio/obj/<Platform>` intermediates.
 

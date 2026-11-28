@@ -4,6 +4,13 @@
     <Filter Include="Sources"><UniqueIdentifier>{86B9BA73-1FB1-9920-EBD6-F6EBB5DE4F05}</UniqueIdentifier></Filter>
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="$(RepoRoot)games\doki-doki-literature-club\src\**\*.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)games\doki-doki-literature-club\src\Archive.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)games\doki-doki-literature-club\src\DdlcLauncher.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)games\doki-doki-literature-club\src\DdlcRuntime.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)games\doki-doki-literature-club\src\DdlcSession.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)games\doki-doki-literature-club\src\Display.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)games\doki-doki-literature-club\src\Replay.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)games\doki-doki-literature-club\src\Script.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)games\doki-doki-literature-club\src\Value.cpp"><Filter>Sources</Filter></ClCompile>
   </ItemGroup>
 </Project>

@@ -4,6 +4,6 @@
     <Filter Include="Sources"><UniqueIdentifier>{B229FC89-153F-EDB6-6B3B-B46898F3D670}</UniqueIdentifier></Filter>
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="$(RepoRoot)modules\providers\rpa\src\*.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)modules\providers\rpa\src\DdlcAssets.cpp"><Filter>Sources</Filter></ClCompile>
   </ItemGroup>
 </Project>

@@ -4,6 +4,20 @@
     <Filter Include="Sources"><UniqueIdentifier>{3EE4CCF5-E2A7-42F9-0183-D45FDBEC04C4}</UniqueIdentifier></Filter>
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="$(RepoRoot)games\zero-no-tsukaima\src\**\*.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)games\zero-no-tsukaima\src\Archive.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)games\zero-no-tsukaima\src\Catalog.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)games\zero-no-tsukaima\src\ConcertoScene.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)games\zero-no-tsukaima\src\Frontend.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)games\zero-no-tsukaima\src\Game.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)games\zero-no-tsukaima\src\Lz.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)games\zero-no-tsukaima\src\Media.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)games\zero-no-tsukaima\src\Pss.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)games\zero-no-tsukaima\src\Scene.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)games\zero-no-tsukaima\src\Source.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)games\zero-no-tsukaima\src\Vag.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)games\zero-no-tsukaima\src\ZeroComponents.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)games\zero-no-tsukaima\src\ZeroLauncher.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)games\zero-no-tsukaima\src\ZeroRuntime.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)games\zero-no-tsukaima\src\ZeroSession.cpp"><Filter>Sources</Filter></ClCompile>
   </ItemGroup>
 </Project>

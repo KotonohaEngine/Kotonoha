@@ -4,6 +4,6 @@
     <Filter Include="Sources"><UniqueIdentifier>{7FB01CD8-E195-B40D-754D-DD390444676D}</UniqueIdentifier></Filter>
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="$(RepoRoot)modules\formats\audio\pcm-block\src\*.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)modules\formats\audio\pcm-block\src\MeoAudio.cpp"><Filter>Sources</Filter></ClCompile>
   </ItemGroup>
 </Project>

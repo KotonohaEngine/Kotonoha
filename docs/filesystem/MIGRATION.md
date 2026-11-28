@@ -23,8 +23,8 @@ The shared `FileSystemAssetProvider` and `IndexedFileSystemAssetProvider` accept
 ## Check source migration
 
 ```sh
-python3 tools/audit_filesystem_v2.py
-python3 tools/audit_filesystem_v2.py --strict
+python3 tools/checks/audit_filesystem_v2.py
+python3 tools/checks/audit_filesystem_v2.py --strict
 ```
 
 The default command reports remaining direct standard/stdio runtime calls and checks V2 sources in Xcode/CMake. `--strict` fails if direct calls remain. Neither command compiles or plays a game. Do not treat a clean audit as proof that the virtual source index/overlay model works in all ports.

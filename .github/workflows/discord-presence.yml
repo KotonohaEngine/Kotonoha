@@ -5,7 +5,7 @@ on:
     branches: [main, dev]
     paths:
       - "buildsystems/xcode/Kotonoha.xcodeproj/project.pbxproj"
-      - "tools/check_xcode_presence.py"
+      - "tools/apple/check_xcode_presence.py"
       - "lib/src/integrations/**"
       - "lib/include/Kotonoha/integrations/**"
       - "lib/tests/RichPresenceTest.cpp"
@@ -14,7 +14,7 @@ on:
   pull_request:
     paths:
       - "buildsystems/xcode/Kotonoha.xcodeproj/project.pbxproj"
-      - "tools/check_xcode_presence.py"
+      - "tools/apple/check_xcode_presence.py"
       - "lib/src/integrations/**"
       - "lib/include/Kotonoha/integrations/**"
       - "lib/tests/RichPresenceTest.cpp"
@@ -31,7 +31,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Check Xcode RPC transport ownership
-        run: python3 tools/check_xcode_presence.py
+        run: python3 tools/apple/check_xcode_presence.py
       - name: Install json-c
         shell: bash
         run: |

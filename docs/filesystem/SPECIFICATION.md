@@ -409,7 +409,7 @@ Without committing V1 to unlimited automatic recursive mounting: apply depth, si
 
 ### 7.1. RemoteDirectoryMount
 
-HTTP has no generic directory listing. Use a **manifest** generated at build/publish time (integrate with the existing `tools/generate_manifest.py`, after verifying its current format), containing at least normalized paths, types, sizes and relative URLs/source identifiers.
+HTTP has no generic directory listing. Use a **manifest** generated at build/publish time (integrate with the existing `tools/web/generate_manifest.py`, after verifying its current format), containing at least normalized paths, types, sizes and relative URLs/source identifiers.
 
 - Validate manifest version/schema, rejecting invalid and duplicate paths.
 - Never assume `https://site/game/` is a listable directory just because it ends in `/`.

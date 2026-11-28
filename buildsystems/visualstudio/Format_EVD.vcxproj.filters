@@ -4,6 +4,6 @@
     <Filter Include="Sources"><UniqueIdentifier>{423F519F-10BB-CCCD-A709-02CB34A25CB3}</UniqueIdentifier></Filter>
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="$(RepoRoot)modules\formats\image\evd\src\*.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)modules\formats\image\evd\src\PackImage.cpp"><Filter>Sources</Filter></ClCompile>
   </ItemGroup>
 </Project>

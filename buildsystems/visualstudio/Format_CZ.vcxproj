@@ -51,7 +51,7 @@
   <PropertyGroup Label="UserMacros" />
   <PropertyGroup><LanguageStandard>stdcpp17</LanguageStandard></PropertyGroup>
   <ItemGroup>
-    <ClCompile Include="$(RepoRoot)modules\formats\image\cz\src\*.cpp" Exclude="$(RepoRoot)modules\formats\image\cz\tests\**\*.cpp" />
+    <ClCompile Include="$(RepoRoot)modules\formats\image\cz\src\CzImage.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="KotonohaEngine.vcxproj">

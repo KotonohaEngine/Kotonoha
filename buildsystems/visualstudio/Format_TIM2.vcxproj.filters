@@ -4,6 +4,7 @@
     <Filter Include="Sources"><UniqueIdentifier>{6096F585-6321-4725-4418-9EDF61AAB545}</UniqueIdentifier></Filter>
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="$(RepoRoot)modules\formats\image\tim2\src\*.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)modules\formats\image\tim2\src\Ps2Tim2.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)modules\formats\image\tim2\src\VitaGraphics.cpp"><Filter>Sources</Filter></ClCompile>
   </ItemGroup>
 </Project>

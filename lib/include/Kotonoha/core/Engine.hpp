@@ -55,9 +55,18 @@ struct EngineOptions {
   std::string forcedSubtitlesPath;
   bool launcher = defaultLauncherEnabled();
   std::string dumpTranslationPath;
+  // Optional display title supplied by a launcher or CLI source path (e.g.
+  // "AIR") used as the window title, app metadata, diagnostics label and
+  // Discord Rich Presence name when running a generic multi-game runtime.
+  std::string gameTitle;
   // Asset source; defaults to plain files relative to the working directory.
   std::shared_ptr<AssetProvider> assets;
 };
+
+// Derives a clean, human-readable game title from a game folder or disc image
+// path (e.g. "/Games/AIR/files" -> "AIR", "/Games/Zero.iso" -> "Zero"), never
+// returning full filesystem paths or URLs.
+std::string gameTitleFromPath(std::string_view path);
 
 class Engine {
 private:
@@ -65,6 +74,12 @@ private:
   // Engine-owned Discord presence: games provide identity/details, the library
   // owns the IPC session and the shared opt-in.
   Integrations::EnginePresence presence;
+  std::string optionGameTitle;
+  std::string explicitGameTitle;
+  std::string runtimeGameTitle;
+  std::string windowSubtitle;
+  std::string activeGameTitle;
+  std::string activeWindowTitle;
   Log log;
   SDLSession session;
 
@@ -124,6 +139,7 @@ private:
   bool edgeSwipeActive = false;
   void configureRenderSpace(RenderSpace space);
   void applyWindowSettings(const EngineSettings &value, bool geometry = true);
+  void refreshGameTitle(bool forceWindowUpdate = false);
 
 public:
   explicit Engine(Runtime &run, EngineOptions options = {});
@@ -131,6 +147,11 @@ public:
 
   WindowRef GetWindow() const { return *window; }
   Runtime &GetRuntime() { return runtime; }
+  const Runtime &GetRuntime() const { return runtime; }
+  const std::string &gameTitle() const { return activeGameTitle; }
+  const std::string &windowTitle() const { return activeWindowTitle; }
+  void setGameTitle(std::string title);
+  void setWindowSubtitle(std::string subtitle);
   std::size_t GamepadCount() const { return session.gamepadCount(); }
   template <class T, class... Args> T &sharedScene(Args &&...args) {
     const std::type_index key(typeid(T));

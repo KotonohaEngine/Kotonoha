@@ -62,10 +62,10 @@ jobs:
 
       - name: Run source audits
         run: |
-          python3 tools/ValidateBuildMetadata.py
-          python3 tools/check_sdl_cpack.py
-          python3 tools/audit_filesystem_v2.py --strict
-          python3 tools/check_game_platform_isolation.py
+          python3 tools/checks/ValidateBuildMetadata.py
+          python3 tools/checks/check_sdl_cpack.py
+          python3 tools/checks/audit_filesystem_v2.py --strict
+          python3 tools/checks/check_game_platform_isolation.py
       - name: Configure with vcpkg
         run: |
           mkdir -p vcpkg-binary-cache/linux
@@ -279,7 +279,7 @@ jobs:
           key: kotonoha-deps-v3-wasm-3.1.73-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'vcpkg-overlays/ports/**') }}
 
       - name: Enforce game/engine Emscripten isolation
-        run: python3 tools/check_game_platform_isolation.py
+        run: python3 tools/checks/check_game_platform_isolation.py
 
       - name: Configure Emscripten self-test
         run: |
@@ -325,7 +325,7 @@ jobs:
             name=$(basename "$dir")
             js="$dir/$name.js"
             if [ -f "$js" ] && [ -f "$dir/$name.wasm" ]; then
-              python3 tools/check_wasm_asyncify.py "$js"
+              python3 tools/web/check_wasm_asyncify.py "$js"
               count=$((count + 1))
             fi
           done < <(find build-web/outputs -mindepth 1 -maxdepth 1 -type d -print0)
@@ -340,17 +340,17 @@ jobs:
       - name: Run synthetic browser toolbar tests (Chromium and WebKit)
         id: synthetic-toolbar
         continue-on-error: true
-        run: node tools/web_toolbar_layout.js build-web/outputs/KotonohaWebSelfTest
+        run: node tools/web/web_toolbar_layout.js build-web/outputs/KotonohaWebSelfTest
 
       - name: Run synthetic WASM Chromium regression tests
         id: synthetic-web
         continue-on-error: true
-        run: node tools/web_selftest.js build-web/outputs/KotonohaWebSelfTest
+        run: node tools/web/web_selftest.js build-web/outputs/KotonohaWebSelfTest
 
       - name: Run synthetic example browser mouse and touch smoke test
         id: synthetic-example
         continue-on-error: true
-        run: node tools/web_example_smoke.js build-web/outputs/Kotonoha
+        run: node tools/web/web_example_smoke.js build-web/outputs/Kotonoha
 
       - name: Verify output HTML, JavaScript and WebAssembly
         run: |
@@ -368,7 +368,7 @@ jobs:
       - name: Run synthetic HTTP Range server unit tests
         id: synthetic-http
         continue-on-error: true
-        run: python3 -m unittest discover -s tools -p test_serve_web.py -v
+        run: python3 -m unittest discover -s tools/web -p test_serve_web.py -v
 
       - name: Report synthetic browser and HTTP test failures
         if: ${{ always() && (steps.synthetic-toolbar.outcome == 'failure' || steps.synthetic-web.outcome == 'failure' || steps.synthetic-example.outcome == 'failure' || steps.synthetic-http.outcome == 'failure') }}

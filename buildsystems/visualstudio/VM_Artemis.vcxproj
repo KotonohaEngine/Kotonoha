@@ -51,7 +51,8 @@
   <PropertyGroup Label="UserMacros" />
   <PropertyGroup><LanguageStandard>stdcpp17</LanguageStandard></PropertyGroup>
   <ItemGroup>
-    <ClCompile Include="$(RepoRoot)modules\vms\artemis\src\*.cpp" Exclude="$(RepoRoot)modules\vms\artemis\tests\**\*.cpp" />
+    <ClCompile Include="$(RepoRoot)modules\vms\artemis\src\ArtemisVm.cpp" />
+    <ClCompile Include="$(RepoRoot)modules\vms\artemis\src\AstParser.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="KotonohaEngine.vcxproj">

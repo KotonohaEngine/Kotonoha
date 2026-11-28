@@ -38,6 +38,7 @@ public:
   std::string dialogueText() const;
   std::string dialogueSourceText() const;
   std::string dialogueSpeaker() const;
+  std::string gameTitle() const;
   // Native Ren'Py audio channel -> provider asset ID, without SDL decoding.
   std::vector<std::pair<std::string, std::string>> activeAudioAssets() const;
   std::string visibleDialogueText() const;

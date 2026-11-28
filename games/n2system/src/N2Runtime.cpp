@@ -67,6 +67,7 @@ struct N2Runtime::Impl {
   ScriptIndex nativeIndex;
   bool nsbMode = false;
   SDL_Point viewportSize{1280, 720};
+  std::string discoveredTitle;
   std::unique_ptr<NsbVm> nsbVm;
   std::unique_ptr<Ponscripter::PonscripterRuntime> ponscripter;
 
@@ -429,6 +430,14 @@ SDL_Point N2Runtime::viewport() const {
   return impl_->viewportSize;
 }
 
+std::string N2Runtime::gameTitle() const {
+  if (!impl_)
+    return {};
+  if (impl_->ponscripter)
+    return impl_->ponscripter->gameTitle();
+  return impl_->discoveredTitle;
+}
+
 bool N2Runtime::isNsbActive() const {
   return impl_->nsbMode && impl_->nsbVm != nullptr;
 }
@@ -542,6 +551,10 @@ void N2Runtime::init(Kotonoha::Engine &engine) {
     if (assets_->contains("system/system.ini")) {
       try {
         cfg = SystemIniConfig::parseUtf16Le(assets_->read("system/system.ini"));
+        if (!cfg.windowTitle.empty()) {
+          impl_->discoveredTitle = cfg.windowTitle;
+          engine.setGameTitle(impl_->discoveredTitle);
+        }
       } catch (...) {
       }
     }

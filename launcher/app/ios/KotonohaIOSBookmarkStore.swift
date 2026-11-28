@@ -156,6 +156,12 @@ final class KotonohaIOSBookmarkStore: ObservableObject {
             UserDefaults.standard.set(upscalerFactor, forKey: Self.upscalerFactorKey)
         }
     }
+    @Published var metalHud: Bool {
+        didSet {
+            UserDefaults.standard.set(metalHud, forKey: Self.metalHudKey)
+            KotonohaLauncherSetMetalHud(metalHud ? 1 : 0)
+        }
+    }
 
     let upscalePresets: [KotonohaUpscalePresetOption]
 
@@ -167,6 +173,7 @@ final class KotonohaIOSBookmarkStore: ObservableObject {
     private static let upscalerBackendKey = "me.hirameki.kotonoha.upscalerBackend.v1"
     private static let upscalerPresetKey = "me.hirameki.kotonoha.upscalerPreset.v1"
     private static let upscalerFactorKey = "me.hirameki.kotonoha.upscalerFactor.v1"
+    private static let metalHudKey = "me.hirameki.kotonoha.metalHud.v1"
 
     // Retain security-scoped URLs for the lifetime of the app so POSIX/SDL
     // reads from bookmarked folders and disc images never fail with EPERM.
@@ -185,6 +192,9 @@ final class KotonohaIOSBookmarkStore: ObservableObject {
         self.upscalerBackend = defaults.string(forKey: Self.upscalerBackendKey) ?? "none"
         self.upscalerPreset = defaults.string(forKey: Self.upscalerPresetKey) ?? "0"
         self.upscalerFactor = defaults.string(forKey: Self.upscalerFactorKey) ?? "2.0"
+        let initialMetalHud = KotonohaLauncherGetMetalHud() != 0
+        self.metalHud = initialMetalHud
+        defaults.set(initialMetalHud, forKey: Self.metalHudKey)
         self.upscalePresets = Self.loadUpscalePresets()
         restorePersistedBookmarks()
     }
@@ -197,7 +207,15 @@ final class KotonohaIOSBookmarkStore: ObservableObject {
     }
 
     func effectiveRenderer(for params: KotonohaGameParams) -> String {
-        params.rendererBackend.isEmpty ? rendererBackend : params.rendererBackend
+        let chosen = params.rendererBackend.isEmpty ? rendererBackend : params.rendererBackend
+        let upscaler = effectiveUpscalerBackend(for: params)
+        if chosen.isEmpty && upscaler == "mpv" {
+            return "opengles2"
+        }
+        if chosen.isEmpty && upscaler == "metalfx" {
+            return "metal"
+        }
+        return chosen
     }
 
     func effectiveUpscalerBackend(for params: KotonohaGameParams) -> String {

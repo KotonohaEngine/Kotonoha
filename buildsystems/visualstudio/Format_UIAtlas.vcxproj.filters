@@ -4,6 +4,6 @@
     <Filter Include="Sources"><UniqueIdentifier>{0C925524-72E0-66AF-70EE-FDD6E6A29EDF}</UniqueIdentifier></Filter>
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="$(RepoRoot)modules\formats\image\ui-atlas\src\*.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)modules\formats\image\ui-atlas\src\VitaSystemGraphics.cpp"><Filter>Sources</Filter></ClCompile>
   </ItemGroup>
 </Project>

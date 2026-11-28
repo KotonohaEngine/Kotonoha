@@ -8,8 +8,8 @@ on:
       - 'games/**/CMakeLists.txt'
       - 'modules/**/CMakeLists.txt'
       - 'buildsystems/cmake/**'
-      - 'tools/check_cmake_target_identity.py'
-      - 'tools/test_msvc_dependency_isolation.py'
+      - 'tools/checks/check_cmake_target_identity.py'
+      - 'tools/checks/test_msvc_dependency_isolation.py'
       - '.github/workflows/cmake-target-identity.yml'
   push:
     branches: [main, dev]
@@ -19,8 +19,8 @@ on:
       - 'games/**/CMakeLists.txt'
       - 'modules/**/CMakeLists.txt'
       - 'buildsystems/cmake/**'
-      - 'tools/check_cmake_target_identity.py'
-      - 'tools/test_msvc_dependency_isolation.py'
+      - 'tools/checks/check_cmake_target_identity.py'
+      - 'tools/checks/test_msvc_dependency_isolation.py'
       - '.github/workflows/cmake-target-identity.yml'
   workflow_dispatch:
 
@@ -31,5 +31,5 @@ jobs:
       - uses: actions/checkout@v4
       - name: Validate canonical CMake targets and dependency graph
         run: |
-          python3 tools/check_cmake_target_identity.py --self-test
-          python3 tools/test_msvc_dependency_isolation.py
+          python3 tools/checks/check_cmake_target_identity.py --self-test
+          python3 tools/checks/test_msvc_dependency_isolation.py

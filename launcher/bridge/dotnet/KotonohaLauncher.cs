@@ -102,6 +102,28 @@ public static class KotonohaLauncher
         ref KotonohaGameLaunchRequest request);
 
     [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+    private static extern void KotonohaLauncherSetDetachedHost(
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string? path);
+
+    [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr KotonohaLauncherTerminateGame(int pid);
+
+    [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int KotonohaLauncherIsGameRunning(int pid);
+
+    [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int KotonohaLauncherGetMetalHud();
+
+    [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+    private static extern void KotonohaLauncherSetMetalHud(int enabled);
+
+    [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int KotonohaLauncherGetDiscordPresence();
+
+    [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+    private static extern void KotonohaLauncherSetDiscordPresence(int enabled);
+
+    [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
     private static extern IntPtr KotonohaLauncherUpscalePresetsJson();
 
     [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
@@ -238,15 +260,26 @@ public static class KotonohaLauncher
         });
 
     /// <summary>
-    /// Starts the game in a detached host process chosen by the native core:
-    /// RUNDLL32 on Windows, a disowned fork elsewhere. No OS detection and no
-    /// DLL path are needed here. The returned Process may be null when the
-    /// platform does not expose a PID (e.g. an already-reparented child).
+    /// Explicitly tells the native core where KotonohaGameHost lives. Needed on
+    /// macOS/Linux where .NET's Environment.SetEnvironmentVariable does not
+    /// update the native C environ seen by std::getenv().
+    /// </summary>
+    public static void SetDetachedHost(string? path) =>
+        KotonohaLauncherSetDetachedHost(path ?? string.Empty);
+
+    /// <summary>
+    /// Starts the game in a detached host process chosen by the native core.
+    /// Returns raw native JSON containing ok, pid, host, logPath, and message.
+    /// </summary>
+    public static string LaunchGameDetachedJson(KotonohaGameLaunchRequest request) =>
+        TakeString(KotonohaLauncherLaunchGameDetached(ref request));
+
+    /// <summary>
+    /// Starts the game in a detached host process chosen by the native core.
     /// </summary>
     public static Process? LaunchGameDetached(KotonohaGameLaunchRequest request)
     {
-        var response = TakeString(
-            KotonohaLauncherLaunchGameDetached(ref request));
+        var response = LaunchGameDetachedJson(request);
         using var document = JsonDocument.Parse(response);
         var root = document.RootElement;
         if (!root.GetProperty("ok").GetBoolean())
@@ -258,6 +291,32 @@ public static class KotonohaLauncher
         var pid = root.GetProperty("pid").GetInt32();
         return pid > 0 ? Process.GetProcessById(pid) : null;
     }
+
+    /// <summary>
+    /// Checks whether a detached game host PID is still running, reaping
+    /// exited POSIX child zombies so closed games are detected immediately.
+    /// </summary>
+    public static bool IsGameRunning(int pid) =>
+        pid > 0 && KotonohaLauncherIsGameRunning(pid) != 0;
+
+    /// <summary>Requests graceful termination of a detached game host by PID.</summary>
+    public static string TerminateGame(int pid) =>
+        TakeString(KotonohaLauncherTerminateGame(pid));
+
+    /// <summary>Apple Metal Performance HUD preference (macOS).</summary>
+    public static bool GetMetalHud() => KotonohaLauncherGetMetalHud() != 0;
+
+    /// <summary>Persist Apple Metal Performance HUD preference (macOS).</summary>
+    public static void SetMetalHud(bool enabled) =>
+        KotonohaLauncherSetMetalHud(enabled ? 1 : 0);
+
+    /// <summary>Discord Rich Presence opt-in shared with native launchers and games.</summary>
+    public static bool GetDiscordPresence() =>
+        KotonohaLauncherGetDiscordPresence() != 0;
+
+    /// <summary>Persist Discord Rich Presence opt-in preference.</summary>
+    public static void SetDiscordPresence(bool enabled) =>
+        KotonohaLauncherSetDiscordPresence(enabled ? 1 : 0);
 
     /// <summary>List upscaler presets as JSON.</summary>
     public static string UpscalePresets() =>

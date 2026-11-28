@@ -4,6 +4,7 @@
     <Filter Include="Sources"><UniqueIdentifier>{A64A6D1E-B9A3-2A30-1047-334DFF777951}</UniqueIdentifier></Filter>
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="$(RepoRoot)modules\vms\pmail\src\*.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)modules\vms\pmail\src\LargePonPonVm.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)modules\vms\pmail\src\Vm.cpp"><Filter>Sources</Filter></ClCompile>
   </ItemGroup>
 </Project>

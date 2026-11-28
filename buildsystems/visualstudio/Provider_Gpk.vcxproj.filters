@@ -4,6 +4,6 @@
     <Filter Include="Sources"><UniqueIdentifier>{AA4DA32C-703D-8220-CA38-31753A80F54D}</UniqueIdentifier></Filter>
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="$(RepoRoot)modules\providers\gpk\src\*.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)modules\providers\gpk\src\SchoolDaysAssetMount.cpp"><Filter>Sources</Filter></ClCompile>
   </ItemGroup>
 </Project>

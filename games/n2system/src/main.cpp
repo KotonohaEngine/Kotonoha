@@ -73,6 +73,8 @@ struct App {
   std::unique_ptr<Game> game;
 
   void start(const std::string &directory) {
+    if (options.gameTitle.empty())
+      options.gameTitle = Kotonoha::gameTitleFromPath(directory);
     auto assets = std::make_shared<N2System::N2ArchiveAssets>(
         directory, options.assetOverlayDirectory());
     game = std::make_unique<Game>(std::move(assets), options);

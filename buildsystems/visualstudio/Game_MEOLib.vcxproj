@@ -51,8 +51,10 @@
   <PropertyGroup Label="UserMacros" />
   <PropertyGroup><LanguageStandard>stdcpp17</LanguageStandard></PropertyGroup>
   <ItemGroup>
-    <ClCompile Include="$(RepoRoot)games\meo\src\**\*.cpp" Exclude="$(RepoRoot)games\meo\src\main.cpp;$(RepoRoot)games\school-days\src\SchoolDaysBackLogEngine.cpp" />
-    <ClCompile Include="$(RepoRoot)games\summer-radish-vacation\src\**\*.cpp" Exclude="$(RepoRoot)games\summer-radish-vacation\src\main.cpp" />
+    <ClCompile Include="$(RepoRoot)games\summer-radish-vacation\src\Map.cpp" />
+    <ClCompile Include="$(RepoRoot)games\summer-radish-vacation\src\Native.cpp" />
+    <ClCompile Include="$(RepoRoot)games\summer-radish-vacation\src\SummerRuntime.cpp" />
+    <ClCompile Include="$(RepoRoot)games\summer-radish-vacation\src\Transition.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="KotonohaEngine.vcxproj">

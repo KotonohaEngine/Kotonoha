@@ -999,10 +999,11 @@ private struct KotonohaLibraryRootsSheet: View {
                             }
                         }
                     }
+                    Toggle("Metal Performance HUD", isOn: $store.metalHud)
                 } header: {
                     Text("Graphics & Upscaling")
                 } footer: {
-                    Text("Auto uses MetalFX on Metal, Anime4K/ArtCNN on OpenGL ES, and Linear elsewhere. MPV automatically selects OpenGL ES when Renderer is Automatic.")
+                    Text("Auto uses MetalFX on Metal, Anime4K/ArtCNN on OpenGL ES, and Linear elsewhere. Metal Performance HUD displays Apple's live FPS/GPU overlay on the Metal renderer.")
                 }
 
                 Section("Save Isolation") {

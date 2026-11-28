@@ -51,7 +51,8 @@
   <PropertyGroup Label="UserMacros" />
   <PropertyGroup><LanguageStandard>stdcpp17</LanguageStandard></PropertyGroup>
   <ItemGroup>
-    <ClCompile Include="$(RepoRoot)modules\formats\audio\adpcm\src\*.cpp" Exclude="$(RepoRoot)modules\formats\audio\adpcm\tests\**\*.cpp" />
+    <ClCompile Include="$(RepoRoot)modules\formats\audio\adpcm\src\Adpcm.cpp" />
+    <ClCompile Include="$(RepoRoot)modules\formats\audio\adpcm\src\PackAudio.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="KotonohaEngine.vcxproj">

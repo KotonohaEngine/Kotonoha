@@ -51,7 +51,8 @@
   <PropertyGroup Label="UserMacros" />
   <PropertyGroup><LanguageStandard>stdcpp17</LanguageStandard></PropertyGroup>
   <ItemGroup>
-    <ClCompile Include="$(RepoRoot)games\kirikiri\src\**\*.cpp" Exclude="$(RepoRoot)games\kirikiri\src\main.cpp;$(RepoRoot)games\school-days\src\SchoolDaysBackLogEngine.cpp" />
+    <ClCompile Include="$(RepoRoot)games\kirikiri\src\EmoteRenderer.cpp" />
+    <ClCompile Include="$(RepoRoot)games\kirikiri\src\KirikiriRuntime.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="KotonohaEngine.vcxproj">

@@ -4,6 +4,7 @@
     <Filter Include="Sources"><UniqueIdentifier>{0F27370E-50D8-A112-51B8-CC4336F68494}</UniqueIdentifier></Filter>
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="$(RepoRoot)modules\vms\kag\src\*.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)modules\vms\kag\src\KagScript.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)modules\vms\kag\src\ScnRunner.cpp"><Filter>Sources</Filter></ClCompile>
   </ItemGroup>
 </Project>

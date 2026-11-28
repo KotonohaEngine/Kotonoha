@@ -281,6 +281,7 @@ if (EMSCRIPTEN OR IOS)
         "Discord RPC is unavailable on WebAssembly and iOS" FORCE)
 endif ()
 add_subdirectory(src/integrations)
+target_link_libraries(KotonohaEngine PUBLIC kotonoha_rich_presence)
 
 if (BUILD_TESTING)
     add_subdirectory(tests)

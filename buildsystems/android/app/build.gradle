@@ -109,7 +109,7 @@ def games = [
 // design/ folder as a generic asset and never generates into a build dir.
 def brandOutput = new File(engineRoot, 'design/generated')
 def generateBranding = tasks.register('generateKotonohaBranding', Exec) {
-  def generator = new File(engineRoot, 'tools/generate_brand_assets.py')
+  def generator = new File(engineRoot, 'tools/brand/generate_brand_assets.py')
   inputs.file(generator)
   // Declare one concrete output instead of outputs.dir(): design/ files are
   // versioned and must never be removed by a Gradle clean.

@@ -222,6 +222,23 @@ public enum KotonohaLauncher {
         return take(KotonohaLauncherLaunchGameDetachedJson(json))
     }
 
+    /// Checks whether a detached game host PID is still running (reaping exited
+    /// POSIX child zombies so closed games are detected immediately).
+    public static func isGameRunning(_ pid: Int32) -> Bool {
+        pid > 0 && KotonohaLauncherIsGameRunning(pid) != 0
+    }
+
+    /// Requests graceful termination of a detached game host by PID.
+    public static func terminateGame(_ pid: Int32) -> String {
+        take(KotonohaLauncherTerminateGame(pid))
+    }
+
+    /// Apple Metal Performance HUD preference shared with detached game hosts.
+    public static var metalHudEnabled: Bool {
+        get { KotonohaLauncherGetMetalHud() != 0 }
+        set { KotonohaLauncherSetMetalHud(newValue ? 1 : 0) }
+    }
+
     /// Load persisted per-game parameters as raw JSON.
     public static func loadParams(_ saveProfileId: String) -> String {
         take(KotonohaLauncherLoadGameParamsJson(saveProfileId))

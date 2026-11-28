@@ -4,6 +4,8 @@
     <Filter Include="Sources"><UniqueIdentifier>{CF1AECF3-E6F7-6CFB-F905-988BE38F6C8C}</UniqueIdentifier></Filter>
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="$(RepoRoot)modules\providers\pmail\src\*.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)modules\providers\pmail\src\GcPack.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)modules\providers\pmail\src\LargePonPonAssets.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)modules\providers\pmail\src\PmailAssets.cpp"><Filter>Sources</Filter></ClCompile>
   </ItemGroup>
 </Project>

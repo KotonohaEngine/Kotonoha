@@ -6,14 +6,14 @@ on:
     branches: [dev]
     paths:
       - "buildsystems/xcode/**"
-      - "tools/check_xcode_presence.py"
+      - "tools/apple/check_xcode_presence.py"
       - ".github/workflows/xcode.yml"
   pull_request:
     paths:
       - "buildsystems/xcode/**"
-      - "tools/ValidateBuildMetadata.py"
+      - "tools/checks/ValidateBuildMetadata.py"
       - "design/generated/generic/icon.icns"
-      - "tools/generate_brand_assets.py"
+      - "tools/brand/generate_brand_assets.py"
       - "lib/include/Kotonoha/Filesystem/**"
       - "lib/src/filesystem/**"
       - ".github/workflows/xcode.yml"
@@ -48,8 +48,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Validate project metadata
         run: |
-          python3 tools/ValidateBuildMetadata.py
-          python3 tools/check_xcode_presence.py
+          python3 tools/checks/ValidateBuildMetadata.py
+          python3 tools/apple/check_xcode_presence.py
       - name: Check Xcode schemes and build configuration
         run: |
           xcodebuild -version

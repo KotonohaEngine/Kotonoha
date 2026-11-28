@@ -29,6 +29,8 @@ public:
   bool handleBacklogAction() override;
   int translationRoute() const override;
   void render(Kotonoha::RendererRef renderer, float scale) override;
+  std::string gameTitle() const override;
+  bool hasGenericRuntimeName() const override;
   SDL_Point viewport() const override { return {1280, 720}; }
   // DDLC advances on a completed tap. Continuous pointer translation turns a
   // finger-down into an immediate mouse click, which also makes a two-finger

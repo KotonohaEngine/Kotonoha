@@ -27,9 +27,17 @@ public sealed class GameParameters
                 UpscalerPreset, UpscalerFactor }
             .Any(value => !string.IsNullOrWhiteSpace(value));
 
+    private static string? FirstNonEmpty(string? preferred, string? fallback) =>
+        !string.IsNullOrWhiteSpace(preferred) ? preferred
+        : (!string.IsNullOrWhiteSpace(fallback) ? fallback : null);
+
     public KotonohaGameLaunchRequest ApplyTo(
         KotonohaGameLaunchRequest request, CatalogGame game, string? customSaveRoot,
-        bool splitSavesByGame)
+        bool splitSavesByGame,
+        string? defaultRenderer = null,
+        string? defaultUpscaler = null,
+        string? defaultUpscalerPreset = null,
+        string? defaultUpscalerFactor = null)
     {
         request.GamePath = game.Path;
         request.EngineSlug = game.EngineSlug;
@@ -43,10 +51,10 @@ public sealed class GameParameters
         request.KtrfPath = KtrfPath;
         request.ScriptsDir = ScriptsDir;
         request.StartScenario = StartScenario;
-        request.RendererBackend = RendererBackend;
-        request.UpscalerBackend = UpscalerBackend;
-        request.UpscalerPreset = UpscalerPreset;
-        request.UpscalerFactor = UpscalerFactor;
+        request.RendererBackend = FirstNonEmpty(RendererBackend, defaultRenderer);
+        request.UpscalerBackend = FirstNonEmpty(UpscalerBackend, defaultUpscaler);
+        request.UpscalerPreset = FirstNonEmpty(UpscalerPreset, defaultUpscalerPreset);
+        request.UpscalerFactor = FirstNonEmpty(UpscalerFactor, defaultUpscalerFactor);
         return request;
     }
 

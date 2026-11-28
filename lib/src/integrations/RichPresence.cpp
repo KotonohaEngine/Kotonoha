@@ -54,6 +54,8 @@ void RichPresence::setDetails(std::string details) {
 void RichPresence::setState(State state) noexcept {
   {
     std::lock_guard<std::mutex> lock(mutex_);
+    if (state == state_)
+      return;
     state_ = state;
   }
   changed_.notify_one();

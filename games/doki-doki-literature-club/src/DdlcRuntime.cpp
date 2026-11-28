@@ -150,6 +150,29 @@ GameRuntime::GameRuntime(
 
 GameRuntime::~GameRuntime() { shutdown(); }
 
+bool GameRuntime::hasGenericRuntimeName() const {
+  return assets_ && !assets_->isDdlc() && !assets_->isKatawa();
+}
+
+std::string GameRuntime::gameTitle() const {
+  if (!assets_)
+    return {};
+  if (assets_->isKatawa())
+    return "Katawa Shoujo";
+  if (assets_->isDdlc())
+    return "Doki Doki Literature Club!";
+  if (session_) {
+    const std::string configured = session_->gameTitle();
+    if (!configured.empty())
+      return configured;
+  }
+  const std::string assetName = assets_->name();
+  constexpr std::string_view kPrefix = "Ren'Py: ";
+  if (assetName.rfind(kPrefix, 0) == 0 && assetName.size() > kPrefix.size())
+    return assetName.substr(kPrefix.size());
+  return {};
+}
+
 void GameRuntime::saveGame(const std::string &path) {
   if (!session_)
     throw std::logic_error("No DDLC session");

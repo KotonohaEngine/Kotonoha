@@ -159,9 +159,19 @@ void testShutdown() {
   RichPresence nullSession(nullptr, 123456, {});
   nullSession.setDetails("ignored");
 }
+
+void testSanitizeAndDefaults() {
+  assert(std::string_view(kDefaultDiscordApplicationId) ==
+         "1576311973816049664");
+  assert(sanitizePresenceText("  AIR\n\r\t ") == "AIR");
+  assert(sanitizePresenceText("foo/bar\\baz") == "foo bar baz");
+  const std::string longText(200, 'a');
+  assert(sanitizePresenceText(longText).size() == 128);
+}
 } // namespace
 
 int main() {
+  testSanitizeAndDefaults();
   testInitialGameName();
   testReconnect();
   testShutdown();

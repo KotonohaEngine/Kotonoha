@@ -4,6 +4,14 @@
     <Filter Include="Sources"><UniqueIdentifier>{B99FF528-0E54-FA41-105A-8AD9C000BA7E}</UniqueIdentifier></Filter>
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="$(RepoRoot)modules\vms\ponscripter\src\*.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)modules\vms\ponscripter\src\Archive.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)modules\vms\ponscripter\src\Lexer.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)modules\vms\ponscripter\src\PonscripterCommands.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)modules\vms\ponscripter\src\PonscripterTypes.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)modules\vms\ponscripter\src\PonscripterVm.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)modules\vms\ponscripter\src\SaveSerializer.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)modules\vms\ponscripter\src\ScriptBuffer.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)modules\vms\ponscripter\src\TextFormatter.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)modules\vms\ponscripter\src\VariableStore.cpp"><Filter>Sources</Filter></ClCompile>
   </ItemGroup>
 </Project>

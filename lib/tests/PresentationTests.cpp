@@ -904,10 +904,13 @@ void forcedSubtitleLocales(Engine &engine, TestRuntime &runtime) {
   runtime.node = "95005";
   forced.setLocale("pt-BR");
   const auto dump = forced.dumpForActiveNode();
+  // On macOS temp_directory_path() is /var/... while current_path() resolves
+  // to /private/var/..., so compare the real directory rather than the text.
   require(dump.parent_path().filename() == "pt-BR" &&
               dump.filename() == "95005.ass" &&
-              dump.parent_path().parent_path() ==
-                  workingDirectory.path / "forced_subtitles",
+              std::filesystem::equivalent(
+                  dump.parent_path().parent_path(),
+                  workingDirectory.path / "forced_subtitles"),
           "Locale-specific ASS dumps stay in their selected directory");
   rejects([&] { forced.dumpForActiveNode(); },
           "Locale dump never overwrites an existing ASS");

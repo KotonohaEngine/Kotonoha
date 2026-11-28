@@ -40,7 +40,7 @@ a remote connection; full game compatibility is not claimed.
 Check the served disc without downloading it:
 
 ```sh
-python3 tools/check_wasm_disc.py \
+python3 tools/web/check_wasm_disc.py \
   "http://localhost/games/wasm/Amagami/game-assets/Amagami.bin" \
   --local /var/www/games/wasm/Amagami/game-assets/Amagami.bin
 python3 -m unittest discover -s tools -p 'test_check_wasm_disc.py'

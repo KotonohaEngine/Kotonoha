@@ -2,7 +2,7 @@
 
 [English (US)](README.md) | **Português (Brasil)**
 
-Este README e `tools/generate_brand_assets.py` são a referência permanente da identidade visual do Kotonoha. Alterações futuras devem preservar as coordenadas e a leitura do monograma K; imagens de pré-visualização não são entradas de build.
+Este README e `tools/brand/generate_brand_assets.py` são a referência permanente da identidade visual do Kotonoha. Alterações futuras devem preservar as coordenadas e a leitura do monograma K; imagens de pré-visualização não são entradas de build.
 
 ## Monograma K Invariável
 
@@ -55,19 +55,19 @@ A pasta `design/` é a fonte única da verdade da identidade visual. O gerador g
 Gere todos os recursos com:
 
 ```sh
-python3 tools/generate_brand_assets.py --kind all
+python3 tools/brand/generate_brand_assets.py --kind all
 ```
 
 Para o ícone do macOS no Icon Composer (exportação `.icon`), gere o PNG full-bleed `1024x1024`:
 
 ```sh
-python3 tools/generate_brand_assets.py --kind apple
+python3 tools/brand/generate_brand_assets.py --kind apple
 # -> design/generated/apple/AppIcon-1024.png
 ```
 
 Use `--out <pasta>` sempre que executar testes isolados ou exportações avulsas para não modificar os arquivos rastreados em `design/generated/`.
 
-O modo `--kind desktop` também emite esse PNG full-bleed `1024x1024` (`alpha=255` nos quatro cantos, eliminando bordas brancas no macOS). Os binários em `design/generated/` são artefatos derivados e não devem ser editados manualmente. `design/tokens.json` armazena a tabela estruturada de tokens e `tools/generate_pwa_icons.py` define a geometria de referência do K.
+O modo `--kind desktop` também emite esse PNG full-bleed `1024x1024` (`alpha=255` nos quatro cantos, eliminando bordas brancas no macOS). Os binários em `design/generated/` são artefatos derivados e não devem ser editados manualmente. `design/tokens.json` armazena a tabela estruturada de tokens e `tools/web/generate_pwa_icons.py` define a geometria de referência do K.
 
 ## Observações sobre PWA e Empacotamento
 

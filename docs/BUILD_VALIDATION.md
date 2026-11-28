@@ -5,9 +5,9 @@
 Validate the CMake game matrix and Xcode schemes after build-system changes:
 
 ```sh
-python3 tools/ValidateBuildMetadata.py
-python3 tools/check_xcode_sources.py
-python3 tools/check_visual_studio_sources.py
+python3 tools/checks/ValidateBuildMetadata.py
+python3 tools/apple/check_xcode_sources.py
+python3 tools/checks/check_visual_studio_sources.py
 ```
 
 `check_visual_studio_sources.py` verifies the independent
@@ -16,7 +16,7 @@ python3 tools/check_visual_studio_sources.py
 directories, all 16 games and the launcher, plus the six Debug/Release ×
 Win32/x64/ARM64 combinations.
 
-The read-only check verifies **16 CMake game applications** (15 game ports plus Example), **34 Xcode schemes** (16 games plus `KotonohaLauncher` on macOS and iOS), no untracked `xcode_pending` gaps, target references, dependency-preparation actions, and `.xcconfig` includes. Android has 16 game flavors plus a separate `launcher` flavor (`KOTONOHA_BUILD_GAME=all`); run `python3 tools/check_release_matrix.py` to verify both matrices. It needs only Python 3 and does not compile anything.
+The read-only check verifies **16 CMake game applications** (15 game ports plus Example), **34 Xcode schemes** (16 games plus `KotonohaLauncher` on macOS and iOS), no untracked `xcode_pending` gaps, target references, dependency-preparation actions, and `.xcconfig` includes. Android has 16 game flavors plus a separate `launcher` flavor (`KOTONOHA_BUILD_GAME=all`); run `python3 tools/checks/check_release_matrix.py` to verify both matrices. It needs only Python 3 and does not compile anything.
 
 For native build validation, use the platform commands in [build guides](BUILD_GUIDES.md), installed SDKs/vcpkg and local game data as needed. This metadata check is not a replacement for compilation, tests, or packaging verification.
 

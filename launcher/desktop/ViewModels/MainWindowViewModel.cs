@@ -72,9 +72,17 @@ public sealed class MainWindowViewModel : ViewModelBase
     public GameEntryViewModel? SelectedGame
     {
         get => _selectedGame;
-        set { if (SetProperty(ref _selectedGame, value)) OnPropertyChanged(nameof(HasSelection)); }
+        set
+        {
+            if (SetProperty(ref _selectedGame, value))
+            {
+                OnPropertyChanged(nameof(HasSelection));
+                OnPropertyChanged(nameof(SelectedGameLog));
+            }
+        }
     }
     public bool HasSelection => SelectedGame is not null;
+    public string SelectedGameLog => SelectedGame?.GameLog ?? "";
 
     private string _searchQuery = "";
     public string SearchQuery
@@ -261,12 +269,25 @@ public sealed class MainWindowViewModel : ViewModelBase
 
     public void StopGame(GameEntryViewModel game)
     {
-        if (game.RunningProcess is { } stopped)
-            _detachedGames.Remove(stopped.Id);
+        var pid = game.RunningPid > 0 ? game.RunningPid : (game.RunningProcess?.Id ?? 0);
+        if (pid > 0 && _detachedGames.TryGetValue(pid, out var state))
+        {
+            AppendHostLog(state);
+            _detachedGames.Remove(pid);
+        }
         game.Stop();
-        IsBusy = false;
+        game.AppendLog($"[Kotonoha] {Strings.Stop} (PID {pid})\n");
+        if (SelectedGame == game)
+            OnPropertyChanged(nameof(SelectedGameLog));
         Status = $"{game.Title}: {Strings.Stop}";
         ShowNotification(Status, delaySeconds: 0);
+    }
+
+    public void ClearSelectedGameLog()
+    {
+        if (SelectedGame is null) return;
+        SelectedGame.GameLog = "";
+        OnPropertyChanged(nameof(SelectedGameLog));
     }
 
     private Task LaunchAsync(GameEntryViewModel? game)
@@ -278,31 +299,53 @@ public sealed class MainWindowViewModel : ViewModelBase
             return Task.CompletedTask;
         }
         Status = $"Iniciando {game.Title}...";
-        GameLog = "";
+        game.GameLog = "";
+        if (SelectedGame == game)
+            OnPropertyChanged(nameof(SelectedGameLog));
         try
         {
             var request = (game.Game.Parameters ?? new GameParameters()).ApplyTo(
                 new KotonohaGameLaunchRequest(), game.Game,
-                _settings.CustomSaveRoot, _settings.SplitSavesByGame);
+                _settings.CustomSaveRoot, _settings.SplitSavesByGame,
+                _settings.RendererBackend, _settings.UpscalerBackend,
+                _settings.UpscalerPreset, _settings.UpscalerFactor);
             NativeLibraryResolver.EnsureDetachedHost();
-            var logPath = Path.Combine(Path.GetTempPath(),
-                $"kotonoha-game-{Guid.NewGuid():N}.log");
-            File.WriteAllText(logPath, string.Empty);
-            Environment.SetEnvironmentVariable("KOTONOHA_DETACHED_LOG", logPath);
+            var responseJson = KotonohaLauncher.LaunchGameDetachedJson(request);
+            using var doc = JsonDocument.Parse(responseJson);
+            var root = doc.RootElement;
+            if (!root.GetProperty("ok").GetBoolean())
+            {
+                var msg = root.TryGetProperty("message", out var m)
+                    ? m.GetString() : "Detached launch failed";
+                throw new InvalidOperationException(msg ?? "Detached launch failed");
+            }
+            var pid = root.GetProperty("pid").GetInt32();
+            var logPath = root.TryGetProperty("logPath", out var lp) &&
+                          !string.IsNullOrWhiteSpace(lp.GetString())
+                ? lp.GetString()!
+                : Path.Combine(Path.GetTempPath(), $"kotonoha-game-{pid}.log");
 
-            var process = KotonohaLauncher.LaunchGameDetached(request);
+            Process? process = null;
+            if (pid > 0)
+            {
+                try { process = Process.GetProcessById(pid); }
+                catch (ArgumentException) { }
+            }
             game.RunningProcess = process;
+            game.RunningPid = pid;
             game.IsRunning = true;
-            IsBusy = true;
-            Status = process is null
-                ? $"{game.Title} {Strings.Running}"
-                : $"{game.Title} {Strings.Running} (PID {process.Id})";
-            if (process is null)
+            game.AppendLog($"[Kotonoha] {game.Title} ({Strings.Running} • PID {pid})\n");
+            if (SelectedGame == game)
+                OnPropertyChanged(nameof(SelectedGameLog));
+            Status = pid > 0
+                ? $"{game.Title} ({Strings.Running} • PID {pid})"
+                : $"{game.Title} ({Strings.Running})";
+            if (pid <= 0)
                 return Task.CompletedTask;
 
-            _detachedGames[process.Id] = new DetachedGame
+            _detachedGames[pid] = new DetachedGame
             {
-                Pid = process.Id,
+                Pid = pid,
                 LogPath = logPath,
                 Entry = game,
             };
@@ -310,8 +353,11 @@ public sealed class MainWindowViewModel : ViewModelBase
         }
         catch (Exception ex)
         {
+            game.RunningPid = 0;
             game.IsRunning = false;
-            IsBusy = false;
+            game.AppendLog($"[ERRO] {ex.Message}\n");
+            if (SelectedGame == game)
+                OnPropertyChanged(nameof(SelectedGameLog));
             Status = $"{Strings.LaunchFailed} {game.Title}: {ex.Message}";
             ShowNotification(Status, delaySeconds: 0);
         }
@@ -321,7 +367,7 @@ public sealed class MainWindowViewModel : ViewModelBase
     private void StartGameHostPolling()
     {
         if (_gameHostTimer is not null) return;
-        _gameHostTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        _gameHostTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(300) };
         _gameHostTimer.Tick += (_, _) => PollGameHosts();
         _gameHostTimer.Start();
     }
@@ -336,30 +382,21 @@ public sealed class MainWindowViewModel : ViewModelBase
         }
         foreach (var state in _detachedGames.Values.ToList())
         {
-            // GetProcessById lanca uma ArgumentException de primeira chance
-            // quando o processo ja saiu; enumerar evita o ruido no debugger.
-            bool alive = false;
-            foreach (var candidate in Process.GetProcesses())
-            {
-                try
-                {
-                    if (candidate.Id != state.Pid) continue;
-                    alive = !candidate.HasExited;
-                    break;
-                }
-                catch (InvalidOperationException) { }
-                finally { candidate.Dispose(); }
-            }
+            AppendHostLog(state);
+            bool alive = KotonohaLauncher.IsGameRunning(state.Pid);
             if (!alive)
             {
+                AppendHostLog(state);
                 state.Entry.RunningProcess = null;
+                state.Entry.RunningPid = 0;
                 state.Entry.IsRunning = false;
-                IsBusy = false;
+                state.Entry.AppendLog($"[Kotonoha] PID {state.Pid} {Strings.Exited}.\n");
+                if (SelectedGame == state.Entry)
+                    OnPropertyChanged(nameof(SelectedGameLog));
                 Status = $"{state.Entry.Title} {Strings.Exited}";
                 ShowNotification(Status, delaySeconds: 0);
                 _detachedGames.Remove(state.Pid);
             }
-            AppendHostLog(state);
         }
     }
 
@@ -367,16 +404,22 @@ public sealed class MainWindowViewModel : ViewModelBase
     {
         try
         {
+            if (!File.Exists(state.LogPath)) return;
             using var stream = new FileStream(state.LogPath, FileMode.Open,
-                FileAccess.Read, FileShare.ReadWrite);
+                FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            if (stream.Length <= state.LogOffset) return;
             stream.Seek(state.LogOffset, SeekOrigin.Begin);
-            using var reader = new StreamReader(stream);
+            using var reader = new StreamReader(stream, System.Text.Encoding.UTF8,
+                detectEncodingFromByteOrderMarks: false);
             var text = reader.ReadToEnd();
             state.LogOffset = stream.Position;
             if (string.IsNullOrEmpty(text)) return;
-            GameLog += text;
-            if (GameLog.Length > 16000)
-                GameLog = GameLog[^16000..];
+            state.Entry.AppendLog(text);
+            if (SelectedGame == state.Entry)
+            {
+                GameLog = state.Entry.GameLog;
+                OnPropertyChanged(nameof(SelectedGameLog));
+            }
         }
         catch (IOException) { }
     }

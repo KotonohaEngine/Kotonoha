@@ -23,6 +23,8 @@ public:
   void shutdown();
   bool continuousTouch() const override { return true; }
   std::string diagnostic() const override;
+  std::string gameTitle() const override;
+  bool hasGenericRuntimeName() const override { return true; }
   int debugMouseCursor() const;
   RenderStats renderStats() const;
   void initMenu(Kotonoha::Engine &) override;

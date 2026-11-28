@@ -51,7 +51,17 @@
   <PropertyGroup Label="UserMacros" />
   <PropertyGroup><LanguageStandard>stdcpp17</LanguageStandard></PropertyGroup>
   <ItemGroup>
-    <ClCompile Include="$(RepoRoot)games\amagami\src\**\*.cpp" Exclude="$(RepoRoot)games\amagami\src\main.cpp;$(RepoRoot)games\school-days\src\SchoolDaysBackLogEngine.cpp" />
+    <ClCompile Include="$(RepoRoot)games\amagami\src\AmagamiLauncher.cpp" />
+    <ClCompile Include="$(RepoRoot)games\amagami\src\AmagamiRuntime.cpp" />
+    <ClCompile Include="$(RepoRoot)games\amagami\src\Campaign.cpp" />
+    <ClCompile Include="$(RepoRoot)games\amagami\src\Formats.cpp" />
+    <ClCompile Include="$(RepoRoot)games\amagami\src\MinigameScene.cpp" />
+    <ClCompile Include="$(RepoRoot)games\amagami\src\Session.cpp" />
+    <ClCompile Include="$(RepoRoot)games\amagami\src\Source.cpp" />
+    <ClCompile Include="$(RepoRoot)games\amagami\src\VitaInput.cpp" />
+    <ClCompile Include="$(RepoRoot)games\amagami\src\VitaScripts.cpp" />
+    <ClCompile Include="$(RepoRoot)games\amagami\src\VitaSpriteRenderer.cpp" />
+    <ClCompile Include="$(RepoRoot)games\amagami\src\VitaVmBridge.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="KotonohaEngine.vcxproj">

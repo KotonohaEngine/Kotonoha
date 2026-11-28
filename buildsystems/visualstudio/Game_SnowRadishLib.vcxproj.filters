@@ -4,6 +4,10 @@
     <Filter Include="Sources"><UniqueIdentifier>{79E37355-A5DA-F2E3-44F7-32C1B8920BC4}</UniqueIdentifier></Filter>
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="$(RepoRoot)games\snow-radish-vacation\src\**\*.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)games\snow-radish-vacation\src\Game.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)games\snow-radish-vacation\src\SnowComponents.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)games\snow-radish-vacation\src\SnowLauncher.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)games\snow-radish-vacation\src\SnowRuntime.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)games\snow-radish-vacation\src\SnowSession.cpp"><Filter>Sources</Filter></ClCompile>
   </ItemGroup>
 </Project>

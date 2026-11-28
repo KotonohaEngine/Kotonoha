@@ -4,6 +4,8 @@
     <Filter Include="Sources"><UniqueIdentifier>{A133B0BF-5FAD-34AB-7E53-390A526F55FD}</UniqueIdentifier></Filter>
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="$(RepoRoot)modules\providers\xp3\src\*.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)modules\providers\xp3\src\KirikiriAssets.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)modules\providers\xp3\src\TjsBootstrap.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)modules\providers\xp3\src\Xp3Archive.cpp"><Filter>Sources</Filter></ClCompile>
   </ItemGroup>
 </Project>

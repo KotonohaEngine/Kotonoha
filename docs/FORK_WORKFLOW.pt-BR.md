@@ -112,10 +112,10 @@ Os scripts legados L4 de duas DLLs (`games/school-days/tools/stage_clean_local_l
 ## 5. Testes Isolados e Política de Assets Comerciais
 
 - Execute validações headless com `SDL_VIDEO_DRIVER=dummy` e `SDL_AUDIO_DRIVER=dummy`:
-  - `python3 tools/ValidateBuildMetadata.py`
-  - `python3 tools/check_xcode_sources.py`
-  - `python3 tools/check_visual_studio_sources.py`
-  - `python3 tools/check_school_days_platform_io.py`
+  - `python3 tools/checks/ValidateBuildMetadata.py`
+  - `python3 tools/apple/check_xcode_sources.py`
+  - `python3 tools/checks/check_visual_studio_sources.py`
+  - `python3 tools/checks/check_school_days_platform_io.py`
   - `git diff --check`
   - *(Apenas em `tsubaki-0x/Kotonoha:hybrid`)*: `python3 tools/check_hybrid_android_contracts.py`
   - Baseline Windows DEV: `65/65` CTests direcionados (`97/98` na suíte completa; falha histórica `#1 Kotonoha.Infrastructure` restrita ao stub Apple MetalFX em software renderer no Windows).

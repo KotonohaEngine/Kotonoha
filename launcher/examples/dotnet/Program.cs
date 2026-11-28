@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -11,31 +12,81 @@ namespace KotonohaBridgeTest;
 internal static class Program
 {
     // Repo local do exemplo (launcher/examples/dotnet). KOTONOHA_REPO pode
-    // sobrescrever; o fallback sobe seis nivelos a partir de bin/Debug/net10.0.
+    // sobrescrever; o fallback sobe seis niveis a partir de bin/Debug/net10.0.
     public static readonly string RepoRoot = ResolveRepoRoot();
 
-    private static readonly string BuildRoot =
-        Environment.GetEnvironmentVariable("KOTONOHA_BUILD_ROOT") is { Length: > 0 } root
-            ? root
-            : Path.Combine(RepoRoot, "out", "build",
-                OperatingSystem.IsWindows() ? "windows-x64-msvc-vcpkg" :
-                RuntimeInformation.ProcessArchitecture == Architecture.Arm64
-                    ? "macos-arm64-vcpkg" : "macos-amd64-vcpkg");
+    private static readonly string BuildRoot = ResolveBuildRoot();
 
-    public static readonly string NativeLibraryPath =
-        Environment.GetEnvironmentVariable("KOTONOHA_NATIVE_DIR") is { Length: > 0 } nativeDir
-            ? ResolveNativeLibrary(nativeDir)
-            : ResolveNativeLibrary(BuildRoot);
+    public static readonly string NativeLibraryPath = ResolveNativeLibraryPath();
+
+    private static string CoreFileName =>
+        OperatingSystem.IsWindows() ? "KotonohaLauncherCore.dll" :
+        OperatingSystem.IsMacOS() ? "libKotonohaLauncherCore.dylib" :
+        "libKotonohaLauncherCore.so";
+
+    private static string ResolveBuildRoot()
+    {
+        if (Environment.GetEnvironmentVariable("KOTONOHA_BUILD_ROOT") is { Length: > 0 } root)
+            return Path.IsPathRooted(root) ? root : Path.GetFullPath(Path.Combine(RepoRoot, root));
+
+        var candidates = new List<string>();
+        if (OperatingSystem.IsWindows())
+        {
+            candidates.Add(Path.Combine(RepoRoot, "out", "build", "windows-x64-mingw-system"));
+            candidates.Add(Path.Combine(RepoRoot, "out", "build", "windows-x64-msvc-vcpkg"));
+            candidates.Add(Path.Combine(RepoRoot, "buildsystems", "visualstudio", "out", "x64", "Release"));
+        }
+        else if (OperatingSystem.IsMacOS())
+        {
+            var arch = RuntimeInformation.ProcessArchitecture == Architecture.Arm64
+                ? "arm64" : "amd64";
+            candidates.Add(Path.Combine(RepoRoot, "out", "build", $"macos-{arch}-brew"));
+            candidates.Add(Path.Combine(RepoRoot, "out", "build", $"macos-{arch}-vcpkg"));
+        }
+        else
+        {
+            candidates.Add(Path.Combine(RepoRoot, "out", "build", "linux-x64-gcc-system"));
+            candidates.Add(Path.Combine(RepoRoot, "out", "build", "linux-x64-vcpkg"));
+        }
+        return candidates.FirstOrDefault(Directory.Exists) ?? candidates[0];
+    }
+
+    private static string ResolveNativeLibraryPath()
+    {
+        var roots = new List<string>();
+        if (Environment.GetEnvironmentVariable("KOTONOHA_NATIVE_DIR") is { Length: > 0 } nativeDir)
+        {
+            roots.Add(Path.IsPathRooted(nativeDir)
+                ? nativeDir
+                : Path.GetFullPath(Path.Combine(RepoRoot, nativeDir)));
+        }
+        roots.Add(BuildRoot);
+
+        foreach (var root in roots)
+        {
+            var found = ResolveNativeLibrary(root);
+            if (File.Exists(found)) return found;
+        }
+        return ResolveNativeLibrary(roots[0]);
+    }
 
     private static string ResolveNativeLibrary(string root)
     {
-        var name = OperatingSystem.IsWindows() ? "KotonohaLauncherCore.dll" :
-                   OperatingSystem.IsMacOS() ? "libKotonohaLauncherCore.dylib" :
-                   "libKotonohaLauncherCore.so";
-        var direct = Path.Combine(root, name);
-        if (File.Exists(direct)) return direct;
-        var nested = Path.Combine(root, "lib", name);
-        return File.Exists(nested) ? nested : direct;
+        if (File.Exists(root)) return Path.GetFullPath(root);
+        var candidates = new List<string>
+        {
+            Path.Combine(root, CoreFileName),
+            Path.Combine(root, "lib", CoreFileName),
+            Path.Combine(root, "bin", CoreFileName),
+            Path.Combine(root, "outputs", "KotonohaLauncher", CoreFileName),
+        };
+        if (OperatingSystem.IsMacOS())
+        {
+            candidates.Add(Path.Combine(root, "KotonohaLauncherCore.framework", "Versions", "A", "KotonohaLauncherCore"));
+            candidates.Add(Path.Combine(root, "Contents", "Frameworks", "KotonohaLauncherCore.framework", "Versions", "A", "KotonohaLauncherCore"));
+            candidates.Add(Path.Combine(root, "outputs", "KotonohaLauncher.app", "Contents", "Frameworks", "KotonohaLauncherCore.framework", "Versions", "A", "KotonohaLauncherCore"));
+        }
+        return candidates.FirstOrDefault(File.Exists) ?? candidates[0];
     }
 
     public static readonly string BuildBin = Path.Combine(BuildRoot, "bin");
@@ -71,6 +122,11 @@ internal static class Program
         EnsureNativeDependencies();
         NativeLibrary.SetDllImportResolver(
             typeof(KotonohaLauncher).Assembly, ResolveKotonohaCore);
+        if (Environment.GetEnvironmentVariable("KOTONOHA_DETACHED_HOST") is { Length: > 0 } hostPath)
+        {
+            try { KotonohaLauncher.SetDetachedHost(hostPath); }
+            catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException) { }
+        }
 
         if (Array.Exists(args, a => a is "--selftest" or "--headless"))
             return HeadlessSelfTest.Run(args);
@@ -84,24 +140,60 @@ internal static class Program
         string? fromEnv = Environment.GetEnvironmentVariable("KOTONOHA_REPO");
         if (!string.IsNullOrWhiteSpace(fromEnv))
             return Path.GetFullPath(fromEnv);
+        foreach (var start in new[] { AppContext.BaseDirectory, Directory.GetCurrentDirectory() })
+        {
+            var cur = new DirectoryInfo(start);
+            while (cur is not null)
+            {
+                if (File.Exists(Path.Combine(cur.FullName, "CMakeLists.txt")) &&
+                    Directory.Exists(Path.Combine(cur.FullName, "launcher")))
+                {
+                    return cur.FullName;
+                }
+                cur = cur.Parent;
+            }
+        }
         return Path.GetFullPath(Path.Combine(
             AppContext.BaseDirectory, "../../../../../.."));
     }
 
+    private static string ResolveNativeDirectory(string libraryPath)
+    {
+        var dir = Path.GetDirectoryName(libraryPath) ?? Path.Combine(BuildRoot, "lib");
+        if (OperatingSystem.IsMacOS())
+        {
+            var cur = new DirectoryInfo(dir);
+            for (int i = 0; i < 4 && cur is not null; i++, cur = cur.Parent)
+            {
+                if (cur.Name.EndsWith(".framework", StringComparison.OrdinalIgnoreCase) &&
+                    cur.Parent is not null)
+                {
+                    return cur.Parent.FullName;
+                }
+            }
+        }
+        return dir;
+    }
+
     // O dylib do Kotonoha referencia dependencias via @rpath e nao tem
-    // LC_RPATH. Pre-carrega-las por caminho absoluto para que o dyld as
+    // LC_RPATH. Pre-carrega-las em multiplas passagens para que o dyld as
     // reutilize quando resolver o core (alternativa ao DYLD_LIBRARY_PATH).
     private static void EnsureNativeDependencies()
     {
-        string lib = Path.Combine(BuildRoot, "lib");
-        // This example is hosted by dotnet, so tell the core which executable
-        // understands --kotonoha-detached-run when it spawns the game host.
+        string nativeDir = ResolveNativeDirectory(NativeLibraryPath);
+        string parentDir = Directory.GetParent(nativeDir)?.FullName ?? BuildRoot;
+
+        var hostName = OperatingSystem.IsWindows() ? "KotonohaGameHost.exe" : "KotonohaGameHost";
         var hostCandidates = new[]
         {
-            Path.Combine(BuildRoot, "outputs", "KotonohaLauncher.app",
-                "Contents", "MacOS", "KotonohaGameHost"),
-            Path.Combine(BuildRoot, "bin", "KotonohaGameHost.exe"),
-            Path.Combine(BuildRoot, "bin", "KotonohaGameHost"),
+            Path.Combine(nativeDir, hostName),
+            Path.Combine(nativeDir, "KotonohaLauncherCore.framework", "Versions", "A", "Helpers", hostName),
+            Path.Combine(parentDir, "outputs", "KotonohaLauncher.app", "Contents", "MacOS", hostName),
+            Path.Combine(parentDir, "outputs", "KotonohaLauncher", hostName),
+            Path.Combine(parentDir, "bin", hostName),
+            Path.Combine(BuildRoot, "outputs", "KotonohaLauncher.app", "Contents", "MacOS", hostName),
+            Path.Combine(BuildRoot, "outputs", "KotonohaLauncher", hostName),
+            Path.Combine(BuildRoot, "bin", hostName),
         };
         foreach (string host in hostCandidates)
         {
@@ -109,28 +201,67 @@ internal static class Program
             Environment.SetEnvironmentVariable("KOTONOHA_DETACHED_HOST", host);
             break;
         }
-        string vcpkg = Path.Combine(
-            BuildRoot, "vcpkg_installed", Path.GetFileName(BuildRoot), "lib");
 
-        string[] dependencies =
+        if (OperatingSystem.IsWindows())
         {
-            "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/Python3",
-            Path.Combine(vcpkg, "libSDL3.0.dylib"),
-            Path.Combine(vcpkg, "libz.1.3.2.dylib"),
-            Path.Combine(lib, "libKotonohaEngine.dylib"),
-            Path.Combine(vcpkg, "libSDL3_ttf.0.2.2.dylib"),
-            Path.Combine(vcpkg, "libavformat.63.1.102.dylib"),
-            Path.Combine(vcpkg, "libavcodec.63.1.102.dylib"),
-            Path.Combine(vcpkg, "libswscale.10.1.102.dylib"),
-            Path.Combine(vcpkg, "libswresample.7.1.102.dylib"),
-            Path.Combine(vcpkg, "libavutil.61.1.102.dylib"),
-            Path.Combine(lib, "libImgui.dylib"),
-        };
+            var path = Environment.GetEnvironmentVariable("PATH") ?? "";
+            if (!path.Split(Path.PathSeparator).Contains(nativeDir, StringComparer.OrdinalIgnoreCase))
+                Environment.SetEnvironmentVariable("PATH", nativeDir + Path.PathSeparator + path);
+        }
 
-        foreach (string path in dependencies)
+        var dirsToScan = new List<string> { nativeDir };
+        var vcpkgRoot = Path.Combine(parentDir, "vcpkg_installed");
+        if (Directory.Exists(vcpkgRoot))
         {
-            if (File.Exists(path))
-                NativeLibrary.Load(path);
+            foreach (var triplet in Directory.GetDirectories(vcpkgRoot))
+            {
+                var vcpkgLib = Path.Combine(triplet, "lib");
+                if (Directory.Exists(vcpkgLib)) dirsToScan.Add(vcpkgLib);
+            }
+        }
+
+        var pending = new List<string>();
+        foreach (var dir in dirsToScan.Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            if (!Directory.Exists(dir)) continue;
+            if (OperatingSystem.IsMacOS())
+            {
+                foreach (var fwDir in Directory.GetDirectories(dir, "*.framework"))
+                {
+                    var fwName = Path.GetFileNameWithoutExtension(fwDir);
+                    if (fwName.Equals("KotonohaLauncherCore", StringComparison.OrdinalIgnoreCase)) continue;
+                    var fwBin = Path.Combine(fwDir, fwName);
+                    if (File.Exists(fwBin)) pending.Add(fwBin);
+                }
+            }
+            foreach (var file in Directory.GetFiles(dir))
+            {
+                if (Path.GetFullPath(file).Equals(Path.GetFullPath(NativeLibraryPath), StringComparison.OrdinalIgnoreCase))
+                    continue;
+                var ext = Path.GetExtension(file);
+                bool isShared =
+                    (OperatingSystem.IsWindows() && ext.Equals(".dll", StringComparison.OrdinalIgnoreCase)) ||
+                    (OperatingSystem.IsMacOS() && ext.Equals(".dylib", StringComparison.OrdinalIgnoreCase)) ||
+                    (OperatingSystem.IsLinux() && (ext.Equals(".so", StringComparison.OrdinalIgnoreCase) ||
+                                                   Path.GetFileName(file).Contains(".so.", StringComparison.OrdinalIgnoreCase)));
+                if (isShared) pending.Add(file);
+            }
+        }
+
+        pending = pending.Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(p => p, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        for (int pass = 0; pass < 6 && pending.Count > 0; pass++)
+        {
+            var next = new List<string>();
+            int loaded = 0;
+            foreach (var path in pending)
+            {
+                try { NativeLibrary.Load(path); loaded++; }
+                catch (Exception ex) when (ex is DllNotFoundException or BadImageFormatException) { next.Add(path); }
+            }
+            if (loaded == 0) break;
+            pending = next;
         }
     }
 

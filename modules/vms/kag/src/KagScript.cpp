@@ -995,6 +995,12 @@ bool KagScript::Runner::executeTag(const Tag &tag) {
       cb_.playSe(getAttr(tag, "file", std::string()));
     return false;
   }
+  if (name == "title") {
+    const auto title = getAttr(tag, "name", std::string());
+    if (!title.empty() && cb_.setTitle)
+      cb_.setTitle(title);
+    return false;
+  }
 
   // A small KAG variable subset, separate from the full TJS2 evaluator.
   if (name == "set" || name == "eval") {

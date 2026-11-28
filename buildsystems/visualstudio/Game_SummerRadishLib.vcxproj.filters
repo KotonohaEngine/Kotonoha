@@ -4,6 +4,9 @@
     <Filter Include="Sources"><UniqueIdentifier>{B2387D20-81E8-2A47-C82B-77489F474EAE}</UniqueIdentifier></Filter>
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="$(RepoRoot)games\summer-radish-vacation\src\**\*.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)games\summer-radish-vacation\src\Map.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)games\summer-radish-vacation\src\Native.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)games\summer-radish-vacation\src\SummerRuntime.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)games\summer-radish-vacation\src\Transition.cpp"><Filter>Sources</Filter></ClCompile>
   </ItemGroup>
 </Project>

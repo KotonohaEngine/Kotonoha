@@ -126,7 +126,9 @@ int main() {
         frame(peer.fd, 1, "{\"evt\":\"READY\"}");
         const auto activity = readFrame(peer.fd, 1);
         require(activity.find("SET_ACTIVITY") != std::string::npos &&
-                    activity.find("Example") != std::string::npos, "activity");
+                    activity.find("\"details\":\"A \"") != std::string::npos &&
+                    activity.find("\"state\":\"Menu\"") != std::string::npos,
+                "activity");
         frame(peer.fd, 3, "ping");
         require(readFrame(peer.fd, 4) == "ping", "pong");
         frame(peer.fd, 1, "{\"cmd\":\"SET_ACTIVITY\",\"nonce\":\"1\"}");
@@ -141,7 +143,7 @@ int main() {
     const auto start = std::chrono::steady_clock::now();
     const bool healthy = connected && transport->healthy();
     const bool responsive = std::chrono::steady_clock::now() - start < 500ms;
-    const bool published = healthy && transport->publish("Example", "Menu", 123);
+    const bool published = healthy && transport->publish("A", "Menu", 123);
     if (published)
       transport->clear();
     if (transport)

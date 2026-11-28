@@ -322,16 +322,102 @@ struct Application {
       return 0;
     const std::string text(result);
     KotonohaLauncherFreeString(result);
-    const auto pos = text.find("\"pid\":");
-    if (pos == std::string::npos)
-      return 0;
+    const bool ok = text.find("\"ok\":true") != std::string::npos;
     int pid = 0;
-    const auto parsed = std::from_chars(
-        text.data() + pos + 6, text.data() + text.size(), pid);
-    return parsed.ec == std::errc() ? pid : 0;
+    const auto pos = text.find("\"pid\":");
+    if (pos != std::string::npos) {
+      const auto parsed = std::from_chars(
+          text.data() + pos + 6, text.data() + text.size(), pid);
+      if (parsed.ec != std::errc())
+        pid = 0;
+    }
+    if (!ok || pid <= 0) {
+      SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
+                   "Detached game launch failed: %s", text.c_str());
+      if (const char *logPath = std::getenv("KOTONOHA_DETACHED_LOG")) {
+        if (*logPath) {
+          if (std::FILE *fp = std::fopen(logPath, "ab")) {
+            std::fprintf(fp, "[Kotonoha] Launch failed: %s\n", text.c_str());
+            std::fclose(fp);
+          }
+        }
+      }
+      return 0;
+    }
+    return pid;
   }
 
-  bool startDetached(const KotonohaLauncher::DiscoveredGameEntry &entry) {
+  static std::string extractJsonStringField(const std::string &json,
+                                            const std::string &key) {
+    const std::string pattern = "\"" + key + "\":\"";
+    const auto start = json.find(pattern);
+    if (start == std::string::npos)
+      return {};
+    std::string out;
+    for (std::size_t i = start + pattern.size(); i < json.size(); ++i) {
+      const char c = json[i];
+      if (c == '\\' && i + 1 < json.size()) {
+        const char next = json[++i];
+        if (next == '"' || next == '\\' || next == '/')
+          out.push_back(next);
+        else if (next == 'n')
+          out.push_back('\n');
+        else if (next == 'r')
+          out.push_back('\r');
+        else if (next == 't')
+          out.push_back('\t');
+        else
+          out.push_back(next);
+      } else if (c == '"') {
+        break;
+      } else {
+        out.push_back(c);
+      }
+    }
+    return out;
+  }
+
+  bool startDetached(const KotonohaLauncher::DiscoveredGameEntry &entry,
+                     int &outPid, std::string &outLogPath) {
+    outPid = 0;
+    outLogPath.clear();
+    std::string effectiveRenderer = entry.params.rendererBackend.empty()
+                                        ? options.settings.renderer
+                                        : entry.params.rendererBackend;
+    std::string effectiveUpscaler = entry.params.upscalerBackend;
+    std::string effectivePreset = entry.params.upscalerPreset;
+    std::string effectiveFactor = entry.params.upscalerFactor;
+#if KOTONOHA_ENABLE_UPSCALER
+    if (effectiveUpscaler.empty()) {
+      switch (options.settings.upscaling.backend) {
+      case Kotonoha::UpscaleBackend::None:
+        effectiveUpscaler = "none";
+        break;
+      case Kotonoha::UpscaleBackend::Linear:
+        effectiveUpscaler = "linear";
+        break;
+      case Kotonoha::UpscaleBackend::MPV:
+        effectiveUpscaler = "mpv";
+        break;
+      case Kotonoha::UpscaleBackend::MetalFX:
+        effectiveUpscaler = "metalfx";
+        break;
+      case Kotonoha::UpscaleBackend::Auto:
+        effectiveUpscaler = "auto";
+        break;
+      }
+    }
+    if (effectivePreset.empty()) {
+      effectivePreset =
+          Kotonoha::UpscalePresetName(options.settings.upscaling.preset);
+    }
+    if (effectiveFactor.empty() && options.settings.upscaling.factor >= 1.0f) {
+      effectiveFactor = std::to_string(options.settings.upscaling.factor);
+    }
+#endif
+#if defined(__APPLE__)
+    KotonohaLauncherSetMetalHud(options.settings.metalHud ? 1 : 0);
+#endif
     KotonohaGameLaunchRequest request{};
     request.gamePath = entry.path.c_str();
     request.engineSlug = entry.engine.slug.c_str();
@@ -345,16 +431,26 @@ struct Application {
     request.ktrfPath = entry.params.ktrfPath.c_str();
     request.scriptsDir = entry.params.scriptsDir.c_str();
     request.startScenario = entry.params.startScenario.c_str();
-    request.rendererBackend = entry.params.rendererBackend.c_str();
-    request.upscalerBackend = entry.params.upscalerBackend.c_str();
-    request.upscalerPreset = entry.params.upscalerPreset.c_str();
-    request.upscalerFactor = entry.params.upscalerFactor.c_str();
+    request.rendererBackend = effectiveRenderer.c_str();
+    request.upscalerBackend = effectiveUpscaler.c_str();
+    request.upscalerPreset = effectivePreset.c_str();
+    request.upscalerFactor = effectiveFactor.c_str();
     char *result = KotonohaLauncherLaunchGameDetached(&request);
-    const bool ok = result &&
-                    std::string(result).find("\"ok\":true") != std::string::npos;
-    if (result)
-      KotonohaLauncherFreeString(result);
-    return ok;
+    if (!result)
+      return false;
+    const std::string text(result);
+    KotonohaLauncherFreeString(result);
+    const bool ok = text.find("\"ok\":true") != std::string::npos;
+    const auto pos = text.find("\"pid\":");
+    if (pos != std::string::npos) {
+      int parsedPid = 0;
+      const auto parsed = std::from_chars(
+          text.data() + pos + 6, text.data() + text.size(), parsedPid);
+      if (parsed.ec == std::errc())
+        outPid = parsedPid;
+    }
+    outLogPath = extractJsonStringField(text, "logPath");
+    return ok && outPid > 0;
   }
 #endif
 
@@ -674,7 +770,9 @@ SDL_AppResult KotonohaPortCallbacks::iterate(void *state) {
         entry.params = pending->params;
         app.splitSavesByGame = pending->splitSavesByGame;
         app.customSaveRoot = pending->customSaveRoot;
-        if (!app.startDetached(entry))
+        int detachedPid = 0;
+        std::string detachedLogPath;
+        if (!app.startDetached(entry, detachedPid, detachedLogPath))
           throw std::runtime_error("Unable to start the detached game host");
         return SDL_APP_CONTINUE;
       }
@@ -760,15 +858,31 @@ SDL_AppResult KotonohaPortCallbacks::iterate(void *state) {
         app.customSaveRoot = app.launcher->customSaveRoot();
 #if !defined(__ANDROID__) && !defined(__EMSCRIPTEN__) &&                       \
     !(defined(__APPLE__) && defined(TARGET_OS_IPHONE) && TARGET_OS_IPHONE)
-        const bool started = app.startDetached(choice);
+        // Desktop builds spawn KotonohaGameHost in a separate process and keep
+        // the launcher open so multiple games can be monitored, logged, and
+        // closed independently.
+        if (app.launcher->isGameRunning(choice.path)) {
+          app.launcher->terminateRunningGame(choice.path);
+        } else {
+          int pid = 0;
+          std::string logPath;
+          if (app.startDetached(choice, pid, logPath)) {
+            app.launcher->registerDetachedLaunch(choice, pid, logPath);
+          } else {
+            app.launcher->reportLaunchFailure(
+                "Unable to start the detached game host for " + choice.title);
+          }
+        }
+        app.launcher->resetLaunchState();
+        return SDL_APP_CONTINUE;
 #else
         const bool started = app.startInProcess(choice);
-#endif
         app.launcher->close();
         app.launcher.reset();
         if (!started)
-          throw std::runtime_error("Unable to start the detached game host");
+          throw std::runtime_error("Unable to start the game in-process");
         return SDL_APP_CONTINUE;
+#endif
       }
       return result;
     }

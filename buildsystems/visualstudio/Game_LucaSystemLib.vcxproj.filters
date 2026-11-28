@@ -4,6 +4,8 @@
     <Filter Include="Sources"><UniqueIdentifier>{A65522EC-3B05-D10A-4257-BB5F14F673C4}</UniqueIdentifier></Filter>
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="$(RepoRoot)games\luca-system\src\**\*.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)games\luca-system\src\DebugCatalog.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)games\luca-system\src\LucaSystemRuntime.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)games\luca-system\src\LucaSystemScript.cpp"><Filter>Sources</Filter></ClCompile>
   </ItemGroup>
 </Project>

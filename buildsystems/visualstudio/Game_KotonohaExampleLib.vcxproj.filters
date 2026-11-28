@@ -4,6 +4,8 @@
     <Filter Include="Sources"><UniqueIdentifier>{8DD58A5D-4DE0-A0DC-7FB0-35A0522D4737}</UniqueIdentifier></Filter>
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="$(RepoRoot)games\example\src\**\*.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)games\example\src\DemoGame.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)games\example\src\DemoStage.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)games\example\src\DemoStory.cpp"><Filter>Sources</Filter></ClCompile>
   </ItemGroup>
 </Project>

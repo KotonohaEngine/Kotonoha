@@ -104,6 +104,9 @@
                                         <Border Classes="Badge">
                                             <TextBlock Text="{Binding KindBadge}" />
                                         </Border>
+                                        <Border Classes="Badge" IsVisible="{Binding IsRunning}" Background="#2E6F4E">
+                                            <TextBlock Text="{Binding StatusText}" Foreground="#FFFFFF" />
+                                        </Border>
                                         <Border Classes="Badge" IsVisible="{Binding HasOverrides}">
                                             <TextBlock Text="PARÂMETROS CUSTOM" />
                                         </Border>
@@ -131,11 +134,29 @@
                     </ContentControl>
 
                     <Border Classes="Surface" Padding="12">
-                        <StackPanel Spacing="6">
-                            <TextBlock Text="{Binding Strings.ExecutionLog}" Classes="Accent"
-                                       FontWeight="SemiBold" />
-                            <TextBlock Text="{Binding GameLog}" Classes="Muted" TextWrapping="Wrap"
-                                       MaxHeight="260" FontFamily="Consolas, Monospace" />
+                        <StackPanel Spacing="8">
+                            <Grid ColumnDefinitions="*,Auto,Auto">
+                                <TextBlock Grid.Column="0" Text="{Binding Strings.ExecutionLog}" Classes="Accent"
+                                           FontWeight="SemiBold" VerticalAlignment="Center" />
+                                <Button Grid.Column="1" Classes="Ghost"
+                                        Content="{Binding Strings.CopyLog}"
+                                        Padding="10,4" Margin="0,0,6,0"
+                                        Click="CopyGameLog_Click" />
+                                <Button Grid.Column="2" Classes="Ghost"
+                                        Content="{Binding Strings.ClearLog}"
+                                        Padding="10,4"
+                                        Click="ClearGameLog_Click" />
+                            </Grid>
+                            <TextBox x:Name="GameLogBox"
+                                     Text="{Binding SelectedGameLog, Mode=OneWay}"
+                                     PlaceholderText="{Binding Strings.NoLogYet}"
+                                     IsReadOnly="True"
+                                     AcceptsReturn="True"
+                                     TextWrapping="Wrap"
+                                     Height="220"
+                                     FontFamily="Consolas, Menlo, Monospace"
+                                     FontSize="12"
+                                     ScrollViewer.VerticalScrollBarVisibility="Auto" />
                         </StackPanel>
                     </Border>
                 </StackPanel>

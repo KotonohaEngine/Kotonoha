@@ -6,26 +6,63 @@
 
 #include <cstdio>
 #include <cstdlib>
+#include <iostream>
 #include <string>
 
-#if defined(__APPLE__) || defined(__linux__)
+#if defined(_WIN32)
+#include <fcntl.h>
+#include <io.h>
+#include <windows.h>
+#elif defined(__APPLE__) || defined(__linux__)
 #include <fcntl.h>
 #include <unistd.h>
 #endif
 
 int main(int argc, char **argv) {
-#if defined(__APPLE__) || defined(__linux__)
-  // Frontends set this path so their UI can tail the game's output.
+#if defined(_WIN32)
+  // Frontends set this path so their UI can tail the game's output live.
   if (const char *logPath = std::getenv("KOTONOHA_DETACHED_LOG")) {
-    const int fd = ::open(logPath, O_WRONLY | O_CREAT | O_APPEND, 0644);
-    if (fd >= 0) {
-      ::dup2(fd, STDOUT_FILENO);
-      ::dup2(fd, STDERR_FILENO);
-      if (fd > STDERR_FILENO)
-        ::close(fd);
+    if (*logPath) {
+      HANDLE hFile = ::CreateFileA(
+          logPath, FILE_APPEND_DATA,
+          FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+          OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+      if (hFile != INVALID_HANDLE_VALUE) {
+        ::SetStdHandle(STD_OUTPUT_HANDLE, hFile);
+        ::SetStdHandle(STD_ERROR_HANDLE, hFile);
+        const int fd =
+            ::_open_osfhandle(reinterpret_cast<intptr_t>(hFile),
+                              _O_WRONLY | _O_APPEND);
+        if (fd >= 0) {
+          ::_dup2(fd, ::_fileno(stdout));
+          ::_dup2(fd, ::_fileno(stderr));
+          if (fd != ::_fileno(stdout) && fd != ::_fileno(stderr))
+            ::_close(fd);
+        }
+      }
+    }
+  }
+#elif defined(__APPLE__) || defined(__linux__)
+  // Frontends set this path so their UI can tail the game's output live.
+  if (const char *logPath = std::getenv("KOTONOHA_DETACHED_LOG")) {
+    if (*logPath) {
+      const int fd = ::open(logPath, O_WRONLY | O_CREAT | O_APPEND, 0644);
+      if (fd >= 0) {
+        ::dup2(fd, STDOUT_FILENO);
+        ::dup2(fd, STDERR_FILENO);
+        if (fd > STDERR_FILENO)
+          ::close(fd);
+      }
     }
   }
 #endif
+  // Redirecting stdout to a regular file switches libc to full buffering
+  // (4-8 KiB), which hides live output until the game exits. Disable buffering
+  // on both C and C++ standard streams so launcher UIs receive every line live.
+  std::setvbuf(stdout, nullptr, _IONBF, 0);
+  std::setvbuf(stderr, nullptr, _IONBF, 0);
+  std::cout.setf(std::ios::unitbuf);
+  std::cerr.setf(std::ios::unitbuf);
   const char *json = nullptr;
   for (int i = 1; i + 1 < argc; ++i) {
     if (std::string(argv[i]) == "--kotonoha-detached-run") {

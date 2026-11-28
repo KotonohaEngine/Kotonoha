@@ -269,10 +269,10 @@ void SettingsMenu::activate(int index, int direction) {
 #endif
 #if KOTONOHA_HAS_DISCORD_RPC
   else if (index == 20) {
-    using Kotonoha::Integrations::richPresenceEnabled;
+    using Kotonoha::Integrations::richPresenceActive;
     using Kotonoha::Integrations::setRichPresenceEnabled;
     using Kotonoha::Integrations::setRichPresencePreference;
-    const bool next = !richPresenceEnabled().load();
+    const bool next = !richPresenceActive();
     setRichPresenceEnabled(next);
     setRichPresencePreference(next);
   }
@@ -569,8 +569,7 @@ void SettingsMenu::render(RendererRef renderer) {
       "",
 #if KOTONOHA_HAS_DISCORD_RPC
       std::string("Discord RPC: ") +
-          (Kotonoha::Integrations::richPresenceEnabled().load() ? "On"
-                                                                : "Off")
+          (Kotonoha::Integrations::richPresenceActive() ? "On" : "Off")
 #else
       ""
 #endif

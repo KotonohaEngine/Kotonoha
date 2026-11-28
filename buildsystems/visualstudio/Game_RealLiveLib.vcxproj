@@ -51,8 +51,18 @@
   <PropertyGroup Label="UserMacros" />
   <PropertyGroup><LanguageStandard>stdcpp17</LanguageStandard></PropertyGroup>
   <ItemGroup>
-    <ClCompile Include="$(RepoRoot)games\reallive\src\**\*.cpp" Exclude="$(RepoRoot)games\reallive\src\main.cpp;$(RepoRoot)games\school-days\src\SchoolDaysBackLogEngine.cpp" />
-    <ClCompile Include="$(RepoRoot)games\reallive\vendor\libreallive\*.cc" />
+    <ClCompile Include="$(RepoRoot)games\reallive\src\Config.cpp" />
+    <ClCompile Include="$(RepoRoot)games\reallive\src\Images.cpp" />
+    <ClCompile Include="$(RepoRoot)games\reallive\src\RealLiveRuntime.cpp" />
+    <ClCompile Include="$(RepoRoot)games\reallive\src\Script.cpp" />
+    <ClCompile Include="$(RepoRoot)games\reallive\src\System.cpp" />
+    <ClCompile Include="$(RepoRoot)games\reallive\src\Voice.cpp" />
+    <ClCompile Include="$(RepoRoot)games\reallive\vendor\libreallive\archive.cc" />
+    <ClCompile Include="$(RepoRoot)games\reallive\vendor\libreallive\bytecode.cc" />
+    <ClCompile Include="$(RepoRoot)games\reallive\vendor\libreallive\compression.cc" />
+    <ClCompile Include="$(RepoRoot)games\reallive\vendor\libreallive\expression.cc" />
+    <ClCompile Include="$(RepoRoot)games\reallive\vendor\libreallive\filemap.cc" />
+    <ClCompile Include="$(RepoRoot)games\reallive\vendor\libreallive\scenario.cc" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="KotonohaEngine.vcxproj">

@@ -4,7 +4,9 @@
     <Filter Include="Sources"><UniqueIdentifier>{4076469A-C11E-A97C-8C3B-E2C5F904F42E}</UniqueIdentifier></Filter>
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="$(RepoRoot)launcher\core\*.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)launcher\core\GameFactories.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)launcher\core\LauncherBridge.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)launcher\core\UnifiedLauncher.cpp"><Filter>Sources</Filter></ClCompile>
     <ClCompile Include="$(RepoRoot)launcher\bridge\java\JavaBridge.cpp"><Filter>Sources</Filter></ClCompile>
   </ItemGroup>
 </Project>

@@ -4,6 +4,6 @@
     <Filter Include="Sources"><UniqueIdentifier>{D2BE64F6-1BC1-7436-CF55-06EC201FA3BB}</UniqueIdentifier></Filter>
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="$(RepoRoot)modules\providers\pak\src\*.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)modules\providers\pak\src\LucaSystemAssets.cpp"><Filter>Sources</Filter></ClCompile>
   </ItemGroup>
 </Project>

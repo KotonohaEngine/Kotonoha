@@ -69,10 +69,10 @@ jobs:
       - name: Audit build scripts
         shell: pwsh
         run: |
-          python tools/ValidateBuildMetadata.py
-          python tools/check_sdl_cpack.py
-          python tools/audit_filesystem_v2.py --strict
-          python tools/check_game_platform_isolation.py
+          python tools/checks/ValidateBuildMetadata.py
+          python tools/checks/check_sdl_cpack.py
+          python tools/checks/audit_filesystem_v2.py --strict
+          python tools/checks/check_game_platform_isolation.py
       - name: Configure with vcpkg
         shell: pwsh
         run: |

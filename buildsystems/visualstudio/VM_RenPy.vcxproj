@@ -51,7 +51,8 @@
   <PropertyGroup Label="UserMacros" />
   <PropertyGroup><LanguageStandard>stdcpp20</LanguageStandard></PropertyGroup>
   <ItemGroup>
-    <ClCompile Include="$(RepoRoot)modules\vms\renpy\src\*.cpp" Exclude="$(RepoRoot)modules\vms\renpy\tests\**\*.cpp;$(RepoRoot)modules\vms\renpy\src\PythonDummy.cpp" />
+    <ClCompile Include="$(RepoRoot)modules\vms\renpy\src\Python.cpp" />
+    <ClCompile Include="$(RepoRoot)modules\vms\renpy\src\Vm.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="KotonohaEngine.vcxproj">

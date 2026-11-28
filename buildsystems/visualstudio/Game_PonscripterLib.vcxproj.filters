@@ -4,6 +4,6 @@
     <Filter Include="Sources"><UniqueIdentifier>{5BF46B54-843B-4168-3DED-0D6051A147BE}</UniqueIdentifier></Filter>
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="$(RepoRoot)games\ponscripter\src\**\*.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)games\ponscripter\src\PonscripterRuntime.cpp"><Filter>Sources</Filter></ClCompile>
   </ItemGroup>
 </Project>

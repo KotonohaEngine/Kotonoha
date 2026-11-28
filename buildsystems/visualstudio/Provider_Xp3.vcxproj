@@ -51,7 +51,9 @@
   <PropertyGroup Label="UserMacros" />
   <PropertyGroup><LanguageStandard>stdcpp17</LanguageStandard></PropertyGroup>
   <ItemGroup>
-    <ClCompile Include="$(RepoRoot)modules\providers\xp3\src\*.cpp" Exclude="$(RepoRoot)modules\providers\xp3\tests\**\*.cpp" />
+    <ClCompile Include="$(RepoRoot)modules\providers\xp3\src\KirikiriAssets.cpp" />
+    <ClCompile Include="$(RepoRoot)modules\providers\xp3\src\TjsBootstrap.cpp" />
+    <ClCompile Include="$(RepoRoot)modules\providers\xp3\src\Xp3Archive.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="KotonohaEngine.vcxproj">

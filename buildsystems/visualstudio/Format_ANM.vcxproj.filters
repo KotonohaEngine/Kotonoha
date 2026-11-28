@@ -4,6 +4,6 @@
     <Filter Include="Sources"><UniqueIdentifier>{D45FADE5-ABA4-2EF9-B04C-9D50C14A6323}</UniqueIdentifier></Filter>
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="$(RepoRoot)modules\formats\animation\anm\src\*.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)modules\formats\animation\anm\src\PackAnimation.cpp"><Filter>Sources</Filter></ClCompile>
   </ItemGroup>
 </Project>

@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
 using Kotonoha.Manager.ViewModels;
@@ -11,6 +12,17 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        DataContextChanged += (_, _) =>
+        {
+            if (DataContext is MainWindowViewModel vm)
+            {
+                vm.PropertyChanged += (_, args) =>
+                {
+                    if (args.PropertyName == nameof(MainWindowViewModel.SelectedGameLog))
+                        GameLogBox.CaretIndex = GameLogBox.Text?.Length ?? 0;
+                };
+            }
+        };
     }
 
     private MainWindowViewModel Model =>
@@ -20,6 +32,23 @@ public partial class MainWindow : Window
     {
         if ((sender as Button)?.DataContext is GameEntryViewModel game)
             Model.ToggleGame(game);
+    }
+
+    private async void CopyGameLog_Click(object? sender, RoutedEventArgs e)
+    {
+        var text = Model.SelectedGameLog;
+        if (string.IsNullOrEmpty(text)) return;
+        var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
+        if (clipboard is not null)
+        {
+            await clipboard.SetTextAsync(text);
+            Model.Status = Model.Strings.Copied;
+        }
+    }
+
+    private void ClearGameLog_Click(object? sender, RoutedEventArgs e)
+    {
+        Model.ClearSelectedGameLog();
     }
 
     private async void AddFolder_Click(object? sender, RoutedEventArgs e)

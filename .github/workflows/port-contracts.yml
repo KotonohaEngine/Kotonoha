@@ -5,9 +5,9 @@ on:
     paths:
       - "games/**"
       - "launcher/**"
-      - "tools/check_unified_launcher_registry.py"
-      - "tools/check_debug_bridge.py"
-      - "tools/check_port_debug_contracts.py"
+      - "tools/checks/check_unified_launcher_registry.py"
+      - "tools/checks/check_debug_bridge.py"
+      - "tools/checks/check_port_debug_contracts.py"
       - "lib/tests/DebugAssetCatalogTests.cpp"
       - "modules/providers/**"
       - "modules/vms/**"
@@ -17,56 +17,56 @@ on:
       - "lib/include/Kotonoha/core/AssetProvider.hpp"
       - "lib/include/Kotonoha/core/Runtime.hpp"
       - "lib/tests/AssetProviderTests.cpp"
-      - "tools/check_sdl_cpack.py"
-      - "tools/check_android_neon.py"
+      - "tools/checks/check_sdl_cpack.py"
+      - "tools/android/check_android_neon.py"
       - "buildsystems/android/app/build.gradle"
       - "buildsystems/cmake/KotonohaAndroid.cmake"
-      - "tools/generate_manifest.py"
-      - "tools/test_generate_manifest.py"
-      - "tools/check_web_shell.js"
-      - "tools/test_em_asm_fetch.js"
-      - "tools/check_inline_em_asm.py"
-      - "tools/generate_pwa_icons.py"
-      - "tools/test_pwa_worker.js"
-      - "tools/test_preload_cache.js"
-      - "tools/test_web_locales.js"
-      - "tools/serve_web.py"
+      - "tools/web/generate_manifest.py"
+      - "tools/web/test_generate_manifest.py"
+      - "tools/web/check_web_shell.js"
+      - "tools/web/test_em_asm_fetch.js"
+      - "tools/web/check_inline_em_asm.py"
+      - "tools/web/generate_pwa_icons.py"
+      - "tools/web/test_pwa_worker.js"
+      - "tools/web/test_preload_cache.js"
+      - "tools/web/test_web_locales.js"
+      - "tools/web/serve_web.py"
       - "lib/web/**"
       - "buildsystems/cmake/dependencies/**"
       - "buildsystems/cmake/games/**"
       - "buildsystems/cmake/packaging/**"
-      - "tools/web_selftest.js"
+      - "tools/web/web_selftest.js"
       - "lib/src/core/WebAssetFetch.cpp"
       - "lib/src/filesystem/RemoteAssets.cpp"
       - "lib/src/filesystem/sources/FetchAssetProvider.cpp"
       - "lib/include/Kotonoha/Filesystem/Sources/FetchAssetProvider.hpp"
       - "lib/tests/web/WebSelfTest.cpp"
-      - "tools/test_nested_python_bundle.cmake"
+      - "tools/apple/test_nested_python_bundle.cmake"
       - "lib/include/Kotonoha/Filesystem/GameSourceProbe.hpp"
       - "lib/tests/GameSourceProbeTests.cpp"
       - "lib/src/core/CommandLine.cpp"
       - "lib/include/Kotonoha/core/Config.hpp"
       - "lib/tests/CommandLineTests.cpp"
       - "modules/providers/n2/**"
-      - "tools/ValidateBuildMetadata.py"
+      - "tools/checks/ValidateBuildMetadata.py"
       - "docs/PORT_COMPATIBILITY*"
-      - "tools/check_release_matrix.py"
+      - "tools/checks/check_release_matrix.py"
       - ".github/workflows/android.yml"
       - ".github/workflows/linux.yml"
       - ".github/workflows/macos.yml"
       - ".github/workflows/windows.yml"
       - "buildsystems/xcode/Kotonoha.xcodeproj/**"
       - "buildsystems/xcode/ProjectManifest.json"
-      - "tools/check_port_contracts.py"
+      - "tools/checks/check_port_contracts.py"
       - ".github/workflows/port-contracts.yml"
   push:
     branches: [dev]
     paths:
       - "games/**"
       - "launcher/**"
-      - "tools/check_unified_launcher_registry.py"
-      - "tools/check_debug_bridge.py"
-      - "tools/check_port_debug_contracts.py"
+      - "tools/checks/check_unified_launcher_registry.py"
+      - "tools/checks/check_debug_bridge.py"
+      - "tools/checks/check_port_debug_contracts.py"
       - "lib/tests/DebugAssetCatalogTests.cpp"
       - "modules/providers/**"
       - "modules/vms/**"
@@ -76,31 +76,31 @@ on:
       - "lib/include/Kotonoha/core/AssetProvider.hpp"
       - "lib/include/Kotonoha/core/Runtime.hpp"
       - "lib/tests/AssetProviderTests.cpp"
-      - "tools/check_sdl_cpack.py"
-      - "tools/check_android_neon.py"
+      - "tools/checks/check_sdl_cpack.py"
+      - "tools/android/check_android_neon.py"
       - "buildsystems/android/app/build.gradle"
       - "buildsystems/cmake/KotonohaAndroid.cmake"
-      - "tools/generate_manifest.py"
-      - "tools/test_generate_manifest.py"
-      - "tools/check_web_shell.js"
-      - "tools/test_em_asm_fetch.js"
-      - "tools/check_inline_em_asm.py"
-      - "tools/generate_pwa_icons.py"
-      - "tools/test_pwa_worker.js"
-      - "tools/test_preload_cache.js"
-      - "tools/test_web_locales.js"
-      - "tools/serve_web.py"
+      - "tools/web/generate_manifest.py"
+      - "tools/web/test_generate_manifest.py"
+      - "tools/web/check_web_shell.js"
+      - "tools/web/test_em_asm_fetch.js"
+      - "tools/web/check_inline_em_asm.py"
+      - "tools/web/generate_pwa_icons.py"
+      - "tools/web/test_pwa_worker.js"
+      - "tools/web/test_preload_cache.js"
+      - "tools/web/test_web_locales.js"
+      - "tools/web/serve_web.py"
       - "lib/web/**"
       - "buildsystems/cmake/dependencies/**"
       - "buildsystems/cmake/games/**"
       - "buildsystems/cmake/packaging/**"
-      - "tools/web_selftest.js"
+      - "tools/web/web_selftest.js"
       - "lib/src/core/WebAssetFetch.cpp"
       - "lib/src/filesystem/RemoteAssets.cpp"
       - "lib/src/filesystem/sources/FetchAssetProvider.cpp"
       - "lib/include/Kotonoha/Filesystem/Sources/FetchAssetProvider.hpp"
       - "lib/tests/web/WebSelfTest.cpp"
-      - "tools/test_nested_python_bundle.cmake"
+      - "tools/apple/test_nested_python_bundle.cmake"
       - "lib/include/Kotonoha/Filesystem/GameSourceProbe.hpp"
       - "lib/tests/GameSourceProbeTests.cpp"
       - "lib/src/core/CommandLine.cpp"
@@ -108,17 +108,17 @@ on:
       - "lib/tests/CommandLineTests.cpp"
       - "modules/providers/**"
       - "modules/vms/**"
-      - "tools/ValidateBuildMetadata.py"
+      - "tools/checks/ValidateBuildMetadata.py"
       - "docs/PORT_COMPATIBILITY*"
       - "docs/BUILD_VALIDATION*"
-      - "tools/check_release_matrix.py"
+      - "tools/checks/check_release_matrix.py"
       - ".github/workflows/android.yml"
       - ".github/workflows/linux.yml"
       - ".github/workflows/macos.yml"
       - ".github/workflows/windows.yml"
       - "buildsystems/xcode/Kotonoha.xcodeproj/**"
       - "buildsystems/xcode/ProjectManifest.json"
-      - "tools/check_port_contracts.py"
+      - "tools/checks/check_port_contracts.py"
       - ".github/workflows/port-contracts.yml"
   workflow_dispatch:
 
@@ -134,17 +134,17 @@ jobs:
       - uses: actions/checkout@v4
       - name: Verify game manifest and shared input source contracts
         run: |
-          python3 tools/check_port_contracts.py
-          python3 tools/check_game_platform_isolation.py
-          python3 tools/audit_filesystem_v2.py --strict
-          python3 tools/ValidateBuildMetadata.py
-          python3 tools/check_release_matrix.py
-          python3 tools/check_unified_launcher_registry.py
-          python3 tools/check_debug_bridge.py
-          python3 tools/check_port_debug_contracts.py
-          python3 tools/check_inline_em_asm.py
-          python3 tools/check_sdl_cpack.py
-          python3 tools/check_android_neon.py
+          python3 tools/checks/check_port_contracts.py
+          python3 tools/checks/check_game_platform_isolation.py
+          python3 tools/checks/audit_filesystem_v2.py --strict
+          python3 tools/checks/ValidateBuildMetadata.py
+          python3 tools/checks/check_release_matrix.py
+          python3 tools/checks/check_unified_launcher_registry.py
+          python3 tools/checks/check_debug_bridge.py
+          python3 tools/checks/check_port_debug_contracts.py
+          python3 tools/web/check_inline_em_asm.py
+          python3 tools/checks/check_sdl_cpack.py
+          python3 tools/android/check_android_neon.py
       - name: Test common Kotonoha debug asset conventions (C++17)
         run: |
           g++ -std=c++17 -Wall -Wextra -Werror \
@@ -250,12 +250,12 @@ jobs:
           /tmp/kotonoha-luca-save-codec
       - name: Verify optional HTTP manifest bootstrap syntax and fallbacks
         run: |
-          python3 -m unittest discover -s tools -p test_generate_manifest.py -v
-          node tools/check_web_shell.js
-          node tools/test_em_asm_fetch.js
-          node tools/test_pwa_worker.js
-          node tools/test_preload_cache.js
-          node tools/test_web_locales.js
-          node --check tools/web_selftest.js
+          python3 -m unittest discover -s tools/web -p test_generate_manifest.py -v
+          node tools/web/check_web_shell.js
+          node tools/web/test_em_asm_fetch.js
+          node tools/web/test_pwa_worker.js
+          node tools/web/test_preload_cache.js
+          node tools/web/test_web_locales.js
+          node --check tools/web/web_selftest.js
       - name: Test nested Python.framework cleanup without macOS SDK
-        run: cmake -P tools/test_nested_python_bundle.cmake
+        run: cmake -P tools/apple/test_nested_python_bundle.cmake

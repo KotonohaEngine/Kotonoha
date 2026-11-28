@@ -143,6 +143,7 @@ EngineSettings EngineSettings::load(const std::string &path,
   read(root.get(), "debugUIScale", result.debugUIScale);
   read(root.get(), "renderScale", result.renderScale);
   read(root.get(), "renderer", result.renderer);
+  read(root.get(), "metalHud", result.metalHud);
   read(root.get(), "logPriority", priority);
 #if KOTONOHA_ENABLE_UPSCALER
   read(root.get(), "upscaler", backend);
@@ -274,6 +275,7 @@ void EngineSettings::save(const std::string &path) const {
                          json_object_new_double(renderScale));
   json_object_object_add(root.get(), "renderer",
                          json_object_new_string(renderer.c_str()));
+  boolean("metalHud", metalHud);
   integer("logPriority", static_cast<int>(logPriority));
 #if KOTONOHA_ENABLE_UPSCALER
   integer("upscaler", static_cast<int>(upscaling.backend));

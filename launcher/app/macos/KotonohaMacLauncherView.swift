@@ -288,18 +288,21 @@ private struct MacAmbientBackdrop: View {
 @MainActor
 private enum MacL10n {
     enum Key: String {
-        case play, end, running, gameLog, noLog, launchFailed, ready
+        case play, close, open, gameLog, noLog, launchFailed, ready
+        case copyLog, copied, clearLog
     }
 
     private static let ptBR: [Key: String] = [
-        .play: "Jogar", .end: "Encerrar", .running: "rodando",
+        .play: "Jogar", .close: "Fechar", .open: "Aberto",
         .gameLog: "Log do jogo", .noLog: "Nenhuma saída ainda.",
-        .launchFailed: "Falha ao iniciar", .ready: "Pronto"
+        .launchFailed: "Falha ao iniciar", .ready: "Pronto",
+        .copyLog: "Copiar log", .copied: "Copiado", .clearLog: "Limpar"
     ]
     private static let en: [Key: String] = [
-        .play: "Play", .end: "End", .running: "running",
+        .play: "Play", .close: "Close", .open: "Open",
         .gameLog: "Game log", .noLog: "No output yet.",
-        .launchFailed: "Launch failed", .ready: "Ready"
+        .launchFailed: "Launch failed", .ready: "Ready",
+        .copyLog: "Copy log", .copied: "Copied", .clearLog: "Clear"
     ]
 
     static var isPortuguese: Bool {
@@ -321,10 +324,11 @@ private final class MacLauncherStore: ObservableObject {
     @Published var roots: [String] = []
     @Published var isScanning: Bool = false
     @Published var statusMessage: String = ""
-    /// PID of every detached host, keyed by game path. Each entry is polled
-    /// so a game that exits releases its "End" button and can be relaunched.
+    /// PID of every detached host, keyed by game path. Polled via
+    /// KotonohaLauncherIsGameRunning (which also reaps POSIX child zombies).
     @Published var runningPids: [String: Int32] = [:]
-    @Published var logLines: [String] = []
+    /// Per-game live output log text, keyed by game path.
+    @Published var gameLogs: [String: String] = [:]
     @Published var splitSavesByGame: Bool {
         didSet {
             UserDefaults.standard.set(splitSavesByGame, forKey: Self.splitSavesKey)
@@ -365,9 +369,17 @@ private final class MacLauncherStore: ObservableObject {
             KotonohaLauncherSetDiscordPresence(discordPresence ? 1 : 0)
         }
     }
+    @Published var metalHud: Bool {
+        didSet {
+            UserDefaults.standard.set(metalHud, forKey: Self.metalHudKey)
+            KotonohaLauncherSetMetalHud(metalHud ? 1 : 0)
+        }
+    }
 
     let upscalePresets: [MacUpscalePresetOption]
-    private var logFilePath: URL?
+    private var logsDirectory: URL?
+    private var logFilesByGame: [String: URL] = [:]
+    private var pollTimer: Timer?
 
     private static let rootsKey = "KotonohaMacLibraryRoots"
     private static let splitSavesKey = "me.hirameki.kotonoha.mac.splitSaves.v1"
@@ -377,6 +389,7 @@ private final class MacLauncherStore: ObservableObject {
     private static let upscalerPresetKey = "me.hirameki.kotonoha.mac.upscalerPreset.v1"
     private static let upscalerFactorKey = "me.hirameki.kotonoha.mac.upscalerFactor.v1"
     private static let discordPresenceKey = "me.hirameki.kotonoha.mac.discordPresence.v1"
+    private static let metalHudKey = "me.hirameki.kotonoha.mac.metalHud.v1"
 
     private init() {
         let defaults = UserDefaults.standard
@@ -391,58 +404,118 @@ private final class MacLauncherStore: ObservableObject {
         self.upscalerBackend = defaults.string(forKey: Self.upscalerBackendKey) ?? "none"
         self.upscalerPreset = defaults.string(forKey: Self.upscalerPresetKey) ?? "0"
         self.upscalerFactor = defaults.string(forKey: Self.upscalerFactorKey) ?? "2.0"
-        if defaults.object(forKey: Self.discordPresenceKey) != nil {
-            self.discordPresence = defaults.bool(forKey: Self.discordPresenceKey)
-        } else {
-            self.discordPresence = KotonohaLauncherGetDiscordPresence() != 0
-        }
+        let initialDiscordPresence = KotonohaLauncherGetDiscordPresence() != 0
+        self.discordPresence = initialDiscordPresence
+        defaults.set(initialDiscordPresence, forKey: Self.discordPresenceKey)
+        let initialMetalHud = KotonohaLauncherGetMetalHud() != 0
+        self.metalHud = initialMetalHud
+        defaults.set(initialMetalHud, forKey: Self.metalHudKey)
         self.upscalePresets = Self.loadUpscalePresets()
         configureGameLog()
     }
 
-    // The detached host inherits this environment variable and writes its
-    // stdout/stderr there; the hub tails it like the .NET manager does.
+    // Each game writes to its own dedicated log file; the hub polls every
+    // tracked game's file and PID on RunLoop.main (.common mode) so logs update
+    // live while the game runs and exited processes transition immediately.
     private func configureGameLog() {
-        guard let support = FileManager.default.urls(
-            for: .applicationSupportDirectory, in: .userDomainMask).first else { return }
-        let directory = support.appendingPathComponent(
-            "Kotonoha/me.hirameki.kotonoha", isDirectory: true)
-        try? FileManager.default.createDirectory(
-            at: directory, withIntermediateDirectories: true)
-        let path = directory.appendingPathComponent("game-host.log")
-        logFilePath = path
-        setenv("KOTONOHA_DETACHED_LOG", path.path, 1)
-        Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
+        if let support = FileManager.default.urls(
+            for: .applicationSupportDirectory, in: .userDomainMask).first {
+            let directory = support.appendingPathComponent(
+                "Kotonoha/me.hirameki.kotonoha/logs", isDirectory: true)
+            try? FileManager.default.createDirectory(
+                at: directory, withIntermediateDirectories: true)
+            logsDirectory = directory
+        }
+        let timer = Timer(timeInterval: 0.3, repeats: true) { [weak self] _ in
             Task { @MainActor [weak self] in
-                guard let self, let path = self.logFilePath,
-                      let text = try? String(contentsOf: path, encoding: .utf8)
-                else { return }
-                let lines = text.split(separator: "\n").map(String.init).suffix(200)
-                if self.logLines != Array(lines) {
-                    self.logLines = Array(lines)
-                }
-                // The spawned host is detached (PPID 1), so poll it directly.
-                for (path, pid) in self.runningPids
-                where pid > 0 && kill(pid, 0) != 0 {
-                    self.markStopped(path: path)
-                }
+                self?.pollRunningAndLogs()
+            }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        pollTimer = timer
+    }
+
+    private func logFileURL(for game: MacGameItem) -> URL {
+        if let existing = logFilesByGame[game.path] {
+            return existing
+        }
+        let baseDir = logsDirectory ?? FileManager.default.temporaryDirectory
+        let rawName = game.saveProfileId.isEmpty ? game.title : game.saveProfileId
+        let safeName = rawName.map { ch -> Character in
+            (ch.isASCII && (ch.isLetter || ch.isNumber || ch == "-" || ch == "_")) ? ch : "_"
+        }
+        let suffix = String(abs(game.path.hashValue) % 100000)
+        let url = baseDir.appendingPathComponent(
+            "game-host-\(String(safeName))-\(suffix).log")
+        logFilesByGame[game.path] = url
+        return url
+    }
+
+    /// Creates/truncates the per-game log file and points KOTONOHA_DETACHED_LOG
+    /// at it right before spawning the detached KotonohaGameHost process.
+    func prepareLaunchLog(for game: MacGameItem) {
+        let url = logFileURL(for: game)
+        try? Data().write(to: url)
+        gameLogs[game.path] = ""
+        setenv("KOTONOHA_DETACHED_LOG", url.path, 1)
+    }
+
+    private func readLogFile(for gamePath: String) {
+        guard let url = logFilesByGame[gamePath],
+              let data = try? Data(contentsOf: url) else { return }
+        // Lossy UTF-8 decoding prevents a single Shift-JIS or binary byte from
+        // breaking live log updates.
+        let maxBytes = 128 * 1024
+        let slice = data.count > maxBytes ? data.suffix(maxBytes) : data
+        let decoded = String(decoding: slice, as: UTF8.self)
+        if gameLogs[gamePath] != decoded {
+            gameLogs[gamePath] = decoded
+        }
+    }
+
+    private func pollRunningAndLogs() {
+        for gamePath in logFilesByGame.keys {
+            readLogFile(for: gamePath)
+        }
+        for (gamePath, pid) in runningPids {
+            if pid <= 0 || KotonohaLauncherIsGameRunning(pid) == 0 {
+                readLogFile(for: gamePath)
+                markStopped(path: gamePath)
             }
         }
     }
 
-    func resetLog() {
-        guard let path = logFilePath else { return }
-        try? Data().write(to: path)
-        logLines = []
+    func logText(for gamePath: String) -> String {
+        gameLogs[gamePath] ?? ""
+    }
+
+    func clearLog(for gamePath: String) {
+        if let url = logFilesByGame[gamePath] {
+            try? Data().write(to: url)
+        }
+        gameLogs[gamePath] = ""
+    }
+
+    func copyLog(for gamePath: String) {
+        let text = logText(for: gamePath)
+        guard !text.isEmpty else { return }
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        pasteboard.setString(text, forType: .string)
     }
 
     func isRunning(_ path: String) -> Bool {
         (runningPids[path] ?? 0) > 0
     }
 
+    func runningPid(_ path: String) -> Int32? {
+        guard let pid = runningPids[path], pid > 0 else { return nil }
+        return pid
+    }
+
     func markRunning(pid: Int32, path: String) {
         runningPids[path] = pid
-        statusMessage = "\(MacL10n.text(.running)) — \(pid)"
+        statusMessage = "\(MacL10n.text(.open)) — PID \(pid)"
     }
 
     func markStopped(path: String) {
@@ -457,7 +530,10 @@ private final class MacLauncherStore: ObservableObject {
         if let ptr = KotonohaLauncherTerminateGame(pid) {
             KotonohaLauncherFreeString(ptr)
         }
-        markStopped(path: path)
+        readLogFile(for: path)
+        if KotonohaLauncherIsGameRunning(pid) == 0 {
+            markStopped(path: path)
+        }
     }
 
     private static func loadUpscalePresets() -> [MacUpscalePresetOption] {
@@ -479,8 +555,12 @@ private final class MacLauncherStore: ObservableObject {
 
     func effectiveRenderer(for params: MacGameParams) -> String {
         let chosen = params.rendererBackend.isEmpty ? rendererBackend : params.rendererBackend
-        if chosen.isEmpty && effectiveUpscalerBackend(for: params) == "mpv" {
+        let upscaler = effectiveUpscalerBackend(for: params)
+        if chosen.isEmpty && upscaler == "mpv" {
             return "opengl"
+        }
+        if chosen.isEmpty && upscaler == "metalfx" {
+            return "metal"
         }
         return chosen
     }
@@ -924,10 +1004,20 @@ private struct MacLauncherView: View {
                 }
 
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(game.title)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
+                    HStack(spacing: 6) {
+                        Text(game.title)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+                        if store.isRunning(game.path) {
+                            Text("(\(MacL10n.text(.open)))")
+                                .font(.system(size: 9, weight: .bold))
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 2)
+                                .background(KotonohaBrand.success.opacity(0.28), in: Capsule())
+                                .foregroundStyle(KotonohaBrand.success)
+                        }
+                    }
 
                     HStack(spacing: 6) {
                         Text(game.engineDisplayName)
@@ -1000,10 +1090,10 @@ private struct MacLauncherView: View {
                                     Text(game.title)
                                         .font(.title2.weight(.bold))
                                         .foregroundStyle(.primary)
-                                    if store.isRunning(game.path) {
+                                    if let pid = store.runningPid(game.path) {
                                         badge(
-                                            text: "(\(MacL10n.text(.running)))",
-                                            tint: KotonohaBrand.roseDeep
+                                            text: "(\(MacL10n.text(.open)) • PID \(pid))",
+                                            tint: KotonohaBrand.success
                                         )
                                     }
                                 }
@@ -1041,7 +1131,7 @@ private struct MacLauncherView: View {
                                     if store.isRunning(game.path) {
                                         store.terminateRunning(path: game.path)
                                     } else {
-                                        store.resetLog()
+                                        store.prepareLaunchLog(for: game)
                                         let pid = onPlay(game)
                                         if pid > 0 {
                                             store.markRunning(pid: pid, path: game.path)
@@ -1052,8 +1142,8 @@ private struct MacLauncherView: View {
                                 } label: {
                                     let isRunning = store.isRunning(game.path)
                                     Label(
-                                        isRunning ? MacL10n.text(.end) : MacL10n.text(.play),
-                                        systemImage: isRunning ? "stop.fill" : "play.fill"
+                                        isRunning ? MacL10n.text(.close) : MacL10n.text(.play),
+                                        systemImage: isRunning ? "xmark.circle.fill" : "play.fill"
                                     )
                                     .font(.headline.weight(.semibold))
                                     .frame(minWidth: 130)
@@ -1083,33 +1173,7 @@ private struct MacLauncherView: View {
                             }
                         }
 
-                        MacGlassContainer(spacing: 8) {
-                            VStack(alignment: .leading, spacing: 6) {
-                                Label(MacL10n.text(.gameLog),
-                                      systemImage: "terminal")
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundStyle(KotonohaBrand.roseSoft)
-                                ScrollView {
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        if store.logLines.isEmpty {
-                                            Text(MacL10n.text(.noLog))
-                                                .font(.caption.monospaced())
-                                                .foregroundStyle(.secondary)
-                                        } else {
-                                            ForEach(store.logLines, id: \.self) { line in
-                                                Text(line)
-                                                    .font(.caption2.monospaced())
-                                                    .foregroundStyle(.primary)
-                                                    .frame(maxWidth: .infinity,
-                                                           alignment: .leading)
-                                            }
-                                        }
-                                    }
-                                }
-                                .frame(height: 110)
-                            }
-                            .padding(12)
-                        }
+                        MacGameLogCard(store: store, gamePath: game.path)
 
                         Divider().opacity(0.3)
 
@@ -1193,6 +1257,92 @@ private struct MacLauncherView: View {
                 style: .continuous
             )
         )
+    }
+}
+
+private struct MacGameLogCard: View {
+    @ObservedObject var store: MacLauncherStore
+    let gamePath: String
+    @State private var justCopied = false
+
+    private var logText: String {
+        store.logText(for: gamePath)
+    }
+
+    var body: some View {
+        MacGlassContainer(spacing: 8) {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 8) {
+                    Label(MacL10n.text(.gameLog), systemImage: "terminal")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(KotonohaBrand.roseSoft)
+                    if let pid = store.runningPid(gamePath) {
+                        Text("(\(MacL10n.text(.open)) • PID \(pid))")
+                            .font(.caption2.monospaced())
+                            .foregroundStyle(KotonohaBrand.success)
+                    }
+                    Spacer()
+                    Button {
+                        store.copyLog(for: gamePath)
+                        justCopied = true
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                            justCopied = false
+                        }
+                    } label: {
+                        Label(
+                            justCopied ? MacL10n.text(.copied) : MacL10n.text(.copyLog),
+                            systemImage: justCopied ? "checkmark" : "doc.on.doc"
+                        )
+                        .font(.caption2.weight(.semibold))
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .disabled(logText.isEmpty)
+
+                    Button {
+                        store.clearLog(for: gamePath)
+                    } label: {
+                        Label(MacL10n.text(.clearLog), systemImage: "trash")
+                            .font(.caption2.weight(.semibold))
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .disabled(logText.isEmpty)
+                }
+
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 0) {
+                            if logText.isEmpty {
+                                Text(MacL10n.text(.noLog))
+                                    .font(.caption.monospaced())
+                                    .foregroundStyle(.secondary)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            } else {
+                                Text(logText)
+                                    .font(.caption2.monospaced())
+                                    .foregroundStyle(.primary)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .textSelection(.enabled)
+                            }
+                            Color.clear
+                                .frame(height: 1)
+                                .id("mac-game-log-bottom")
+                        }
+                        .padding(8)
+                    }
+                    .frame(height: 160)
+                    .background(
+                        Color.black.opacity(0.24),
+                        in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    )
+                    .onChange(of: logText) { _ in
+                        proxy.scrollTo("mac-game-log-bottom", anchor: .bottom)
+                    }
+                }
+            }
+            .padding(12)
+        }
     }
 }
 
@@ -1381,6 +1531,10 @@ private struct MacSettingsSheet: View {
                             }
                         }
                     }
+                    Toggle("Metal Performance HUD", isOn: $store.metalHud)
+                    Text("Shows Apple's live Metal FPS and GPU telemetry overlay on the game window (requires the Metal renderer).")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                     Text("Auto uses MetalFX on Metal, Anime4K/ArtCNN on OpenGL, and Linear elsewhere.")
                         .font(.caption)
                         .foregroundStyle(.secondary)

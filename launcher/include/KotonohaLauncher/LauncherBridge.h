@@ -158,11 +158,21 @@ KOTONOHA_LAUNCHER_EXPORT void KotonohaLauncherSetDetachedHost(const char *path);
 // Returns JSON: {"ok":bool,"message":...}.
 KOTONOHA_LAUNCHER_EXPORT char *KotonohaLauncherTerminateGame(int pid);
 
+// Checks whether a detached game host process is still running.
+// Reaps exited POSIX direct child processes so zombie PIDs are never reported
+// as alive. Returns 1 while the process is running, 0 otherwise.
+KOTONOHA_LAUNCHER_EXPORT int KotonohaLauncherIsGameRunning(int pid);
+
 // Discord Rich Presence opt-in shared by native launchers and detached hosts.
 // The preference lives in the launcher's Documents directory so the SwiftUI
 // hub and the game host always see the same value. Returns 1 when enabled.
 KOTONOHA_LAUNCHER_EXPORT int KotonohaLauncherGetDiscordPresence(void);
 KOTONOHA_LAUNCHER_EXPORT void KotonohaLauncherSetDiscordPresence(int enabled);
+
+// Apple Metal Performance HUD opt-in shared by native launchers and detached
+// game hosts. Returns 1 when enabled.
+KOTONOHA_LAUNCHER_EXPORT int KotonohaLauncherGetMetalHud(void);
+KOTONOHA_LAUNCHER_EXPORT void KotonohaLauncherSetMetalHud(int enabled);
 
 #ifdef __APPLE__
 #include <TargetConditionals.h>

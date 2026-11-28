@@ -30,10 +30,10 @@ remain Python (`.py`). From the repository root:
 
 ```powershell
 $env:VCPKG_ROOT = 'C:\Program Files\Microsoft Visual Studio\18\Community\VC\vcpkg'
-powershell -ExecutionPolicy Bypass -File tools\PrepareVisualStudio.ps1 -Mode Generate
-powershell -ExecutionPolicy Bypass -File tools\PrepareVisualStudio.ps1 -Mode Version
-powershell -ExecutionPolicy Bypass -File tools\PrepareVisualStudio.ps1 -Mode Install
-powershell -ExecutionPolicy Bypass -File tools\PrepareVisualStudio.ps1 -Mode Build
+powershell -ExecutionPolicy Bypass -File tools\windows\PrepareVisualStudio.ps1 -Mode Generate
+powershell -ExecutionPolicy Bypass -File tools\windows\PrepareVisualStudio.ps1 -Mode Version
+powershell -ExecutionPolicy Bypass -File tools\windows\PrepareVisualStudio.ps1 -Mode Install
+powershell -ExecutionPolicy Bypass -File tools\windows\PrepareVisualStudio.ps1 -Mode Build
 ```
 
 `-Mode Install` runs `vcpkg install` for `x86-windows`, `x64-windows` and
@@ -53,13 +53,13 @@ global `vcpkg integrate install` is required.
 For the full Win32/x64/ARM64 × Debug/Release matrix plus the matching MSVC CMake
 presets, use the shared driver described in
 [BUILD_WINDOWS.md](BUILD_WINDOWS.md#windows-build-driver):
-`powershell -ExecutionPolicy Bypass -File tools\BuildWindows.ps1`.
+`powershell -ExecutionPolicy Bypass -File tools\windows\BuildWindows.ps1`.
 
 ## Verification
 
 ```sh
-python3 tools/ValidateBuildMetadata.py
-python3 tools/check_visual_studio_sources.py
+python3 tools/checks/ValidateBuildMetadata.py
+python3 tools/checks/check_visual_studio_sources.py
 ```
 
 Both are read-only. The first checks CMake/Xcode/Visual Studio metadata

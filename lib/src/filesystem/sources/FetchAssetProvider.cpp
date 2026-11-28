@@ -449,7 +449,7 @@ void FetchAssetProvider::complete(const Job &job, unsigned status,
     file->message =
         "HTTP 200 returned an entire large archive instead of HTTP 206 "
         "Partial Content. Serve game-assets with HTTP Range support "
-        "(e.g. python3 tools/serve_web.py)";
+        "(e.g. python3 tools/web/serve_web.py)";
     return;
   }
   if (count > static_cast<std::uint64_t>(budget_)) {

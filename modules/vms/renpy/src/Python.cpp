@@ -203,10 +203,29 @@ void configureBundledPython(PyConfig &config) {
   auto baseDirectory = resources;
   if (baseDirectory.filename().empty())
     baseDirectory = baseDirectory.parent_path();
-  const auto contents = baseDirectory.parent_path();
-  const bool macBundle = contents.filename() == "Contents" &&
-                         (baseDirectory.filename() == "MacOS" ||
-                          baseDirectory.filename() == "Resources");
+  std::filesystem::path contents;
+  bool macBundle = false;
+  for (std::filesystem::path probe = baseDirectory; !probe.empty();) {
+    if (probe.filename() == "Contents" &&
+        probe.parent_path().extension() == ".app") {
+      contents = probe;
+      macBundle = true;
+      break;
+    }
+    const auto parent = probe.parent_path();
+    if (parent == probe)
+      break;
+    probe = parent;
+  }
+  if (!macBundle) {
+    const auto candidate = baseDirectory.parent_path();
+    if (candidate.filename() == "Contents" &&
+        (baseDirectory.filename() == "MacOS" ||
+         baseDirectory.filename() == "Resources")) {
+      contents = candidate;
+      macBundle = true;
+    }
+  }
   if (macBundle) {
     home = contents / "Frameworks" / "python";
     // Xcode bundles ship Python.framework (3.15); CMake/vcpkg bundles ship

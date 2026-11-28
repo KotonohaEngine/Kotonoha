@@ -6,6 +6,7 @@
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 
 #if defined(__APPLE__)
@@ -94,7 +95,7 @@ class SDLSession {
   void openGamepad(SDL_JoystickID id);
 
 public:
-  explicit SDLSession(const Runtime &runtime);
+  explicit SDLSession(const Runtime &runtime, std::string_view appName = {});
 
   ~SDLSession();
   void deviceEvent(EventRef event);
@@ -134,11 +135,41 @@ inline void DisableGpuDebugByDefault() noexcept {
 // created (Xcode/intentional env vars otherwise enable it globally). Once
 // active, Core Animation's Metal commit path calls -isStatEnabled on the
 // Rosetta RGFX proxy and crashes when a SwiftUI sheet opens.
+// Metal Performance HUD (MTL_HUD_ENABLED) is safe and allowed when explicitly
+// opted in via KOTONOHA_METAL_HUD=1 (or the Settings toggle).
+inline bool MetalHudEnvEnabled() noexcept {
+#if defined(__APPLE__)
+  if (const char *val = std::getenv("KOTONOHA_METAL_HUD")) {
+    return val[0] == '1' || val[0] == 't' || val[0] == 'T' || val[0] == 'y' ||
+           val[0] == 'Y';
+  }
+#endif
+  return false;
+}
+
+inline void ApplyMetalHudEnvironment(bool enabled) noexcept {
+#if defined(__APPLE__)
+  if (enabled) {
+    ::setenv("KOTONOHA_METAL_HUD", "1", 1);
+    ::setenv("MTL_HUD_ENABLED", "1", 1);
+  } else {
+    ::setenv("KOTONOHA_METAL_HUD", "0", 1);
+    ::unsetenv("MTL_HUD_ENABLED");
+  }
+#else
+  (void)enabled;
+#endif
+}
+
 inline void DisableMetalDebugEnvironment() noexcept {
 #if defined(__APPLE__)
   ::unsetenv("MTL_DEBUG_LAYER");
   ::unsetenv("MTL_CAPTURE_ENABLED");
-  ::unsetenv("MTL_HUD_ENABLED");
+  if (MetalHudEnvEnabled()) {
+    ::setenv("MTL_HUD_ENABLED", "1", 1);
+  } else {
+    ::unsetenv("MTL_HUD_ENABLED");
+  }
 #endif
 }
 
