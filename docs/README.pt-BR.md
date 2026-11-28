@@ -21,10 +21,13 @@ Comece pelo [README do projeto](../README.pt-BR.md) e escolha um assunto:
 | Launcher unificado e bridges | [Arquitetura do launcher](../launcher/README.pt-BR.md) · [Gerenciador desktop](../launcher/desktop/README.pt-BR.md) |
 | Assets e patches | [Overlays e traduções](ASSET_OVERLAYS.pt-BR.md) |
 | Caminhos de arquivos | [Política de diretórios](DIRECTORY_POLICY.pt-BR.md) |
-| Interface, legendas e preferências | [Configurações do motor](ENGINE_SETTINGS.pt-BR.md) |
+| Interface, legendas e preferências | [Configurações do motor](ENGINE_SETTINGS.pt-BR.md) · [Estilos de legendas](SUBTITLE_STYLES.pt-BR.md) |
+| Integração com Discord | [Discord Rich Presence](RICH_PRESENCE.pt-BR.md) |
+| Identidade visual da janela | [Ícone da janela](WINDOW_ICON.pt-BR.md) |
+| Fluxo de fork e QA | [Colaboração em fork e DEV/DIST](FORK_WORKFLOW.pt-BR.md) · [Estado conhecido](KNOWN_STATE.pt-BR.md) |
 | Touchscreen, teclado e controles | [Entrada unificada](INPUT_CONTROLS.pt-BR.md) · [Matriz por port](INPUT.pt-BR.md) |
 | Debug UI, applets e versão Git | [Depuração e diagnósticos SDL](DEBUG_TOOLS.pt-BR.md) · [Integração nos ports](PORT_DEBUG_INTEGRATION.pt-BR.md) |
-| Ports de jogos | [Índice de ports](../games/README.pt-BR.md) · [Revisão de compatibilidade](PORT_COMPATIBILITY.pt-BR.md) |
+| Ports de jogos | [Índice de ports](../games/README.pt-BR.md) · [Revisão de compatibilidade](PORT_COMPATIBILITY.pt-BR.md) · [Levantamento REA](REA_GAME_COMPATIBILITY.pt-BR.md) |
 | Estrutura interna | [Máquinas virtuais](../modules/vms/README.pt-BR.md) · [Provedores](../modules/providers/README.pt-BR.md) · [Formatos de arquivo](../modules/formats/README.pt-BR.md) |
 
 ## Padrão de documentação

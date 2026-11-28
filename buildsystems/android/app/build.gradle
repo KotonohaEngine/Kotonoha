@@ -161,7 +161,7 @@ android {
       create(flavor) {
         dimension 'game'
         if (flavor == 'schoolDays') minSdk 30
-        buildConfigField 'boolean', 'HAS_DISCORD_RPC', (flavor == 'schoolDays' && discordAar != null).toString()
+        buildConfigField 'boolean', 'HAS_DISCORD_RPC', (discordAar != null).toString()
         applicationId game[2]
         manifestPlaceholders.appName = game[3]
         buildConfigField 'String', 'NATIVE_TARGET', "\"${game[1]}\""
@@ -178,7 +178,7 @@ android {
               "-DKOTONOHA_BUILD_GAME=${game[0]}",
               "-DKOTONOHA_VCPKG_BASE_DIR=${rootProject.projectDir}/build/vcpkg${flavor in ['dokiDoki', 'katawaShoujo', 'launcher'] ? '-python' : ''}"
             targets game[1]
-            if (flavor == 'schoolDays' && discordAar != null) {
+            if (discordAar != null) {
               arguments '-DKOTONOHA_ANDROID_DISCORD_RPC=ON',
                 "-DKOTONOHA_ANDROID_DISCORD_SDK_DIR=${discordNative.get().asFile.absolutePath}"
             } else {
@@ -277,7 +277,7 @@ dependencies {
 
 if (discordAar != null) {
   dependencies {
-    schoolDaysImplementation files(discordAar)
+    implementation files(discordAar)
   }
   // The vendor AAR carries both the Java runtime and the ABI-specific native
   // module. Extract only its Prefab module for CMake; no extra Prefab CLI.
@@ -474,7 +474,7 @@ android.applicationVariants.all { variant ->
       }
     }
 
-    if (variant.flavorName == 'schoolDays' && discordAar != null) {
+    if (discordAar != null) {
       from(new File(discordSdkRoot, 'License-Notices.txt')) {
         into 'assets/licenses/discord'
       }

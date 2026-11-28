@@ -22,7 +22,8 @@ import java.nio.file.Files;
 import java.util.Arrays;
 
 public final class GameActivity extends SDLActivity {
-    static final String LAUNCH_ARGUMENTS = "org.kotonoha.android.LAUNCH_ARGUMENTS";
+    public static final String LAUNCH_ARGUMENTS = "org.kotonoha.android.LAUNCH_ARGUMENTS";
+    static final String HUB_ARGUMENTS = "kotonoha_args";
 
     private static native void setKotonohaDiscordReady(boolean ready);
 
@@ -35,9 +36,15 @@ public final class GameActivity extends SDLActivity {
             File root = getExternalFilesDir(null);
             if (root == null) root = getFilesDir();
             File preference = new File(root, "discord-presence.txt");
-            if (!preference.isFile() || preference.length() != 3 ||
-                    !Arrays.equals(Files.readAllBytes(preference.toPath()),
-                            "on\n".getBytes(StandardCharsets.UTF_8))) return;
+            if ("SchoolDays".equals(BuildConfig.NATIVE_TARGET)) {
+                if (!preference.isFile() || preference.length() != 3 ||
+                        !Arrays.equals(Files.readAllBytes(preference.toPath()),
+                                "on\n".getBytes(StandardCharsets.UTF_8))) return;
+            } else if (preference.isFile() &&
+                    Arrays.equals(Files.readAllBytes(preference.toPath()),
+                            "off\n".getBytes(StandardCharsets.UTF_8))) {
+                return;
+            }
             Class<?> sdk = Class.forName("com.discord.socialsdk.DiscordSocialSdkInit");
             sdk.getMethod("setEngineActivity", android.app.Activity.class)
                     .invoke(null, this);
@@ -50,6 +57,8 @@ public final class GameActivity extends SDLActivity {
     @Override
     protected String[] getArguments() {
         String[] args = getIntent().getStringArrayExtra(LAUNCH_ARGUMENTS);
+        if (args != null) return args;
+        args = getIntent().getStringArrayExtra(HUB_ARGUMENTS);
         return args == null ? super.getArguments() : args;
     }
 

@@ -179,6 +179,29 @@ std::vector<std::filesystem::path> Runtime::splashPictures() const {
   return {};
 }
 
+WindowIcon Runtime::windowIcon() const {
+  // The shared brand icon lives with the engine assets, not in game data, so
+  // every port gets a correct window icon without duplicating binary files.
+  // A game-specific "icons/<title>.png" takes precedence when present.
+  std::string title = gameTitle();
+  if (title.empty())
+    title = name;
+  std::string key;
+  for (unsigned char ch : title) {
+    if ((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') ||
+        (ch >= '0' && ch <= '9') || ch == '-' || ch == '_')
+      key.push_back(static_cast<char>(ch));
+  }
+  if (!key.empty()) {
+    if (auto found = FileResolver::findEngineAsset(
+            std::filesystem::path("icons") / (key + ".png")))
+      return {{}, *found};
+  }
+  if (auto found = FileResolver::findEngineAsset("icon.png"))
+    return {{}, *found};
+  return {};
+}
+
 void Runtime::initSplash(Engine &engine) {
   splashEngine = &engine;
   if (!splash) {

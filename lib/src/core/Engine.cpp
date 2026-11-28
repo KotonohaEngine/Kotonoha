@@ -1,3 +1,4 @@
+#include <Kotonoha/Filesystem/Adapters/StreamAdapter.hpp>
 #include <Kotonoha/Filesystem/StoragePaths.hpp>
 #include <Kotonoha/components/ForcedSubtitleRenderer.hpp>
 #include <Kotonoha/components/InGameMenu.hpp>
@@ -19,6 +20,7 @@
 #include <Kotonoha/mcp/MCPServer.hpp>
 #endif
 #include <Kotonoha/mobile/AndroidDisplay.hpp>
+#include <Kotonoha/media/MediaDecoder.hpp>
 #include <Kotonoha/script/TimelinePlayer.hpp>
 
 #include <algorithm>
@@ -26,7 +28,9 @@
 #include <charconv>
 #include <cmath>
 #include <filesystem>
+#include <iterator>
 #include <stdexcept>
+#include <vector>
 
 #ifdef __EMSCRIPTEN__
 #include <emscripten/emscripten.h>
@@ -85,6 +89,38 @@ bool isGenericGameSubfolder(std::string_view segment) {
          lower == "game-assets" || lower == "assets" || lower == "disc1" ||
          lower == "disc2" || lower == "cd1" || lower == "cd2" ||
          lower == "dvd";
+}
+
+// Window icons are decoded from the same neutral RGBA path as every other
+// engine image: ICO/PNG/BMP are handled by MediaDecoder, never by port code.
+SurfacePtr decodeIconFile(const std::filesystem::path &path) {
+  std::error_code error;
+  if (path.empty() || !std::filesystem::is_regular_file(path, error) || error)
+    return {};
+  Filesystem::InputFile file(path, std::ios::binary);
+  const std::vector<Uint8> bytes((std::istreambuf_iterator<char>(file)),
+                                 std::istreambuf_iterator<char>());
+  if (bytes.empty())
+    return {};
+  return MediaDecoder::decodePicture(bytes);
+}
+
+// SDL_SetWindowIcon picks an alternate representation for high-DPI displays;
+// keep the optional "<name>-64.png" companion in the same engine asset dir.
+void addHighDpiIcon(const SurfacePtr &icon, const std::filesystem::path &path) {
+  if (!icon || path.empty())
+    return;
+  std::filesystem::path alternate = path;
+  alternate.replace_extension();
+  alternate += "-64.png";
+  try {
+    const SurfacePtr scaled = decodeIconFile(alternate);
+    if (scaled)
+      SDL_AddSurfaceAlternateImage(icon.get(), scaled.get());
+  } catch (const std::exception &error) {
+    SDL_LogDebug(LogCore, "High-DPI window icon %s: %s",
+                 alternate.string().c_str(), error.what());
+  }
 }
 
 std::string resolveGameTitle(const Runtime &runtime,
@@ -441,6 +477,7 @@ Engine::Engine(Runtime &run, EngineOptions options)
     SDL_LogInfo(LogCore, "Game window created: settings=%dx%d actual=%dx%d",
                 settings.width, settings.height, windowWidth, windowHeight);
   }
+  applyWindowIcon();
   // A real game launch must be visible and in front, even when the host is a
   // managed launcher (JNI / P/Invoke / native hub) with other windows open.
   SDL_SetWindowFocusable(window.get(), true);
@@ -547,6 +584,71 @@ Engine::Engine(Runtime &run, EngineOptions options)
   frameClock.reset();
   SDL_LogInfo(LogCore, "Engine started (%s renderer)",
               SDL_GetRendererName(renderer.get()));
+}
+
+void Engine::applyWindowIcon() {
+  if (!window)
+    return;
+  const WindowIcon requested = runtime.windowIcon();
+  SurfacePtr icon;
+  if (!requested.assetId.empty()) {
+    try {
+      icon = assets->loadSurface(requested.assetId);
+    } catch (const std::exception &error) {
+      SDL_LogWarn(LogCore, "Window icon asset '%s': %s",
+                  requested.assetId.c_str(), error.what());
+    }
+  }
+  if (!icon && !requested.path.empty()) {
+    try {
+      icon = decodeIconFile(requested.path);
+      addHighDpiIcon(icon, requested.path);
+    } catch (const std::exception &error) {
+      SDL_LogWarn(LogCore, "Window icon %s: %s",
+                  requested.path.string().c_str(), error.what());
+    }
+  }
+  if (!icon) {
+    // Final fallback: the shared engine brand icon. Never abort a game launch
+    // over a missing decorative asset.
+    if (const auto fallback = FileResolver::findEngineAsset("icon.png")) {
+      try {
+        icon = decodeIconFile(*fallback);
+        addHighDpiIcon(icon, *fallback);
+      } catch (const std::exception &error) {
+        SDL_LogWarn(LogCore, "Engine window icon %s: %s",
+                    fallback->string().c_str(), error.what());
+      }
+    }
+  }
+  if (!icon) {
+    SDL_LogWarn(LogCore, "No window icon found for %s", activeGameTitle.c_str());
+    return;
+  }
+  // SDL3 copies the surface into the window, so the local handle can die.
+  if (!SDL_SetWindowIcon(window.get(), icon.get()))
+    SDL_LogWarn(LogCore, "SDL_SetWindowIcon failed: %s", SDL_GetError());
+  else
+    SDL_LogInfo(LogCore, "Window icon set for %s", activeGameTitle.c_str());
+}
+
+bool Engine::setWindowIcon(const std::string &assetId) {
+  if (!window || assetId.empty())
+    return false;
+  try {
+    const SurfacePtr icon = assets->loadSurface(assetId);
+    if (!icon)
+      return false;
+    if (!SDL_SetWindowIcon(window.get(), icon.get())) {
+      SDL_LogWarn(LogCore, "SDL_SetWindowIcon failed: %s", SDL_GetError());
+      return false;
+    }
+    return true;
+  } catch (const std::exception &error) {
+    SDL_LogWarn(LogCore, "Window icon asset '%s': %s", assetId.c_str(),
+                error.what());
+    return false;
+  }
 }
 
 Engine::~Engine() {
@@ -1227,6 +1329,9 @@ void Engine::refreshGameTitle(bool forceWindowUpdate) {
   if (gameChanged && !activeGameTitle.empty()) {
     SDL_SetAppMetadata(activeGameTitle.c_str(), runtime.version.c_str(),
                        runtime.identify.c_str());
+    // Generic multi-game runtimes discover the real title after the window was
+    // created. Re-resolve the icon so the taskbar matches that title too.
+    applyWindowIcon();
   }
   if (window && (forceWindowUpdate || windowChanged)) {
     SDL_SetWindowTitle(window.get(), activeWindowTitle.c_str());

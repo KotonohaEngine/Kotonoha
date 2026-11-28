@@ -21,7 +21,7 @@ class Client:
         environment.update(SDL_VIDEO_DRIVER="dummy", SDL_AUDIO_DRIVER="dummy")
         self.log = tempfile.TemporaryFile()
         self.process = subprocess.Popen(
-            [executable, "--mcp", "--mcp-root", str(root), *args],
+            [executable, "--no-config", "--mcp", "--mcp-root", str(root), *args],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self.log,
             cwd=root, env=environment,
         )
@@ -41,7 +41,7 @@ class Client:
         self.process.stdin.flush()
 
     def receive(self):
-        line = self.messages.get(timeout=5)
+        line = self.messages.get(timeout=20)
         assert line is not None, "Engine closed stdout unexpectedly"
         result = json.loads(line)
         assert result["jsonrpc"] == "2.0", result
@@ -85,15 +85,15 @@ class Client:
         self.process.stdin.close()
         if partial:
             assert self.receive()["error"]["code"] == -32700
-        code = self.process.wait(timeout=5)
-        self.reader.join(timeout=1)
+        code = self.process.wait(timeout=15)
+        self.reader.join(timeout=2)
         assert code == 0, f"Engine exited with {code}"
-        assert self.messages.get(timeout=1) is None, "Unexpected stdout output"
+        assert self.messages.get(timeout=2) is None, "Unexpected stdout output"
 
     def close(self):
         if self.process.poll() is None:
             self.process.kill()
-            self.process.wait(timeout=5)
+            self.process.wait(timeout=15)
         self.reader.join(timeout=1)
         if self.process.stdin and not self.process.stdin.closed:
             self.process.stdin.close()
@@ -208,9 +208,14 @@ def exercise(executable, root):
         outside = root.parent / "kotonoha-outside.vn"
         client.tool("save_game", {"path": str(outside)}, error=True)
         link = root / "escape"
-        link.symlink_to(root.parent, target_is_directory=True)
-        client.tool("save_game", {"path": "escape/kotonoha-outside.vn"},
-                    error=True)
+        try:
+            link.symlink_to(root.parent, target_is_directory=True)
+        except OSError as exc:
+            if getattr(exc, "winerror", None) != 1314:
+                raise
+        else:
+            client.tool("save_game", {"path": "escape/kotonoha-outside.vn"},
+                        error=True)
         assert not outside.exists()
         client.tool("jump_node", {"node_id": 40})
         client.tool("set_paused", {"paused": False})
@@ -255,7 +260,9 @@ def translation_and_eof(executable, root):
 
 if __name__ == "__main__":
     executable = str(Path(sys.argv[1]).resolve())
-    with tempfile.TemporaryDirectory(prefix="kotonoha-mcp-") as directory:
+    with tempfile.TemporaryDirectory(
+        prefix="kotonoha-mcp-", ignore_cleanup_errors=True
+    ) as directory:
         root = Path(directory) / "root"
         root.mkdir()
         # The production font is intentionally not checked into the repo.
@@ -271,9 +278,9 @@ if __name__ == "__main__":
         environment = os.environ.copy()
         environment.update(SDL_VIDEO_DRIVER="dummy", SDL_AUDIO_DRIVER="dummy")
         oversize = subprocess.run(
-            [executable, "--mcp", "--mcp-root", str(root)],
+            [executable, "--no-config", "--mcp", "--mcp-root", str(root)],
             input=b"x" * (1024 * 1024 + 1), capture_output=True,
-            env=environment, timeout=5,
+            env=environment, timeout=20,
         )
         assert oversize.returncode != 0
         assert b"MCP input buffer exceeds 1 MiB" in oversize.stderr

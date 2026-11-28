@@ -33,6 +33,9 @@ class DubbingOverlay;
 class MCPServer;
 class SettingsMenu;
 class ForcedSubtitleRenderer;
+namespace Integrations {
+class RichPresence;
+}
 
 struct EngineOptions {
   std::string translationPath;
@@ -102,6 +105,11 @@ private:
   AudioMixer audio;
   std::unique_ptr<TimelinePlayer> timeline;
   std::unique_ptr<ForcedSubtitleRenderer> forcedSubtitles;
+#if KOTONOHA_HAS_DISCORD_RPC
+  std::unique_ptr<Integrations::RichPresence> richPresence;
+#endif
+  void startRichPresence() noexcept;
+  void updateRichPresence() noexcept;
   std::string clockNode;
   double nodeSeconds = 0;
   std::string clockEvent;
@@ -139,6 +147,9 @@ private:
   bool edgeSwipeActive = false;
   void configureRenderSpace(RenderSpace space);
   void applyWindowSettings(const EngineSettings &value, bool geometry = true);
+  // Single owner of SDL_SetWindowIcon: resolves Runtime::windowIcon() through
+  // AssetProvider/filesystem and installs the surface once at window creation.
+  void applyWindowIcon();
   void refreshGameTitle(bool forceWindowUpdate = false);
 
 public:
@@ -146,6 +157,10 @@ public:
   ~Engine();
 
   WindowRef GetWindow() const { return *window; }
+  // Replaces the window icon at runtime from an AssetProvider id. Returns
+  // false (with a warning) when the asset cannot be decoded; the previous
+  // icon stays installed.
+  bool setWindowIcon(const std::string &assetId);
   Runtime &GetRuntime() { return runtime; }
   const Runtime &GetRuntime() const { return runtime; }
   const std::string &gameTitle() const { return activeGameTitle; }

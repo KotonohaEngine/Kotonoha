@@ -148,7 +148,7 @@ public:
 
 bool desktopPresenceAvailable() noexcept;
 std::unique_ptr<PresenceTransport> discordDesktop(std::string applicationId,
-                                                  std::string largeImage);
+                                                  std::string largeImage, std::string largeText = {});
 
 #ifdef KOTONOHA_ANDROID_DISCORD_RPC
 bool androidPresenceAvailable() noexcept;

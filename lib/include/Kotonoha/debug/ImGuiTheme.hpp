@@ -11,6 +11,23 @@
 
 namespace Kotonoha::ImGuiTheme {
 
+// Returns the active ImGui context and allocator functions owned by
+// KotonohaEngine. Static ImGui builds (such as vcpkg's imgui.lib) give each
+// DLL/EXE its own GImGui and allocator globals; calling syncModuleContext()
+// bridges them to the engine's live context across DLL boundaries.
+ImGuiContext *engineContext() noexcept;
+void engineAllocators(ImGuiMemAllocFunc *allocFunc, ImGuiMemFreeFunc *freeFunc,
+                      void **userData) noexcept;
+inline void syncModuleContext() noexcept {
+  ImGuiMemAllocFunc allocFunc = nullptr;
+  ImGuiMemFreeFunc freeFunc = nullptr;
+  void *userData = nullptr;
+  engineAllocators(&allocFunc, &freeFunc, &userData);
+  if (allocFunc && freeFunc)
+    ImGui::SetAllocatorFunctions(allocFunc, freeFunc, userData);
+  ImGui::SetCurrentContext(engineContext());
+}
+
 void loadFonts(const std::string &fontPath = {});
 bool loadFontsFromPaths(const std::filesystem::path &customPath,
                         const std::filesystem::path &defaultPath);

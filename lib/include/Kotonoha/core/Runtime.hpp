@@ -37,6 +37,16 @@ struct DebugAudioAsset {
   std::string text;
 };
 
+// Window/taskbar icon description resolved once by Engine when the SDL window
+// is created. `assetId` goes through AssetProvider (so overlays and caching
+// work, matching the public asset API); `path` is a direct filesystem path.
+// Both may be supplied: the engine tries the asset id first and falls back to
+// the path, then to the shared engine brand icon.
+struct WindowIcon {
+  std::string assetId;
+  std::filesystem::path path;
+};
+
 class Runtime {
 public:
   const std::string name;
@@ -94,6 +104,12 @@ public:
   // SPLASH.MP4, SPLASH.MOV, SPLASH.WEBM, and SPLASH.PNG is used unless
   // overridden. Videos play their embedded audio when present.
   virtual std::vector<std::filesystem::path> splashPictures() const;
+  // Optional per-game window icon. Default: a game-named icon under the
+  // engine assets ("icons/<game>.png", with an optional "-64" high-DPI
+  // variant), falling back to the shared "icon.png" brand asset. Games with
+  // their own icon override this and return either an AssetProvider id or a
+  // filesystem path; Engine owns the single SDL_SetWindowIcon call.
+  virtual WindowIcon windowIcon() const;
   virtual void initMenu(Engine &engine);
   virtual void initGameplay(Engine &engine);
 

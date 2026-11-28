@@ -69,6 +69,20 @@ class ManifestGeneratorTests(unittest.TestCase):
                 self.assertFalse((game / "manifest.json").exists())
                 self.assertFalse((root / "SteinsGate-manifest.json.tmp").exists())
 
+    def test_executables_and_saves_are_not_indexed(self):
+        with tempfile.TemporaryDirectory() as directory:
+            assets = Path(directory) / "game-assets"
+            (assets / "Save").mkdir(parents=True)
+            (assets / "SAVEDATA").mkdir(parents=True)
+            (assets / "nss.npa").write_bytes(b"nss")
+            (assets / "Game.exe").write_bytes(b"exe")
+            (assets / "lib.dll").write_bytes(b"dll")
+            (assets / "Save" / "GlobalFlag.DAT").write_bytes(b"save")
+            (assets / "SAVEDATA" / "slot.sav").write_bytes(b"save")
+            manifest = json.loads(
+                module.generate_manifest(assets, assets / "manifest.json").read_text())
+            self.assertEqual(manifest["files"], ["nss.npa"])
+
     def test_no_implicit_game_assets_subfolder_detection(self):
         with tempfile.TemporaryDirectory() as directory:
             page = Path(directory) / "site"

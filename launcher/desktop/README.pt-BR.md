@@ -1,6 +1,6 @@
 # Kotonoha Manager (Avalonia)
 
-**Português (Brasil)** | [English (US)](README.md)
+[English (US)](README.md) | **Português (Brasil)**
 
 Gerenciador de jogos desktop feito com Avalonia 12 / .NET 10. Segue os padrões
 de interface dos launchers Android e iOS/macOS: biblioteca pesquisável, painel
@@ -34,12 +34,7 @@ em `KOTONOHA_NATIVE_DIR`, na saída do Visual Studio
 `buildsystems/visualstudio/out/x64/Release/` ou em uma compilação CMake.
 Nenhuma biblioteca nativa é versionada.
 
-`KotonohaLauncherRunDll` é o equivalente Windows de um fork: o jogo inicia em
-um processo `rundll32.exe` na sua própria main thread (requisito do SDL). O
-gerenciador recebe o PID, captura stdout/stderr no painel de detalhes, mantém o
-card verde enquanto o processo está ativo e mostra uma notificação transitória
-quando ele encerra. Os caminhos por jogo (overlay, tradução, estilo de legendas,
-documentos, rota, scripts) usam seletores nativos de arquivo/pasta.
+`KotonohaLauncherSpawnGame` inicia o jogo no processo auxiliar isolado `KotonohaGameHost` na sua própria main thread (requisito do SDL) em Windows, Linux e macOS. O gerenciador recebe o PID, captura stdout/stderr no painel de detalhes, mantém o card verde enquanto o processo está ativo e mostra uma notificação transitória quando ele encerra. Os caminhos por jogo (overlay, tradução, estilo de legendas, documentos, rota, scripts) usam seletores nativos de arquivo/pasta.
 
 ## Compilar e executar
 

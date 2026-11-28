@@ -1,22 +1,21 @@
 #include <Kotonoha/Filesystem/IMount.hpp>
 #include <Kotonoha/Filesystem/Sources/SDLFileSource.hpp>
 
+#ifdef __ANDROID__
+#include <unistd.h>
+#endif
 #include <SDL3/SDL.h>
-#include <cstdio>
 #include <limits>
 
 namespace Kotonoha::Filesystem {
 
 SDLFileSource::SDLFileSource(const std::filesystem::path &file) {
 #ifdef __ANDROID__
-  // SDL falls back to the Java asset manager when fopen fails, including for
+  // SDL falls back to the Java asset manager when opening fails, including for
   // absolute paths. A native launcher Activity has no SDLActivity yet.
-  if (file.is_absolute()) {
-    auto *input = std::fopen(file.string().c_str(), "rb");
-    if (!input)
-      throw FilesystemError(ErrorCode::IOError,
-                            "Cannot open local file: " + file.string());
-    std::fclose(input);
+  if (file.is_absolute() && ::access(file.c_str(), R_OK) != 0) {
+    throw FilesystemError(ErrorCode::IOError,
+                          "Cannot open local file: " + file.string());
   }
 #endif
   const auto filename = file.u8string();

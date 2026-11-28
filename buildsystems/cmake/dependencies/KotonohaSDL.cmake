@@ -97,12 +97,50 @@ endif()
 if(ANDROID)
     set(_kotonoha_sdl_request SUBMODULES)
 endif()
+if(MSVC AND _kotonoha_sdl_request STREQUAL "SYSTEM")
+    message(FATAL_ERROR
+        "[Kotonoha] KOTONOHA_SDL_PROVIDER=SYSTEM is not supported with MSVC; "
+        "use VCPKG or SUBMODULES.")
+endif()
+if(MSVC AND VCPKG_TARGET_TRIPLET MATCHES "mingw")
+    message(FATAL_ERROR
+        "[Kotonoha] MSVC cannot use a MinGW vcpkg triplet "
+        "(${VCPKG_TARGET_TRIPLET}); use x64-windows, x86-windows or arm64-windows.")
+endif()
 set(_kotonoha_sdl_resolved "")
 set(_kotonoha_sdl_config_sdl3 OFF)
 set(_kotonoha_sdl_config_ttf OFF)
 set(_kotonoha_sdl_pkg_sdl3 OFF)
 set(_kotonoha_sdl_pkg_ttf OFF)
-if(_kotonoha_sdl_request MATCHES "^(AUTO|SYSTEM)$")
+if(_kotonoha_sdl_request MATCHES "^(AUTO|VCPKG)$" AND VCPKG_INSTALLED_DIR)
+    # Search only the selected vcpkg triplet so a system/MSYS2 installation
+    # can never be mixed into a vcpkg build (on any compiler).
+    set(_kotonoha_vcpkg_prefix
+        "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}")
+    if(NOT VCPKG_TARGET_TRIPLET OR NOT EXISTS "${_kotonoha_vcpkg_prefix}")
+        message(FATAL_ERROR
+            "[Kotonoha] vcpkg SDL3 requires an installed target triplet "
+            "(${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}). Use the vcpkg "
+            "toolchain with feature sdl-vcpkg, or select SYSTEM/SUBMODULES.")
+    endif()
+    # Cached *-DIR entries can preempt NO_DEFAULT_PATH after switching
+    # provider in an existing build tree.
+    unset(SDL3_DIR CACHE)
+    unset(SDL3_ttf_DIR CACHE)
+    unset(SDL3_DIR)
+    unset(SDL3_ttf_DIR)
+    find_package(SDL3 CONFIG QUIET
+        PATHS "${_kotonoha_vcpkg_prefix}" NO_DEFAULT_PATH)
+    find_package(SDL3_ttf CONFIG QUIET
+        PATHS "${_kotonoha_vcpkg_prefix}" NO_DEFAULT_PATH)
+    if(TARGET SDL3::SDL3 AND TARGET SDL3_ttf::SDL3_ttf)
+        set(_kotonoha_sdl_resolved VCPKG)
+        set(_kotonoha_sdl_config_sdl3 ON)
+        set(_kotonoha_sdl_config_ttf ON)
+    endif()
+endif()
+if(NOT _kotonoha_sdl_resolved AND
+   _kotonoha_sdl_request MATCHES "^(AUTO|SYSTEM)$" AND NOT MSVC)
     find_package(SDL3 CONFIG QUIET)
     find_package(SDL3_ttf CONFIG QUIET)
     if(TARGET SDL3::SDL3)
@@ -141,32 +179,6 @@ if(_kotonoha_sdl_request MATCHES "^(AUTO|SYSTEM)$")
                 set(_kotonoha_sdl_resolved SYSTEM)
             endif()
         endif()
-    endif()
-endif()
-if(NOT _kotonoha_sdl_resolved AND
-   _kotonoha_sdl_request MATCHES "^(AUTO|VCPKG)$" AND VCPKG_INSTALLED_DIR)
-    # Search only the selected vcpkg triplet so a system/MSYS2 installation
-    # can never be mixed into a vcpkg build (on any compiler).
-    set(_kotonoha_vcpkg_prefix
-        "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}")
-    if(NOT VCPKG_TARGET_TRIPLET OR NOT EXISTS "${_kotonoha_vcpkg_prefix}")
-        message(FATAL_ERROR
-            "[Kotonoha] vcpkg SDL3 requires an installed target triplet "
-            "(${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}). Use the vcpkg "
-            "toolchain with feature sdl-vcpkg, or select SYSTEM/SUBMODULES.")
-    endif()
-    # Cached *-DIR entries can preempt NO_DEFAULT_PATH after switching
-    # provider in an existing build tree.
-    unset(SDL3_DIR CACHE)
-    unset(SDL3_ttf_DIR CACHE)
-    find_package(SDL3 CONFIG QUIET
-        PATHS "${_kotonoha_vcpkg_prefix}" NO_DEFAULT_PATH)
-    find_package(SDL3_ttf CONFIG QUIET
-        PATHS "${_kotonoha_vcpkg_prefix}" NO_DEFAULT_PATH)
-    if(TARGET SDL3::SDL3 AND TARGET SDL3_ttf::SDL3_ttf)
-        set(_kotonoha_sdl_resolved VCPKG)
-        set(_kotonoha_sdl_config_sdl3 ON)
-        set(_kotonoha_sdl_config_ttf ON)
     endif()
 endif()
 # A partial resolution (only one of SDL3 / SDL3_ttf was found) must never

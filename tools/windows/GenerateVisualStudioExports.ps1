@@ -5,7 +5,8 @@ param(
     [Parameter(Mandatory = $true)][string]$ObjectDir,
     [Parameter(Mandatory = $true)][string]$OutputDef,
     [Parameter(Mandatory = $true)][string]$Library,
-    [ValidateSet('Win32', 'x64', 'ARM64')][string]$Platform = 'x64'
+    [ValidateSet('Win32', 'x64', 'ARM64')][string]$Platform = 'x64',
+    [string]$ActiveObjectsFile = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -20,8 +21,23 @@ $toolset = Get-ChildItem -LiteralPath $vc -Directory | Sort-Object Name -Descend
 $dumpbin = Join-Path $toolset.FullName ('bin\Hostx64\' + $arch + '\dumpbin.exe')
 if (-not (Test-Path -LiteralPath $dumpbin)) { throw "dumpbin.exe nao encontrado: $dumpbin" }
 
+$activeSet = $null
+if ($ActiveObjectsFile -and (Test-Path -LiteralPath $ActiveObjectsFile)) {
+    $activeSet = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    foreach ($entry in Get-Content -LiteralPath $ActiveObjectsFile) {
+        $trimmed = $entry.Trim()
+        if ($trimmed) { [void]$activeSet.Add([System.IO.Path]::GetFileName($trimmed)) }
+    }
+    foreach ($existing in Get-ChildItem -LiteralPath $ObjectDir -Filter '*.obj' -File -ErrorAction SilentlyContinue) {
+        if (-not $activeSet.Contains($existing.Name)) {
+            Remove-Item -LiteralPath $existing.FullName -Force -ErrorAction SilentlyContinue
+        }
+    }
+}
+
 $symbols = [System.Collections.Generic.SortedSet[string]]::new([StringComparer]::Ordinal)
 foreach ($obj in Get-ChildItem -LiteralPath $ObjectDir -Filter '*.obj' -File -ErrorAction SilentlyContinue) {
+    if ($null -ne $activeSet -and -not $activeSet.Contains($obj.Name)) { continue }
     foreach ($line in (& $dumpbin '/symbols' $obj.FullName 2>$null)) {
         # COFF: index offset section type [extras] External | symbol
         if ($line -notmatch '^\s*[0-9A-Fa-f]+\s+[0-9A-Fa-f]+\s+(SECT\S+|ABS|UNDEF)\s+.+?\s+External\s*\|\s+(\S+)') { continue }

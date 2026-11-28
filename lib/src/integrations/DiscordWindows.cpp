@@ -33,8 +33,9 @@ const char *field(json_object *obj, const char *key) {
 
 class DiscordPipe final : public PresenceTransport {
 public:
-  DiscordPipe(std::string id, std::string image)
-      : id_(std::move(id)), image_(std::move(image)) {}
+  DiscordPipe(std::string id, std::string image, std::string largeText)
+      : id_(std::move(id)), image_(std::move(image)),
+        largeText_(std::move(largeText)) {}
   ~DiscordPipe() override { close(); }
 
   bool connect() override {
@@ -61,8 +62,12 @@ public:
     std::string body = "{\"type\":0,\"details\":" + quote(details) +
                        ",\"state\":" + quote(state) +
                        ",\"timestamps\":{\"start\":" + std::to_string(start) + "}";
-    if (!image_.empty())
-      body += ",\"assets\":{\"large_image\":" + quote(image_) + "}";
+    if (!image_.empty()) {
+      body += ",\"assets\":{\"large_image\":" + quote(image_);
+      if (!largeText_.empty())
+        body += ",\"large_text\":" + quote(largeText_);
+      body += "}";
+    }
     return activity(body + "}") && waitReply(false);
   }
 
@@ -163,7 +168,7 @@ private:
     return true;
   }
 
-  std::string id_, image_, nonce_;
+  std::string id_, image_, largeText_, nonce_;
   std::uint64_t sequence_ = 0;
   HANDLE pipe_ = INVALID_HANDLE_VALUE;
   HANDLE event_ = nullptr;
@@ -171,8 +176,9 @@ private:
 } // namespace
 
 bool desktopPresenceAvailable() noexcept { return true; }
-std::unique_ptr<PresenceTransport> discordDesktop(std::string id,
-                                                  std::string image) {
-  return std::make_unique<DiscordPipe>(std::move(id), std::move(image));
+std::unique_ptr<PresenceTransport>
+discordDesktop(std::string id, std::string image, std::string largeText) {
+  return std::make_unique<DiscordPipe>(std::move(id), std::move(image),
+                                       std::move(largeText));
 }
 } // namespace Kotonoha::Integrations

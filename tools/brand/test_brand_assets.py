@@ -169,6 +169,9 @@ def verify(root):
     print("[Kotonoha/Brand] PNG, ICO, ICNS, Material 3 and PWA checks passed")
 
 if __name__=="__main__":
-    import sys
-    target=Path(sys.argv[1]) if len(sys.argv)>1 else DEFAULT_OUTPUT
-    verify(target)
+    import sys, tempfile
+    if len(sys.argv)>1:
+        verify(Path(sys.argv[1]))
+    else:
+        with tempfile.TemporaryDirectory(prefix="kotonoha-brand-test-") as tmp:
+            verify(Path(tmp))

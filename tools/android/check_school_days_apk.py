@@ -7,7 +7,8 @@ from zipfile import ZipFile
 
 
 def inspect(apk: Path, allow_local_launcher_art: bool = False) -> None:
-    required = {"SDL3", "SDL3_ttf", "imgui", "kotonoha_engine", "SchoolDays", "c++_shared"}
+    required = {"SDL3", "SDL3_ttf", "Imgui", "KotonohaEngine", "SchoolDays", "c++_shared"}
+    optional_libs = {"discord_partner_sdk"}
     with ZipFile(apk) as archive:
         names = archive.namelist()
         if len(names) != len(set(names)):
@@ -19,8 +20,9 @@ def inspect(apk: Path, allow_local_launcher_art: bool = False) -> None:
             if lower.endswith("/schooldayshq-launcher.png") and not allow_local_launcher_art:
                 raise ValueError(f"Unexpected game resource: {name}")
         libraries = {f"lib/arm64-v8a/lib{name}.so" for name in required}
+        optional = {f"lib/arm64-v8a/lib{name}.so" for name in optional_libs}
         actual = {name for name in names if name.startswith("lib/")}
-        if actual != libraries:
+        if not libraries.issubset(actual) or not (actual - libraries).issubset(optional):
             raise ValueError(f"Unexpected native library set: {actual ^ libraries}")
         assets = {name for name in names if name.startswith("assets/")}
         if "assets/packaged-assets.sha256" not in assets:
@@ -40,6 +42,14 @@ def inspect(apk: Path, allow_local_launcher_art: bool = False) -> None:
                     permitted.add(entry)
                     if archive.read(entry) != source.read_bytes():
                         raise ValueError(f"Unexpected asset contents: {entry}")
+        for font_source in (root / "fonts").rglob("*"):
+            if font_source.is_file():
+                rel = font_source.relative_to(root).as_posix()
+                entry = "assets/assets/" + rel
+                permitted.add(entry)
+        for entry in assets:
+            if entry.startswith(("assets/licenses/", "assets/assets/licenses/discord/")):
+                permitted.add(entry)
         if allow_local_launcher_art and "assets/assets/SchoolDaysHQ-Launcher.png" in assets:
             permitted.add("assets/assets/SchoolDaysHQ-Launcher.png")
         if assets != permitted:

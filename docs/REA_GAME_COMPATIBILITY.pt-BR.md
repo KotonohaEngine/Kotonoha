@@ -1,0 +1,84 @@
+# Levantamento de compatibilidade REA — `Z:\data2\Games`
+
+[English (US)](REA_GAME_COMPATIBILITY.md)
+
+Data: 28/11/2026. Este levantamento usa apenas engenharia reversa estática
+(inventário REA/Ghidra, recursos/imports de PE, cabeçalhos de arquivos e magic
+bytes de scripts/mídia). **Nenhum executável comercial foi executado e nenhum
+dado de jogo foi copiado para o repositório.** Strings e símbolos dos alvos são
+tratados como dados não confiáveis.
+
+Cada alvo foi investigado individualmente por um subagente. Os relatórios
+completos ficam fora do repositório em
+`C:\Users\Nero\AppData\Local\Temp\opencode\game-reports\<target>.md`.
+
+## Matriz de cobertura
+
+A cobertura é uma estimativa da parcela do runtime/formatos de dados do alvo
+que a Kotonoha já suporta. **Não** é uma afirmação de paridade de história nem
+de inicialização retail bem-sucedida. Valores marcados com `*` são estimativas
+baseadas no inventário da árvore (extensões, executáveis e nomes de contêiner)
+enquanto o relatório REA do alvo ainda é finalizado; valores sem `*` vêm de um
+relatório concluído.
+
+| Alvo | Sistema identificado | Cobertura est. | Principais bloqueios |
+|---|---|---:|---|
+| `AIR` | RealLive (Steam x64, PAK/WebM) | ~60% | Contêiner PAK/LZW do RealLive, saves nativos `AVG_*`, FONT/FONTZC + ATRAC/Ogg dentro de PAKs |
+| `AIR_PT-BR` | RealLive clássico (`RealLive.exe`, `.g00`/`.nwa`/`.ogg`, rlBabel) | ~85–90% | Saves nativos `#SAVE_FORMAT=3`, paridade visual/temporal, sincronia WebM; o AIR Steam `.PAK` é outro motor |
+| `Clannad_PT-BR` | RealLive (`REALLIVE.EXE`, `.g00`, `.nwa`/`.ovk`, `CLANNAD_FV.ICO` externo) | ~85–90% | Ícone externo agora centralizado; amplitude de 3.482 G00/38 GAN; saves nativos `#SAVE_FORMAT=3` |
+| `DDLC` | Ren'Py 6.99 / CPython 2.7 (`RPA-3.0`, `.pyo`, `python27.dll`) | ~85–90% | Ícone retail `RT_GROUP_ICON` no PE (agora coberto centralmente); fixação exata do runtime; fidelidade de `%APPDATA%/RenPy` e `firstrun` |
+| `DDLC_PT-BR_Patch` | Patch VNX pt-BR (`.rpa` `RPE-1.0`, `.rpx`, `.rpyc`) | ~90% | Seletor de idioma para `.rpyc` traduzidos, fallback de fonte para acentos pt-BR, `mountOverlay` somente leitura em vez de autocópia |
+| `MEO` | MEO/FILMEngine (`MZP\0` CMP, `.gem`/`.gesl`, `RT_GROUP_ICON` ID 1) | ~65% | Codec de `Save*.DAT` retail, regiões `.MAP` e `FONTDATA.DAT`, paridade de plugins/AV x86 |
+| `NEKOPARA_VOL0_PT-BR` | Kirikiri2/Z (`XP3`, KAG3 `.ks`/`.scn`, overlay VNX) | ~30% | DRM PackinOne em 1.186/1.187 entradas XP3, bootstrap `TJS2100` compilado, 30 plugins nativos/modos TLG6 |
+| `NUKITASHI` | Artemis Engine (`pf8` PFS, `iarsys64.dll`, filmes ASF/WMV) | ~80% | Validação real de PFS/SHA-1 XOR, codec de save `BOWG`/`BOWX`, demux WMV |
+| `NUKITASHI 2` | `iarsys64.dll` + arquivos `.dat`/`.vdf` | ~30%* | Mesma família do primeiro jogo |
+| `PureMail` | Pure Mail DVD (`pmail.exe`, `pack/*.dat` indexados, `pmail.ico`) | ~85–90% | Payload incorporado de 311 KB do launcher, seleção de AVI dependente de CPU; ícone centralizado |
+| `SayaNoUta_PT-BR` | Overlay PONScripter solto (`ponscr.exe`, `.utf`, `.ogg`/`.jpg`, `icon.ico`) | ~85–90% | Cues RIFF SFPL `.sfl`; fidelidade de bytes dos saves; ícone agora centralizado |
+| `SchoolDays` | School Days HQ (29 GPK/overlay PE, KTRF/ORS, DLLs de rota) | ~85–90% | Prova completa de 55 rotas/22 finais, transições exatas, import do ícone retail não resolvido (REA contendido) |
+| `SHD` | School Days HQ com `Packs/` solto | ~25% inicialização / ~70% dados | Falta montagem por diretório; delta de 1.824 vs 1.859 scripts; sem `LxH.GPK` |
+| `SnowRadishVacation` | Overflow ADV 3.05 (`of_adv3.exe`, `.DAT` XOR-LZSS, `snowrad.ico`) | ~90% dados / ~70–75% fidelidade | `.SAV` nativos `SAVESY`/`SAVEIF` + `MAINSYS.INI`, AUTORUN/instalador incorporado, fontes GDI; ícone agora centralizado |
+| `SteinsGate` | N2System SG (`STEINSGATE.exe`, SG-NPA com header XOR, `.nsb`, `.ngs` MPEG-2) | ~85–90% | Contêiner de save retail, paridade do RT_ICON #1, 46 opcodes NSB sem handler |
+| `SummerRadishVacation` | CMP disco 1 (`MZP\0`/CMP XOR, scripts XML, `icon.ico` grupos 102/103) | ~78% | Saves nativos `GLOBAL.DAT`/`LOCAL*.DAT`, stubs de omake, tipografia; ícone agora centralizado |
+| `SummerRadishVacation2` | CMP/XML SRV2 (`SummerRadish2.exe`, CMP XOR SRV2, máscaras `.ALP`) | ~85–90% | Validação de dados retail (65 rotas, 6.955 vozes), saves nativos, identidade visual |
+| `WASM` | 14 builds web Emscripten da Kotonoha (não é jogo nativo) | n/a | Nenhum traz `preload.json`, então o grafo preditivo está vazio; manifests indexam EXEs/saves |
+| `[991126-160428]…` | Coleção de múltiplos títulos | pendente | — |
+
+## Achados transversais
+
+### Ícones da janela
+
+Os jogos definem o ícone da janela de três formas diferentes, todas agora
+tratadas centralmente pela engine:
+
+- Recursos de ícone Win32 embutidos (`LoadIconW`, grupos `RT_GROUP_ICON`/`RT_ICON`, por exemplo AIR com variantes 256/48/32/16 px) — sem arquivo `.ico` externo.
+- Arquivo `.ico` externo ao lado do lançador (`icon.ico` de Summer Radish).
+- Recurso `1 ICON` compilado no PE (School Days e marca genérica da Kotonoha).
+
+`Kotonoha::Runtime::windowIcon()` e `Kotonoha::Engine::applyWindowIcon()`
+substituem chamadas de `SDL_SetWindowIcon` por porta. Veja
+[Ícone da janela](WINDOW_ICON.pt-BR.md).
+
+### Prefetch Web
+
+A pasta `WASM` contém 14 builds da Kotonoha com a ponte do navegador
+(`KotonohaSceneEntered`, `KotonohaAssetCache.prefetchGraph`,
+`KotonohaCppPrefetchActive`) e um `KotonohaPreloadCache.js` idêntico ao do
+repositório. Nenhum traz `preload.json`, então o grafo `nodes` fica vazio e
+`Prefetch::Scheduler` não recebe dicas na primeira execução. Os manifests também
+indexam executáveis comerciais e saves pessoais; `tools/web/generate_manifest.py`
+agora exclui `.exe`, `.dll`, `.sav` e as pastas `Save/`/`SAVEDATA/` para que o
+manifest HTTP descreva apenas assets do jogo.
+
+### Recursos compartilhados
+
+Todo o comportamento novo vive em `lib/` (API de ícone, prefetch) ou em
+ferramentas compartilhadas (`tools/web/generate_manifest.py`). Nenhum binário de
+dados de jogo e nenhuma cópia por jogo do carregador de ícone foram adicionados
+ao repositório.
+
+Permanece uma lacuna arquitetural: os codecs G00/GAN/OVK/NWA e CMP `MZP\0`
+ainda estão em `games/reallive/src` e `games/meo/src` em vez de
+`modules/formats/<type>/<format>/`. Movê-los para interfaces neutras RGBA/PCM
+permitiria que AIR, AIR_PT-BR, Clannad_PT-BR e MEO compartilhassem uma única
+implementação de decodificador. Isso fica como acompanhamento porque altera as
+listas de fontes de CMake, Xcode e Visual Studio.

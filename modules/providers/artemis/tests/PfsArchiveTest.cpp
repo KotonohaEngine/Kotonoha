@@ -191,15 +191,17 @@ void testMultiVolumeDirectoryOverlay() {
   writeBin("root.pfs.001",
            buildSyntheticPfs('6', {{"image\\bg\\bg01.png", "PATCH_001_BG"}}));
 
-  Artemis::ArtemisAssets assets(tmpDir.string());
-  assert(assets.archiveCount() == 3);
-  assert(assets.resolveScriptPath("01_c_00") == "script/01_c00.ast");
-  assert(assets.resolveImagePath(":bg/", "bg01") == "image/bg/bg01.png");
+  {
+    Artemis::ArtemisAssets assets(tmpDir.string());
+    assert(assets.archiveCount() == 3);
+    assert(assets.resolveScriptPath("01_c_00") == "script/01_c00.ast");
+    assert(assets.resolveImagePath(":bg/", "bg01") == "image/bg/bg01.png");
 
-  auto sBytes = assets.read("script/01_c00.ast");
-  assert(std::string(sBytes.begin(), sBytes.end()) == "PATCH_000_SCRIPT");
-  auto bBytes = assets.read("image/bg/bg01.png");
-  assert(std::string(bBytes.begin(), bBytes.end()) == "PATCH_001_BG");
+    auto sBytes = assets.read("script/01_c00.ast");
+    assert(std::string(sBytes.begin(), sBytes.end()) == "PATCH_000_SCRIPT");
+    auto bBytes = assets.read("image/bg/bg01.png");
+    assert(std::string(bBytes.begin(), bBytes.end()) == "PATCH_001_BG");
+  }
 
   std::filesystem::remove_all(tmpDir);
 }
@@ -236,23 +238,25 @@ void testNativeUiResolution() {
                                        "TRIAL_BG"},
                                   }));
 
-  Artemis::ArtemisAssets assets(dir.string());
-  assert(assets.systemConfig().bootFile == "system/first.iet");
-  const auto languages = assets.uiLanguages();
-  assert(std::find(languages.begin(), languages.end(), "en") !=
-         languages.end());
-  assert(assets.uiTablePath() == "system/table/list_windows_en.tbl");
-  assert(assets.resolveUiImagePath("title/bt_new_game") ==
-         "pc/en/title/bt_new_game.png");
-  assert(assets.resolveUiImagePath("title/does_not_exist").empty());
-  // Build-variant fallback: the table names background_2a while the
-  // shipped build contains only background_trial.png.
-  assert(assets.resolveUiImagePath("title/background_2a") ==
-         "pc/en/title/background_trial.png");
-  assets.setUiLanguage("ja");
-  assert(assets.uiLanguage() == "ja");
-  // Only the English table exists in this synthetic archive.
-  assert(assets.uiTablePath().empty());
+  {
+    Artemis::ArtemisAssets assets(dir.string());
+    assert(assets.systemConfig().bootFile == "system/first.iet");
+    const auto languages = assets.uiLanguages();
+    assert(std::find(languages.begin(), languages.end(), "en") !=
+           languages.end());
+    assert(assets.uiTablePath() == "system/table/list_windows_en.tbl");
+    assert(assets.resolveUiImagePath("title/bt_new_game") ==
+           "pc/en/title/bt_new_game.png");
+    assert(assets.resolveUiImagePath("title/does_not_exist").empty());
+    // Build-variant fallback: the table names background_2a while the
+    // shipped build contains only background_trial.png.
+    assert(assets.resolveUiImagePath("title/background_2a") ==
+           "pc/en/title/background_trial.png");
+    assets.setUiLanguage("ja");
+    assert(assets.uiLanguage() == "ja");
+    // Only the English table exists in this synthetic archive.
+    assert(assets.uiTablePath().empty());
+  }
 
   std::filesystem::remove_all(dir);
 }

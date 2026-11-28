@@ -3,9 +3,9 @@
 // Available to every game port via the public KotonohaEngine include path.
 namespace Kotonoha::BuildVersion {
 inline constexpr char Base[] = "0.1.0";
-inline constexpr char Full[] = "0.1.0+27702dcd";
+inline constexpr char Full[] = "0.1.0+c24333dd";
 inline constexpr char Branch[] = "dev";
-inline constexpr char Commit[] = "27702dcd374e57369809dc2cad094fd137c58eba";
-inline constexpr char ShortCommit[] = "27702dcd";
+inline constexpr char Commit[] = "c24333dd8bb9a23e6c7be5f99914e5ec9dca5a07";
+inline constexpr char ShortCommit[] = "c24333dd";
 inline constexpr bool Dirty = 1 != 0;
 } // namespace Kotonoha::BuildVersion

@@ -262,6 +262,13 @@ void tryMergePlatformCjkFallbackFont(ImGuiIO &io,
 }
 } // namespace
 
+ImGuiContext *engineContext() noexcept { return ImGui::GetCurrentContext(); }
+
+void engineAllocators(ImGuiMemAllocFunc *allocFunc, ImGuiMemFreeFunc *freeFunc,
+                      void **userData) noexcept {
+  ImGui::GetAllocatorFunctions(allocFunc, freeFunc, userData);
+}
+
 bool loadFontsFromPaths(const std::filesystem::path &customPath,
                         const std::filesystem::path &defaultPath) {
   ImGuiIO &io = ImGui::GetIO();

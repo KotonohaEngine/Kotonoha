@@ -23,8 +23,10 @@ Use `contains`, `list`, `openStream` e `localPath` quando necessário. Sempre in
 | `pak` | `kotonoha_provider_pak` | LucaSystem PAK |
 | `reallive` | `kotonoha_provider_reallive` | Seen/RealLive |
 | `rpa` | `kotonoha_provider_rpa` | DDLC RPA |
-| `amagami` | `kotonoha_provider_amagami` | Amagami |
-| `pmail` | `kotonoha_provider_pmail` | Pure Mail |
+| `amagami` | `kotonoha_provider_amagami` | Amagami (PS2/Vita CPK) |
+| `artemis` | `kotonoha_provider_artemis` | Pacotes Artemis PFS |
+| `pmail` | `kotonoha_provider_pmail` | Pure Mail / Large PonPon |
+| `ponscripter` | `kotonoha_provider_ponscripter` | Pacotes NSA/SAR/NS2 |
 | `zero` | `kotonoha_provider_zero` | Zero No Tsukaima |
 | `n2` | `kotonoha_provider_n2` | NPA/AFS archives |
 

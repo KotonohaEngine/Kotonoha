@@ -838,6 +838,10 @@ void Launcher::drawAdvanced() {
   ImGui::Checkbox("Enable forced subtitles", &draft.enableForcedSubtitles);
   ImGui::TextWrapped(
       "Load .ass files from \"forced_subtitles\" folder for each node");
+#if KOTONOHA_HAS_DISCORD_RPC
+  ImGuiTheme::sectionHeader("Integrations");
+  ImGui::Checkbox("Discord Rich Presence", &draft.discordRichPresence);
+#endif
   ImGui::Separator();
   int priority = static_cast<int>(draft.logPriority) - SDL_LOG_PRIORITY_TRACE;
   if (ImGui::Combo("Log level", &priority, Priorities, 7))

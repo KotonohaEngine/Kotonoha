@@ -1,9 +1,11 @@
 """Fast offline tests; safe to run without building or launching the game."""
 
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 import unittest
 
 import lab_core as lab
@@ -25,7 +27,7 @@ class LabSafetyTests(unittest.TestCase):
         case["failures"] = ["renderer_start_not_confirmed"]
         self.assertIn("renderer_start_not_confirmed", lab_cli.format_case_progress(case, 3, 32))
     def test_rejects_path_traversal_and_unknown_run(self):
-        for bad in ("../run-123456789abc", "run-../../", "run-1234", "run-123456789abc/.."): 
+        for bad in ("../run-123456789abc", "run-../../", "run-1234", "run-123456789abc/.."):
             with self.subTest(bad=bad), self.assertRaises(lab.LabError):
                 lab.run_folder(bad)
 
@@ -81,20 +83,32 @@ class LabSafetyTests(unittest.TestCase):
 
     def test_mcp_stdio_handshake_over_actual_process(self):
         server = Path(__file__).parent / "lab_mcp.py"
-        proc = subprocess.Popen([sys.executable, str(server)],
-                                stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                stderr=subprocess.PIPE, text=True, encoding="utf-8")
-        messages = [
-            {"jsonrpc": "2.0", "id": 1, "method": "initialize",
-             "params": {"protocolVersion": "2025-11-25", "capabilities": {},
-                        "clientInfo": {"name": "lab-unit-test", "version": "1"}}},
-            {"jsonrpc": "2.0", "method": "notifications/initialized"},
-            {"jsonrpc": "2.0", "id": 2, "method": "tools/list"},
-            {"jsonrpc": "2.0", "id": 3, "method": "tools/call",
-             "params": {"name": "lab_preflight", "arguments": {}}},
-        ]
-        payload = "\n".join(json.dumps(m) for m in messages) + "\n"
-        stdout, stderr = proc.communicate(payload, timeout=15)
+        with tempfile.TemporaryDirectory(prefix="kotonoha-qa-lab-test-") as tmp:
+            root = Path(tmp)
+            exe_dir = root / "bin"
+            fixture_dir = root / "fixtures"
+            (fixture_dir / "Script").mkdir(parents=True, exist_ok=True)
+            exe_dir.mkdir(parents=True, exist_ok=True)
+            for name in ("SchoolDays.exe", "SDL3.dll", "SDL3_ttf.dll"):
+                (exe_dir / name).write_bytes(b"stub")
+            env = os.environ.copy()
+            env["KOTONOHA_QA_LAB_EXE"] = str(exe_dir / "SchoolDays.exe")
+            env["KOTONOHA_QA_LAB_FIXTURE_DIR"] = str(fixture_dir)
+            proc = subprocess.Popen([sys.executable, str(server)],
+                                    stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                    stderr=subprocess.PIPE, text=True,
+                                    encoding="utf-8", env=env)
+            messages = [
+                {"jsonrpc": "2.0", "id": 1, "method": "initialize",
+                 "params": {"protocolVersion": "2025-11-25", "capabilities": {},
+                            "clientInfo": {"name": "lab-unit-test", "version": "1"}}},
+                {"jsonrpc": "2.0", "method": "notifications/initialized"},
+                {"jsonrpc": "2.0", "id": 2, "method": "tools/list"},
+                {"jsonrpc": "2.0", "id": 3, "method": "tools/call",
+                 "params": {"name": "lab_preflight", "arguments": {}}},
+            ]
+            payload = "\n".join(json.dumps(m) for m in messages) + "\n"
+            stdout, stderr = proc.communicate(payload, timeout=15)
         self.assertEqual(proc.returncode, 0, stderr)
         replies = [json.loads(line) for line in stdout.splitlines()]
         self.assertEqual([msg["id"] for msg in replies], [1, 2, 3])

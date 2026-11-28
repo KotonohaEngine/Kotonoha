@@ -34,12 +34,7 @@ from `KOTONOHA_NATIVE_DIR`, the Visual Studio output
 `buildsystems/visualstudio/out/x64/Release/`, or a CMake build output.
 No native library is committed to the repository.
 
-`KotonohaLauncherRunDll` is the Windows equivalent of a fork: the game starts
-in a `rundll32.exe` host on its own main thread (SDL requirement). The manager
-receives the process PID, captures stdout/stderr into the detail pane, keeps the
-game card green while the process is alive and shows a transient notification
-when it exits. Per-game paths (overlay, translation, subtitle style, documents,
-route, scripts) use native file/folder pickers.
+`KotonohaLauncherSpawnGame` launches the game inside the detached `KotonohaGameHost` helper process on its own main thread (SDL requirement) across Windows, Linux, and macOS. The manager receives the process PID, captures stdout/stderr into the detail pane, keeps the game card green while the process is alive and shows a transient notification when it exits. Per-game paths (overlay, translation, subtitle style, documents, route, scripts) use native file/folder pickers.
 
 ## Build and run
 

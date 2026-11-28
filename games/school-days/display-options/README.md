@@ -9,4 +9,4 @@ The Windows-only custom Display Options page requires **user-authored, external 
 - General/Sound continue using their original game's CMAPs. Do not change `Packs/System.GPK`.
 - Build the SchoolDays Windows target again to stage `display-options/` beside the executable (`SchoolDaysOptionAssets` CMake target). If you explicitly select `--asset-overlay`, supply these files in that overlay instead.
 
-See the [original investigation](../docs/DISPLAY_OPTIONS_USER_ART_2026-11-05.md) and [integration evidence](../docs/PR_PARITY_CONSOLIDATION_2026-11-05.md).
+See the [original investigation](../docs/configuration/DISPLAY_OPTIONS_USER_ART_2026-11-05.md) and [configuration metadata](../docs/configuration/display-options/README.md).

@@ -138,6 +138,7 @@ EngineSettings EngineSettings::load(const std::string &path,
   read(root.get(), "vsync", result.vsync);
   read(root.get(), "swapControllerAB", result.swapControllerAB);
   read(root.get(), "enableForcedSubtitles", result.enableForcedSubtitles);
+  read(root.get(), "discordRichPresence", result.discordRichPresence);
   read(root.get(), "masterVolume", result.masterVolume);
   read(root.get(), "masterMuted", result.masterMuted);
   read(root.get(), "debugUIScale", result.debugUIScale);
@@ -216,13 +217,7 @@ EngineSettings EngineSettings::load(const std::string &path,
 }
 
 std::string EngineSettings::defaultPath(const std::string &identify) {
-#if defined(_WIN32) && !defined(__ANDROID__)
-  // Keep the legacy Windows L4 writable settings location. School Days
-  // overrides it explicitly with resourceDirectory()/settings.json.
   return (preferredDocumentsDirectory(identify) / "settings.json").string();
-#else
-  return (documentsDirectory(identify) / "settings.json").string();
-#endif
 }
 
 std::string EngineSettings::resolvedOverlayPath() const {
@@ -266,6 +261,7 @@ void EngineSettings::save(const std::string &path) const {
   boolean("vsync", vsync);
   boolean("swapControllerAB", swapControllerAB);
   boolean("enableForcedSubtitles", enableForcedSubtitles);
+  boolean("discordRichPresence", discordRichPresence);
   json_object_object_add(root.get(), "masterVolume",
                          json_object_new_double(masterVolume));
   boolean("masterMuted", masterMuted);

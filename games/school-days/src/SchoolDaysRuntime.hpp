@@ -500,6 +500,9 @@ public:
     return {"1575710571171684434", {}, "School Days HQ"};
   }
   std::string_view presenceDetails() const override;
+  // Fork-owned branded icon; Engine remains the only caller of
+  // SDL_SetWindowIcon (see Kotonoha::Runtime::windowIcon).
+  Kotonoha::WindowIcon windowIcon() const override;
   void shutdown();
   // SDL close/quit requests are routed through the retail EXIT confirmation.
   // Returns true when the native request was consumed by School Days.

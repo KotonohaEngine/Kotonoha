@@ -1,68 +1,62 @@
-# Gerador privado de GPKs L×H por idioma
+# Private per-locale L×H GPK builder
 
-O script **build_lxh_locale_gpks.py** converte os sete ORS estendidos do
-LxH.GPK integrado, usando os sidecars L×H com 273 entradas.
-Ele preserva falante, cronologia, todos os comandos e seus ticks; substitui
-apenas o conteúdo textual de PrintText a partir do evento PlayMovie L×H.
-Os ordinais seguem a ordenação do parser nativo: todos os comandos por
-startTick, mantendo a ordem original para eventos no mesmo tick.
+**English (US)** | [Português (Brasil)](README_LXH_LOCALE_GPK.pt-BR.md)
 
-O LxH.GPK contém também o prefixo HQ. Para EN, esse prefixo vem
-**exclusivamente do Packs/Script.GPK original**, identificado por SHA-256
-E82DC824449381B9A132AA092740C4169EB3D77A820D969046B74CA1D9DF4ADF.
-O gerador rejeita Script - english.GPK de translations.
-Para PT-BR, o prefixo precisa vir do Script - Brazilian.GPK com 1859 entradas
-e as sete cenas compatíveis. A integração não deve exibir falas HQ inglesas
-quando PT-BR está selecionado.
+The **build_lxh_locale_gpks.py** script converts the seven extended ORS scripts
+from the integrated LxH.GPK using the 273-entry L×H sidecar JSONs. It preserves
+speakers, timeline order, commands, and ticks, replacing only PrintText textual
+content starting at the L×H PlayMovie event. Ordinals follow the native parser's
+ordering: all commands sorted by startTick, preserving original order on ties.
 
-Exemplo de execução a partir da raiz do repositório:
+LxH.GPK also includes the HQ prefix. For EN, that prefix comes **exclusively
+from the original Packs/Script.GPK**, identified by SHA-256
+E82DC824449381B9A132AA092740C4169EB3D77A820D969046B74CA1D9DF4ADF. The builder
+rejects Script - english.GPK from translations. For PT-BR, the prefix must come
+from the 1859-entry Script - Brazilian.GPK with compatible seven scenes so HQ
+lines never fall back to English when PT-BR is selected.
+
+Example invocation from the repository root:
 
     python games/school-days/tools/build_lxh_locale_gpks.py --lxh-gpk "build/school-days-dev-control4/games/school-days/Release/Packs/LxH.GPK" --sidecars "build/school-days-dev-control4/games/school-days/Release/translations" --base-gpk "en=build/school-days-dev-control4/games/school-days/Release/Packs/Script.GPK" --base-gpk "pt-BR=build/school-days-dev-control4/games/school-days/Release/translations/Script - Brazilian.GPK" --locales en,pt-BR
 
-O conversor apenas lê as fontes (em memória), sem extrair ou alterar nenhum
-pack retail. Todos os arquivos novos ficam sob
-tools/qa-lab/state/lxh-locales/run-ID/, com nomes en-lxh.GPK,
-pt-BR-lxh.GPK e, se houver HQ espanhol compatível, es-lxh.GPK.
-Cada GPK tem somente sete ORS, sem PNG, WMV ou OGG. O manifesto privado
-registra SHA-256, tamanho, total de falas e status private-not-installed.
-O CLI não permite selecionar um diretório de saída fora de QA state nem
-sobrescrever um pack existente. Nenhum arquivo da Release ou save é escrito.
+The converter reads sources in memory only without extracting or modifying any
+retail pack. Output files are written strictly under
+tools/qa-lab/state/lxh-locales/run-ID/ as en-lxh.GPK, pt-BR-lxh.GPK, and (when a
+compatible Spanish HQ base exists) es-lxh.GPK. Each GPK contains only the seven
+ORS scripts without PNG, WMV, or OGG assets. The private manifest records
+SHA-256, byte size, line count, and status private-not-installed. The CLI
+refuses output paths outside QA state and never overwrites existing packs,
+Release files, or saves.
 
-ES: o es-lxh.json original contém sete créditos Juan Ochoa; só os campos
-de sentinela correspondentes são normalizados para U+200B na saída GPK,
-sem qualquer modificação no JSON. Um es-lxh.GPK legítimo exige um Script.GPK
-base em espanhol com HQ nas sete cenas e formato ORS compatível, passando
---base-gpk es=CAMINHO ou --base-overlay es=PASTA. Esse GPK base não foi
-encontrado na Release examinada; gerar apenas o sufixo espanhol com HQ
-em inglês seria incorreto.
+ES: the original es-lxh.json contains seven Juan Ochoa credit lines; only the
+corresponding sentinel fields are normalized to U+200B in the generated GPK
+without modifying the JSON. Building a valid es-lxh.GPK requires a Spanish base
+Script.GPK covering the seven HQ scenes in compatible ORS format via
+--base-gpk es=PATH or --base-overlay es=DIR.
 
-ZH-CN: o Script - chinese.GPK original tem GB18030, eventos em ordem
-diferente e ORS incompatível; NUNCA o monte diretamente. A ferramenta
-build_chinese_compatible_gpk.py reconstrói um Script.GPK compatível usando
-somente comandos, mídia e ticks do retail autenticado (Packs/Script.GPK),
-diálogos completos de zh-CN.json e a linha adicional conferida no patch
-chinês original. Falha se faltar qualquer texto, opção ou validação estrutural.
-O resultado Script - chinese-compatible.GPK fica apenas em
-tools/qa-lab/state/chinese-compatible/run-ID/, sem instalação automática:
+ZH-CN: the original Script - chinese.GPK uses GB18030, reordered events, and an
+incompatible ORS layout; NEVER mount it directly. Use
+build_chinese_compatible_gpk.py to rebuild a compatible Script.GPK using
+authenticated retail commands, media, and ticks (Packs/Script.GPK) combined with
+zh-CN.json dialogues. Output Script - chinese-compatible.GPK stays under
+tools/qa-lab/state/chinese-compatible/run-ID/ without automatic installation:
 
     python -B games/school-days/tools/build_chinese_compatible_gpk.py --retail-gpk "Packs/Script.GPK" --chinese-gpk "Script - chinese.GPK" --zh-json "zh-CN.json" --ktrf "school-days-hq.ktnroute" --build
 
-O comando acima é ilustrativo e exige caminhos privados existentes; não é
-executado nos testes automatizados. Para os sete ORS LxH chineses, use
+For the seven Chinese L×H ORS scripts, pass
 build_lxh_locale_gpks.py --locales zh-CN --base-gpk
-zh-CN="Script - chinese-compatible.GPK" com sidecars completos. A montagem
-nativa requer AMBOS os GPKs certificados e bloqueia qualquer mistura com
-a tradução bruta ou fallback inglês.
+zh-CN="Script - chinese-compatible.GPK" with complete sidecars. Native mounting
+requires BOTH certified GPKs and blocks mixing with raw translation packs or
+English fallbacks.
 
-RUSSO: o par Script - Russian.GPK + ru-lxh.GPK é obrigatório para
-a montagem LxH. A única exceção estrutural é uma legenda Taisuke extra
-sobre PlayVoice em 03-KB-D10 com ticks 403-577; todo comando e tempo retail
-restante continua validado. Sem LxH, apenas o perfil explicitamente
-RETAIL_ONLY aceita o Script.GPK russo isolado.
+RU: the Script - Russian.GPK + ru-lxh.GPK pair is mandatory for L×H mounting.
+The only structural exception is one extra Taisuke subtitle over PlayVoice in
+03-KB-D10 at ticks 403-577; all remaining retail commands and timings are
+validated. Without L×H, only the explicit RETAIL_ONLY profile accepts
+Script - Russian.GPK standalone.
 
-Testes com ORS e GPKs sintéticos, sem modificar assets licenciados:
+Synthetic ORS/GPK unit tests (no licensed assets modified):
 
     python -m unittest discover -s games/school-days/tools -p test_build_lxh_locale_gpks.py -v
 
-Esses testes não substituem testes funcionais do jogo. A auditoria read-only
-contra o LxH.GPK privado também verificou as 273 chaves de evento exatas.
+These unit tests do not replace functional game testing.

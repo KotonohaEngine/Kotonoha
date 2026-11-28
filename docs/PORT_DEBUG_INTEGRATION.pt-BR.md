@@ -1,5 +1,7 @@
 # Padrão de debug, tradução e dublagem dos ports
 
+[English (US)](PORT_DEBUG_INTEGRATION.md) | **Português (Brasil)**
+
 Todos os jogos devem utilizar o **mesmo inspetor de assets, editor de tradução
 e applet de dublagem** do Kotonoha. O código específico dos motores deve
 ficar apenas nos adaptadores `Runtime` e `AssetProvider`.
@@ -24,15 +26,26 @@ ficar apenas nos adaptadores `Runtime` e `AssetProvider`.
   próprios. F7 apresenta as rotas e falas. A dublagem inclui uma busca
   opcional por arquivos de áudio do provider.
 
-## Cobertura dos 15 jogos
+## Cobertura das 16 aplicações
 
-Amagami; DDLC; Example (VNManager); Katawa Shoujo (runtime Ren'Py
-compartilhado); Kirikiri; LucaSystem; MEO; N2System (nativo ou
-Ponscripter); Pure Mail; Ponscripter; RealLive; School Days;
-Snow Radish Vacation; Summer Radish Vacation; Zero no Tsukaima.
-
-O mapeamento exato de cada aplicação e motor está no documento em inglês
-`docs/PORT_DEBUG_INTEGRATION.md`.
+| Jogo | Runtime Nativo | Observação |
+| --- | --- | --- |
+| Amagami | AmagamiRuntime | Disco PS2 / CPK Vita e IDs virtuais indexados de voz/música/SE |
+| Artemis | ArtemisRuntime | Nodos de script PFS/AST, rotas de tradução e vozes |
+| DDLC | Ddlc::GameRuntime | Labels Ren'Py, textos e canais ativos do mixer |
+| Example | Fallback VNManager | Sem catálogo nativo próprio |
+| Katawa Shoujo | Ddlc::GameRuntime | Compartilha o runtime Ren'Py com o DDLC |
+| Kirikiri | KirikiriRuntime | Scripts KAG/SCN, cenas visuais e callbacks de voz |
+| LucaSystem | LucaSystemRuntime | Cenas PAK e depurador por instrução |
+| Miss Each Other (MEO) | SummerRuntime | Cenas e scripts XML do MEO |
+| N2System | N2Runtime | Capítulos NsScript nativos ou delegação Ponscripter |
+| Pure Mail | PmailRuntime | Índice PAK de scripts e strings originais da VM |
+| Ponscripter | PonscripterRuntime | Integração nativa com a VM PONscripter |
+| RealLive | RealLiveRuntime | Integração de cenários e vozes |
+| School Days | SchoolDaysRuntime | Integração visual, rotas KTRF e cenas de áudio |
+| Snow Radish Vacation | SnowRuntime | Rotas de objetos de script, vozes e escolhas |
+| Summer Radish Vacation | SummerRuntime | Integração de scripts/cenas e tradução |
+| Zero no Tsukaima | ZeroRuntime | Cenas de script em disco, IDs de voz e escolhas |
 
 ## Auditoria automatizada
 

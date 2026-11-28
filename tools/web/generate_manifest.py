@@ -8,6 +8,7 @@ Usage:
 [pasta] is the directory to index recursively, without implicit subfolder
 selection. [arquivo] is the exact output file path (absolute or relative to
 the current working directory). Asset paths in the JSON are relative to [pasta].
+Executables, libraries and Save/SAVEDATA folders are deliberately excluded.
 """
 from __future__ import annotations
 
@@ -20,6 +21,11 @@ from pathlib import Path
 EXCLUDED_FILES = {".gitignore", "README.txt", "manifest.json",
                   "manifest.json.tmp", "preload.json"}
 EXCLUDED_DIRECTORIES = {".git", ".svn", "__pycache__"}
+# Executables, libraries and save data are never HTTP game assets. Indexing
+# them inflates manifest.json (retail EXEs can dominate the byte count) and
+# puts personal saves into a web cache, which the storage policy forbids.
+EXCLUDED_SUFFIXES = {".exe", ".dll", ".sav"}
+EXCLUDED_SAVE_DIRECTORIES = {"save", "savedata"}
 
 
 def generate_manifest(directory: Path, filename: Path) -> Path:
@@ -38,12 +44,14 @@ def generate_manifest(directory: Path, filename: Path) -> Path:
         subfolders[:] = sorted(
             name for name in subfolders
             if name not in EXCLUDED_DIRECTORIES and
+            name.lower() not in EXCLUDED_SAVE_DIRECTORIES and
             not (Path(folder) / name).is_symlink()
         )
         for name in sorted(filenames):
             file = Path(folder) / name
-            if (name in EXCLUDED_FILES or file == output or file == temporary
-                    or file.is_symlink() or not file.is_file()):
+            if (name in EXCLUDED_FILES or file.suffix.lower() in EXCLUDED_SUFFIXES
+                    or file == output or file == temporary or file.is_symlink()
+                    or not file.is_file()):
                 continue
             entries.append({
                 "path": file.relative_to(assets).as_posix(),

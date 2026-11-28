@@ -411,11 +411,13 @@ void testSyntheticBoot() {
         std::string(pngChoice.begin(), pngChoice.end())}});
   writeBin(dir / "root.pfs", bytes);
 
-  auto assets = std::make_shared<Artemis::ArtemisAssets>(dir.string());
-  require(assets->archiveCount() == 1,
-          "expected 1 synthetic PFS archive, got " +
-              std::to_string(assets->archiveCount()));
-  requireRuntimeBoot(assets, dir, 2);
+  {
+    auto assets = std::make_shared<Artemis::ArtemisAssets>(dir.string());
+    require(assets->archiveCount() == 1,
+            "expected 1 synthetic PFS archive, got " +
+                std::to_string(assets->archiveCount()));
+    requireRuntimeBoot(assets, dir, 2);
+  }
   std::cout << "[ArtemisBootTest] Synthetic boot flow passed.\n";
   std::filesystem::remove_all(dir);
 }

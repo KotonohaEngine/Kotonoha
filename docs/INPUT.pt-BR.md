@@ -2,7 +2,7 @@
 
 [English (US)](INPUT.md) | **Português (Brasil)**
 
-O Kotonoha oferece um pipeline unificado de entrada multi-dispositivo em todos os 15 ports de jogos, no launcher desktop, no `KotonohaLauncher` unificado e no overlay de debug Dear ImGui. Todos os ports suportam **Mouse**, **Touch**, **Teclado** e **Controle (Gamepad)** simultaneamente com suporte a hotplug.
+O Kotonoha oferece um pipeline unificado de entrada multi-dispositivo em todas as 16 aplicações de jogos (15 ports e Example), no launcher desktop, no `KotonohaLauncher` unificado e no overlay de debug Dear ImGui. Todos os ports suportam **Mouse**, **Touch**, **Teclado** e **Controle (Gamepad)** simultaneamente com suporte a hotplug.
 
 ---
 
@@ -41,13 +41,14 @@ Toda a normalização de entrada vive em `lib/`:
 
 ## 3. Matriz de Suporte dos Ports e Launcher
 
-Todos os 15 ports de jogos e o launcher unificado passam por `Engine` / `Launcher` e suportam as quatro modalidades de entrada:
+Todas as 16 aplicações de jogos e o launcher unificado passam por `Engine` / `Launcher` e suportam as quatro modalidades de entrada:
 
 | Alvo | Mouse | Touch | Teclado | Controle | Observações |
 |---|---|---|---|---|---|
 | `KotonohaLauncher` (Desktop & Unificado) | Sim | Sim (`TouchPointer`) | Sim (`ImGuiConfigFlags_NavEnableKeyboard`) | Sim (`SDL_INIT_GAMEPAD`, `GamepadManager`, `ImGuiConfigFlags_NavEnableGamepad`) | Hotplug completo + navegação ImGui por controle |
 | `example` (`DemoGame`) | Sim | Sim | Sim | Sim | Usa `MapControllerEvent` + componentes compartilhados de VN |
 | `amagami` (`AmagamiRuntime`) | Sim | Sim | Sim | Sim | `VitaInput` nativo + `MapControllerEvent` + navegação de backlog/mapa |
+| `artemis` (`ArtemisRuntime`) | Sim | Sim | Sim | Sim | `MapControllerEvent` + navegação de título, escolhas, backlog, save/load e config |
 | `zero-no-tsukaima` (`ZeroRuntime`) | Sim | Sim | Sim | Sim | `MapControllerEvent` + suporte em frontend/textbox/backlog |
 | `snow-radish-vacation` (`SnowRuntime`) | Sim | Sim | Sim | Sim | `MapControllerEvent` + cenas customizadas e backlog |
 | `summer-radish-vacation` (`SummerRuntime`) | Sim | Sim | Sim | Sim | `MapControllerEvent` para Summer, LostM, Imouto e MEO |

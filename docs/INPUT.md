@@ -2,7 +2,7 @@
 
 **English (US)** | [Português (Brasil)](INPUT.pt-BR.md)
 
-Kotonoha provides a unified cross-device input pipeline across all 15 game ports, the desktop launcher, the unified `KotonohaLauncher`, and the Dear ImGui debug overlay. Every port supports **Mouse**, **Touch**, **Keyboard**, and **Gamepad** simultaneously with hotplug support.
+Kotonoha provides a unified cross-device input pipeline across all 16 game applications (15 game ports and Example), the desktop launcher, the unified `KotonohaLauncher`, and the Dear ImGui debug overlay. Every port supports **Mouse**, **Touch**, **Keyboard**, and **Gamepad** simultaneously with hotplug support.
 
 ---
 
@@ -41,13 +41,14 @@ All input normalization lives in `lib/`:
 
 ## 3. Port & Launcher Support Matrix
 
-All 15 game ports and the unified launcher run through `Engine` / `Launcher` and support all four input modalities:
+All 16 game applications and the unified launcher run through `Engine` / `Launcher` and support all four input modalities:
 
 | Target | Mouse | Touch | Keyboard | Gamepad | Notes |
 |---|---|---|---|---|---|
 | `KotonohaLauncher` (Desktop & Unified) | Yes | Yes (`TouchPointer`) | Yes (`ImGuiConfigFlags_NavEnableKeyboard`) | Yes (`SDL_INIT_GAMEPAD`, `GamepadManager`, `ImGuiConfigFlags_NavEnableGamepad`) | Full hotplug + ImGui gamepad navigation |
 | `example` (`DemoGame`) | Yes | Yes | Yes | Yes | Uses `MapControllerEvent` + shared VN components |
 | `amagami` (`AmagamiRuntime`) | Yes | Yes | Yes | Yes | Native `VitaInput` + `MapControllerEvent` + backlog/map navigation |
+| `artemis` (`ArtemisRuntime`) | Yes | Yes | Yes | Yes | `MapControllerEvent` + title, choices, backlog, save/load & config navigation |
 | `zero-no-tsukaima` (`ZeroRuntime`) | Yes | Yes | Yes | Yes | `MapControllerEvent` + frontend/textbox/backlog support |
 | `snow-radish-vacation` (`SnowRuntime`) | Yes | Yes | Yes | Yes | `MapControllerEvent` + custom scenes & backlog |
 | `summer-radish-vacation` (`SummerRuntime`) | Yes | Yes | Yes | Yes | `MapControllerEvent` for Summer, LostM, Imouto, and MEO |

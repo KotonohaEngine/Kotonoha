@@ -21,7 +21,7 @@ add_executable(KotonohaMCPCommandLineTests MCPCommandLineTests.cpp)
 target_link_libraries(KotonohaMCPCommandLineTests PRIVATE KotonohaEngine)
 add_test(NAME Kotonoha.MCPCommandLine COMMAND KotonohaMCPCommandLineTests)
 
-if(NOT KOTONOHA_DISTRIBUTION_BUILD)
+if(NOT KOTONOHA_DISTRIBUTION_BUILD AND KOTONOHA_ENABLE_MCP)
 add_executable(KotonohaMCPTransportTests MCPTransportTests.cpp)
 target_link_libraries(KotonohaMCPTransportTests PRIVATE KotonohaEngine)
 if(WIN32)
@@ -271,6 +271,12 @@ add_executable(KotonohaGameTitleTests GameTitleTests.cpp)
 target_link_libraries(KotonohaGameTitleTests PRIVATE KotonohaEngine)
 add_test(NAME Kotonoha.GameTitle COMMAND KotonohaGameTitleTests)
 set_tests_properties(Kotonoha.GameTitle PROPERTIES
+    ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy")
+
+add_executable(KotonohaWindowIconTests WindowIconTests.cpp)
+target_link_libraries(KotonohaWindowIconTests PRIVATE KotonohaEngine)
+add_test(NAME Kotonoha.WindowIcon COMMAND KotonohaWindowIconTests)
+set_tests_properties(Kotonoha.WindowIcon PROPERTIES
     ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy")
 
 # The Windows loader does not search the engine DLL output directory when CTest

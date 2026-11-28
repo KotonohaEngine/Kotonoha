@@ -21,18 +21,20 @@
 
 #if defined(_WIN32)
 #include <windows.h>
-#elif !defined(__ANDROID__) && !defined(__EMSCRIPTEN__)
+#else
+#include <unistd.h>
+#if !defined(__ANDROID__) && !defined(__EMSCRIPTEN__)
 #include <csignal>
 #include <fcntl.h>
 #include <spawn.h>
 #include <sys/types.h>
 #include <sys/wait.h>
-#include <unistd.h>
 #if defined(__APPLE__)
 #include <dlfcn.h>
 #include <mach-o/dyld.h>
 #endif
 extern "C" char **environ;
+#endif
 #endif
 
 #include <algorithm>

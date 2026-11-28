@@ -42,5 +42,6 @@ std::vector<CpkEntry> cpk_read_entries(const std::string& path, uint64_t start =
 std::string cpk_decompress_crilayla(const std::string& data);
 // Reads and, if needed, decompresses one entry. Returns false if `key` is not in `index`.
 bool cpk_read(const std::string& cpk_path, const CpkIndex& index, const std::string& key, std::string& out);
+void cpk_close_cached(const std::string& cpk_path = {});
 
 }  // namespace Amagami::Vita

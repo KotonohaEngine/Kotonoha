@@ -245,7 +245,7 @@ void CheckLongText(const fs::path &root, Model::Variant variant) {
 
   // Leaving a window must clear a highlighted navigation/Close CHIP. The
   // runtime forwards SDL window-leave/focus-lost to this same model state.
-  const auto &close = Model::LayoutFor(Model::Orientation::Horizon,
+  const auto close = Model::LayoutFor(Model::Orientation::Horizon,
                                       variant).controls[4].bounds;
   Check(multilingualModel.SetSelectionFromPointer(close.x, close.y) &&
             multilingualModel.Selection() == 4,

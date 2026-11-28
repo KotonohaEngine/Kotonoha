@@ -324,7 +324,8 @@ private:
 bool desktopPresenceAvailable() noexcept { return true; }
 
 std::unique_ptr<PresenceTransport> discordDesktop(std::string id,
-                                                   std::string image) {
+                                                   std::string image,
+                                                   std::string) {
   return std::make_unique<DiscordSocket>(std::move(id), std::move(image));
 }
 

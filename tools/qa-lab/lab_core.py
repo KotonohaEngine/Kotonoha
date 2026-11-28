@@ -26,11 +26,17 @@ import uuid
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 STATE = HERE / "state"
-BUILD = REPO / "build" / "school-days-l4-two-dll-staticmd"
-SOURCE_EXE = BUILD / "games" / "school-days" / "Release" / "SchoolDays.exe"
-FIXTURE = BUILD / "games" / "school-days" / "tests" / "fixtures"
+BUILD = Path(os.environ.get("KOTONOHA_QA_LAB_BUILD_DIR",
+                            str(REPO / "build" / "school-days-l4-two-dll-staticmd")))
+SOURCE_EXE = (Path(os.environ["KOTONOHA_QA_LAB_EXE"])
+              if "KOTONOHA_QA_LAB_EXE" in os.environ
+              else BUILD / "games" / "school-days" / "Release" / "SchoolDays.exe")
+FIXTURE = (Path(os.environ["KOTONOHA_QA_LAB_FIXTURE_DIR"])
+           if "KOTONOHA_QA_LAB_FIXTURE_DIR" in os.environ
+           else BUILD / "games" / "school-days" / "tests" / "fixtures")
 ROUTE = REPO / "games" / "school-days" / "game-assets" / "school-days-hq.ktnroute"
 RUNTIME_FILES = ("SchoolDays.exe", "SDL3.dll", "SDL3_ttf.dll")
+OPTIONAL_RUNTIME_FILES = ("KotonohaEngine.dll", "Imgui.dll")
 MAX_CASES = 256
 TIMEOUT_MIN = 5
 TIMEOUT_MAX = 120
@@ -99,7 +105,9 @@ def stage_runtime(run_id: str) -> Path:
     stage = inside_state(run_folder(run_id) / "staged-runtime")
     stage.mkdir(parents=True, exist_ok=True)
     # Stage/reuse the exact binary and DLL bytes inside our own directory.
-    for filename in RUNTIME_FILES:
+    for filename in RUNTIME_FILES + tuple(
+            name for name in OPTIONAL_RUNTIME_FILES
+            if (SOURCE_EXE.parent / name).is_file()):
         source = SOURCE_EXE.parent / filename
         target = inside_state(stage / filename)
         source_hash = hashlib.sha256(source.read_bytes()).digest()

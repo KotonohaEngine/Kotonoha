@@ -1225,6 +1225,7 @@ std::string UnifiedLauncher::selectedSaveDirectory() const {
 }
 
 void UnifiedLauncher::drawGameOptions() {
+  Kotonoha::ImGuiTheme::syncModuleContext();
   ImGui::TextUnformatted("Game Library Folder or Individual Game (Folder / ISO "
                          "/ PS2 BIN):");
 

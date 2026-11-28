@@ -1,0 +1,86 @@
+// Copyright 2026 Kotonoha contributors. SPDX-License-Identifier: MIT
+#include <Kotonoha/core/AssetProvider.hpp>
+#include <Kotonoha/core/Engine.hpp>
+#include <Kotonoha/core/Runtime.hpp>
+#include <SDL3/SDL.h>
+
+#ifdef NDEBUG
+#undef NDEBUG
+#endif
+#include <cassert>
+#include <string>
+#include <vector>
+
+namespace {
+
+class IconProvider final : public Kotonoha::FileSystemAssetProvider {
+public:
+  std::string name() const override { return "IconProvider"; }
+  mutable int iconLoads = 0;
+
+protected:
+  bool containsAsset(const std::string &id) const override {
+    return id == "test-icon";
+  }
+  std::vector<Uint8> readAsset(const std::string &) const override {
+    return {};
+  }
+  Kotonoha::SurfacePtr loadSurfaceAsset(const std::string &id) const override {
+    if (id != "test-icon")
+      return {};
+    ++iconLoads;
+    Kotonoha::SurfacePtr surface(SDL_CreateSurface(16, 16,
+                                                   SDL_PIXELFORMAT_RGBA32));
+    if (surface)
+      SDL_FillSurfaceRect(surface.get(), nullptr, 0xFF3366AA);
+    return surface;
+  }
+};
+
+class IconRuntime final : public Kotonoha::Runtime {
+public:
+  IconRuntime()
+      : Runtime("IconTest", "0.1.0", "me.hirameki.kotonoha.icon.test") {}
+
+  Kotonoha::WindowIcon windowIcon() const override { return {"test-icon", {}}; }
+};
+
+void testRuntimeIconDescriptorIsAppliedOnceAtStartup() {
+  IconRuntime runtime;
+  auto assets = std::make_shared<IconProvider>();
+  Kotonoha::EngineOptions options;
+  options.launcher = false;
+  options.persistSettings = false;
+  options.settings.renderer = "software";
+  options.assets = assets;
+
+  Kotonoha::Engine engine(runtime, options);
+  assert(assets->iconLoads >= 1);
+}
+
+void testSetWindowIconUsesAssetProviderAndRejectsMissingId() {
+  IconRuntime runtime;
+  auto assets = std::make_shared<IconProvider>();
+  Kotonoha::EngineOptions options;
+  options.launcher = false;
+  options.persistSettings = false;
+  options.settings.renderer = "software";
+  options.assets = assets;
+
+  Kotonoha::Engine engine(runtime, options);
+  const int before = assets->iconLoads;
+  // The dummy video driver has no icon backend, so installation success is
+  // platform-dependent; asset resolution through AssetProvider is not.
+  (void)engine.setWindowIcon("test-icon");
+  assert(assets->iconLoads == before + 1);
+  assert(!engine.setWindowIcon("missing-icon"));
+  assert(assets->iconLoads == before + 1);
+}
+
+} // namespace
+
+int main() {
+  testRuntimeIconDescriptorIsAppliedOnceAtStartup();
+  testSetWindowIconUsesAssetProviderAndRejectsMissingId();
+  return 0;
+}

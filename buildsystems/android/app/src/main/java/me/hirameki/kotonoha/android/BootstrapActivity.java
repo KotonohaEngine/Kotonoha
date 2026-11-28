@@ -75,7 +75,7 @@ public final class BootstrapActivity extends Activity {
                 }
                 runOnUiThread(() -> {
                     if (isFinishing() || isDestroyed()) return;
-                    Class<?> nextActivity = BuildConfig.NATIVE_TARGET.equals("KotonohaLauncher")
+                    Class<?> nextActivity = BuildConfig.IS_LAUNCHER_FLAVOR
                             ? LauncherActivity.class : GameActivity.class;
                     Intent next = new Intent(this, nextActivity);
                     // Preserve local on-device School Days setup arguments when

@@ -1,5 +1,7 @@
 # School Days HQ — offline parity analysis helpers
 
+**English (US)** | [Português (Brasil)](README.pt-BR.md)
+
 This directory retains **offline, read-only analysis tools** for investigating
 the original retail resources. It no longer provides a School Days-specific
 MCP server, custom TCP protocol or process-control bridge.

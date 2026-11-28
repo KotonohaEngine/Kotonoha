@@ -1,6 +1,17 @@
+set(_ddlc_test_env "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy")
+if(WIN32 AND KOTONOHA_RENPY_PYTHON_STDLIB)
+    get_filename_component(_ddlc_python_home
+        "${KOTONOHA_RENPY_PYTHON_STDLIB}" DIRECTORY)
+    list(APPEND _ddlc_test_env "PYTHONHOME=${_ddlc_python_home}")
+endif()
+
 add_executable(DdlcPythonTest DdlcPythonTest.cpp)
 target_link_libraries(DdlcPythonTest PRIVATE kotonoha_vm_renpy DdlcFormats)
-add_test(NAME DokiDoki.Python COMMAND DdlcPythonTest)
+if(NOT KOTONOHA_USE_PYTHON_STUBS)
+    add_test(NAME DokiDoki.Python COMMAND DdlcPythonTest)
+    set_tests_properties(DokiDoki.Python PROPERTIES
+        ENVIRONMENT "${_ddlc_test_env}")
+endif()
 
 if(APPLE AND CMAKE_SYSTEM_NAME STREQUAL "Darwin" AND KOTONOHA_BUILD_MACOS_BUNDLES)
     # Collect every directory that holds a shared library the test executable
@@ -42,14 +53,20 @@ add_test(NAME DokiDoki.Assets COMMAND DdlcAssetsTest)
 # DDLC/Katawa data, so CI catches regressions in both games.
 add_executable(DdlcSyntheticFlowTest DdlcSyntheticFlowTest.cpp)
 target_link_libraries(DdlcSyntheticFlowTest PRIVATE doki_doki_literature_club)
-add_test(NAME DokiDoki.SyntheticFlow COMMAND DdlcSyntheticFlowTest)
-set_tests_properties(DokiDoki.SyntheticFlow PROPERTIES TIMEOUT 45)
+if(NOT KOTONOHA_USE_PYTHON_STUBS)
+    add_test(NAME DokiDoki.SyntheticFlow COMMAND DdlcSyntheticFlowTest)
+    set_tests_properties(DokiDoki.SyntheticFlow PROPERTIES
+        TIMEOUT 45 ENVIRONMENT "${_ddlc_test_env}")
+endif()
 
 # Synthetic renpy.movie_cutscene script: no retail video assets are required.
 add_executable(DdlcMovieCutsceneTest DdlcMovieCutsceneTest.cpp)
 target_link_libraries(DdlcMovieCutsceneTest PRIVATE doki_doki_literature_club)
-add_test(NAME Ddlc.MovieCutscene COMMAND DdlcMovieCutsceneTest)
-set_tests_properties(Ddlc.MovieCutscene PROPERTIES TIMEOUT 45)
+if(NOT KOTONOHA_USE_PYTHON_STUBS)
+    add_test(NAME Ddlc.MovieCutscene COMMAND DdlcMovieCutsceneTest)
+    set_tests_properties(Ddlc.MovieCutscene PROPERTIES
+        TIMEOUT 45 ENVIRONMENT "${_ddlc_test_env}")
+endif()
 
 set(DDLC_DATA_DIR "" CACHE PATH
     "Doki Doki Literature Club game directory for the retail-data tests")

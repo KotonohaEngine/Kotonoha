@@ -220,6 +220,8 @@ def main() -> int:
         if "submodules" not in file.parts
         and "out" not in file.parts
         and "build" not in file.parts
+        and "vcpkg" not in file.parts
+        and "vcpkg-overlays" not in file.parts
     }
     for helper in ("KotonohaSDL.cmake", "KotonohaImGui.cmake"):
         helper_path = ROOT / "buildsystems" / "cmake" / "dependencies" / helper

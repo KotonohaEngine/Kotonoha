@@ -1,0 +1,83 @@
+# REA compatibility survey — `Z:\data2\Games`
+
+[Português (Brasil)](REA_GAME_COMPATIBILITY.pt-BR.md)
+
+Date: 2026-11-28. This survey uses static reverse engineering only (REA/Ghidra
+inventory, PE resources/imports, archive headers and script/media magic bytes).
+**No retail executable was run and no commercial game data was copied into the
+repository.** Target strings and symbols are treated as untrusted data.
+
+Each target was investigated individually by a subagent. Full per-target reports
+are kept outside the repository at
+`C:\Users\Nero\AppData\Local\Temp\opencode\game-reports\<target>.md`.
+
+## Coverage matrix
+
+Coverage is an estimate of the share of the target's runtime/data formats that
+Kotonoha already supports. It is **not** a claim of story parity or of a
+successful retail boot. Values marked `*` are inventory-based estimates from
+the target tree (file extensions, executables and container names) while the
+per-target REA report is still being finalized; values without `*` come from a
+completed report.
+
+| Target | Identified system | Est. coverage | Main blockers |
+|---|---|---:|---|
+| `AIR` | RealLive (Steam x64, PAK/WebM) | ~60% | RealLive PAK/LZW container, native `AVG_*` saves, FONT/FONTZC + ATRAC/Ogg inside PAKs |
+| `AIR_PT-BR` | Classic RealLive (`RealLive.exe`, `.g00`/`.nwa`/`.ogg`, rlBabel) | ~85–90% | `#SAVE_FORMAT=3` native saves, visual/timing parity, WebM sync; Steam `.PAK` AIR is a separate engine |
+| `Clannad_PT-BR` | RealLive (`REALLIVE.EXE`, `.g00`, `.nwa`/`.ovk`, external `CLANNAD_FV.ICO`) | ~85–90% | External icon now wired centrally; 3,482 G00/38 GAN asset breadth; `#SAVE_FORMAT=3` native saves |
+| `DDLC` | Ren'Py 6.99 / CPython 2.7 (`RPA-3.0`, `.pyo`, `python27.dll`) | ~85–90% | PE `RT_GROUP_ICON` retail icon (now covered centrally); exact runtime pinning; `%APPDATA%/RenPy` and `firstrun` fidelity |
+| `DDLC_PT-BR_Patch` | VNX pt-BR patch (`RPE-1.0` `.rpa`, `.rpx`, `.rpyc`) | ~90% | Language selector for translated `.rpyc`, font fallback for pt-BR accents, read-only `mountOverlay` instead of self-copy |
+| `MEO` | MEO/FILMEngine (`MZP\0` CMP, `.gem`/`.gesl`, `RT_GROUP_ICON` ID 1) | ~65% | Retail `Save*.DAT` codec, `.MAP` hit regions and `FONTDATA.DAT`, x86 plugin/AV parity |
+| `NEKOPARA_VOL0_PT-BR` | Kirikiri2/Z (`XP3`, KAG3 `.ks`/`.scn`, VNX overlay) | ~30% | PackinOne DRM on 1,186/1,187 XP3 entries, compiled `TJS2100` bootstrap, 30 native plugins/TLG6 modes |
+| `NUKITASHI` | Artemis Engine (`pf8` PFS, `iarsys64.dll`, ASF/WMV movies) | ~80% | Real-archive PFS/SHA-1 XOR validation, `BOWG`/`BOWX` save codec, WMV demux |
+| `NUKITASHI 2` | `iarsys64.dll` + `.dat`/`.vdf` archives | ~30%* | Same engine family as part 1 |
+| `PureMail` | Pure Mail DVD (`pmail.exe`, indexed `pack/*.dat`, `pmail.ico`) | ~85–90% | Launcher 311 KB embedded payload, CPU-dependent AVI selection; icon wired centrally |
+| `SayaNoUta_PT-BR` | PONScripter loose overlay (`ponscr.exe`, `.utf`, `.ogg`/`.jpg`, `icon.ico`) | ~85–90% | `.sfl` RIFF SFPL loop cues; save byte fidelity; icon now wired centrally |
+| `SchoolDays` | School Days HQ (29 GPK/PE-overlay, KTRF/ORS, route DLLs) | ~85–90% | Full 55-route/22-ending proof, frame-exact transitions, retail icon import unresolved (REA session contended) |
+| `SHD` | School Days-family loose `Packs/` tree | ~25% boot / ~70% data | Needs a loose-directory mount; 1,824 vs 1,859 script delta; no `LxH.GPK` |
+| `SnowRadishVacation` | Overflow ADV 3.05 (`of_adv3.exe`, XOR-LZSS `.DAT`, `snowrad.ico`) | ~90% data / ~70–75% fidelity | Native `SAVESY`/`SAVEIF` `.SAV` + `MAINSYS.INI`, AUTORUN/embedded installer, GDI fonts; icon now wired centrally |
+| `SteinsGate` | N2System SG (`STEINSGATE.exe`, SG-NPA XOR header, `.nsb`, `.ngs` MPEG-2) | ~85–90% | Retail save container, RT_ICON #1 icon parity, 46 unhandled NSB opcodes |
+| `SummerRadishVacation` | CMP disc 1 (`MZP\0`/XOR CMP, XML scripts, `icon.ico` group 102/103) | ~78% | Native `GLOBAL.DAT`/`LOCAL*.DAT` saves, omake stubs, typography; icon now wired centrally |
+| `SummerRadishVacation2` | CMP/XML SRV2 (`SummerRadish2.exe`, SRV2 XOR CMP, `.ALP` masks) | ~85–90% | Retail-data validation (65 routes, 6,955 voices), native saves, icon branding |
+| `WASM` | 14 Emscripten Kotonoha web builds (not a native game) | n/a | No `preload.json` in any build, so the predictive graph is empty; manifests index EXEs/saves |
+| `[991126-160428]…` | Multi-title pack collection | pending | — |
+
+## Cross-cutting findings
+
+### Window icons
+
+Real games set the window icon in three different ways, all of which are now
+handled centrally by the engine:
+
+- Embedded Win32 icon resources (`LoadIconW`, `RT_GROUP_ICON`/`RT_ICON` groups,
+  e.g. AIR has 256/48/32/16 px variants) — no external `.ico` file.
+- External `.ico` files next to the launcher (Summer Radish `icon.ico`).
+- Embedded `1 ICON` resources compiled into the PE (School Days, generic Kotonoha
+  brand).
+
+`Kotonoha::Runtime::windowIcon()` plus `Kotonoha::Engine::applyWindowIcon()`
+replace per-port `SDL_SetWindowIcon` calls. See [Window icon](WINDOW_ICON.md).
+
+### Web prefetch
+
+The `WASM` folder contains 14 Kotonoha builds with the browser bridge
+(`KotonohaSceneEntered`, `KotonohaAssetCache.prefetchGraph`,
+`KotonohaCppPrefetchActive`) and a `KotonohaPreloadCache.js` identical to the
+repository copy. None ships a `preload.json`, so the `nodes` graph is empty and
+`Prefetch::Scheduler` receives no hints on a first run. Manifests also index
+retail executables and personal saves; `tools/web/generate_manifest.py` now
+excludes `.exe`, `.dll`, `.sav` and `Save/`/`SAVEDATA/` folders so the HTTP
+manifest only describes game assets.
+
+### Shared resources
+
+All new behavior lives in `lib/` (icon API, prefetch) or shared tooling
+(`tools/web/generate_manifest.py`). No game-data binaries and no per-game copies
+of the icon loader were added to the repository.
+
+An architectural gap remains: G00/GAN/OVK/NWA and `MZP\0` CMP codecs are still
+implemented inside `games/reallive/src` and `games/meo/src` instead of
+`modules/formats/<type>/<format>/`. Moving them behind neutral RGBA/PCM
+interfaces would let AIR, AIR_PT-BR, Clannad_PT-BR and MEO share one decoder
+implementation. This is deliberately left as a follow-up because it touches
+CMake, Xcode and Visual Studio source lists.

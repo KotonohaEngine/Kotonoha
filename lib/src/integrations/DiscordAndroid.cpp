@@ -3,6 +3,7 @@
 #define DISCORDPP_IMPLEMENTATION
 #include <discordpp.h>
 #include <android/log.h>
+#include <jni.h>
 
 #include <atomic>
 #include <chrono>
@@ -12,13 +13,22 @@ namespace {
 std::atomic<bool> sdkReady{false};
 }
 
+extern "C" JNIEXPORT void JNICALL
+Java_me_hirameki_kotonoha_android_GameActivity_setKotonohaDiscordReady(
+    JNIEnv *, jclass, jboolean ready) {
+  Kotonoha::Integrations::setAndroidPresenceReady(ready != JNI_FALSE);
+}
+
+namespace Kotonoha::Integrations {
 namespace {
 // SDK callbacks are pumped on this transport's single worker. No account
 // login, voice service, activity join secrets or personal tokens are used.
 class AndroidDiscord final : public PresenceTransport {
 public:
-  AndroidDiscord(std::uint64_t id, std::string image, std::string name)
-      : id_(id), image_(std::move(image)), name_(std::move(name)) {}
+  AndroidDiscord(std::uint64_t id, std::string image, std::string name,
+                 std::string largeText)
+      : id_(id), image_(std::move(image)), name_(std::move(name)),
+        largeText_(std::move(largeText)) {}
   bool connect() override {
     if (!sdkReady.load()) return false;
     client_ = std::make_unique<discordpp::Client>();
@@ -55,6 +65,8 @@ public:
     if (!image_.empty()) {
       discordpp::ActivityAssets assets;
       assets.SetLargeImage(image_);
+      if (!largeText_.empty())
+        assets.SetLargeText(largeText_);
       activity.SetAssets(assets);
     }
     auto result = std::make_shared<std::atomic<int>>(0);
@@ -94,16 +106,21 @@ private:
   std::uint64_t id_;
   std::string image_;
   std::string name_;
+  std::string largeText_;
   std::unique_ptr<discordpp::Client> client_;
 };
-}
+} // namespace
 
 bool androidPresenceAvailable() noexcept { return sdkReady.load(); }
 
-std::unique_ptr<PresenceTransport> discordAndroid(std::string id,
-                                                  std::string image,
-                                                  std::string name) {
-  return std::make_unique<AndroidDiscord>(std::stoull(id), std::move(image),
-                                          std::move(name));
+void setAndroidPresenceReady(bool ready) noexcept {
+  sdkReady.store(ready, std::memory_order_release);
+}
+
+std::unique_ptr<PresenceTransport>
+discordAndroid(std::string id, std::string image, std::string name,
+               std::string largeText) {
+  return std::make_unique<AndroidDiscord>(
+      std::stoull(id), std::move(image), std::move(name), std::move(largeText));
 }
 } // namespace Kotonoha::Integrations

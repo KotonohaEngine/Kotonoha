@@ -21,10 +21,13 @@ Start with the [project README](../README.md), then choose a topic:
 | Unified launcher & bridges | [Launcher architecture](../launcher/README.md) · [Desktop manager](../launcher/desktop/README.md) |
 | Assets and patches | [Overlays and translation](ASSET_OVERLAYS.md) |
 | File locations | [Directory policy](DIRECTORY_POLICY.md) |
-| UI, subtitles, and saved options | [Engine settings](ENGINE_SETTINGS.md) |
+| UI, subtitles, and saved options | [Engine settings](ENGINE_SETTINGS.md) · [Subtitle styles](SUBTITLE_STYLES.md) |
+| Discord integration | [Discord Rich Presence](RICH_PRESENCE.md) |
+| Window branding | [Window icon](WINDOW_ICON.md) |
+| Fork & QA workflow | [Fork collaboration & DEV/DIST](FORK_WORKFLOW.md) · [Known state](KNOWN_STATE.md) |
 | Touchscreen, keyboard and controllers | [Unified input](INPUT_CONTROLS.md) · [Port input matrix](INPUT.md) |
 | Debug UI, applets and Git build info | [Debug tools and SDL diagnostics](DEBUG_TOOLS.md) · [Port debug integration](PORT_DEBUG_INTEGRATION.md) |
-| Game ports | [Port index](../games/README.md) · [Compatibility audit](PORT_COMPATIBILITY.md) |
+| Game ports | [Port index](../games/README.md) · [Compatibility audit](PORT_COMPATIBILITY.md) · [REA game survey](REA_GAME_COMPATIBILITY.md) |
 | Internals | [Virtual machines](../modules/vms/README.md) · [Asset providers](../modules/providers/README.md) · [File formats](../modules/formats/README.md) |
 
 ## Documentation policy

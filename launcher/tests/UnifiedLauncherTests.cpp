@@ -260,7 +260,7 @@ int main(int, char **argv) {
             "Unrelated folder must not be a detected game");
     changing.write("NewTitle/data.xp3", "XP3 placeholder");
     std::error_code timestampError;
-    fs::last_write_time(changing.root / "NewTitle",
+    fs::last_write_time(changing.root / "NewTitle/data.xp3",
                         fs::file_time_type::clock::now() +
                             std::chrono::seconds(5),
                         timestampError);

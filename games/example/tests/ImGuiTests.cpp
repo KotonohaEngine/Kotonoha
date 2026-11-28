@@ -1,5 +1,6 @@
 #include <Kotonoha/core/Engine.hpp>
 #include <Kotonoha/debug/DebugOverlay.hpp>
+#include <Kotonoha/debug/ImGuiTheme.hpp>
 
 #include <imgui.h>
 #include <imgui_internal.h>
@@ -35,6 +36,7 @@ void testDensity(Kotonoha::Engine &engine, float density) {
                 SDL_RenderClear(&renderer),
             "Clear test framebuffer");
     debug.renderMenu(renderer);
+    Kotonoha::ImGuiTheme::syncModuleContext();
   };
   frame();
   frame();

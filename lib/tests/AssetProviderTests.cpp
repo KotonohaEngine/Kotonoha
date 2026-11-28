@@ -209,7 +209,9 @@ void fileSystemProvider() {
     std::filesystem::create_directory_symlink(
         outside, root / "external-directory", linkError);
 #ifdef _WIN32
-    if (linkError.value() == 1314) { // ERROR_PRIVILEGE_NOT_HELD
+    if (linkError.value() == 1314 ||
+        linkError == std::errc::function_not_supported ||
+        linkError == std::errc::operation_not_permitted) {
       std::cout << "SKIP: symlink fixture requires Windows Developer Mode\n";
     } else
 #endif

@@ -13,7 +13,7 @@
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="Graphics &amp; Upscaling"
+            android:text="Settings &amp; Graphics Defaults"
             android:textAppearance="?attr/textAppearanceHeadlineSmall" />
 
         <TextView

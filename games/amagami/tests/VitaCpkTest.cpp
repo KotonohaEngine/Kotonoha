@@ -208,6 +208,7 @@ int main() {
       rejects([&] { cpk_read_index(badOffset.string()); });
       std::filesystem::remove(badOffset);
     }
+    cpk_close_cached(filePath.string());
     std::filesystem::remove(filePath);
     std::cout << "Vita CPK provider tests passed\n";
     return 0;

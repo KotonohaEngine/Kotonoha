@@ -1,5 +1,7 @@
 # Shared Debug, Translation and Dubbing Contract
 
+**English (US)** | [Português (Brasil)](PORT_DEBUG_INTEGRATION.pt-BR.md)
+
 All Kotonoha applications use the *same* Engine inspector and applets. A game
 runtime must never implement its own asset browser, translation editor or
 recording UI. Game-specific code belongs in a Runtime adapter and an
@@ -35,7 +37,8 @@ AssetProvider adapter.
 
 | Game | Native Runtime | Note |
 | --- | --- | --- |
-| Amagami | AmagamiRuntime | PS2 disc and indexed virtual voice/music/SE IDs |
+| Amagami | AmagamiRuntime | PS2/Vita disc/CPK and indexed virtual voice/music/SE IDs |
+| Artemis | ArtemisRuntime | PFS/AST script nodes, translation routes and voice IDs |
 | DDLC | Ddlc::GameRuntime | Ren'Py labels, text and active mixer channels |
 | Example | VNManager fallback | No game-native scripting catalog |
 | Katawa Shoujo | Ddlc::GameRuntime | Shares Ren'Py runtime with DDLC |

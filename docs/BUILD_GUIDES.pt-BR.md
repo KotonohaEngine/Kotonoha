@@ -6,8 +6,9 @@ Use compilador C++17 e CMake. As dependências nativas podem vir de pacotes do s
 
 | Plataforma | Guia |
 | --- | --- |
-| Linux / Windows | [Desktop abaixo](#desktop) |
-| Windows (cross MinGW a partir de macOS/Linux) | [Cross-build MinGW](BUILD_WINDOWS.pt-BR.md) |
+| Linux / Windows (CMake) | [Desktop abaixo](#desktop) |
+| Windows (solução nativa Visual Studio) | [Visual Studio 18 / v145](BUILD_VISUAL_STUDIO.pt-BR.md) |
+| Windows (MSYS2 UCRT64 / MSVC / cross MinGW) | [Builds Windows](BUILD_WINDOWS.pt-BR.md) |
 | macOS | [Bundles de aplicativo](BUILD_MACOS.pt-BR.md) |
 | iOS | [Projeto Xcode nativo](BUILD_IOS.pt-BR.md) |
 | Android | [Variants do Gradle](BUILD_ANDROID.pt-BR.md) |
@@ -16,8 +17,7 @@ Use compilador C++17 e CMake. As dependências nativas podem vir de pacotes do s
 
 ## Provedores de dependências
 
-Configure o CMake diretamente com `cmake -S . -B <build-dir}`; nenhum arquivo de
-presets é versionado. Use Ninja com `-G Ninja` (single-config: `CMAKE_BUILD_TYPE`
+Configure o CMake diretamente com `cmake -S . -B <build-dir>` ou com os presets versionados em `CMakePresets.json` (`cmake --preset <nome>`). Use Ninja com `-G Ninja` (single-config: `CMAKE_BUILD_TYPE`
 é a fonte da verdade) e adicione
 `-DCMAKE_TOOLCHAIN_FILE="$VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake"` quando o
 vcpkg fornece as bibliotecas nativas. Selecione os provedores com

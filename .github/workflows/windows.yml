@@ -233,6 +233,14 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      - name: Upload ArtemisGame CPack ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: kotonoha-windows-x64-ArtemisGame
+          path: build-windows/packages/*-ArtemisGame.zip
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Upload KotonohaLauncher CPack ZIP
         uses: actions/upload-artifact@v4
         with:

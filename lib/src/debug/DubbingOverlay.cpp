@@ -1,9 +1,8 @@
 #include <Kotonoha/debug/DubbingOverlay.hpp>
 
 #include <Kotonoha/core/Engine.hpp>
+#include <Kotonoha/debug/ImGuiTheme.hpp>
 #include <Kotonoha/debug/VoiceDubbingApplet.hpp>
-
-#include "ImGuiTheme.hpp"
 
 #include <imgui.h>
 #include <imgui_impl_sdl3.h>

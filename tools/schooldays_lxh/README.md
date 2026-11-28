@@ -1,78 +1,50 @@
-# School Days HQ L×H — instalação local na L4 (Windows)
+# School Days HQ L×H — local staging helper (Windows)
 
-Este procedimento **não distribui** o patch L×H. Requer a pasta privada
-montada pelo próprio usuário. Não altera EXE comercial, GPKs, saves, DLLs nem
-qualquer recurso de terceiros no repositório.
+**English (US)** | [Português (Brasil)](README.pt-BR.md)
 
-## Perfil usado
+This helper **does not distribute** the L×H patch. It requires a private overlay
+directory supplied by the user and never modifies the retail executable, GPKs,
+saves, DLLs, or third-party repository files.
 
-- Executável: `build/school-days-dev-control4/games/school-days/Release/SchoolDays.exe`.
-- Pasta de overlay padrão: `<Release>/display-options`, reconhecida pela
+## Profile layout
+
+- Executable: `build/school-days-dev-control4/games/school-days/Release/SchoolDays.exe`.
+- Default overlay folder: `<Release>/display-options`, recognized by
   `SchoolDaysAssets.cpp::SelectDisplayOptionsOverlay`.
-- Conteúdo L×H ON: sete ORS em `Script/English/05`, sete cartões PNG e
-  sete pares WMV/OGG em `LxH`. Esse conteúdo fica **somente na pasta build**.
-- GPK original inglês preservado: os arquivos das sete cenas são substituídos
-  em memória pelo Asset Overlay. Os outros finais seguem com seu ORS original.
-- As opções gráficas da L4 em `System/Option` permanecem inalteradas.
+- L×H ON content: seven ORS scripts in `Script/English/05`, seven PNG cards, and
+  seven WMV/OGG pairs in `LxH`, staged strictly inside the local build tree.
+- Original English GPK preserved: the seven extended scene scripts are replaced
+  in memory via Asset Overlay while all other endings read their original ORS.
 
-## Etapa 1: controle L×H ON/OFF persistente (sem remover arquivos)
+## Persistent L×H ON/OFF runtime toggle (without deleting files)
 
-A **mesma SchoolDays.exe da L4** aceita `--lxh on`, `--lxh off` ou
-`--lxh auto`. Feche o jogo antes de trocar o modo; a seleção é fixada no
-início da sessão, para não trocar roteiros durante um final ou save.
+`SchoolDays.exe` accepts `--lxh on`, `--lxh off`, or `--lxh auto`. Close the
+game before switching modes; the selection is locked at session startup so
+scripts never swap mid-ending or mid-save.
 
 ```powershell
-$release = 'D:/Dev/Kotonoha-v3/build/school-days-dev-control4/games/school-days/Release'
-& "$release/SchoolDays.exe" --lxh off   # HQ original, sem os epílogos
-& "$release/SchoolDays.exe" --lxh on    # HQ + L×H, exige os 28 arquivos
-& "$release/SchoolDays.exe" --lxh auto  # detecta o pacote completo
+$release = 'build/school-days-dev-control4/games/school-days/Release'
+& "$release/SchoolDays.exe" --lxh off   # Original HQ without LxH epilogues
+& "$release/SchoolDays.exe" --lxh on    # HQ + LxH (requires all 28 files)
+& "$release/SchoolDays.exe" --lxh auto  # Auto-detects complete package
 ```
 
-A escolha é guardada em `LxH.mode` na raiz do perfil de documentos (por
-padrão o próprio `<Release>` no Windows; ao passar `--documents`, fica nesse
-diretório isolado). A próxima execução sem `--lxh` lê a escolha anterior.
-`--no-config` usa o modo solicitado **somente para aquela execução**.
-Se `LxH.mode` não existir, vale `auto`. Com `off`, os arquivos continuam na
-pasta privada, mas **os sete ORS voltam a ser lidos do GPK original** e as
-mídias opcionais ficam inacessíveis pelo resolver. Com `on`, um pacote
-incompleto causa erro explícito em vez de começar um epílogo incompleto.
+The choice is persisted in `LxH.mode` inside the active documents profile (when
+`--documents` is passed, inside that isolated directory). Passing `--no-config`
+applies the requested mode only for that run. When `LxH.mode` is absent, `auto`
+is used.
 
-Esta etapa implementa o controle de runtime e persistência. **O botão
-gráfico no menu Options ainda será integrado numa etapa posterior**, junto
-com as correções de Display Options e saves L×H.
-
-## Instalar ou retirar fisicamente o overlay privado
-
-Executar na raiz do projeto com Python:
+## Stage or remove the private overlay on disk
 
 ```powershell
-$release = 'D:/Dev/Kotonoha-v3/build/school-days-dev-control4/games/school-days/Release'
-$patch   = 'D:/Dev/_temp_lxh_static_audit_worker8/private-seven-en-ui-on-20261106'
+$release = 'build/school-days-dev-control4/games/school-days/Release'
+$patch   = 'path/to/private-lxh-overlay'
 python tools/schooldays_lxh/install_local_l4.py --release $release --enable $patch
 python tools/schooldays_lxh/install_local_l4.py --release $release --status
 python tools/schooldays_lxh/install_local_l4.py --release $release --disable
 ```
 
-Quando ON, basta executar o SchoolDays.exe **da L4** normalmente, sem passar
-`--asset-overlay`. Se `--asset-overlay` for fornecido explicitamente, esse
-caminho terá prioridade e o overlay padrão da L4 não será carregado.
-
-O utilitário verifica SHA-256 de cada recurso e grava um manifesto local para
-remover somente seus 28 arquivos no comando `--disable`. **Não é preciso
-executar `--disable` para desligar a DLC; prefira `SchoolDays.exe --lxh off`.**
-Se algum arquivo de destino já
-existir e não pertencer ao manifesto, não o sobrescreve.
-
-Os sete saves originais de QA estão em `<Release>/Save`; executar sem
-`--documents` usa esse perfil. Para automação/QA, apontar `--documents`
-para cópia isolada do mesmo perfil, para não alterar os saves de teste.
-
-O teste de leitura do patch fornecido localmente pode ser executado via
-`SchoolDaysLxhPrivateMountProbe.exe` na pasta
-`build/school-days-dev-control4/games/school-days/tests/Release`, com
-argumentos `RETAIL_DIR OFF_OVERLAY ON_OVERLAY`. Não registrado no CTest
-porque depende dos ativos licenciados do usuário.
-
-**Limites:** a prova de montagem 7/7 não substitui QA de jogador completo,
-sincronização de áudio/vídeo, timeouts ou tradução dos 273 textos novos.
-Não iniciar trabalho Android antes de fechar a versão Windows.
+The script verifies each asset's SHA-256 and records a local manifest so
+`--disable` removes only its 28 staged files without overwriting unrelated files.
+Prefer `SchoolDays.exe --lxh off` to toggle L×H without removing staged files,
+and always isolate automated QA runs with `--documents`.

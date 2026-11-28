@@ -65,11 +65,11 @@ function(kotonoha_copy_assets target)
             VERBATIM)
     endif()
     # design/ is the versioned source of truth, not a generic asset folder.
-    # The only file staged into assets/ is the universal engine splash; icon
-    # files go exclusively to their platform location (bundle root below,
-    # WinRes in KotonohaApp.cmake, Android res/ in build.gradle). Never copy
-    # the design/ tree into a bundle and never expose brand-icon.png/icons as
-    # engine assets.
+    # assets/icon.png is the shared runtime window icon; platform icons stay
+    # exclusively in their platform location (bundle root below, WinRes in
+    # KotonohaApp.cmake, Android res/ in build.gradle). Always preserve the
+    # staged assets/ tree; never copy the design/ tree into a bundle and never
+    # expose brand-icon.png/icons as engine assets.
     # Replaced only inside the staged bundle/output, never in tracked assets.
     if(NOT ANDROID AND NOT EMSCRIPTEN AND KOTONOHA_BRAND_OUTPUT AND
        NOT ASSETS_GAME STREQUAL "school-days")

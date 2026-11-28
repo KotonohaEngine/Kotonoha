@@ -927,6 +927,12 @@ Runtime::Runtime(std::shared_ptr<Assets> source, std::string route,
 
 Runtime::~Runtime() { shutdown(); }
 
+Kotonoha::WindowIcon Runtime::windowIcon() const {
+  if (auto found = Kotonoha::FileResolver::findEngineAsset("SchoolDays.ico"))
+    return {{}, *found};
+  return Kotonoha::Runtime::windowIcon();
+}
+
 void Runtime::setLxhTranslation(Kotonoha::Translation translation,
                                 std::string locale, bool nativeGpk) {
   if (currentState == Kotonoha::GameState::Gameplay)

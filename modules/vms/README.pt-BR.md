@@ -7,12 +7,17 @@ Os módulos desta pasta executam roteiros sem depender da apresentação visual 
 | Pasta | Runtime | Target CMake |
 | --- | --- | --- |
 | `amagami` | `Amagami::Vm` (SCF) | `kotonoha_vm_amagami` |
+| `artemis` | `Artemis::AstVm` (roteiros AST / tabelas Lua) | `kotonoha_vm_artemis` |
+| `kag` | `Kotonoha::Vms::Kag` (tags KAG3 / KiriKiri) | `kotonoha_vm_kag` |
+| `meo` | `Meo::Vm` (roteiros XML do MEO) | `kotonoha_vm_meo` |
+| `n2system` | `N2System::ScriptVm` | `kotonoha_vm_n2system` |
+| `pmail` | `Pmail::Vm` | `kotonoha_vm_pmail` |
+| `ponscripter` | `PonscripterLabel` / VM ONScripter | `kotonoha_vm_ponscripter` |
+| `reallive` | `RealLive::Session` | `kotonoha_vm_reallive` |
+| `renpy` | `Ddlc::Vm` | `kotonoha_vm_renpy` |
 | `snow-radish` | `SnowRadish::Vm` (ADV3) | `kotonoha_vm_snow-radish` |
 | `summer-radish` | `SummerRadish::Machine` | `kotonoha_vm_summer-radish` |
-| `renpy` | `Ddlc::Vm` | `kotonoha_vm_renpy` |
-| `reallive` | `RealLive::Session` | `kotonoha_vm_reallive` |
-| `pmail` | `Pmail::Vm` | `kotonoha_vm_pmail` |
-| `n2system` | `N2System::ScriptVm` | `kotonoha_vm_n2system` |
+| `tjs2` | `TJS::tTJS` (motor de script TJS2) | `kotonoha_vm_tjs2` |
 
 Cada VM é uma biblioteca CMake estática ligada pelo respectivo jogo. A base comum é `Kotonoha::Vm` (`lib/include/Kotonoha/core/Vm.hpp`); `execute(budget)` delega a `dispatch(budget)`. O limite de instruções é indicativo quando o runtime pausa em interações.
 
