@@ -414,7 +414,7 @@ std::string resolveIsolatedUserDataRoot(const DiscoveredGameEntry &entry,
   // repeat Kotonoha/<game package> inside the profile. Standalone games keep
   // the usual Kotonoha/<game package> layout.
   return (baseRoot / "Kotonoha" / "me.hirameki.kotonoha" / "Profiles" /
-          "Games" / profile)
+          profile)
       .lexically_normal()
       .string();
 }
