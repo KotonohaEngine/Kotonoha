@@ -44,8 +44,17 @@ void localSample(const char *path) {
   std::string error;
   require(RealLive::parseAvgSaveHeader(bytes, &header, &error),
           "local RealLive save header must parse: " + error);
-  std::cout << "local save " << header.name << " v" << header.version << " bytes="
-            << header.sectionBytes << "\n";
+  RealLive::AvgSaveState state;
+  require(RealLive::projectAvgSaveState(bytes, &state, &error),
+          "local RealLive save state must project: " + error);
+  bool hasLabel = false;
+  for (const auto &entry : state.strings)
+    if (entry.text == "Comic Sans MS")
+      hasLabel = true;
+  std::cout << "local save " << header.name << " v" << header.version
+            << " bytes=" << header.sectionBytes << " words=" << state.words.size()
+            << " strings=" << state.strings.size() << " font=" << hasLabel
+            << "\n";
 }
 
 } // namespace
@@ -67,6 +76,20 @@ int main() {
     require(!RealLive::parseAvgSaveHeader(std::vector<std::uint8_t>(8, 0),
                                           &header, &error),
             "truncated header must be rejected");
+
+    auto withText = build("AVG_SYSTEM_SAVE");
+    const std::string label = "TEST_SCENE_KEY";
+    for (std::size_t i = 0; i < label.size(); ++i)
+      withText[0x40 + i] = static_cast<std::uint8_t>(label[i]);
+    RealLive::AvgSaveState state;
+    require(RealLive::projectAvgSaveState(withText, &state, &error),
+            "synthetic state must project: " + error);
+    bool found = false;
+    for (const auto &entry : state.strings)
+      if (entry.text == label)
+        found = true;
+    require(found && state.words.size() == 0x48 / 4,
+            "projected state must keep u32 words and ASCII keys");
 
     if (const char *path = std::getenv("REALLIVE_SAVE_SAMPLE"))
       localSample(path);

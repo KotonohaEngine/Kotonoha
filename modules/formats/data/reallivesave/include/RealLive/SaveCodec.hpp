@@ -24,4 +24,21 @@ struct AvgSaveHeader {
 bool parseAvgSaveHeader(const std::vector<std::uint8_t> &bytes,
                         AvgSaveHeader *out, std::string *error);
 
+// Neutral projection of the save payload for the engine/runtime: all u32
+// words (the RealLive variable tables are u32-aligned) plus printable ASCII
+// runs (font names, labels, scene keys). No game semantics are guessed.
+struct AvgSaveString {
+  std::size_t offset = 0;
+  std::string text;
+};
+
+struct AvgSaveState {
+  AvgSaveHeader header;
+  std::vector<std::uint32_t> words;
+  std::vector<AvgSaveString> strings;
+};
+
+bool projectAvgSaveState(const std::vector<std::uint8_t> &bytes,
+                         AvgSaveState *out, std::string *error);
+
 } // namespace RealLive

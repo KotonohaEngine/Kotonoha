@@ -58,4 +58,38 @@ bool parseAvgSaveHeader(const std::vector<std::uint8_t> &bytes,
   return true;
 }
 
+bool projectAvgSaveState(const std::vector<std::uint8_t> &bytes,
+                         AvgSaveState *out, std::string *error) {
+  if (!out)
+    return fail(error, "RealLive save: missing state output");
+  if (!parseAvgSaveHeader(bytes, &out->header, error))
+    return false;
+  out->words.clear();
+  out->strings.clear();
+
+  const auto end = std::min<std::size_t>(bytes.size(),
+                                         out->header.payloadOffset +
+                                             out->header.payloadBytes);
+  for (std::size_t p = out->header.payloadOffset; p + 4 <= end; p += 4)
+    out->words.push_back(u32(bytes, p));
+
+  std::string current;
+  std::size_t start = 0;
+  for (std::size_t p = out->header.payloadOffset; p < end; ++p) {
+    const auto ch = bytes[p];
+    if (ch >= 0x20 && ch <= 0x7e) {
+      if (current.empty())
+        start = p;
+      current.push_back(static_cast<char>(ch));
+      continue;
+    }
+    if (current.size() >= 4)
+      out->strings.push_back({start, current});
+    current.clear();
+  }
+  if (current.size() >= 4)
+    out->strings.push_back({start, current});
+  return true;
+}
+
 } // namespace RealLive

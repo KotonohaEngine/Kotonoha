@@ -20,7 +20,7 @@ completed per-target REA report.
 
 | Target | Identified system | Est. coverage | Main blockers |
 |---|---|---:|---|
-| `AIR` | RealLive (Steam x64, PAK/WebM) | ~70% | LZW/XOR payloads, native `AVG_*` saves, FONT/FONTZC + ATRAC/Ogg inside PAKs |
+| `AIR` | RealLive (Steam x64, PAK/WebM) | ~75% | Neutral `AVG_*` state projection exists (`modules/formats/data/reallivesave`); FONT/FONTZC + ATRAC/Ogg inside PAKs and full VM parity remain |
 | `AIR_PT-BR` | Classic RealLive (`RealLive.exe`, `.g00`/`.nwa`/`.ogg`, rlBabel) | ~85–90% | `#SAVE_FORMAT=3` native saves, visual/timing parity, WebM sync; Steam `.PAK` AIR is a separate engine |
 | `Clannad_PT-BR` | RealLive (`REALLIVE.EXE`, `.g00`, `.nwa`/`.ovk`, external `CLANNAD_FV.ICO`) | ~85–90% | External icon now wired centrally; 3,482 G00/38 GAN asset breadth; `#SAVE_FORMAT=3` native saves |
 | `DDLC` | Ren'Py 6.99 / CPython 2.7 (`RPA-3.0`, `.pyo`, `python27.dll`) | ~85–90% | PE `RT_GROUP_ICON` retail icon (now covered centrally); exact runtime pinning; `%APPDATA%/RenPy` and `firstrun` fidelity |
