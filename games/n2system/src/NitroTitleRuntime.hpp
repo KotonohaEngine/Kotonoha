@@ -37,6 +37,7 @@ public:
     engine_ = &engine;
     texture_ = nullptr;
     currentBgm_.clear();
+    externalLoads_ = 0;
     dialogue_.clear();
     choices_.clear();
     choosing_ = false;
@@ -200,6 +201,31 @@ private:
         waitFor(0.1);
         return;
       }
+      case NitroPak::NpsRuntime::StepKind::External: {
+        if (externalLoads_ >= 16) {
+          waitFor(0.1);
+          return;
+        }
+        std::string path = step.parameter;
+        if (path.find('/') == std::string::npos)
+          path = "script/" + path;
+        if (!engine_->GetAssets().contains(path)) {
+          waitFor(0.1);
+          return;
+        }
+        try {
+          const auto bytes = engine_->GetAssets().read(path);
+          script_.load(NitroPak::parseNps(
+              std::string(bytes.begin(), bytes.end())));
+          ++externalLoads_;
+          SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "NPS external: %s",
+                      path.c_str());
+          continue;
+        } catch (...) {
+          waitFor(0.1);
+          return;
+        }
+      }
       case NitroPak::NpsRuntime::StepKind::Wait:
         waitFor(frames(step.parameter, 0.2));
         return;
@@ -266,6 +292,7 @@ private:
   std::vector<NitroPak::NpsCommand> choices_;
   std::size_t selected_ = 0;
   std::size_t choiceCounter_ = 0;
+  std::size_t externalLoads_ = 0;
   bool choosing_ = false;
   std::uint64_t waitUntilNs_ = 0;
   std::uint64_t choiceUntilNs_ = 0;

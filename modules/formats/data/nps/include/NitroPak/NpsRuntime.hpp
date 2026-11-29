@@ -20,6 +20,7 @@ public:
     Clear,
     Transition,
     Bgm,
+    External,
     Wait,
     Choice,
     Text

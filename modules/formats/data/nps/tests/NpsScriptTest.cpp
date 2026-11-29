@@ -71,6 +71,14 @@ int main() {
         step.text.find("begins") == std::string::npos)
       throw std::runtime_error("NPS runtime: story jump");
 
+    NitroPak::NpsRuntime externalRuntime;
+    externalRuntime.load(NitroPak::parseNps(
+        "<A HREF=\"map_screen.nps\"></A>\n"));
+    const auto externalStep = externalRuntime.advance();
+    if (externalStep.kind != NitroPak::NpsRuntime::StepKind::External ||
+        externalStep.parameter != "map_screen.nps")
+      throw std::runtime_error("NPS runtime: external script boundary");
+
     std::cout << "NPS parser regressions passed\n";
     return 0;
   } catch (const std::exception &error) {

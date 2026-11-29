@@ -76,6 +76,17 @@ NpsRuntime::Step NpsRuntime::advance() {
     const auto op = command.attributes.find("operator");
     if (op != command.attributes.end())
       applyOperator(op->second);
+    if (command.tag == "a") {
+      const auto href = command.attributes.find("href");
+      if (href != command.attributes.end() &&
+          href->second.size() > 4 &&
+          href->second.compare(href->second.size() - 4, 4, ".nps") == 0) {
+        Step step;
+        step.kind = StepKind::External;
+        step.parameter = href->second;
+        return step;
+      }
+    }
     if (command.tag == "background" || command.tag == "bg") {
       Step step;
       step.kind = StepKind::Background;
