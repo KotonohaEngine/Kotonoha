@@ -311,8 +311,7 @@ WindowIcon Runtime::windowIconFor(const std::string &name) const {
   return {};
 }
 
-void Runtime::initSplash(Engine &engine) {
-  splashEngine = &engine;
+void Runtime::installEngineSplashScene(Engine &engine) {
   if (!splash) {
     std::vector<std::unique_ptr<Scene>> scenes;
     scenes.push_back(std::make_unique<SplashScreen>(engine, splashPictures()));
@@ -320,6 +319,62 @@ void Runtime::initSplash(Engine &engine) {
   } else
     splash->restart();
   AddScene(splash.get(), GameState::Splash);
+}
+
+void Runtime::beginEngineSplash(Engine &engine) {
+  splashEngine = &engine;
+  pendingInitEngine_ = &engine;
+  pendingInit_ = true;
+  engineSplashActive_ = true;
+  engine.GetTimeline().stop();
+  if (SDL_TextInputActive(&engine.GetWindow()) &&
+      !SDL_StopTextInput(&engine.GetWindow()))
+    throw std::runtime_error(SDL_GetError());
+  ClearScenes();
+  SetState(GameState::Splash);
+  // Never call the virtual initSplash() here: a port may suppress the splash
+  // there. The engine owns the shared splash before any port hook runs.
+  installEngineSplashScene(engine);
+}
+
+void Runtime::pumpEngineSplash() {
+  if (!engineSplashActive_)
+    return;
+  // The gate owns the scene's clock: ports with a custom update() loop that
+  // never calls Runtime::update() still advance and finish the shared splash.
+  if (splash)
+    splash->update();
+  if (!splash || !splash->finished())
+    return;
+
+  Engine *engine = pendingInitEngine_;
+  engineSplashActive_ = false;
+  pendingInit_ = false;
+  RemoveScene(splash.get());
+
+  // Run the port's real init exactly once. The base initSplash() hook is
+  // suppressed so it cannot register a second shared splash; port-specific
+  // hooks still run and choose their own post-splash state.
+  suppressInitSplashScene_ = true;
+  SetState(GameState::Splash);
+  init(*engine);
+  if (GetState() == GameState::Splash) {
+    // No hook claimed the state: reproduce the historical splash -> Menu
+    // transition of the base runtime.
+    SetState(GameState::Menu);
+    initMenu(*engine);
+  }
+  suppressInitSplashScene_ = false;
+  // Drop the completed gate scene so a later initSplash() starts cleanly and
+  // the legacy update() fallback cannot see a stale finished chainloader.
+  splash.reset();
+}
+
+void Runtime::initSplash(Engine &engine) {
+  if (suppressInitSplashScene_)
+    return;
+  splashEngine = &engine;
+  installEngineSplashScene(engine);
 }
 void Runtime::initMenu(Engine &engine) {}
 void Runtime::initGameplay(Engine &engine) {}
@@ -444,15 +499,18 @@ void Runtime::renderGameplay(RendererRef renderer, float scale) {
 }
 
 void Runtime::update() {
-  if (currentState == GameState::Splash && splash && splashEngine &&
-      splash->finished()) {
+  // While the engine gate is active, pumpEngineSplash() owns the splash scene
+  // and its completion; the historical fallback applies only to runtimes that
+  // installed a splash through init() directly (e.g. unit tests).
+  if (!pendingInit_ && currentState == GameState::Splash && splash &&
+      splashEngine && splash->finished()) {
     SetState(GameState::Menu);
     init(*splashEngine);
     return;
   }
   const auto activeScenes = GetActiveScenes();
   for (Scene *scene : activeScenes)
-    if (scene)
+    if (scene && !(engineSplashActive_ && scene == splash.get()))
       scene->update();
 #ifdef __EMSCRIPTEN__
   // Always publish to the browser cache, even before a graph is available,

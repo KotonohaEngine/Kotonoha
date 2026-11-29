@@ -1027,7 +1027,9 @@ Engine::Engine(Runtime &run, EngineOptions options)
   dubbing = std::make_unique<DubbingOverlay>(*this);
 #endif
   configureRenderSpace(RenderSpace::Novel);
-  runtime.init(*this);
+  // The engine owns the shared startup splash: show it before any port hook
+  // runs, then perform the port's real init exactly once when it completes.
+  runtime.beginEngineSplash(*this);
   // Ports may override init() and skip Runtime::init(); install the shared
   // prefetch graph at the engine level so every game gets the same routes.
   runtime.installPrefetch();
@@ -1898,6 +1900,10 @@ SDL_AppResult Engine::Iterate() {
     if (mcp && !mcp->pump())
       return SDL_APP_SUCCESS;
 #endif
+    // Engine-owned splash gate: advance and complete the shared splash before
+    // any game update runs, including ports whose update() bypasses
+    // Runtime::update() entirely.
+    runtime.pumpEngineSplash();
     // A browser media-control pause must also stop game logic, not just the
     // timeline clock. Continue rendering so native browser controls remain
     // usable; resume automatically as soon as browser playback resumes.

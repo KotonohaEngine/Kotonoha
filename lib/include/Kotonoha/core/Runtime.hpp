@@ -102,6 +102,18 @@ private:
   std::unique_ptr<SplashChainloader> splash;
   Engine *splashEngine = nullptr;
 
+  // Engine-owned startup splash gate. These hooks are deliberately non-virtual
+  // so no port can bypass the shared splash by overriding init()/initSplash().
+  Engine *pendingInitEngine_ = nullptr;
+  bool pendingInit_ = false;
+  bool engineSplashActive_ = false;
+  // Set only while the deferred init is dispatching: the base initSplash()
+  // hook must not register a second copy of the shared splash scene.
+  bool suppressInitSplashScene_ = false;
+
+  // Builds the shared splash scene without dispatching to the virtual hook.
+  void installEngineSplashScene(Engine &engine);
+
 public:
   Runtime(std::string name, std::string version, std::string identify);
   virtual ~Runtime();
@@ -133,6 +145,15 @@ public:
   // Games with a native, authored mobile menu button can own rendering and
   // activation rather than using the engine's generic InGameMenu component.
   virtual bool ownsMobileMenuButton() const { return false; }
+
+  // Engine-owned startup splash. beginEngineSplash() shows the shared brand
+  // splash and defers the port's init() until it finishes; pumpEngineSplash()
+  // advances the scene and runs that deferred init exactly once. Ports with a
+  // custom splash of their own can query deferringEngineSplash() to avoid
+  // showing the shared image twice.
+  void beginEngineSplash(Engine &engine);
+  void pumpEngineSplash();
+  bool deferringEngineSplash() const { return suppressInitSplashScene_; }
 
   // Ciclo de inicialização
   virtual void init(Engine &engine);

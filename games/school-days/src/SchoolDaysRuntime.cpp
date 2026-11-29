@@ -1212,10 +1212,14 @@ void Runtime::initGlobal(Kotonoha::Engine &) {
 
 void Runtime::initSplash(Kotonoha::Engine &owner) {
   // Same order as the original port: engine SPLASH.PNG, then the retail logo.
-  if (!engineSplash) engineSplash = std::make_unique<Kotonoha::SplashScreen>(owner, splashPictures());
-  else engineSplash->restart();
+  // The engine now shows the shared startup splash itself; skip the shared
+  // image while the deferred init is dispatching so it is never shown twice.
+  if (!deferringEngineSplash()) {
+    if (!engineSplash) engineSplash = std::make_unique<Kotonoha::SplashScreen>(owner, splashPictures());
+    else engineSplash->restart();
+    AddScene(engineSplash.get(), Kotonoha::GameState::Splash);
+  }
   logoSplash->restart();
-  AddScene(engineSplash.get(), Kotonoha::GameState::Splash);
 }
 
 void Runtime::initMenu(Kotonoha::Engine &) { openTitle(); }
