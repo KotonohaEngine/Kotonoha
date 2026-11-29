@@ -150,6 +150,12 @@ const Label *Chapter::findLabel(std::string_view name) const {
       return &label;
   return nullptr;
 }
+const CaseInfo *Chapter::findCase(std::string_view name) const {
+  for (const auto &info : cases)
+    if (info.name == name)
+      return &info;
+  return nullptr;
+}
 const Chapter *ScriptIndex::findChapter(std::string_view name) const {
   for (const auto &chapter : chapters_)
     if (chapter.name == name)
@@ -163,22 +169,51 @@ ScriptIndex ScriptIndex::Parse(std::string_view source) {
   int depth = 0;
   int controlParen = 0;
   Token previous;
+  Token before;
+  struct SelectScope {
+    int depth = 0;
+    std::string endLabel;
+  };
+  std::vector<SelectScope> selects;
+  unsigned selectCounter = 0;
   while (true) {
     const Token t = scanner.next();
     if (t.kind == Kind::End)
       break;
     if (!active) {
-      if (t.kind != Kind::Identifier || t.text != "chapter")
+      if (t.kind != Kind::Identifier ||
+          (t.text != "chapter" && t.text != "function"))
         continue;
+      const bool isFunction = t.text == "function";
       const Token name = scanner.next();
       if (name.kind != Kind::Identifier)
         throw std::runtime_error("N2System: expected chapter name at line " +
                                  std::to_string(t.line));
-      const Token brace = scanner.next();
+      Token brace = scanner.next();
+      if (isFunction) {
+        // Skip the parameter list: `function NAME([args]) { ... }`.
+        while (brace.kind != Kind::End && brace.text != "{")
+          brace = scanner.next();
+      }
       if (brace.text != "{")
         throw std::runtime_error("N2System: expected '{' after " + name.text);
-      if (result.findChapter(name.text))
-        throw std::runtime_error("N2System: duplicate chapter " + name.text);
+      if (result.findChapter(name.text)) {
+        if (!isFunction)
+          throw std::runtime_error("N2System: duplicate chapter " + name.text);
+        // Included libraries can redefine a helper already seen. Keep the
+        // first definition and skip this block instead of failing the script.
+        int skipDepth = 1;
+        while (skipDepth > 0) {
+          const Token skip = scanner.next();
+          if (skip.kind == Kind::End)
+            break;
+          if (skip.text == "{")
+            ++skipDepth;
+          else if (skip.text == "}")
+            --skipDepth;
+        }
+        continue;
+      }
       Chapter chapter;
       chapter.name = name.text;
       chapter.start = brace.end;
@@ -186,6 +221,8 @@ ScriptIndex ScriptIndex::Parse(std::string_view source) {
       active = true;
       depth = 1;
       previous = {};
+      before = {};
+      selects.clear();
       continue;
     }
     // NsScript commands use call syntax, e.g. WaitKey() and Show(...).
@@ -210,7 +247,20 @@ ScriptIndex ScriptIndex::Parse(std::string_view source) {
     }
     if (t.text == "{") {
       ++depth;
+      if (previous.kind == Kind::Identifier && previous.text == "select") {
+        SelectScope scope;
+        scope.depth = depth;
+        scope.endLabel = "__select_end_" + std::to_string(selectCounter++);
+        selects.push_back(std::move(scope));
+      }
     } else if (t.text == "}") {
+      if (!selects.empty() && selects.back().depth == depth) {
+        auto &chapter = result.chapters_.back();
+        if (!chapter.findLabel(selects.back().endLabel))
+          chapter.labels.push_back(
+              {selects.back().endLabel, t.offset, t.line});
+        selects.pop_back();
+      }
       --depth;
       if (depth == 0) {
         result.chapters_.back().end = t.offset;
@@ -223,7 +273,20 @@ ScriptIndex ScriptIndex::Parse(std::string_view source) {
       if (chapter.findLabel(previous.text))
         throw std::runtime_error("N2System: duplicate label " + previous.text);
       chapter.labels.push_back({previous.text, previous.offset, previous.line});
+    } else if (t.text == ":" && !selects.empty() &&
+               before.kind == Kind::Identifier && before.text == "case" &&
+               previous.kind == Kind::Identifier) {
+      // `case NAME:` inside a select block is a choosable branch. Its label
+      // is indexed at every depth, not just chapter level.
+      auto &chapter = result.chapters_.back();
+      if (!chapter.findLabel(previous.text))
+        chapter.labels.push_back(
+            {previous.text, previous.offset, previous.line});
+      if (!chapter.findCase(previous.text))
+        chapter.cases.push_back(
+            {previous.text, selects.back().endLabel});
     }
+    before = previous;
     previous = t;
   }
   if (active)

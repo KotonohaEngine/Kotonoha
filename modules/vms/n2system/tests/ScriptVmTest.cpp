@@ -138,6 +138,60 @@ int main() {
               debugVm.dialogueSystem().fullText() == "New dialogue",
           "Native debug label jump executes selected destination");
 
+    // Source-level `select { case NAME: ... }` blocks behave like the
+    // compiled Select/CaseStrategy: unlabelled CreateChoice(entity) becomes a
+    // selectable option, choosing it runs only that case, then resumes after
+    // the select block.
+    const std::string selectSource =
+        "chapter main {\n"
+        "CreateChoice(\"start\");\n"
+        "select {\n"
+        "case start:\n"
+        "  SetDialogue(\"A\", \"Chosen\");\n"
+        "case load:\n"
+        "  SetDialogue(\"B\", \"Skipped\");\n"
+        "}\n"
+        "SetDialogue(\"End\", \"After\");\n"
+        "}\n";
+    N2System::ScriptVm selectVm;
+    selectVm.loadScript(selectSource, "main");
+    selectVm.step(1);
+    check(selectVm.hasPendingChoice(), "select: CreateChoice registers option");
+    const auto options = selectVm.pendingChoiceOptions();
+    check(options.size() == 1 && options[0] == "start",
+          "select: option label comes from the entity name");
+    selectVm.selectChoice(0);
+    selectVm.step(10);
+    const auto &backlog = selectVm.dialogueSystem().backlog();
+    bool chosenSeen = false, skippedSeen = false, afterSeen = false;
+    for (const auto &entry : backlog) {
+      chosenSeen |= entry.text == "Chosen";
+      skippedSeen |= entry.text == "Skipped";
+      afterSeen |= entry.text == "After";
+    }
+    check(chosenSeen && afterSeen && !skippedSeen,
+          "select: only the chosen case runs before continuing");
+
+    // Authored `function NAME() { ... }` blocks are callable chapters, so
+    // boot scripts that build their title menu inside ShowTitle() reach the
+    // CreateChoice/select path instead of silently no-oping the call.
+    const std::string functionSource =
+        "function ShowTitle()\n"
+        "{\n"
+        "  SetDialogue(\"Title\", \"Shown\");\n"
+        "  CreateChoice(\"start\");\n"
+        "}\n"
+        "chapter main {\n"
+        "  ShowTitle();\n"
+        "}\n";
+    N2System::ScriptVm functionVm;
+    functionVm.loadScript(functionSource, "main");
+    functionVm.step(3);
+    check(functionVm.dialogueSystem().fullText() == "Shown",
+          "user-defined function body executes");
+    check(functionVm.hasPendingChoice(),
+          "function body CreateChoice reaches the shared choice path");
+
     std::cout << "All N2System VM tests passed!\n";
     return 0;
   } catch (const std::exception &e) {

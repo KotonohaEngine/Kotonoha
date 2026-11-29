@@ -81,6 +81,8 @@ std::vector<std::string> ScriptVm::pendingChoiceOptions() const {
 }
 
 void ScriptVm::selectChoice(int index) {
+  caseCutoff_ = 0;
+  selectEndLabel_.clear();
   std::string choiceEntityName;
   std::string selectedOption;
   for (const auto &[name, entity] : sceneGraph_.entities()) {
@@ -99,11 +101,40 @@ void ScriptVm::selectChoice(int index) {
 
   variables_.setInt("$selected_choice", index);
   variables_.setString("@selected_option", selectedOption);
+
+  // Source-level select/case blocks are represented as indexed case labels.
+  // Jump into the chosen branch and skip the remaining cases through the
+  // generated end label, mirroring the compiled Select/CaseStrategy flow.
+  if (executor_ && !selectedOption.empty()) {
+    const auto &indexMeta = executor_->index();
+    const auto *chapter = indexMeta.findChapter(executor_->chapterName());
+    const auto *info = chapter ? chapter->findCase(selectedOption) : nullptr;
+    const auto *endLabel = info ? chapter->findLabel(info->endLabel) : nullptr;
+    if (info && endLabel && executor_->jumpToLabel(selectedOption)) {
+      // Stop before the next case body, not at the select's closing brace.
+      const auto *chosen = chapter->findLabel(selectedOption);
+      std::size_t cutoff = endLabel->offset;
+      for (const auto &candidate : chapter->cases) {
+        const auto *label = chapter->findLabel(candidate.name);
+        if (label && chosen && label->offset > chosen->offset &&
+            label->offset < cutoff)
+          cutoff = label->offset;
+      }
+      caseCutoff_ = cutoff;
+      selectEndLabel_ = info->endLabel;
+    }
+  }
   resume();
 }
 
 VmAction ScriptVm::handleInvocation(const Invocation &inv,
                                     const std::vector<std::string> &args) {
+  if (caseCutoff_ && inv.offset >= caseCutoff_) {
+    const std::string endLabel = selectEndLabel_;
+    caseCutoff_ = 0;
+    selectEndLabel_.clear();
+    return {VmActionKind::JumpLabel, endLabel};
+  }
   const auto &func = inv.function;
 
   // Jump / Subroutine Flow Control
@@ -196,8 +227,15 @@ VmAction ScriptVm::handleInvocation(const Invocation &inv,
     if (!args.empty()) {
       std::string name = args[0];
       auto *e = sceneGraph_.createEntity(name, EntityType::Choice);
-      for (std::size_t i = 1; i < args.size(); ++i) {
-        e->choiceOptions.push_back(variables_.evaluateString(args[i]));
+      if (args.size() == 1) {
+        // NitroSystem title menus call CreateChoice(entityName) and let the
+        // following `select` block provide the case labels. Expose the entity
+        // name as the selectable option so the generic choice scene can show
+        // the menu and the VM can jump to the matching case on selection.
+        e->choiceOptions.push_back(variables_.evaluateString(name));
+      } else {
+        for (std::size_t i = 1; i < args.size(); ++i)
+          e->choiceOptions.push_back(variables_.evaluateString(args[i]));
       }
     }
     return {VmActionKind::Pause, {}};
@@ -325,6 +363,12 @@ VmAction ScriptVm::handleInvocation(const Invocation &inv,
     }
     return {VmActionKind::Next, {}};
   }
+
+  // User-defined functions are indexed as chapters by ScriptIndex. Calling
+  // one pushes a return frame, so `ShowTitle()` / `TitleSelect()` execute their
+  // authored bodies before the caller resumes. Built-ins above take priority.
+  if (executor_ && executor_->index().findChapter(func))
+    return {VmActionKind::CallChapter, func};
 
   return {VmActionKind::Next, {}};
 }

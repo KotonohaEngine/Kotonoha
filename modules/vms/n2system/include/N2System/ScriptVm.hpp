@@ -63,6 +63,9 @@ private:
 
   std::string source_;
   std::unique_ptr<ScriptExecutor> executor_;
+  // Active select/case branch cutoff (source offset + generated end label).
+  std::size_t caseCutoff_ = 0;
+  std::string selectEndLabel_;
 };
 
 } // namespace N2System

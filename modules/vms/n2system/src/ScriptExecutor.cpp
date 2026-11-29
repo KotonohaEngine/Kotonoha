@@ -256,6 +256,10 @@ void ScriptExecutor::validate() {
       if (label < chapter.labels.size() &&
           chapter.labels[label].offset == offset) {
         const auto &name = chapter.labels[label++].name;
+        // Generated select-block end markers sit at the closing brace, not at
+        // a literal `name:` token; they are navigation targets only.
+        if (name.compare(0, 13, "__select_end_") == 0)
+          continue;
         for (std::size_t j = 0; j < name.size(); ++j)
           reader.expect(name[j]);
         reader.expect(':');
@@ -271,11 +275,16 @@ void ScriptExecutor::validate() {
         arguments_.emplace(inv.offset, std::move(args));
         continue;
       }
-      const std::size_t nextIndexed =
-          call < chapter.invocations.size()
-              ? chapter.invocations[call].offset
-              : (label < chapter.labels.size() ? chapter.labels[label].offset
-                                               : chapter.end);
+      // Case labels can appear before an invocation in the same statement
+      // group; skipStatement must stop at whichever indexed token comes first
+      // or it silently swallows the label.
+      const std::size_t nextCall = call < chapter.invocations.size()
+                                       ? chapter.invocations[call].offset
+                                       : chapter.end;
+      const std::size_t nextLabel = label < chapter.labels.size()
+                                        ? chapter.labels[label].offset
+                                        : chapter.end;
+      const std::size_t nextIndexed = std::min(nextCall, nextLabel);
       if (reader.skipStatement(nextIndexed))
         continue;
       throw std::runtime_error(
@@ -312,6 +321,16 @@ std::size_t ScriptExecutor::run(std::size_t budget) {
   while (!paused_ && !finished_ && executed < budget) {
     const auto *inv = cursor_.peek();
     if (!inv) {
+      // Reaching the end of a called function is an implicit Return; only the
+      // outermost chapter actually finishes the script.
+      if (!callStack_.empty()) {
+        const auto frame = callStack_.back();
+        callStack_.pop_back();
+        if (!cursor_.enterChapter(frame.chapter) ||
+            !cursor_.seekPosition(frame.position))
+          throw std::runtime_error("NsScript: invalid implicit return frame");
+        continue;
+      }
       finished_ = true;
       break;
     }
@@ -357,8 +376,10 @@ std::size_t ScriptExecutor::run(std::size_t budget) {
                                  action.target);
       // Validate the target before modifying any VM state. Allocate the
       // return frame first so an allocation failure preserves the cursor.
+      // The calling invocation has not been advanced yet; returning to the
+      // current position resumes exactly after the Call instruction.
       callStack_.push_back(
-          {std::string(cursor_.chapterName()), cursor_.position() + 1});
+          {std::string(cursor_.chapterName()), cursor_.position()});
       if (local)
         cursor_.jumpToLabel(action.target);
       else

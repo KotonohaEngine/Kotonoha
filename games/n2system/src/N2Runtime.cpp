@@ -24,7 +24,10 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
+#include <functional>
+#include <unordered_set>
 #include <filesystem>
 #include <limits>
 #include <optional>
@@ -34,6 +37,58 @@
 #include <unordered_map>
 
 namespace N2System {
+namespace {
+
+// NSS boot scripts compose their function library with `#include` directives.
+// Inline those local files (bounded and cycle-safe) before indexing so calls
+// such as ShowTitle()/TitleSelect() resolve to their authored bodies. No game
+// data is copied into the repository; bytes come from the mounted provider.
+std::string loadNssWithIncludes(N2ArchiveAssets *assets,
+                                const std::string &path) {
+  std::string output;
+  std::unordered_set<std::string> visited;
+  const auto visit = [&](const auto &self, const std::string &current,
+                         int depth) -> void {
+    if (depth > 8 || visited.size() > 256 || visited.count(current))
+      return;
+    visited.insert(current);
+    std::string text;
+    try {
+      text = assets->loadTextUtf8(current, "CP932");
+    } catch (...) {
+      return;
+    }
+    std::size_t cursor = 0;
+    while (cursor <= text.size()) {
+      const auto end = text.find('\n', cursor);
+      const auto stop = end == std::string::npos ? text.size() : end;
+      std::string line = text.substr(cursor, stop - cursor);
+      cursor = end == std::string::npos ? text.size() + 1 : end + 1;
+      const auto hash = line.find('#');
+      if (hash != std::string::npos) {
+        auto rest = line.substr(hash);
+        const auto start = rest.find("include");
+        if (start == 0) {
+          rest = rest.substr(7);
+          const auto quote = rest.find('"');
+          const auto close = quote == std::string::npos
+                                 ? std::string::npos
+                                 : rest.find('"', quote + 1);
+          if (quote != std::string::npos && close != std::string::npos) {
+            self(self, rest.substr(quote + 1, close - quote - 1), depth + 1);
+            continue;
+          }
+        }
+      }
+      output += line;
+      output.push_back('\n');
+    }
+  };
+  visit(visit, path, 0);
+  return output;
+}
+
+} // namespace
 
 struct N2Runtime::Impl {
   std::shared_ptr<Kotonoha::VNTextBox> textBox;
@@ -655,7 +710,7 @@ void N2Runtime::init(Kotonoha::Engine &engine) {
   for (const char *path : {"scenario.nss", "n2system.nss", "start.nss",
                            "nss/0_boot.nss", "nss/main.nss", "boot.nss"}) {
     if (assets_ && assets_->contains(path)) {
-      scriptSource = assets_->loadTextUtf8(path, "CP932");
+      scriptSource = loadNssWithIncludes(assets_.get(), path);
       impl_->nativeScriptId = path;
       break;
     }
@@ -974,8 +1029,26 @@ void N2Runtime::update() {
 
   vm_.update(dt);
 
+  // Headless QA hook: advance WaitKey blocks and pick the first option so a
+  // scripted local playthrough can verify boot-to-choice without retail input.
+  const bool autoSelect = std::getenv("KOTONOHA_N2_AUTOSELECT") != nullptr;
+  if (autoSelect) {
+    static std::string lastChapter;
+    const std::string chapter = std::string(vm_.currentChapter());
+    if (chapter != lastChapter) {
+      lastChapter = chapter;
+      SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "N2System: chapter=%s",
+                  chapter.c_str());
+    }
+  }
+  if (autoSelect && vm_.dialogueSystem().isWaitingForKey())
+    vm_.advance();
+
   if (vm_.hasPendingChoice() && !impl_->choiceActive && impl_->choiceScene) {
     auto options = vm_.pendingChoiceOptions();
+    if (!options.empty())
+      SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "N2System: choices=%zu first=%s",
+                  options.size(), options.front().c_str());
     std::vector<Kotonoha::ChoiceOption> choiceItems;
     for (size_t i = 0; i < options.size(); ++i) {
       choiceItems.push_back({impl_->engine
@@ -983,6 +1056,12 @@ void N2Runtime::update() {
                                        translationRoute(), options[i])
                                  : options[i],
                              static_cast<int>(i)});
+    }
+    if (autoSelect && !options.empty()) {
+      SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "N2System: auto choice %s",
+                  options.front().c_str());
+      vm_.selectChoice(0);
+      vm_.variables().set("$route", int64_t{0});
     }
     impl_->choiceActive = true;
     impl_->choiceScene->setQuestion(

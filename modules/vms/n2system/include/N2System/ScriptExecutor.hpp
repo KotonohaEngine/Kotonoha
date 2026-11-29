@@ -42,6 +42,7 @@ public:
   bool finished() const { return finished_; }
   void resume() { paused_ = false; }
   const Invocation *next() const { return cursor_.peek(); }
+  const ScriptIndex &index() const { return index_; }
   std::string_view chapterName() const { return cursor_.chapterName(); }
   std::size_t remaining() const { return cursor_.remaining(); }
   bool jumpToLabel(std::string_view label);
