@@ -740,7 +740,7 @@
                 // Normal playback advances the approved clock; a seek is
                 // handled by the `seeking` listener before this fires.
                 if (Number.isFinite(desiredVideoTime) &&
-                    Math.abs(video.currentTime - desiredVideoTime) < 0.5)
+                    video.currentTime > desiredVideoTime)
                     desiredVideoTime = video.currentTime;
             });
             video.addEventListener("seeking", function() {
@@ -1108,8 +1108,9 @@
                 navigator.mediaSession.setActionHandler("play", function() {
                     // Resume exactly what the browser paused, never a
                     // different voice/music session.
+                    // Only resume what a native Pause actually suspended.
                     const element = (lastMediaElement && !lastMediaElement.ended)
-                        ? lastMediaElement : currentMedia();
+                        ? lastMediaElement : null;
                     if (element) {
                         lastMediaElement = element;
                         setUserPaused(element, false);
@@ -1151,7 +1152,7 @@
                 });
                 element.addEventListener("timeupdate", function() {
                     if (Number.isFinite(state.desiredTime) &&
-                        Math.abs(element.currentTime - state.desiredTime) < 0.5)
+                        element.currentTime > state.desiredTime)
                         state.desiredTime = element.currentTime;
                 });
                 element.addEventListener("seeking", function() {
