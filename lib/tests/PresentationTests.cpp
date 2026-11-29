@@ -1366,9 +1366,9 @@ void controls(Engine &engine, TestRuntime &runtime) {
           "selection");
   engine.applySettings(settings, false);
   engine.GetDebug().renderMenu(engine.GetRenderer());
-  const float padding = ImGui::GetStyle().FramePadding.x;
+  const float padding = engine.GetDebug().framePaddingX();
   engine.GetDebug().renderMenu(engine.GetRenderer());
-  require(padding >= 16 && ImGui::GetStyle().FramePadding.x == padding,
+  require(padding >= 16 && engine.GetDebug().framePaddingX() == padding,
           "Debug UI enlargement is not cumulative");
   runtime.SetState(GameState::Gameplay);
   require(engine.GetDebug().nodeClockText().find("12.38s") != std::string::npos,

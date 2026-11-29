@@ -390,11 +390,10 @@ void ForcedSubtitleRenderer::reload() {
   clearForcedSubtitles();
   activeFile.clear();
   useNodeClock = false;
-#if !defined(__EMSCRIPTEN__)
-  cacheThread_ = std::thread([this] { buildSubtitleCache(); });
-#else
+  // An explicit reload must be visible to the next updateForActiveNode()
+  // call. The constructor uses a worker for startup, but synchronous refresh
+  // avoids a race for callers that immediately query activePath().
   buildSubtitleCache();
-#endif
 }
 
 std::filesystem::path ForcedSubtitleRenderer::dumpForActiveNode() {

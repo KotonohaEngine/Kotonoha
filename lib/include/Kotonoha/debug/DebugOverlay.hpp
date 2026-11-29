@@ -133,6 +133,10 @@ public:
   void update();
   void renderHUD(RendererRef renderer);
   void renderMenu(RendererRef renderer);
+  // Frame padding from the engine's own ImGui context. Callers linked against
+  // a separate ImGui copy must not query ImGui::GetStyle() directly: the
+  // engine's context lives in the runtime library, not in the test executable.
+  float framePaddingX() const;
   void openOptions() { showOptionsWindow = true; }
   bool isVisible() const {
     return visible || showOptionsWindow || showTranslationWindow ||

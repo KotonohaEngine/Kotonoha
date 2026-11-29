@@ -1690,6 +1690,10 @@ void DebugOverlay::drawInfoWindow() {
   ImGui::End();
 }
 
+float DebugOverlay::framePaddingX() const {
+  return ImGui::GetStyle().FramePadding.x;
+}
+
 void DebugOverlay::renderMenu(RendererRef renderer) {
   if (!SDL_SetRenderLogicalPresentation(&renderer, 0, 0,
                                         SDL_LOGICAL_PRESENTATION_DISABLED))
