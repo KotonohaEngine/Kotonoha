@@ -177,9 +177,9 @@ struct MediaPlayer::State {
       return audioOnly ? "audio/ogg" : "video/ogg";
     if (starts("fLaC", 4))
       return "audio/flac";
-    // ADTS AAC has a 12-bit syncword; test it before the 11-bit MPEG audio
-    // sync so a raw .aac stream is not mislabeled audio/mpeg.
-    if (b.size() >= 2 && b[0] == 0xff && (b[1] & 0xf0) == 0xf0)
+    // ADTS AAC has a 12-bit syncword and two zero layer bits. MPEG audio
+    // frames such as FF FB have a non-zero layer field, so keep them mp3.
+    if (b.size() >= 2 && b[0] == 0xff && (b[1] & 0xf6) == 0xf0)
       return "audio/aac";
     if (starts("ID3", 3) ||
         (b.size() >= 2 && b[0] == 0xff && (b[1] & 0xe0) == 0xe0))
@@ -1196,14 +1196,24 @@ void MediaPlayer::open(std::unique_ptr<Filesystem::FileHandle> source,
     next->channel = mixer.channel(
         channelName.empty() ? (audioOnly ? "audio" : "video") : channelName);
 #ifdef __EMSCRIPTEN__
-    const auto mime = State::mimeForMediaPath(logicalName, audioOnly);
+    std::string mime = State::mimeForMediaPath(logicalName, audioOnly);
     const auto length = source->size();
-    if (!logicalName.empty() && State::canPlayWebMedia(mime) && length >= 0 &&
+    if (length > 0 && length <= (64ll << 20)) {
+      std::vector<Uint8> probe(static_cast<std::size_t>(
+          std::min<std::uint64_t>(length, 64u * 1024u)));
+      const auto got = source->read(probe.data(), probe.size());
+      probe.resize(got);
+      source->seek(0);
+      if (auto detected = State::mimeForMediaBytes(probe, audioOnly);
+          !detected.empty())
+        mime = detected;
+    }
+    if (!mime.empty() && State::canPlayWebMedia(mime) && length >= 0 &&
         length <= (64ll << 20)) {
       next->webVirtualBlob = std::make_unique<Filesystem::BrowserBlobAdapter>(
           std::move(source), mime);
       next->webVideo = true;
-      next->webAudioOnly = mime.compare(0, 6, "audio/") == 0;
+      next->webAudioOnly = audioOnly;
       next->webVideoUrlMode = true;
       next->webVideoId = logicalName;
       next->webVideoMime = mime;
