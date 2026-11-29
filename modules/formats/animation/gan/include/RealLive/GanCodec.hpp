@@ -54,4 +54,12 @@ struct GanFrame {
 std::vector<GanFrame>
 groupGanFrames(const std::vector<GanBlock> &blocks);
 
+// Parse the full alternating table stream: each frame is an (id,value)
+// assignment table terminated by (999999,id), followed by a (value,id) layer
+// table terminated by (value,999999). Both are normalized to (id,value) in
+// the returned frame, with the sentinel records excluded.
+bool parseGanFrames(const std::vector<std::uint8_t> &bytes,
+                    std::size_t startOffset, std::vector<GanFrame> *out,
+                    std::string *error);
+
 } // namespace RealLive

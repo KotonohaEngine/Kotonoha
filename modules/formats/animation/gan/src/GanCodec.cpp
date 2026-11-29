@@ -103,6 +103,44 @@ bool parseGanBlocks(const std::vector<std::uint8_t> &bytes,
   return true;
 }
 
+bool parseGanFrames(const std::vector<std::uint8_t> &bytes,
+                    std::size_t startOffset, std::vector<GanFrame> *out,
+                    std::string *error) {
+  if (!out)
+    return fail(error, "GAN frames: missing output");
+  out->clear();
+  if (startOffset >= bytes.size())
+    return fail(error, "GAN frames: offset out of range");
+
+  GanFrame frame;
+  bool layers = false;
+  for (std::size_t at = startOffset; at + 8 <= bytes.size(); at += 8) {
+    const auto first = u32(bytes, at);
+    const auto second = u32(bytes, at + 4);
+    if (!layers) {
+      if (first == 999999u) {
+        layers = true;
+        continue;
+      }
+      frame.assignments.emplace_back(first, second);
+    } else {
+      if (second == 999999u) {
+        out->push_back(std::move(frame));
+        frame = {};
+        layers = false;
+        if (out->size() >= 1024)
+          break;
+        continue;
+      }
+      // Second table stores (value,id); normalize to (id,value).
+      frame.layers.emplace_back(second, first);
+    }
+  }
+  if (out->empty())
+    return fail(error, "GAN frames: no complete frame");
+  return true;
+}
+
 std::vector<GanFrame> groupGanFrames(const std::vector<GanBlock> &blocks) {
   std::vector<GanFrame> frames;
   for (const auto &block : blocks) {
