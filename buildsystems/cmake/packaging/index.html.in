@@ -737,11 +737,12 @@
                 syncingVideoTime = false;
             });
             video.addEventListener("seeking", function() {
-                if (syncingVideoTime || !Number.isFinite(desiredVideoTime))
+                if (!Number.isFinite(desiredVideoTime))
                     return;
-                // A native scrub must be reverted even when it lands within
-                // the engine's 0.3 s clock-sync tolerance.
-                if (Math.abs(video.currentTime - desiredVideoTime) > 0.001) {
+                // Revert ANY seek whose target is not the exact engine-approved
+                // position, including a native scrub during a sync. A seek
+                // event is discrete (playback alone never fires it).
+                if (Math.abs(video.currentTime - desiredVideoTime) > 0.0001) {
                     try { video.currentTime = desiredVideoTime; }
                     catch (error) {}
                 }
@@ -1140,9 +1141,11 @@
                     state.syncingTime = false;
                 });
                 element.addEventListener("seeking", function() {
-                    if (state.syncingTime || !Number.isFinite(state.desiredTime))
+                    if (!Number.isFinite(state.desiredTime))
                         return;
-                    if (Math.abs(element.currentTime - state.desiredTime) > 0.001) {
+                    // Any seek not landing exactly on the engine-approved
+                    // time is rejected, even during a synchronisation.
+                    if (Math.abs(element.currentTime - state.desiredTime) > 0.0001) {
                         try { element.currentTime = state.desiredTime; }
                         catch (error) {}
                     }
