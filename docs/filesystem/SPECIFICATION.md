@@ -164,7 +164,7 @@ lib/
 
 ### Naming rule for the legacy header
 
-Move **conceptually** `lib/include/Kotonoha/Filesystem/StoragePaths.hpp` and `lib/src/filesystem/StoragePaths.cpp` to `Filesystem/StoragePaths.hpp/.cpp`.
+The legacy header migration is complete: storage policy resides in `lib/include/Kotonoha/Filesystem/StoragePaths.hpp` and `lib/src/filesystem/StoragePaths.cpp`.
 
 Among others, the current header publishes `StoragePlatform`, `StorageLocations`, `DirectoryLayout`, `directoryLayout`, `applicationDirectories`, `referenceCandidates`, `resourceDirectory`, `gameAssetDirectory`, `preferredDataDirectory`, `saveDirectory`, `documentsDirectory`, `FileResolver` and `writeTextFileAtomically`.
 
