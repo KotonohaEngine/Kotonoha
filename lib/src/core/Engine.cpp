@@ -1654,8 +1654,9 @@ SDL_AppResult Engine::dispatchEvent(EventPtr event) {
     return SDL_APP_SUCCESS;
   // A pause requested from the browser's native media controls freezes the
   // story clock; gameplay input must not advance the VN while it is paused.
+  // Sample fresh: a browser pause can arrive between two Iterate() ticks.
   // Window/system events still flow so the player can resume or quit.
-  if (browserPlaybackBlockedCache_) {
+  if (browserMediaPlaybackBlocked()) {
     switch (event->type) {
     case SDL_EVENT_KEY_DOWN:
     case SDL_EVENT_KEY_UP:

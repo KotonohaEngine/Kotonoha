@@ -1198,7 +1198,7 @@ void MediaPlayer::open(std::unique_ptr<Filesystem::FileHandle> source,
 #ifdef __EMSCRIPTEN__
     std::string mime = State::mimeForMediaPath(logicalName, audioOnly);
     const auto length = source->size();
-    if (length > 0 && length <= (64ll << 20)) {
+    if (length > 0) {
       std::vector<Uint8> probe(static_cast<std::size_t>(
           std::min<std::uint64_t>(length, 64u * 1024u)));
       const auto got = source->read(probe.data(), probe.size());

@@ -1040,7 +1040,9 @@
 
             window.KotonohaVideoTime = function(id) {
                 if (id !== session || !ready) return -1;
-                return Number.isFinite(video.currentTime) ? video.currentTime : -1;
+                // Only the engine-approved playhead is visible to C++; a
+                // native scrub cannot leak in before the seeking handler runs.
+                return Number.isFinite(desiredVideoTime) ? desiredVideoTime : -1;
             };
 
             window.KotonohaVideoDuration = function(id) {
@@ -1301,8 +1303,8 @@
             window.KotonohaMediaTime = function(id) {
                 const state = audioSessions.get(id);
                 if (!state) return window.KotonohaVideoTime(id);
-                return state.ready && Number.isFinite(state.element.currentTime)
-                    ? state.element.currentTime : -1;
+                return state.ready && Number.isFinite(state.desiredTime)
+                    ? state.desiredTime : -1;
             };
             window.KotonohaMediaDuration = function(id) {
                 const state = audioSessions.get(id);
