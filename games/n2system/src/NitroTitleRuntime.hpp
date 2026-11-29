@@ -8,7 +8,10 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <cstdlib>
 #include <string>
+#include <unordered_map>
+#include <utility>
 #include <vector>
 
 // NitroSystem presentation path: plays the authored NPS command stream from
@@ -32,6 +35,10 @@ public:
     engine_ = &engine;
     texture_ = nullptr;
     commands_.clear();
+    markers_.clear();
+    choices_.clear();
+    choosing_ = false;
+    selected_ = 0;
     index_ = 0;
     waitUntilNs_ = SDL_GetTicksNS();
     try {
@@ -41,21 +48,91 @@ public:
     } catch (...) {
       commands_.clear();
     }
-    SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "NPS commands=%zu",
-                commands_.size());
+    for (std::size_t i = 0; i < commands_.size(); ++i) {
+      const auto &command = commands_[i];
+      if (command.tag == "marker") {
+        const auto name = command.attributes.find("name");
+        if (name != command.attributes.end())
+          markers_[name->second] = i + 1;
+      }
+    }
+    SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "NPS commands=%zu markers=%zu",
+                commands_.size(), markers_.size());
     advance();
   }
 
   void update() override {
     if (!engine_ || index_ >= commands_.size())
       return;
+    if (choosing_) {
+      // Headless QA hook: auto-select the highlighted option after a short
+      // delay. Normal gameplay still requires a real key event.
+      if (std::getenv("KOTONOHA_NPS_AUTOSELECT") &&
+          SDL_GetTicksNS() >= choiceUntilNs_)
+        selectChoice();
+      return;
+    }
     if (SDL_GetTicksNS() >= waitUntilNs_)
       advance();
+  }
+
+  bool onEvent(Kotonoha::EventRef event) override {
+    if (!choosing_ || event.type != SDL_EVENT_KEY_DOWN || event.key.repeat)
+      return false;
+    const auto key = event.key.key;
+    if (key == SDLK_DOWN || key == SDLK_UP) {
+      if (!choices_.empty()) {
+        const auto delta = key == SDLK_DOWN ? 1 : -1;
+        selected_ = (selected_ + delta + choices_.size()) % choices_.size();
+      }
+      return true;
+    }
+    if (key == SDLK_RETURN || key == SDLK_SPACE || key == SDLK_KP_ENTER) {
+      selectChoice();
+      return true;
+    }
+    return false;
+  }
+
+  void selectChoice() {
+    if (!choosing_ || choices_.empty())
+      return;
+    const auto href = choices_[selected_].attributes.find("href");
+    const auto label = choices_[selected_].attributes.find("text");
+    SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "NPS selected: %s -> %s",
+                label == choices_[selected_].attributes.end()
+                    ? ""
+                    : label->second.c_str(),
+                href == choices_[selected_].attributes.end()
+                    ? ""
+                    : href->second.c_str());
+    const std::string destination =
+        href == choices_[selected_].attributes.end() ? std::string{}
+                                                     : href->second;
+    choosing_ = false;
+    choices_.clear();
+    const auto marker = markers_.find(destination);
+    if (marker != markers_.end()) {
+      index_ = marker->second;
+      SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "NPS jumped to %s",
+                  destination.c_str());
+    }
+    waitUntilNs_ = SDL_GetTicksNS();
   }
 
   void renderGameplay(Kotonoha::RendererRef renderer, float) override {
     if (texture_)
       SDL_RenderTexture(&renderer, texture_, nullptr, nullptr);
+    if (!choosing_)
+      return;
+    for (std::size_t i = 0; i < choices_.size(); ++i) {
+      SDL_FRect box{80.0f, 500.0f + float(i) * 34.0f, 640.0f, 28.0f};
+      const bool active = i == selected_;
+      SDL_SetRenderDrawColor(&renderer, active ? 90 : 30, active ? 70 : 30,
+                             active ? 160 : 60, 220);
+      SDL_RenderFillRect(&renderer, &box);
+    }
+    SDL_SetRenderDrawColor(&renderer, 0, 0, 0, 255);
   }
 
 private:
@@ -100,11 +177,16 @@ private:
         return;
       }
       if (command.tag == "choice") {
-        const auto text = command.attributes.find("text");
-        if (text != command.attributes.end())
-          SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
-                      "NPS choice: %s", text->second.c_str());
-        waitFor(0.5);
+        for (std::size_t i = index_ - 1; i < commands_.size() &&
+                                        commands_[i].tag == "choice"; ++i) {
+          choices_.push_back(commands_[i]);
+          ++index_;
+        }
+        choosing_ = true;
+        selected_ = 0;
+        choiceUntilNs_ = SDL_GetTicksNS() + 300000000ull;
+        SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "NPS choices=%zu",
+                    choices_.size());
         return;
       }
       if (command.tag == "marker")
@@ -139,7 +221,12 @@ private:
 
   Kotonoha::Engine *engine_ = nullptr;
   std::vector<NitroPak::NpsCommand> commands_;
+  std::unordered_map<std::string, std::size_t> markers_;
+  std::vector<NitroPak::NpsCommand> choices_;
+  std::size_t selected_ = 0;
+  bool choosing_ = false;
   std::size_t index_ = 0;
   std::uint64_t waitUntilNs_ = 0;
+  std::uint64_t choiceUntilNs_ = 0;
   SDL_Texture *texture_ = nullptr;
 };
