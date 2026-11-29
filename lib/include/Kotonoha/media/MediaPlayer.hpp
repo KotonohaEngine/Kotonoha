@@ -28,7 +28,9 @@ class MediaPlayer {
              bool audioOnly, bool prepared = false);
   // Decoder failures must stay inside the engine: this helper is wrapped by
   // update() so a corrupt video only ends playback, not the game loop.
-  void updateDecoder(RendererRef renderer, double position);
+  void updateAt(RendererRef renderer, double position, bool synchronizeBrowser);
+  void updateDecoder(RendererRef renderer, double position,
+                     bool synchronizeBrowser);
 
 public:
   struct PreparedInput {

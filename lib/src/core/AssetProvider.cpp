@@ -81,7 +81,6 @@ SurfacePtr browserPicture(const std::vector<Uint8> &bytes) {
   return surface;
 }
 
-#ifdef __EMSCRIPTEN__
 // clang-format off
 EM_ASYNC_JS(int, browserDecodeVideoFrame,
             (const Uint8 *data, int size, double seconds), {
@@ -110,7 +109,6 @@ SurfacePtr browserVideoFrame(const std::vector<Uint8> &bytes, double seconds) {
   EM_ASM({ KotonohaReleaseVideoFrame($0); }, token);
   return surface;
 }
-#endif
 
 // clang-format off
 EM_ASYNC_JS(int, browserDecodeAudio, (const Uint8 *data, int size), {
@@ -120,8 +118,6 @@ EM_ASYNC_JS(int, browserDecodeAudio, (const Uint8 *data, int size), {
 // clang-format on
 
 bool browserAudioFormat(const std::vector<Uint8> &bytes) {
-  if (bytes.size() < 4)
-    return false;
   const auto starts = [&](const char *magic, std::size_t size) {
     return std::memcmp(bytes.data(), magic, size) == 0;
   };
@@ -153,13 +149,26 @@ AudioClip browserAudio(const std::vector<Uint8> &bytes) {
       std::uint64_t(frames) * channels * sizeof(float) <=
           1024ull * 1024 * 1024) {
     clip.spec = {SDL_AUDIO_F32, channels, rate};
-    clip.data.resize(std::size_t(frames) * channels * sizeof(float));
+    try {
+      clip.data.resize(std::size_t(frames) * channels * sizeof(float));
+    } catch (...) {
+      EM_ASM({ KotonohaReleaseAudio($0); }, token);
+      throw;
+    }
     if (!EM_ASM_INT(
             { return KotonohaCopyAudio($0, $1); }, token, clip.data.data()))
       clip = {};
   }
   EM_ASM({ KotonohaReleaseAudio($0); }, token);
   return clip;
+}
+
+SurfacePtr browserFrame(const std::vector<Uint8> &bytes, double seconds) {
+  if (seconds <= 0) {
+    if (auto surface = browserPicture(bytes))
+      return surface;
+  }
+  return browserVideoFrame(bytes, seconds);
 }
 #endif
 
@@ -375,12 +384,7 @@ std::vector<std::string> AssetProvider::list(const std::string &prefix) const {
 SurfacePtr AssetProvider::loadSurface(const std::string &id) const {
   if (!overlayPath(id).empty()) {
     try {
-      const auto bytes = read(id);
-#ifdef __EMSCRIPTEN__
-      if (auto surface = browserPicture(bytes))
-        return surface;
-#endif
-      return MediaDecoder::decodePicture(bytes);
+      return decodePictureBytes(read(id));
     } catch (const std::exception
                  &) { /* Native asset formats use the game's decoder below. */
     }
@@ -424,7 +428,7 @@ bool AssetProvider::takePrefetchedSurface(const std::string &id,
 SurfacePtr AssetProvider::decodePictureBytes(
     const std::vector<Uint8> &bytes) {
 #ifdef __EMSCRIPTEN__
-  if (auto surface = browserPicture(bytes))
+  if (auto surface = browserFrame(bytes, 0))
     return surface;
 #endif
   return MediaDecoder::decodePicture(bytes);
@@ -444,13 +448,7 @@ SurfacePtr AssetProvider::loadFrame(const std::string &id,
     try {
       const auto bytes = read(id);
 #ifdef __EMSCRIPTEN__
-      if (seconds <= 0) {
-        if (auto surface = browserPicture(bytes))
-          return surface;
-      }
-      // A compressed video's first frame is still browser work; FFmpeg is the
-      // last resort for formats the browser cannot decode.
-      if (auto surface = browserVideoFrame(bytes, seconds))
+      if (auto surface = browserFrame(bytes, seconds))
         return surface;
 #endif
       return MediaDecoder::decodePicture(bytes, seconds);
@@ -466,12 +464,7 @@ AudioClip AssetProvider::loadAudio(const std::string &id,
   AudioClip clip;
   if (hasOverlay(id)) {
     try {
-      const auto bytes = read(id);
-#ifdef __EMSCRIPTEN__
-      clip = browserAudio(bytes);
-      if (clip.data.empty())
-#endif
-        clip = MediaDecoder::decodeAudio(bytes);
+      clip = decodeAudioBytes(read(id));
       noteAudio(id);
       return clip;
     } catch (const std::exception &) {
@@ -584,7 +577,7 @@ SurfacePtr AssetProvider::loadSurfaceAsset(const std::string &id) const {
     return fallback;
   }
 #ifdef __EMSCRIPTEN__
-  if (auto surface = browserPicture(bytes))
+  if (auto surface = browserFrame(bytes, 0))
     return surface;
 #endif
   // SDL_LoadSurface_IO requires a newer SDL3 than Debian 13's SDL 3.2.
@@ -608,19 +601,15 @@ SurfacePtr AssetProvider::loadSurfaceAsset(const std::string &id) const {
 
 SurfacePtr AssetProvider::loadFrameAsset(const std::string &id,
                                          double seconds) const {
-  const auto bytes = readAsset(id);
-#ifdef __EMSCRIPTEN__
-  if (seconds <= 0) {
-    if (auto surface = browserPicture(bytes))
-      return surface;
-  }
-  if (auto surface = browserVideoFrame(bytes, seconds))
-    return surface;
-  if (seconds <= 0)
-    return decodePictureBytes(bytes);
-#endif
+#ifndef __EMSCRIPTEN__
   if (seconds <= 0)
     return loadSurfaceAsset(id);
+#endif
+  const auto bytes = readAsset(id);
+#ifdef __EMSCRIPTEN__
+  if (auto surface = browserFrame(bytes, seconds))
+    return surface;
+#endif
   try {
     return MediaDecoder::decodePicture(bytes, seconds);
   } catch (const std::exception &error) {

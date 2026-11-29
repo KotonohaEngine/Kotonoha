@@ -45,6 +45,8 @@ BrowserBlobAdapter::BrowserBlobAdapter(std::vector<std::uint8_t> bytes,
 
 void BrowserBlobAdapter::createBlobUrl(const std::string &mime) {
 #ifdef __EMSCRIPTEN__
+  if (bytes_.empty() || bytes_.size() > static_cast<std::size_t>(INT_MAX))
+    throw FilesystemError(ErrorCode::IOError, "Invalid browser Blob size");
   resourceId_ = EM_ASM_INT(
       {
         try {
@@ -60,9 +62,14 @@ void BrowserBlobAdapter::createBlobUrl(const std::string &mime) {
             type:
               UTF8ToString($2)
           });
-          const url = URL.createObjectURL(blob);
-          const id = registry.next++;
-          registry.urls.set(id, url);
+           const id = registry.next++;
+           const url = URL.createObjectURL(blob);
+           try {
+             registry.urls.set(id, url);
+           } catch (error) {
+             URL.revokeObjectURL(url);
+             throw error;
+           }
           return id;
         } catch (e) {
           return 0;
@@ -85,7 +92,12 @@ void BrowserBlobAdapter::createBlobUrl(const std::string &mime) {
     throw FilesystemError(ErrorCode::IOError,
                           "Browser produced an invalid Blob URL");
   }
-  url_.resize(static_cast<std::size_t>(count));
+  try {
+    url_.resize(static_cast<std::size_t>(count));
+  } catch (...) {
+    reset();
+    throw;
+  }
   EM_ASM(
       {
         const r = globalThis.__kotonohaBlobRegistry;

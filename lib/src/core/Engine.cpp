@@ -712,7 +712,7 @@ void Engine::debugAdvanceScene(double seconds) {
   timeline->setPaused(false);
   timeline->update(seconds);
   runtime.update();
-  timeline->setPaused(isStoryPaused());
+  timeline->setPaused(isStoryPaused(false), browserPlaybackBlockedCache_);
   frameClock.reset();
 }
 
@@ -1338,11 +1338,11 @@ void Engine::scheduleSettingsSave() const {
 void Engine::openSettings() {
   synchronizeTimeline();
   settingsMenu->open();
-  timeline->setPaused(isStoryPaused());
+  timeline->setPaused(isStoryPaused(false), browserPlaybackBlockedCache_);
 }
 
-bool Engine::isStoryPaused() const {
-  return agentPaused || browserPlaybackBlockedCache_ ||
+bool Engine::isStoryPaused(bool includeBrowser) const {
+  return agentPaused || (includeBrowser && browserPlaybackBlockedCache_) ||
          runtime.hasPausingScene() ||
          (settingsMenu && settingsMenu->isOpen())
 #if !defined(KOTONOHA_DISTRIBUTION_BUILD)
@@ -1356,14 +1356,14 @@ bool Engine::isStoryPaused() const {
 
 void Engine::setAgentPaused(bool value) {
   agentPaused = value;
-  timeline->setPaused(isStoryPaused());
+  timeline->setPaused(isStoryPaused(false), browserPlaybackBlockedCache_);
   frameClock.reset();
 }
 
 void Engine::synchronizeTimeline() {
   const double delta = frameClock.seconds();
   frameClock.reset();
-  timeline->setPaused(isStoryPaused());
+  timeline->setPaused(isStoryPaused(false), browserPlaybackBlockedCache_);
   timeline->update(delta);
   synchronizeNodeClock(delta);
 }
@@ -1484,10 +1484,10 @@ void Engine::advanceTimeline(double seconds) {
     timeline->update(seconds);
     runtime.update();
     agentPaused = true;
-    timeline->setPaused(isStoryPaused());
+    timeline->setPaused(isStoryPaused(false), browserPlaybackBlockedCache_);
   } catch (...) {
     agentPaused = true;
-    timeline->setPaused(isStoryPaused());
+    timeline->setPaused(isStoryPaused(false), browserPlaybackBlockedCache_);
     throw;
   }
   frameClock.reset();
@@ -1656,7 +1656,8 @@ SDL_AppResult Engine::dispatchEvent(EventPtr event) {
   // story clock; gameplay input must not advance the VN while it is paused.
   // Sample fresh: a browser pause can arrive between two Iterate() ticks.
   // Window/system events still flow so the player can resume or quit.
-  if (browserMediaPlaybackBlocked()) {
+  browserPlaybackBlockedCache_ = browserMediaPlaybackBlocked();
+  if (browserPlaybackBlockedCache_) {
     switch (event->type) {
     case SDL_EVENT_KEY_DOWN:
     case SDL_EVENT_KEY_UP:
@@ -1673,6 +1674,9 @@ SDL_AppResult Engine::dispatchEvent(EventPtr event) {
     case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
     case SDL_EVENT_GAMEPAD_BUTTON_UP:
     case SDL_EVENT_GAMEPAD_AXIS_MOTION:
+    case SDL_EVENT_GAMEPAD_TOUCHPAD_DOWN:
+    case SDL_EVENT_GAMEPAD_TOUCHPAD_MOTION:
+    case SDL_EVENT_GAMEPAD_TOUCHPAD_UP:
       return SDL_APP_CONTINUE;
     default:
       break;
@@ -1688,13 +1692,13 @@ SDL_AppResult Engine::dispatchEvent(EventPtr event) {
 #if !defined(KOTONOHA_DISTRIBUTION_BUILD)
   const bool debugConsumed = debug->handleEvent(*event);
   if (debugConsumed) {
-    timeline->setPaused(isStoryPaused());
+    timeline->setPaused(isStoryPaused(false), browserPlaybackBlockedCache_);
     return SDL_APP_CONTINUE;
   }
 #endif
 #if defined(KOTONOHA_PLAYER_DUBBING)
   if (dubbing->handleEvent(*event)) {
-    timeline->setPaused(isStoryPaused());
+    timeline->setPaused(isStoryPaused(false), browserPlaybackBlockedCache_);
     return SDL_APP_CONTINUE;
   }
 #endif
@@ -1800,7 +1804,7 @@ SDL_AppResult Engine::dispatchEvent(EventPtr event) {
   else if (!consumed && !outsideNovel)
     runtime.onEvent(logical);
   const bool wasPaused = timeline->isPaused();
-  timeline->setPaused(isStoryPaused());
+  timeline->setPaused(isStoryPaused(false), browserPlaybackBlockedCache_);
   if (wasPaused != timeline->isPaused())
     frameClock.reset();
   if (touchTap && !consumed && synthesizeTouch &&
@@ -1866,8 +1870,7 @@ void Engine::refreshGameTitle(bool forceWindowUpdate) {
 SDL_AppResult Engine::Iterate() {
   const char *stage = "frame setup";
   try {
-    // One browser round-trip per frame serves both the pause decision and
-    // isStoryPaused(); previously it was paid twice, plus once per event.
+    // Share the frame's sample with the timeline and runtime pause checks.
     browserPlaybackBlockedCache_ = browserMediaPlaybackBlocked();
     settingsSaveQueue().pump();
     refreshGameTitle();

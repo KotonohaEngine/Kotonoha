@@ -105,13 +105,17 @@ void TimelinePlayer::stop() {
 }
 
 void TimelinePlayer::synchronizeMediaPause() {
-  video.setPaused(isPaused());
+  // A native pause stops the timeline clock, but must leave the browser
+  // session eligible for Media Session Play or an autoplay unlock gesture.
+  const bool pauseMedia = paused || waitingForChoice || branch.has_value();
+  video.setPaused(pauseMedia);
   for (auto &entry : audio)
-    entry.second.player->setPaused(isPaused());
+    entry.second.player->setPaused(pauseMedia);
 }
 
-void TimelinePlayer::setPaused(bool value) {
+void TimelinePlayer::setPaused(bool value, bool browserBlocked) {
   paused = value;
+  browserPaused = browserBlocked;
   synchronizeMediaPause();
 }
 

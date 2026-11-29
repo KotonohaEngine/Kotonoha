@@ -256,7 +256,7 @@ public:
   void scheduleSettingsSave() const;
   void openSettings();
   SettingsMenu &GetSettingsMenu() { return *settingsMenu; }
-  bool isStoryPaused() const;
+  bool isStoryPaused(bool includeBrowser = true) const;
   void setAgentPaused(bool value);
   bool isAgentPaused() const { return agentPaused; }
   void synchronizeTimeline();

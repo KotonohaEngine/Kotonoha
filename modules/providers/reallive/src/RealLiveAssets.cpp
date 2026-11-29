@@ -1,6 +1,5 @@
 #include <Kotonoha/core/AssetProvider.hpp>
 #include <Kotonoha/core/DiscImage.hpp>
-#include <Kotonoha/media/MediaDecoder.hpp>
 #include <RealLive/Images.hpp>
 #include <RealLive/RealLiveAssets.hpp>
 #include <RealLive/Voice.hpp>
@@ -211,13 +210,7 @@ RealLiveAssets::loadAudioAsset(const std::string &id) const {
       return Kotonoha::AssetProvider::decodeAudioBytes(
           nwaToWav(readAsset(id)));
     }
-    if (ext == ".OGG" || ext == ".WAV" || ext == ".FLAC" || ext == ".MP3") {
-      return AssetProvider::loadAudioAsset(id);
-    }
-    SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
-                "Warning: Unsupported audio format for %s (ext: %s)",
-                id.c_str(), ext.c_str());
-    return Kotonoha::AudioClip();
+    return AssetProvider::loadAudioAsset(id);
   } catch (const std::exception &e) {
     SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
                 "Warning: Failed to load audio %s: %s", id.c_str(), e.what());

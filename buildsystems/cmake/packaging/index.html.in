@@ -698,15 +698,90 @@
             let failed = false;
             let desiredPaused = true;
             let userPaused = false;
-            let lastVideoProgress = performance.now();
-            let lastVideoTime = 0;
             let videoLoadStarted = 0;
             let desiredRate = 1;
             let videoUnlock = null;
-            // Engine-authorised playhead. Out-of-band seeks are reverted so
-            // native browser/OS controls can never scrub the story clock.
-            let desiredVideoTime = 0;
-            let syncingVideoTime = false;
+            let videoLoop = false;
+            let videoPlayAttempt = 0;
+            function mediaClock(element) {
+                let approved = 0;
+                let seekTarget = null;
+                let lastTime = 0;
+                let lastProgress = performance.now();
+                const read = function() {
+                    // The seeking flag is set before the queued seeking event.
+                    if (!element.seeking && seekTarget === null)
+                        approved = element.currentTime;
+                    return approved;
+                };
+                const baseline = function() {
+                    lastTime = read();
+                    lastProgress = performance.now();
+                };
+                const seek = function(target) {
+                    seekTarget = target;
+                    element.currentTime = target;
+                    // Capture the browser's representation (it may round).
+                    seekTarget = element.seeking ? element.currentTime : null;
+                };
+                const revert = function() {
+                    const target = seekTarget ?? approved;
+                    try { seek(target); } catch (error) { seekTarget = target; }
+                };
+                element.addEventListener("seeking", function() {
+                    if (element.currentTime !== (seekTarget ?? approved))
+                        revert();
+                });
+                element.addEventListener("seeked", function() {
+                    if (element.seeking) return;
+                    if (element.currentTime !== (seekTarget ?? approved) &&
+                        seekTarget === null) {
+                        revert();
+                        return;
+                    }
+                    seekTarget = null;
+                    read();
+                });
+                element.addEventListener("timeupdate", read);
+                return {
+                    read, baseline,
+                    seeking: () => element.seeking || seekTarget !== null,
+                    reset: function() {
+                        approved = 0;
+                        seekTarget = null;
+                        lastTime = 0;
+                        lastProgress = performance.now();
+                    },
+                    sync: function(position) {
+                        const duration = element.duration;
+                        if (!Number.isFinite(position) ||
+                            !Number.isFinite(duration) || duration <= 0)
+                            return;
+                        const target = Math.max(0, Math.min(position, duration));
+                        if (Math.abs(read() - target) <= 0.01) return;
+                        const previousTarget = seekTarget;
+                        try {
+                            seek(target);
+                        } catch (error) {
+                            seekTarget = previousTarget;
+                            return;
+                        }
+                        approved = target;
+                        baseline();
+                    },
+                    stalled: function(paused) {
+                        const time = read();
+                        if (paused || element.paused || element.ended ||
+                            element.seeking || seekTarget !== null ||
+                            document.hidden || time !== lastTime) {
+                            baseline();
+                            return false;
+                        }
+                        return performance.now() - lastProgress > 5000;
+                    }
+                };
+            }
+            const videoClock = mediaClock(video);
             let lastCopiedSession = 0;
             let lastCopiedTime = -1;
             let presentedFrameSerial = 0;
@@ -714,49 +789,22 @@
             // requestVideoFrameCallback reports *presented* frames. currentTime
             // can advance without a new frame and would cause redundant
             // drawImage + getImageData + 8 MiB uploads on every render tick.
-            if (typeof video.requestVideoFrameCallback === "function") {
-                const onPresentedFrame = function() {
-                    presentedFrameSerial++;
-                    video.requestVideoFrameCallback(onPresentedFrame);
-                };
-                video.requestVideoFrameCallback(onPresentedFrame);
+            let frameCallback = null;
+            function watchVideoFrames(id) {
+                if (typeof video.requestVideoFrameCallback !== "function") return;
+                frameCallback = video.requestVideoFrameCallback(function() {
+                    if (id !== session) return;
+                    if (!videoClock.seeking()) {
+                        videoClock.read();
+                        presentedFrameSerial++;
+                    }
+                    watchVideoFrames(id);
+                });
             }
             // The browser decodes the media; the engine owns the timeline.
             video.controls = false;
             try { video.disablePictureInPicture = true; } catch (error) {}
             try { video.disableRemotePlayback = true; } catch (error) {}
-            video.addEventListener("playing", function() {
-                if (navigator.mediaSession)
-                    navigator.mediaSession.playbackState = "playing";
-            });
-            video.addEventListener("pause", function() {
-                if (navigator.mediaSession)
-                    navigator.mediaSession.playbackState = "paused";
-            });
-            video.addEventListener("seeked", function() {
-                // Only the engine-issued seek keeps the guard open until here.
-                syncingVideoTime = false;
-            });
-            video.addEventListener("timeupdate", function() {
-                // Normal playback advances the approved clock; a seek is
-                // handled by the `seeking` listener before this fires.
-                if (syncingVideoTime ||
-                    !Number.isFinite(desiredVideoTime) ||
-                    video.currentTime <= desiredVideoTime)
-                    return;
-                desiredVideoTime = video.currentTime;
-            });
-            video.addEventListener("seeking", function() {
-                if (!Number.isFinite(desiredVideoTime))
-                    return;
-                // Revert ANY seek whose target is not the exact engine-approved
-                // position, including a native scrub during a sync. A seek
-                // event is discrete (playback alone never fires it).
-                if (video.currentTime !== desiredVideoTime) {
-                    try { video.currentTime = desiredVideoTime; }
-                    catch (error) {}
-                }
-            });
             let lastCopiedWidth = 0;
             let lastCopiedHeight = 0;
             let layoutKey = "";
@@ -828,8 +876,8 @@
                     clean.endsWith(".opus")) return "audio/ogg";
                 if (clean.endsWith(".mp3")) return "audio/mpeg";
                 if (clean.endsWith(".wav")) return "audio/wav";
-                if (clean.endsWith(".m4a") || clean.endsWith(".aac"))
-                    return "audio/mp4";
+                if (clean.endsWith(".m4a")) return "audio/mp4";
+                if (clean.endsWith(".aac")) return "audio/aac";
                 if (clean.endsWith(".flac")) return "audio/flac";
                 if (clean.endsWith(".mov")) return "video/quicktime";
                 if (clean.endsWith(".mpg") || clean.endsWith(".mpeg")) return "video/mpeg";
@@ -862,7 +910,7 @@
                     blobUrl = null;
                 }
                 video.style.display = "none";
-                video.loop = false;
+                videoLoop = false;
                 chunks = null;
                 ready = false;
                 failed = false;
@@ -872,11 +920,13 @@
             function stopSession(id) {
                 if (id !== undefined && id !== session) return;
                 session++;
+                if (frameCallback !== null && video.cancelVideoFrameCallback)
+                    video.cancelVideoFrameCallback(frameCallback);
+                frameCallback = null;
                 resetElement();
                 desiredPaused = true;
                 userPaused = false;
-                lastVideoProgress = performance.now();
-                lastVideoTime = 0;
+                videoPlayAttempt++;
                 videoLoadStarted = 0;
                 desiredRate = 1;
                 lastCopiedSession = 0;
@@ -893,38 +943,38 @@
                     document.removeEventListener("keydown", videoUnlock);
                     videoUnlock = null;
                 }
-                desiredVideoTime = 0;
-                syncingVideoTime = false;
+                videoClock.reset();
                 lastCopiedWidth = 0;
                 lastCopiedHeight = 0;
+                refreshMediaSession();
             }
 
             function tryPlay() {
-                if (desiredPaused || !ready || failed) return;
+                if (desiredPaused || userPaused || !ready || failed) return;
                 const attemptedSession = session;
-                const promise = video.play();
-                if (!promise || !promise.catch) return;
-                promise.catch(function(error) {
-                    if (attemptedSession !== session)
-                        return;
+                const attempt = ++videoPlayAttempt;
+                const live = () => attemptedSession === session &&
+                    attempt === videoPlayAttempt && !desiredPaused && !userPaused;
+                playElement(video, null, function(error) {
+                    if (!live()) return;
                     if (error && error.name === "NotSupportedError") {
                         failed = true;
                         return;
                     }
-                    console.warn("[Kotonoha] HTML5 video play blocked:", error);
+                    if (error?.name === "AbortError") return;
                     if (!video.muted) {
                         video.muted = true;
-                        video.play().catch(function() {});
+                        tryPlay();
                     }
                     const unlock = function() {
-                        if (attemptedSession !== session)
+                        if (attemptedSession !== session || desiredPaused ||
+                            userPaused || failed)
                             return;
-                        video.muted = false;
-                        if (!desiredPaused && !userPaused)
-                            video.play().catch(function() {});
                         document.removeEventListener("pointerdown", unlock);
                         document.removeEventListener("keydown", unlock);
                         if (videoUnlock === unlock) videoUnlock = null;
+                        video.muted = false;
+                        tryPlay();
                     };
                     if (videoUnlock)
                         return; // an older unlock is still pending
@@ -935,21 +985,29 @@
             }
 
             video.addEventListener("loadeddata", function() {
+                if (mode === "none" || video.readyState < 2) return;
                 ready = true;
-                lastVideoProgress = performance.now();
-                lastVideoTime = video.currentTime || 0;
+                videoClock.baseline();
                 tryPlay();
             });
             video.addEventListener("error", function() {
+                if (mode === "none" || !video.error) return;
                 failed = true;
+                if (lastMediaElement === video) lastMediaElement = null;
+                refreshMediaSession();
                 console.error("[Kotonoha] HTML5 video error:",
                               video.error ? video.error.message : "unknown");
             });
             for (const event of ["playing", "pause", "ended"])
                 video.addEventListener(event, function() {
-                    if (navigator.mediaSession && mode !== "none")
-                        navigator.mediaSession.playbackState =
-                            event === "playing" ? "playing" : "paused";
+                    if (event === "ended" && video.ended) {
+                        if (lastMediaElement === video) lastMediaElement = null;
+                        if (videoLoop && !desiredPaused && !userPaused) {
+                            videoClock.sync(0);
+                            tryPlay();
+                        }
+                    }
+                    refreshMediaSession();
                 });
 
             // Keep media bytes in MEMFS. The browser may report a supported
@@ -968,11 +1026,13 @@
                 mode = "url";
                 mime = mimeForPath(path);
                 video.muted = false;
-                video.loop = !!loop;
-                video.src = kotonohaAssetUrl(path);
-                video.load();
-                videoLoadStarted = performance.now();
-                ready = false;
+                videoLoop = !!loop;
+                try {
+                    setVideoSource(kotonohaAssetUrl(path));
+                } catch (error) {
+                    stopSession();
+                    return 0;
+                }
                 layoutVideo(true);
                 return session;
             };
@@ -981,7 +1041,6 @@
             // AssetProvider and appends chunks here; <video> only ever sees a
             // Blob URL created in this function.
             window.KotonohaVideoBegin = function(id, type, size) {
-                if (!canPlay(type)) return 0;
                 stopSession();
                 mode = "pipe";
                 mime = type || "";
@@ -990,25 +1049,26 @@
                 layoutVideo(true);
                 return session;
             };
- 
+            function setVideoSource(url) {
+                video.src = url;
+                video.load();
+                videoLoadStarted = performance.now();
+                watchVideoFrames(session);
+            }
+
             window.KotonohaVideoBeginBlob = function(bytes, mime) {
                 if (!bytes || bytes.length === 0) return 0;
-                if (!canPlay(mime)) return 0;
                 stopSession();
                 mode = "blob";
-                mime = mime || "";
+                video.muted = false;
                 try {
-                    const blob = new Blob([bytes], { type: mime });
-                    if (blobUrl) URL.revokeObjectURL(blobUrl);
+                    const blob = new Blob([bytes], { type: canPlay(mime) ? mime : "" });
                     blobUrl = URL.createObjectURL(blob);
-                    video.src = blobUrl;
-                    video.load();
+                    setVideoSource(blobUrl);
                 } catch (error) {
-                    failed = true;
+                    stopSession();
                     return 0; // C++ falls back to FFmpeg WASM.
                 }
-                videoLoadStarted = performance.now();
-                ready = false;
                 layoutVideo(true);
                 return session;
             };
@@ -1035,34 +1095,25 @@
                     return false;
                 }
                 try {
-                    const blob = new Blob(chunks, { type: mime || "video/mp4" });
+                    const blob = new Blob(chunks, { type: canPlay(mime) ? mime : "" });
                     chunks = null;
-                    if (blobUrl) URL.revokeObjectURL(blobUrl);
                     blobUrl = URL.createObjectURL(blob);
-                    video.src = blobUrl;
-                    video.load();
+                    setVideoSource(blobUrl);
                 } catch (error) {
                     failed = true;
                     return false; // C++ falls back to FFmpeg WASM.
                 }
-                videoLoadStarted = performance.now();
-                ready = false;
                 return true;
             };
 
             window.KotonohaVideoStop = function(id) { stopSession(id); };
 
             window.KotonohaVideoSetPaused = function(id, paused) {
-                if (id !== session) return;
+                if (id !== session || desiredPaused === !!paused) return;
                 desiredPaused = !!paused;
-                if (!desiredPaused) {
-                    userPaused = false;
-                    if (lastMediaElement === video)
-                        lastMediaElement = null;
-                    // An engine resume must not inherit a stale stall clock.
-                    lastVideoTime = video.currentTime;
-                    lastVideoProgress = performance.now();
-                }
+                videoPlayAttempt++;
+                videoClock.baseline();
+                if (videoLoadStarted) videoLoadStarted = performance.now();
                 if (desiredPaused) {
                     try { video.pause(); } catch (error) {}
                 } else {
@@ -1079,24 +1130,15 @@
             window.KotonohaVideoSync = function(id, position) {
                 if (id !== session) return;
                 layoutVideo(false);
-                if (!ready || failed) return;
-                const duration = video.duration;
-                if (!Number.isFinite(duration) || duration <= 0) return;
-                const target = Math.max(0, Math.min(position, duration));
-                desiredVideoTime = target;
-                if (Math.abs(video.currentTime - target) > 0.01) {
-                    syncingVideoTime = true;
-                    try { video.currentTime = target; } catch (error) {}
-                } else {
-                    syncingVideoTime = false;
-                }
+                if (!ready || failed || userPaused) return;
+                videoClock.sync(position);
             };
 
             window.KotonohaVideoTime = function(id) {
                 if (id !== session || !ready) return -1;
                 // Only the engine-approved playhead is visible to C++; a
                 // native scrub cannot leak in before the seeking handler runs.
-                return Number.isFinite(desiredVideoTime) ? desiredVideoTime : -1;
+                return videoClock.read();
             };
 
             window.KotonohaVideoDuration = function(id) {
@@ -1107,7 +1149,8 @@
 
             window.KotonohaVideoFinished = function(id) {
                 if (id !== session) return 0;
-                return ready && (failed || video.ended) ? 1 : 0;
+                return ready && (failed || (!videoLoop && video.ended &&
+                    !videoClock.seeking())) ? 1 : 0;
             };
 
             window.KotonohaVideoHasFrame = function(id) {
@@ -1122,107 +1165,97 @@
             // Audio sessions are independent: a game may play music, voice
             // and effects at the same time. Video keeps its canvas overlay.
             const audioSessions = new Map();
-            // Remembered by the native play/pause handlers; cleared when the
-            // tracked session stops so a stale element is never resumed.
             let lastMediaElement = null;
-            // The browser/OS owns the media controls. Expose play and pause
-            // only; unregistered seek actions should not appear in its UI.
+            let nativePlayAttempt = 0;
+            function playElement(element, resumed, rejected) {
+                try {
+                    Promise.resolve(element.play()).then(resumed, rejected);
+                } catch (error) {
+                    rejected(error);
+                }
+            }
+            function isActiveMedia(element) {
+                if (!element || element.ended) return false;
+                if (element === video) return mode !== "none" && ready && !failed;
+                return [...audioSessions.values()].some(state =>
+                    state.element === element && state.ready && !state.failed);
+            }
+            function playingMedia() {
+                if (isActiveMedia(video) && !video.paused && !desiredPaused)
+                    return video;
+                return [...audioSessions.values()].reverse().find(state =>
+                    state.ready && !state.failed && !state.paused && !state.element.ended &&
+                    !state.element.paused)?.element || null;
+            }
+            function refreshMediaSession() {
+                if (navigator.mediaSession)
+                    navigator.mediaSession.playbackState =
+                        isActiveMedia(lastMediaElement) ? "paused" :
+                        playingMedia() ? "playing" : "none";
+            }
             if (navigator.mediaSession) {
-                const currentMedia = function() {
-                    if (lastMediaElement && !lastMediaElement.ended)
-                        return lastMediaElement;
-                    if (mode !== "none" && ready && !video.ended) return video;
-                    const sessions = [...audioSessions.values()].reverse();
-                    return (sessions.find(state => state.ready &&
-                            !state.element.ended && !state.element.paused) ||
-                        sessions.find(state => state.ready &&
-                            !state.element.ended))?.element || null;
-                };
-                const setUserPaused = function(element, paused) {
-                    if (element === video) userPaused = paused;
-                    else for (const state of audioSessions.values())
-                        if (state.element === element) state.userPaused = paused;
-                };
                 navigator.mediaSession.setActionHandler("pause", function() {
-                    const element = currentMedia();
-                    if (element) {
-                        lastMediaElement = element;
-                        setUserPaused(element, true);
-                        element.pause();
-                        navigator.mediaSession.playbackState = "paused";
+                    const element = isActiveMedia(lastMediaElement)
+                        ? lastMediaElement : playingMedia() ||
+                        (isActiveMedia(video) && !desiredPaused ? video :
+                         [...audioSessions.values()].reverse().find(state =>
+                            !state.paused && isActiveMedia(state.element))?.element);
+                    if (!element) return;
+                    nativePlayAttempt++;
+                    lastMediaElement = element;
+                    if (element === video) {
+                        userPaused = true;
+                        videoPlayAttempt++;
+                    } else {
+                        for (const state of audioSessions.values()) {
+                            if (state.element !== element) continue;
+                            state.userPaused = true;
+                            state.playAttempt++;
+                        }
                     }
+                    element.pause();
+                    refreshMediaSession();
                 });
                 navigator.mediaSession.setActionHandler("play", function() {
-                    // Resume exactly what the browser paused, never a
-                    // different voice/music session.
-                    // Only resume what a native Pause actually suspended.
-                    const element = (lastMediaElement && !lastMediaElement.ended)
-                        ? lastMediaElement : null;
-                    if (element) {
-                        // Never override an engine pause that happened after
-                        // the browser's native Pause.
-                        const enginePaused = element === video
-                            ? desiredPaused
-                            : [...audioSessions.values()].some(
-                                state => state.element === element &&
-                                         state.paused);
-                        if (enginePaused) return;
-                        lastMediaElement = element;
-                        setUserPaused(element, false);
-                        if (element === video) {
-                            lastVideoTime = video.currentTime;
-                            lastVideoProgress = performance.now();
-                        } else {
-                            for (const state of audioSessions.values())
-                                if (state.element === element) {
-                                    state.lastTime = element.currentTime;
-                                    state.lastProgress = performance.now();
-                                }
+                    const element = lastMediaElement;
+                    if (!isActiveMedia(element)) return;
+                    const isVideo = element === video;
+                    const state = isVideo ? null : [...audioSessions.values()]
+                        .find(state => state.element === element);
+                    if (isVideo ? desiredPaused : state.paused) return;
+                    const attempt = ++nativePlayAttempt;
+                    const playAttempt = isVideo ? videoPlayAttempt : state.playAttempt;
+                    const clock = isVideo ? videoClock : state.clock;
+                    const live = () => attempt === nativePlayAttempt &&
+                        lastMediaElement === element && isActiveMedia(element) &&
+                        (isVideo ? videoPlayAttempt : state.playAttempt) === playAttempt;
+                    clock.baseline();
+                    if (isVideo) video.muted = false;
+                    playElement(element, function() {
+                        if (!live() || element.paused) return;
+                        if (isVideo) userPaused = false;
+                        else state.userPaused = false;
+                        lastMediaElement = null;
+                        clock.baseline();
+                        refreshMediaSession();
+                    }, function(error) {
+                        if (!live()) return;
+                        if (error?.name === "NotSupportedError") {
+                            if (isVideo) failed = true;
+                            else state.failed = true;
+                            lastMediaElement = null;
                         }
-                        const attemptedSession = session;
-                        const stillTracked = function() {
-                            return element === video
-                                ? attemptedSession === session
-                                : [...audioSessions.values()].some(
-                                    state => state.element === element);
-                        };
-                        const resumed = function() {
-                            if (!stillTracked())
-                                return; // settled after teardown
-                            navigator.mediaSession.playbackState = "playing";
-                            // Forget the target only after a real success: an
-                            // engine pause later must not be undone by a stale
-                            // native Play.
-                            if (lastMediaElement === element)
-                                lastMediaElement = null;
-                        };
-                        const playPromise = element.play();
-                        if (playPromise && playPromise.then) {
-                            playPromise.then(resumed).catch(function() {
-                                if (!stillTracked())
-                                    return;
-                                // Keep the target so a second native Play can
-                                // retry after autoplay is unlocked.
-                                lastMediaElement = element;
-                                setUserPaused(element, true);
-                                navigator.mediaSession.playbackState = "paused";
-                            });
-                        } else {
-                            resumed();
-                        }
-                    }
+                        // A rejected Play leaves the same target retryable.
+                        refreshMediaSession();
+                    });
                 });
-                // Only play/pause are exposed. Seeking, track skipping and
-                // stop are engine-owned; the browser must never move the
-                // playhead or switch media on the user's behalf.
-                // Unregistering hides the scrub/skip/stop controls from the
-                // browser/OS surface. Any default seek the browser still
-                // performs is reverted by the `seeking` guards below.
+                // No-op handlers also suppress browser default actions on
+                // platforms that still show seek/skip/stop controls.
                 for (const action of ["seekto", "seekbackward", "seekforward",
                                       "previoustrack", "nexttrack", "skipad",
                                       "stop", "seektotrack"])
                     try { navigator.mediaSession.setActionHandler(action,
-                        null); } catch (error) {}
+                        function() {}); } catch (error) {}
                 if (window.MediaMetadata)
                     navigator.mediaSession.metadata =
                         new MediaMetadata({title: "@APP_TITLE@"});
@@ -1235,50 +1268,30 @@
                 const state = { element, mimeType, ready: false, failed: false,
                                 paused: true, rate: 1, gain: 1, chunks: null,
                                 blobUrl: null, unlock: null, userPaused: false,
-                                lastProgress: performance.now(), lastTime: 0,
-                                loadStarted: 0, desiredTime: 0,
-                                syncingTime: false };
+                                loadStarted: 0, playAttempt: 0,
+                                clock: mediaClock(element) };
                 element.controls = false;
                 try { element.disableRemotePlayback = true; } catch (error) {}
-                element.addEventListener("seeked", function() {
-                    state.syncingTime = false;
-                });
-                element.addEventListener("timeupdate", function() {
-                    if (state.syncingTime ||
-                        !Number.isFinite(state.desiredTime) ||
-                        element.currentTime <= state.desiredTime)
-                        return;
-                    state.desiredTime = element.currentTime;
-                });
-                element.addEventListener("seeking", function() {
-                    if (!Number.isFinite(state.desiredTime))
-                        return;
-                    // Any seek not landing exactly on the engine-approved
-                    // time is rejected, even during a synchronisation.
-                    if (element.currentTime !== state.desiredTime) {
-                        try { element.currentTime = state.desiredTime; }
-                        catch (error) {}
-                    }
-                });
                 const tryPlay = function() {
-                    if (state.paused || !state.ready || state.failed) return;
-                    const promise = element.play();
-                    if (promise && promise.catch) promise.catch(function(error) {
-                        if (!audioSessions.has(id))
-                            return; // session was torn down meanwhile
+                    if (state.paused || state.userPaused || !state.ready ||
+                        state.failed) return;
+                    const attempt = ++state.playAttempt;
+                    playElement(element, null, function(error) {
+                        if (!audioSessions.has(id) || attempt !== state.playAttempt ||
+                            state.paused || state.userPaused) return;
                         if (error && error.name === "NotSupportedError") {
                             state.failed = true;
                             return;
                         }
-                        if (state.unlock) return;
+                        if (error?.name === "AbortError" || state.unlock) return;
                         state.unlock = function() {
-                            if (!audioSessions.has(id))
+                            if (!audioSessions.has(id) || state.paused ||
+                                state.userPaused || state.failed)
                                 return;
                             document.removeEventListener("pointerdown", state.unlock);
                             document.removeEventListener("keydown", state.unlock);
                             state.unlock = null;
-                            if (!state.userPaused)
-                                tryPlay();
+                            tryPlay();
                         };
                         document.addEventListener("pointerdown", state.unlock);
                         document.addEventListener("keydown", state.unlock);
@@ -1286,22 +1299,26 @@
                 };
                 state.tryPlay = tryPlay;
                 element.addEventListener("loadeddata", function() {
+                    if (!audioSessions.has(id)) return;
                     state.ready = true;
-                    state.lastProgress = performance.now();
-                    state.lastTime = element.currentTime || 0;
+                    state.clock.baseline();
                     tryPlay();
                 });
                 element.addEventListener("error", function() {
+                    if (!audioSessions.has(id)) return;
                     state.failed = true;
+                    if (lastMediaElement === element) lastMediaElement = null;
+                    refreshMediaSession();
                     console.error("[Kotonoha] HTML5 audio error:",
                                   element.error ? element.error.message : "unknown");
                 });
                 for (const event of ["playing", "pause", "ended"])
                     element.addEventListener(event, function() {
-                        if (navigator.mediaSession &&
-                            (mode === "none" || video.paused))
-                            navigator.mediaSession.playbackState =
-                                event === "playing" ? "playing" : "paused";
+                        if (!audioSessions.has(id)) return;
+                        if (event === "ended" && element.ended &&
+                            lastMediaElement === element)
+                            lastMediaElement = null;
+                        refreshMediaSession();
                     });
                 audioSessions.set(id, state);
                 return id;
@@ -1320,10 +1337,12 @@
                 state.element.removeAttribute("src");
                 state.element.load();
                 if (state.blobUrl) URL.revokeObjectURL(state.blobUrl);
+                refreshMediaSession();
             }
             function setAudioBlob(state, parts) {
                 state.blobUrl = URL.createObjectURL(
-                    new Blob(parts, { type: state.mimeType }));
+                    new Blob(parts, { type: window.KotonohaMediaCanPlay(state.mimeType)
+                        ? state.mimeType : "" }));
                 state.element.src = state.blobUrl;
                 state.element.load();
                 state.loadStarted = performance.now();
@@ -1340,15 +1359,19 @@
                 if (!path) return 0;
                 const id = audioSession(mimeForPath(path));
                 const state = audioSessions.get(id);
-                state.element.src = kotonohaAssetUrl(path);
-                state.element.load();
+                try {
+                    state.element.src = kotonohaAssetUrl(path);
+                    state.element.load();
+                } catch (error) {
+                    stopAudio(id);
+                    return 0;
+                }
                 state.loadStarted = performance.now();
                 return id;
             };
             window.KotonohaMediaBeginBlob = function(bytes, type, audioOnly) {
                 if (!audioOnly) return window.KotonohaVideoBeginBlob(bytes, type);
-                if (!bytes || !bytes.length || !window.KotonohaMediaCanPlay(type))
-                    return 0;
+                if (!bytes || !bytes.length) return 0;
                 const id = audioSession(type);
                 try {
                     setAudioBlob(audioSessions.get(id), [bytes]);
@@ -1360,7 +1383,6 @@
             };
             window.KotonohaMediaBegin = function(id, type, size, audioOnly) {
                 if (!audioOnly) return window.KotonohaVideoBegin(id, type, size);
-                if (!window.KotonohaMediaCanPlay(type)) return 0;
                 const result = audioSession(type);
                 audioSessions.get(result).chunks = [];
                 return result;
@@ -1397,14 +1419,11 @@
             window.KotonohaMediaSetPaused = function(id, paused) {
                 const state = audioSessions.get(id);
                 if (!state) return window.KotonohaVideoSetPaused(id, paused);
+                if (state.paused === !!paused) return;
                 state.paused = !!paused;
-                if (!state.paused) {
-                    state.userPaused = false;
-                    if (lastMediaElement === state.element)
-                        lastMediaElement = null;
-                    state.lastTime = state.element.currentTime;
-                    state.lastProgress = performance.now();
-                }
+                state.playAttempt++;
+                state.clock.baseline();
+                if (state.loadStarted) state.loadStarted = performance.now();
                 if (state.paused) state.element.pause();
                 else state.tryPlay();
             };
@@ -1422,23 +1441,13 @@
             window.KotonohaMediaSync = function(id, position) {
                 const state = audioSessions.get(id);
                 if (!state) return window.KotonohaVideoSync(id, position);
-                if (!state.ready || state.failed) return;
-                const duration = state.element.duration;
-                if (!Number.isFinite(duration) || duration <= 0) return;
-                const target = Math.max(0, Math.min(position, duration));
-                state.desiredTime = target;
-                if (Math.abs(state.element.currentTime - target) > 0.01) {
-                    state.syncingTime = true;
-                    state.element.currentTime = target;
-                } else {
-                    state.syncingTime = false;
-                }
+                if (!state.ready || state.failed || state.userPaused) return;
+                state.clock.sync(position);
             };
             window.KotonohaMediaTime = function(id) {
                 const state = audioSessions.get(id);
                 if (!state) return window.KotonohaVideoTime(id);
-                return state.ready && Number.isFinite(state.desiredTime)
-                    ? state.desiredTime : -1;
+                return state.ready ? state.clock.read() : -1;
             };
             window.KotonohaMediaDuration = function(id) {
                 const state = audioSessions.get(id);
@@ -1449,7 +1458,8 @@
             window.KotonohaMediaFinished = function(id) {
                 const state = audioSessions.get(id);
                 if (!state) return window.KotonohaVideoFinished(id);
-                return state.ready && state.element.ended ? 1 : 0;
+                return state.ready && state.element.ended && !state.clock.seeking()
+                    ? 1 : 0;
             };
             window.KotonohaMediaReady = function(id) {
                 const state = audioSessions.get(id);
@@ -1458,38 +1468,30 @@
                        state.element.readyState >= 2 ? 1 : 0;
             };
             window.KotonohaMediaFailed = function(id) {
+                const loadExpired = start => start && !document.hidden &&
+                    performance.now() - start > 15000;
                 const state = audioSessions.get(id);
                 if (state) {
                     if (state.failed) return 1;
                     if (!state.ready)
-                        return state.loadStarted && !state.paused &&
-                            performance.now() - state.loadStarted > 15000 ? 1 : 0;
-                    if (state.paused || state.userPaused ||
-                        state.element.ended) return 0;
-                    const time = state.element.currentTime;
-                    if (!state.element.paused && !state.element.seeking &&
-                        state.element.readyState >= 3 &&
-                        time > state.lastTime + 0.01) {
-                        state.lastTime = time;
-                        state.lastProgress = performance.now();
-                    }
-                    return performance.now() - state.lastProgress > 5000 ? 1 : 0;
+                        return !state.paused && loadExpired(state.loadStarted) ? 1 : 0;
+                    return state.clock.stalled(state.paused || state.userPaused) ? 1 : 0;
                 }
                 if (window.KotonohaVideoFailed(id)) return 1;
                 if (id !== session) return 0;
                 if (!ready)
-                    return videoLoadStarted && !desiredPaused &&
-                        performance.now() - videoLoadStarted > 15000 ? 1 : 0;
-                if (desiredPaused || userPaused ||
-                    video.ended) return 0;
-                const time = video.currentTime;
-                if (!video.paused && !video.seeking &&
-                    video.readyState >= 3 && time > lastVideoTime + 0.01) {
-                    lastVideoTime = time;
-                    lastVideoProgress = performance.now();
-                }
-                return performance.now() - lastVideoProgress > 5000 ? 1 : 0;
+                    return !desiredPaused && loadExpired(videoLoadStarted) ? 1 : 0;
+                return videoClock.stalled(desiredPaused || userPaused) ? 1 : 0;
             };
+            document.addEventListener("visibilitychange", function() {
+                const now = performance.now();
+                videoClock.baseline();
+                if (videoLoadStarted) videoLoadStarted = now;
+                for (const state of audioSessions.values()) {
+                    state.clock.baseline();
+                    if (state.loadStarted) state.loadStarted = now;
+                }
+            });
 
             // Report only unexpected browser pauses. Deliberate pauses from
             // MediaPlayer::setPaused(), startup/loading, ended streams and
@@ -1497,11 +1499,11 @@
             // browser media controls and autoplay restrictions.
             window.KotonohaMediaPlaybackBlocked = function() {
                 if (mode !== "none" && ready && !failed &&
-                    !desiredPaused && !video.ended && video.paused)
+                    !desiredPaused && !video.ended && (userPaused || video.paused))
                     return true;
                 for (const state of audioSessions.values()) {
                     if (state.ready && !state.failed && !state.paused &&
-                        !state.element.ended && state.element.paused)
+                        !state.element.ended && (state.userPaused || state.element.paused))
                         return true;
                 }
                 return false;
@@ -1513,15 +1515,13 @@
                 return id === session && ready && !failed ? video.videoHeight : 0;
             };
             window.KotonohaMediaHasNewVideoFrame = function(id) {
-                if (id !== session || !ready || failed)
+                if (id !== session || !ready || failed || videoClock.seeking() ||
+                    video.readyState < 2)
                     return 0;
                 const width = video.videoWidth, height = video.videoHeight;
                 if (!width || !height)
                     return 0;
-                const hasSerial =
-                    typeof video.requestVideoFrameCallback === "function" &&
-                    presentedFrameSerial > 0;
-                const frameChanged = hasSerial
+                const frameChanged = frameCallback !== null
                     ? presentedFrameSerial !== lastCopiedFrameSerial
                     : video.currentTime !== lastCopiedTime;
                 return (id !== lastCopiedSession || frameChanged ||
@@ -1529,8 +1529,12 @@
                         height !== lastCopiedHeight) ? 1 : 0;
             };
             window.KotonohaMediaCopyVideoFrame = function(id, output) {
-                if (id !== session || !ready || failed || !frameContext)
+                if (!window.KotonohaMediaHasNewVideoFrame(id))
                     return 0;
+                if (!frameContext) {
+                    failed = true;
+                    return 0;
+                }
                 const width = video.videoWidth, height = video.videoHeight;
                 if (!width || !height || !output ||
                     output.length !== width * height * 4)

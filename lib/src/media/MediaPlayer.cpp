@@ -1,4 +1,3 @@
-#include <Kotonoha/Filesystem/Adapters/BrowserBlobAdapter.hpp>
 #include <Kotonoha/Filesystem/Filesystem.hpp>
 #include <Kotonoha/Filesystem/RemoteAssets.hpp>
 #include <Kotonoha/Filesystem/Sources/SDLFileSource.hpp>
@@ -66,9 +65,11 @@ public:
   }
   std::uint64_t size() const override {
     const auto n = file_->size();
+#ifndef __EMSCRIPTEN__
     if (n < 0)
       throw std::runtime_error("Media file size is unknown");
-    return static_cast<std::uint64_t>(n);
+#endif
+    return n < 0 ? 0 : static_cast<std::uint64_t>(n);
   }
   std::uint64_t tell() const override {
     const auto n = file_->tell();
@@ -91,30 +92,6 @@ public:
   }
 };
 
-// Keeps the same bytes available to the FFmpeg WASM fallback when browser
-// Blob setup fails; avoids re-reading a possibly one-shot FileHandle.
-class BytesAssetStream final : public AssetStream {
-  std::vector<Uint8> bytes_;
-  std::size_t cursor_ = 0;
-
-public:
-  explicit BytesAssetStream(std::vector<Uint8> bytes)
-      : bytes_(std::move(bytes)) {}
-  std::uint64_t size() const override { return bytes_.size(); }
-  std::uint64_t tell() const override { return cursor_; }
-  std::size_t read(Uint8 *destination, std::size_t count) override {
-    const auto amount = std::min(count, bytes_.size() - cursor_);
-    std::memcpy(destination, bytes_.data() + cursor_, amount);
-    cursor_ += amount;
-    return amount;
-  }
-  bool seek(std::uint64_t offset) override {
-    if (offset > bytes_.size())
-      return false;
-    cursor_ = static_cast<std::size_t>(offset);
-    return true;
-  }
-};
 } // namespace
 
 struct MediaPlayer::State {
@@ -144,21 +121,18 @@ struct MediaPlayer::State {
   Uint64 textureSerial = 0;
   std::vector<uint8_t> rgbaScratch;
 #ifdef __EMSCRIPTEN__
-  std::unique_ptr<Filesystem::BrowserBlobAdapter> webVirtualBlob;
   std::vector<Uint8> webPipeScratch;
   std::vector<Uint8> webFramePixels;
   bool webVideo = false;
   bool webAudioOnly = false;
   bool webVideoStarted = false;
-  bool webVideoUrlMode = false;
-  bool webVideoBlobMode = false;
+  bool webStreamRewindable = false;
   bool webVideoReady = false;
   bool webVideoFailed = false;
   int webVideoSession = 0;
   std::uint64_t webVideoSize = 0;
   std::uint64_t webVideoFed = 0;
-  std::string webVideoId, webVideoMime, webVideoUrl;
-  std::string webFallbackPath, webFallbackId;
+  std::string webVideoId, webVideoMime;
 
   static std::string mimeForMediaPath(const std::string &path, bool audioOnly) {
     std::string ext = std::filesystem::path(path).extension().string();
@@ -177,7 +151,9 @@ struct MediaPlayer::State {
       return "audio/mpeg";
     if (ext == ".wav")
       return "audio/wav";
-    if (ext == ".m4a" || ext == ".aac")
+    if (ext == ".aac")
+      return "audio/aac";
+    if (ext == ".m4a")
       return "audio/mp4";
     if (ext == ".flac")
       return "audio/flac";
@@ -231,9 +207,6 @@ struct MediaPlayer::State {
                mime.c_str()) != 0;
   }
 
-  // Only a path rooted in /game-assets is guaranteed to be an HTTP asset.
-  // Arbitrary AssetProvider IDs may refer to archive members: never turn
-  // those into HTTP URLs without a verified localPath mapping.
   bool configureWebVideo(const AssetProvider &assets, const std::string &id,
                          bool audioOnly) {
     // A browser-compatible sidecar can replace a legacy cutscene without
@@ -243,64 +216,58 @@ struct MediaPlayer::State {
     if (!audioOnly && !originalMime.empty() &&
         !canPlayWebMedia(originalMime) && canPlayWebMedia("video/webm") &&
         assets.contains(sidecar))
-      return configureWebVideo(assets, sidecar, false);
-    // Never expose a game-assets URL/path to the HTMLVideoElement.
-    // Browser media receives bytes read from AssetStream/FileHandle only.
-    std::string mime = mimeForMediaPath(id, audioOnly);
-    // Native browser playback takes precedence over FFmpeg. Keep the
-    // AssetProvider stream as the single source of bytes (including archives
-    // and IndexedDB-backed range fetches).
-    auto source = assets.openStream(id);
-    std::uint64_t size = source ? source->size() : 0;
-    const auto sniff = [&](const std::vector<Uint8> &prefix) {
-      // A recognised container signature wins over the extension, so a
-      // mislabeled but browser-playable file still reaches the browser first.
-      if (auto detected = mimeForMediaBytes(prefix, audioOnly);
-          !detected.empty())
-        mime = detected;
-    };
-    if (source && size) {
-      std::vector<Uint8> probe(static_cast<std::size_t>(
-          std::min<std::uint64_t>(size, 64u * 1024u)));
-      const auto got = probe.empty() ? 0u
-                                     : source->read(probe.data(), probe.size());
-      probe.resize(got);
-      // Streaming browser playback requires a rewindable source; otherwise
-      // FFmpeg must own the stream from the very beginning.
-      if (!source->seek(0))
-        return false;
-      sniff(probe);
-    }
-    if (!canPlayWebMedia(mime)) {
-      if (!source) {
-        // The extension may be missing but the bytes browser-playable.
+      if (configureWebVideo(assets, sidecar, false))
+        return true;
+    const auto overlay = assets.overlayPath(id);
+    auto source = overlay.empty()
+        ? assets.openStream(id)
+        : std::make_unique<HandleAssetStream>(
+              std::make_unique<Filesystem::SDLFileSource>(overlay));
+    if (!source) {
+      const auto path = assets.localPath(id);
+      if (!path.empty() && std::filesystem::is_regular_file(path))
+        source = std::make_unique<HandleAssetStream>(
+            std::make_unique<Filesystem::SDLFileSource>(path));
+      else
         bytes = assets.read(id);
-        sniff(bytes);
-        if (!canPlayWebMedia(mime))
-          return false;
-      } else {
-        return false;
-      }
     }
-    if (source && size) {
-      assetStream = std::move(source);
-    } else {
-      if (bytes.empty())
-        bytes = assets.read(id);
-      size = bytes.size();
-      offset = 0;
-      if (size > 0)
-        webVideoBlobMode = true;
-    }
-    if (!size)
+    return configureWebSource(std::move(source), id, audioOnly);
+  }
+
+  bool configureWebSource(std::unique_ptr<AssetStream> source,
+                          const std::string &id, bool audioOnly) {
+    if (!source && bytes.empty())
       return false;
-    webVideo = true;
-    // Caller intent wins: a music asset stays audio-only even when its
-    // container also carries a video track.
-    webAudioOnly = audioOnly;
     webVideoId = id;
-    webVideoMime = mime;
-    webVideoSize = size;
+    webVideoMime = mimeForMediaPath(id, audioOnly);
+    webVideoSize = source ? source->size() : bytes.size();
+    if (source) {
+      // Read a small prefix once. If the stream cannot rewind, feed that
+      // prefix before the remaining bytes and preserve it for fallback.
+      constexpr std::size_t probeSize = 64;
+      bytes.resize(webVideoSize
+                       ? std::min<std::uint64_t>(webVideoSize, probeSize)
+                       : probeSize);
+      std::size_t filled = 0;
+      while (filled < bytes.size()) {
+        const auto count =
+            source->read(bytes.data() + filled, bytes.size() - filled);
+        if (!count)
+          break;
+        if (count > bytes.size() - filled)
+          throw std::runtime_error("Media stream over-read");
+        filled += count;
+      }
+      bytes.resize(filled);
+      webStreamRewindable = webVideoSize && source->seek(0);
+      assetStream = std::move(source);
+    }
+    if (auto detected = mimeForMediaBytes(bytes, audioOnly); !detected.empty())
+      webVideoMime = std::move(detected);
+    if (webStreamRewindable)
+      bytes.clear();
+    webVideo = true;
+    webAudioOnly = audioOnly;
     return true;
   }
 
@@ -310,15 +277,7 @@ struct MediaPlayer::State {
     if (webVideoStarted)
       return true;
     const int session =
-        webVideoUrlMode
-            ? EM_ASM_INT(
-                  {
-                    return typeof KotonohaMediaBeginUrl == "function"
-                               ? KotonohaMediaBeginUrl(UTF8ToString($0), $1)
-                               : 0;
-                  },
-                  webVideoUrl.c_str(), webAudioOnly ? 1 : 0)
-        : webVideoBlobMode
+        !assetStream && bytes.size() <= INT_MAX
             ? EM_ASM_INT(
                   {
                     return typeof KotonohaMediaBeginBlob == "function"
@@ -349,20 +308,8 @@ struct MediaPlayer::State {
     SDL_Log("[Kotonoha] Browser-native %s playback selected (%s); decoding "
             "acceleration is browser-controlled",
             webAudioOnly ? "audio" : "video", webVideoMime.c_str());
-    webVideoReady =
-        webVideoUrlMode; // Blob mode will be set later in serviceWebVideo
+    webVideoReady = !assetStream && bytes.size() <= INT_MAX;
     return true;
-  }
-
-  std::size_t readWebVideo(Uint8 *buffer, std::size_t size) {
-    if (assetStream)
-      return assetStream->read(buffer, size);
-    if (offset >= bytes.size())
-      return 0;
-    const auto count = std::min(size, bytes.size() - offset);
-    std::copy_n(bytes.data() + offset, count, buffer);
-    offset += count;
-    return count;
   }
 
   void serviceWebVideo() {
@@ -370,41 +317,39 @@ struct MediaPlayer::State {
       return;
     if (!beginWebVideo())
       return;
-    if (webVideoBlobMode) {
-      if (EM_ASM_INT(
-              {
-                return typeof KotonohaMediaReady == "function" &&
-                               KotonohaMediaReady($0)
-                           ? 1
-                           : 0;
-              },
-              webVideoSession)) {
-        webVideoReady = true;
-      }
+    if (webVideoReady)
       return;
-    }
     constexpr std::size_t budgetMax = 2u * 1024u * 1024u;
     constexpr std::size_t chunkMax = 1u * 1024u * 1024u;
     std::size_t budget = budgetMax;
-    while (budget && webVideoFed < webVideoSize) {
-      const auto want = static_cast<std::size_t>(std::min<std::uint64_t>(
-          std::min(budget, chunkMax), webVideoSize - webVideoFed));
-      webPipeScratch.resize(want);
-      std::size_t count = 0;
-      try {
-        count = readWebVideo(webPipeScratch.data(), webPipeScratch.size());
-      } catch (const std::exception &) {
-        webVideoFailed = true;
-        return;
+    while (budget && (!webVideoSize || webVideoFed < webVideoSize)) {
+      auto count = std::min(budget, chunkMax);
+      const Uint8 *data = nullptr;
+      if (webVideoFed < bytes.size()) {
+        count = std::min<std::uint64_t>(count, bytes.size() - webVideoFed);
+        data = bytes.data() + webVideoFed;
+      } else {
+        if (webVideoSize)
+          count = std::min<std::uint64_t>(count, webVideoSize - webVideoFed);
+        webPipeScratch.resize(count);
+        try {
+          count = assetStream->read(webPipeScratch.data(), count);
+        } catch (const std::exception &) {
+          webVideoFailed = true;
+          return;
+        }
+        if (count > webPipeScratch.size() || (!count && webVideoSize)) {
+          webVideoFailed = true;
+          return;
+        }
+        if (!count) {
+          webVideoSize = webVideoFed;
+          break;
+        }
+        data = webPipeScratch.data();
+        if (!webStreamRewindable)
+          bytes.insert(bytes.end(), data, data + count);
       }
-      if (!count) {
-        webVideoFailed = true;
-        return;
-      }
-      // Retain the fed bytes so a Blob failure can fall back to FFmpeg even
-      // when the underlying AssetStream cannot seek back to the start.
-      bytes.insert(bytes.end(), webPipeScratch.begin(),
-                   webPipeScratch.begin() + count);
       const bool accepted =
           EM_ASM_INT(
               {
@@ -414,8 +359,7 @@ struct MediaPlayer::State {
                            ? 1
                            : 0;
               },
-              webVideoSession, webPipeScratch.data(),
-              static_cast<int>(count)) != 0;
+               webVideoSession, data, static_cast<int>(count)) != 0;
       if (!accepted) {
         webVideoFailed = true;
         return;
@@ -423,7 +367,7 @@ struct MediaPlayer::State {
       webVideoFed += count;
       budget -= count;
     }
-    if (webVideoFed >= webVideoSize) {
+    if (webVideoFed == webVideoSize) {
       const bool finished =
           EM_ASM_INT(
               {
@@ -1228,67 +1172,14 @@ void MediaPlayer::open(std::unique_ptr<Filesystem::FileHandle> source,
     next->channel = mixer.channel(
         channelName.empty() ? (audioOnly ? "audio" : "video") : channelName);
 #ifdef __EMSCRIPTEN__
-    std::string mime = State::mimeForMediaPath(logicalName, audioOnly);
-    const auto length = source->size();
-    // Materialise once: no rewind is required, and the same bytes are
-    // available to both browser playback and the FFmpeg WASM fallback.
-    std::vector<Uint8> mediaBytes;
-    if (length > 0) {
-      mediaBytes.resize(static_cast<std::size_t>(
-          std::min<std::uint64_t>(length,
-                                  static_cast<std::uint64_t>(INT_MAX))));
-      std::size_t got = 0;
-      while (got < mediaBytes.size()) {
-        const auto n = source->read(mediaBytes.data() + got,
-                                    mediaBytes.size() - got);
-        if (n <= 0)
-          break;
-        got += static_cast<std::size_t>(n);
-      }
-      mediaBytes.resize(got);
-      if (auto detected = State::mimeForMediaBytes(mediaBytes, audioOnly);
-          !detected.empty())
-        mime = detected;
-    }
-    // Prefer the browser for every FileHandle whose container it can play.
-    // Only an unsupported MIME reaches the FFmpeg WASM fallback below.
-    if (!mime.empty() && State::canPlayWebMedia(mime) && !mediaBytes.empty()) {
-      try {
-        next->webVirtualBlob =
-            std::make_unique<Filesystem::BrowserBlobAdapter>(mediaBytes, mime);
-        next->webVideo = true;
-        next->webAudioOnly = audioOnly;
-        next->webVideoUrlMode = true;
-        next->webVideoId = logicalName;
-        next->webVideoMime = mime;
-        next->webVideoUrl = next->webVirtualBlob->url();
-        next->webVideoSize = mediaBytes.size();
-        start(std::move(next), {}, audioOnly, false);
-        return;
-      } catch (const std::exception &error) {
-        // Blob setup failed: keep the already-read bytes for FFmpeg WASM.
-        SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
-                    "[Kotonoha] Browser media Blob failed (%s); using FFmpeg fallback",
-                    error.what());
-        next->attachAssetStream(
-            std::make_unique<BytesAssetStream>(std::move(mediaBytes)));
-        start(std::move(next), {}, audioOnly, false);
-        return;
-      }
-    }
-    if (!mediaBytes.empty()) {
-      // Browser could not play this container: FFmpeg consumes the same
-      // bytes, so no seekable source is required.
-      next->attachAssetStream(
-          std::make_unique<BytesAssetStream>(std::move(mediaBytes)));
-      start(std::move(next), {}, audioOnly, false);
-      return;
-    }
+    next->configureWebSource(
+        std::make_unique<HandleAssetStream>(std::move(source)), logicalName,
+        audioOnly);
 #else
     (void)logicalName;
-#endif
     next->attachAssetStream(
         std::make_unique<HandleAssetStream>(std::move(source)));
+#endif
     start(std::move(next), {}, audioOnly, false);
   } catch (const std::exception &error) {
     SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
@@ -1334,8 +1225,6 @@ void MediaPlayer::open(const AssetProvider &assets, const std::string &id,
         channelName.empty() ? (audioOnly ? "audio" : "video") : channelName);
 #ifdef __EMSCRIPTEN__
     if (next->configureWebVideo(assets, id, audioOnly)) {
-      next->webFallbackPath = assets.localPath(id);
-      next->webFallbackId = id;
       start(std::move(next), {}, audioOnly, false);
       return;
     }
@@ -1368,8 +1257,6 @@ void MediaPlayer::prepare(const AssetProvider &assets, const std::string &id,
         channelName.empty() ? (audioOnly ? "audio" : "video") : channelName);
 #ifdef __EMSCRIPTEN__
     if (next->configureWebVideo(assets, id, audioOnly)) {
-      next->webFallbackPath = assets.localPath(id);
-      next->webFallbackId = id;
       start(std::move(next), {}, audioOnly, true);
       return;
     }
@@ -1456,8 +1343,6 @@ std::unique_ptr<MediaPlayer::PreparedInput> MediaPlayer::prepareInputUnchecked(
   next->cancelled = std::move(cancelled);
 #ifdef __EMSCRIPTEN__
   if (next->configureWebVideo(assets, id, audioOnly)) {
-    next->webFallbackPath = assets.localPath(id);
-    next->webFallbackId = id;
     return std::unique_ptr<PreparedInput>(new PreparedInput(std::move(next)));
   }
 #endif
@@ -1618,7 +1503,9 @@ double MediaPlayer::elapsed() const {
     return 0.0;
 
 #ifdef __EMSCRIPTEN__
-  if (state->webVideo && state->webVideoStarted) {
+  if (state->webVideo) {
+    if (!state->webVideoStarted)
+      return 0.0;
     const double time = EM_ASM_DOUBLE(
         {
           const callback = globalThis["KotonohaMediaTime"];
@@ -1630,8 +1517,7 @@ double MediaPlayer::elapsed() const {
         },
         state->webVideoSession);
 
-    if (std::isfinite(time) && time >= 0.0)
-      return time;
+    return std::isfinite(time) && time >= 0.0 ? time : 0.0;
   }
 #endif
 
@@ -1640,7 +1526,9 @@ double MediaPlayer::elapsed() const {
   return clockOffset + (now - clockStart) / 1e9 * playbackRate_;
 }
 
-void MediaPlayer::update(RendererRef renderer) { update(renderer, elapsed()); }
+void MediaPlayer::update(RendererRef renderer) {
+  updateAt(renderer, elapsed(), false);
+}
 
 void MediaPlayer::setChannel(const std::string &name) {
   auto channel = mixer.channel(name);
@@ -1769,13 +1657,18 @@ void MediaPlayer::setBufferSeconds(double seconds) {
 }
 
 void MediaPlayer::update(RendererRef renderer, double position) {
+  updateAt(renderer, position, true);
+}
+
+void MediaPlayer::updateAt(RendererRef renderer, double position,
+                           bool synchronizeBrowser) {
   if (!std::isfinite(position) || position < 0)
     throw std::invalid_argument(
         "Media position must be finite and non-negative");
   if (!state)
     return;
   try {
-    updateDecoder(renderer, position);
+    updateDecoder(renderer, position, synchronizeBrowser);
   } catch (const std::exception &error) {
     // A broken asset, decoder, seek or audio stream must never propagate
     // into a game's render/event loop. Tear down only this media session.
@@ -1785,7 +1678,8 @@ void MediaPlayer::update(RendererRef renderer, double position) {
   }
 }
 
-void MediaPlayer::updateDecoder(RendererRef renderer, double position) {
+void MediaPlayer::updateDecoder(RendererRef renderer, double position,
+                                bool synchronizeBrowser) {
   if (!state)
     return;
   if (soundtrack)
@@ -1798,46 +1692,41 @@ void MediaPlayer::updateDecoder(RendererRef renderer, double position) {
       auto next = std::make_unique<State>();
       const std::string channelName =
           s.channel ? s.channel->getName() : "video";
-      if (s.assetStream && s.assetStream->seek(0))
+      s.endWebVideo();
+      if (s.webStreamRewindable) {
+        if (!s.assetStream->seek(0))
+          throw std::runtime_error("Cannot rewind media: " + s.webVideoId);
         next->attachAssetStream(std::move(s.assetStream));
-      else if (!s.bytes.empty()) {
+      } else {
         // The stream cannot rewind: read the unread tail into the retained
         // buffer so FFmpeg receives the complete asset, not a prefix.
         if (s.assetStream) {
           Uint8 buffer[64 * 1024];
           for (;;) {
             const auto n = s.assetStream->read(buffer, sizeof(buffer));
-            if (n <= 0)
+            if (!n)
               break;
+            if (n > sizeof(buffer))
+              throw std::runtime_error("Media stream over-read");
             s.bytes.insert(s.bytes.end(), buffer, buffer + n);
           }
         }
         next->attachMemory(std::move(s.bytes));
       }
-      else if (s.webVirtualBlob && !s.webVirtualBlob->bytes().empty())
-        next->attachMemory(s.webVirtualBlob->bytes());
-      else if (!s.webFallbackPath.empty() &&
-               std::filesystem::is_regular_file(s.webFallbackPath))
-        next->attachAssetStream(std::make_unique<HandleAssetStream>(
-            std::make_unique<Filesystem::SDLFileSource>(
-                std::filesystem::path(s.webFallbackPath))));
-      else
-        throw std::runtime_error(
-            "HTML5 video failed and virtual media bytes are unavailable: " +
-            (s.webFallbackId.empty() ? s.webVideoId : s.webFallbackId));
       openDecoder(*next, {}, s.webAudioOnly);
       const bool wasPaused = pausedAt != 0;
       const bool wasAudioOnly = s.webAudioOnly;
-      adoptPreparedInput(
+      auto existingSoundtrack = std::move(soundtrack);
+      adoptPreparedInputUnchecked(
           std::unique_ptr<PreparedInput>(new PreparedInput(std::move(next))),
           channelName);
+      soundtrack = std::move(existingSoundtrack);
       clockOffset = position;
       if (!wasPaused)
         setPaused(false);
       SDL_Log("[Kotonoha] Browser-native %s playback unavailable; falling back "
               "to FFmpeg",
               wasAudioOnly ? "audio" : "video");
-      update(renderer, position);
       return;
     }
     if (s.webVideoStarted)
@@ -1845,10 +1734,10 @@ void MediaPlayer::updateDecoder(RendererRef renderer, double position) {
           {
             if (typeof KotonohaMediaSetGain == "function")
               KotonohaMediaSetGain($0, $2);
-            if (typeof KotonohaMediaSync == "function")
+            if ($3 && typeof KotonohaMediaSync == "function")
               KotonohaMediaSync($0, $1);
           },
-          s.webVideoSession, position, audioGain());
+          s.webVideoSession, position, audioGain(), synchronizeBrowser);
     if (s.webVideoStarted && !s.webAudioOnly) {
       const int width = EM_ASM_INT(
           {
@@ -1915,6 +1804,8 @@ void MediaPlayer::updateDecoder(RendererRef renderer, double position) {
     }
     return;
   }
+#else
+  (void)synchronizeBrowser;
 #endif
   std::lock_guard<std::mutex> lock(s.mutex);
   if (!s.failure.empty()) {

@@ -25,6 +25,7 @@ class TimelinePlayer {
   int videoCue = -1, dialogueCue = -1;
   int choiceCue = -1;
   bool running = false, paused = false;
+  bool browserPaused = false;
   bool waitingForChoice = false;
   std::vector<std::size_t> resolvedChoices;
   std::optional<int> branch;
@@ -42,7 +43,7 @@ public:
             std::optional<int> pendingBranch = std::nullopt);
   void seek(double targetPosition);
   void stop();
-  void setPaused(bool value);
+  void setPaused(bool value, bool browserBlocked = false);
   void update(double delta);
   void renderVideo(RendererRef renderer);
   void renderSubtitles(RendererRef renderer);
@@ -50,7 +51,7 @@ public:
   bool isPlaying() const { return running; }
   bool hasVideoFrame() const { return video.hasVideoFrame(); }
   bool isPaused() const {
-    return paused || waitingForChoice || branch.has_value();
+    return browserPaused || paused || waitingForChoice || branch.has_value();
   }
   bool isWaitingForChoice() const { return waitingForChoice; }
   const std::vector<std::size_t> &getResolvedChoices() const {

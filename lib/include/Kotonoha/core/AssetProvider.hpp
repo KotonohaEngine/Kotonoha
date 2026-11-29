@@ -122,8 +122,8 @@ public:
   openOriginalStream(const std::string &id) const;
   std::unique_ptr<AssetStream> openStream(const std::string &id,
                                           AssetSource source) const;
-  // Default decoders: SDL first (BMP/PNG/JPG, WAV), then FFmpeg for every
-  // other picture, video (first frame) or audio format it can probe.
+  // Default decoders: browser first on WASM, then SDL (where applicable)
+  // and FFmpeg for other formats it can probe.
   SurfacePtr loadSurface(const std::string &id) const;
   // Browser-first decode of already-in-memory picture bytes. Used by icons,
   // splash art and tools that do not go through a logical asset ID.

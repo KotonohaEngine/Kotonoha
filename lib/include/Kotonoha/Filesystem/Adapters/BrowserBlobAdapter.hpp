@@ -26,8 +26,8 @@ public:
   explicit BrowserBlobAdapter(
       std::unique_ptr<FileHandle> source, std::string mime,
       std::size_t maxBytes = 64u * 1024u * 1024u);
-  // Takes ownership of already-read bytes so a failed Blob setup can fall
-  // back to FFmpeg with the same buffer.
+  // Takes ownership of already-read bytes. A successfully constructed adapter
+  // retains them for consumers that need a decoder fallback.
   BrowserBlobAdapter(std::vector<std::uint8_t> bytes, std::string mime);
   ~BrowserBlobAdapter();
 

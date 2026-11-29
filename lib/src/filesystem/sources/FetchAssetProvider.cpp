@@ -38,8 +38,13 @@ struct FetchAssetProvider::Slot {
 
 #ifdef __EMSCRIPTEN__
 namespace {
+std::string browserFetchKey(const FetchAssetProvider *owner,
+                            const std::string &path) {
+  return std::to_string(reinterpret_cast<std::uintptr_t>(owner)) + ":" + path;
+}
+
 // Suspends Asyncify once and resumes when a fetch for THIS asset completes.
-// Waiters are bucketed by manifest path, so an unrelated background transfer
+// Waiters are bucketed by mount and manifest path, so unrelated transfers
 // cannot wake a demand read (and cause needless Asyncify unwinds). The timer is
 // only a safety net for a completion that never arrives.
 // clang-format off
@@ -50,45 +55,20 @@ EM_ASYNC_JS(void, waitBrowserFetchSignal, (const char *fileKey, int maxWaitMs), 
     if (!waiters)
       waiters = globalThis.__kotonohaFetchWaiters = new Map();
     let bucket = waiters.get(key);
-    if (!bucket) { bucket = []; waiters.set(key, bucket); }
-    let settled = false;
-    const remove = function() {
-      const index = bucket.indexOf(finish);
-      if (index >= 0) bucket.splice(index, 1);
-      if (!bucket.length) waiters.delete(key);
-    };
-    const done = function() {
-      if (settled) return;
-      settled = true;
-      remove();
+    if (!bucket) { bucket = new Set(); waiters.set(key, bucket); }
+    const finish = function() {
+      if (!bucket.delete(finish)) return;
+      clearTimeout(timer);
+      if (!bucket.size) waiters.delete(key);
       resolve();
     };
-    const finish = function() {
-      clearTimeout(timer);
-      done();
-    };
-    const timer = setTimeout(done, maxWaitMs);
-    bucket.push(finish);
+    const timer = setTimeout(finish, maxWaitMs);
+    bucket.add(finish);
     if (!globalThis.__kotonohaWakeFetchFile) {
       globalThis.__kotonohaWakeFetchFile = function(wakeKey) {
         const pending = globalThis.__kotonohaFetchWaiters;
         const list = pending && pending.get(wakeKey);
-        if (!list || !list.length) return;
-        const snapshot = list.slice(0);
-        list.length = 0;
-        pending.delete(wakeKey);
-        for (let i = 0; i < snapshot.length; ++i) snapshot[i]();
-      };
-    }
-    // Failure marks the whole file unusable, so every waiter for that file
-    // must recheck, not just the exact range that failed.
-    if (!globalThis.__kotonohaWakeFetchWaiters) {
-      globalThis.__kotonohaWakeFetchWaiters = function() {
-        const pending = globalThis.__kotonohaFetchWaiters;
-        if (!pending) return;
-        const keys = Array.from(pending.keys());
-        for (let i = 0; i < keys.length; ++i)
-          globalThis.__kotonohaWakeFetchFile(keys[i]);
+        if (list) for (const finish of list) finish();
       };
     }
   });
@@ -446,10 +426,15 @@ FetchAssetProvider::open(std::string_view id) const {
             owner->prefetchRange(key, cursor,
                                  std::min<std::uint64_t>(available, 1u << 20),
                                  true);
-            const double deadline = emscripten_get_now() + 31000;
-            while (!data->failed && !cachedAt(cursor) &&
-                   emscripten_get_now() < deadline)
-              waitBrowserFetchSignal(key.c_str(), 50);
+             const double deadline = emscripten_get_now() + 31000;
+            const auto wakeKey = browserFetchKey(owner.get(), key);
+            while (!data->failed && !cachedAt(cursor)) {
+              const double remaining = deadline - emscripten_get_now();
+              if (remaining <= 0)
+                break;
+              waitBrowserFetchSignal(wakeKey.c_str(),
+                                     static_cast<int>(remaining) + 1);
+            }
           }
         }
 #endif
@@ -662,7 +647,7 @@ void FetchAssetProvider::pump() {
       const std::string url = base_ + encodePath(remotePath);
       const auto fileSize = file->info.size;
       // Waiters are keyed by the manifest key, not the remote URL path.
-      const std::string wakeKey = job.key;
+      const auto wakeKey = browserFetchKey(this, job.key);
       ++active_;
       // Explicit 32-bit halves avoid JS precision loss for i64 arguments.
       // All supported offsets are exact integers <= 2^53 - 1.
@@ -729,9 +714,6 @@ void FetchAssetProvider::pump() {
                   // A dispatch failure marks the whole file unusable.
                   if (typeof globalThis.__kotonohaWakeFetchFile == "function")
                     globalThis.__kotonohaWakeFetchFile(wakeKey);
-                  else if (typeof globalThis.__kotonohaWakeFetchWaiters ==
-                           "function")
-                    globalThis.__kotonohaWakeFetchWaiters();
                 });
           },
           static_cast<std::uintptr_t>(reinterpret_cast<std::uintptr_t>(ctx)),
@@ -833,10 +815,11 @@ void FetchAssetProvider::pump() {
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
                      "[Kotonoha] Unknown error dispatching HTTP Fetch");
       }
-      EM_ASM({
-        if (typeof globalThis.__kotonohaWakeFetchWaiters == "function")
-          globalThis.__kotonohaWakeFetchWaiters();
-      });
+       const auto wakeKey = browserFetchKey(provider.get(), ctx->path);
+       EM_ASM({
+         if (typeof globalThis.__kotonohaWakeFetchFile == "function")
+           globalThis.__kotonohaWakeFetchFile(UTF8ToString($0));
+       }, wakeKey.c_str());
     };
     attr.onsuccess = finish;
     attr.onerror = finish;
