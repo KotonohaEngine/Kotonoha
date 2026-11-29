@@ -56,9 +56,16 @@ void localSample(const char *path) {
                                    &error),
           "local GAN frame blocks must parse: " + error);
   require(!blocks.empty(), "local GAN must contain at least one frame block");
+  const auto frames = RealLive::groupGanFrames(blocks);
+  require(frames.size() == blocks.size(),
+          "every GAN block must become one animation frame");
+  std::size_t records = 0;
+  for (const auto &frame : frames)
+    records += frame.assignments.size() + frame.layers.size();
+  require(records > 0, "local GAN frames must carry control records");
   std::cout << "local GAN " << header.label << " entries="
-            << header.entries.size() << " blocks=" << blocks.size()
-            << " first=" << header.entries.front().resourceId << "\n";
+            << header.entries.size() << " frames=" << frames.size()
+            << " records=" << records << "\n";
 }
 
 } // namespace

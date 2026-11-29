@@ -43,4 +43,15 @@ bool parseGanBlocks(const std::vector<std::uint8_t> &bytes,
                     std::size_t startOffset, std::vector<GanBlock> *out,
                     std::string *error);
 
+// One animation frame: alternating control tables terminated by the 999999
+// sentinel. The numeric ids reference G00 sprite resources; no pixels are
+// stored inside the GAN container itself in the local Clannad samples.
+struct GanFrame {
+  std::vector<std::pair<std::uint32_t, std::uint32_t>> assignments;
+  std::vector<std::pair<std::uint32_t, std::uint32_t>> layers;
+};
+
+std::vector<GanFrame>
+groupGanFrames(const std::vector<GanBlock> &blocks);
+
 } // namespace RealLive

@@ -103,4 +103,24 @@ bool parseGanBlocks(const std::vector<std::uint8_t> &bytes,
   return true;
 }
 
+std::vector<GanFrame> groupGanFrames(const std::vector<GanBlock> &blocks) {
+  std::vector<GanFrame> frames;
+  for (const auto &block : blocks) {
+    GanFrame frame;
+    // The first record of an assignment table is (value, resourceId); the
+    // following table is (resourceId, value). Detect by the id range seen in
+    // local samples (30000+ sprite ids) and keep both orders verbatim.
+    bool assignments = !block.records.empty() &&
+                       block.records.front().second >= 30000;
+    for (const auto &record : block.records) {
+      if (assignments)
+        frame.assignments.push_back(record);
+      else
+        frame.layers.push_back(record);
+    }
+    frames.push_back(std::move(frame));
+  }
+  return frames;
+}
+
 } // namespace RealLive
