@@ -34,7 +34,7 @@ set_target_properties(n2system_formats PROPERTIES CXX_EXTENSIONS OFF)
 
 kotonoha_add_app(N2SystemGame src/main.cpp)
 target_link_libraries(N2SystemGame PRIVATE n2system_formats
-    kotonoha_provider_nitropak)
+    kotonoha_provider_nitropak kotonoha_format_nps)
 set_target_properties(N2SystemGame PROPERTIES CXX_EXTENSIONS OFF)
 kotonoha_configure_app(N2SystemGame
     BUNDLE_ID me.hirameki.kotonoha.n2system GAME n2system)
