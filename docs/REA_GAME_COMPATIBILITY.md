@@ -79,7 +79,9 @@ codecs and the NWA/OVK voice codec are now shared under
 `modules/formats/audio/nwa/`. G00 was moved out of `games/reallive/src`; NWA and
 the OVK/NWK slice-table parser are header-only pure-stdlib interfaces exposed
 through `RealLive/VoiceCodec.hpp`. CMake, Xcode and Visual Studio source lists
-remain valid. GAN animations are still game-local.
+remain valid. GAN animation containers now have a shared pure-stdlib header parser in
+`modules/formats/animation/gan/` (version fields, label, `0x4e20` marker and
+control records); frame/pixel decoding is still pending.
 
 A first step toward the AIR Steam PAK blocker is the pure-stdlib header probe
 in `modules/formats/data/reallivepak/`. It validates the 32-byte header and the

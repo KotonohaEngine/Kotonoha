@@ -80,7 +80,10 @@ bytes CMP `MZP\0` e o codec de voz NWA/OVK agora são compartilhados em
 `modules/formats/audio/nwa/`. O G00 saiu de `games/reallive/src`; NWA e o parser
 de tabelas OVK/NWK são interfaces puras C++ somente cabeçalho em
 `RealLive/VoiceCodec.hpp`. As listas de fontes de CMake, Xcode e Visual Studio
-continuam válidas. Animações GAN seguem em `games/reallive/src`.
+continuam válidas. Contêineres de animação GAN agora têm um parser de cabeçalho
+compartilhado e puro em `modules/formats/animation/gan/` (campos de versão,
+rótulo, marcador `0x4e20` e registros de controle); a decodificação de quadros
+ainda está pendente.
 
 Um primeiro passo para o bloqueio PAK do AIR Steam é a sonda de cabeçalho pura
 em `modules/formats/data/reallivepak/`. Ela valida os 32 bytes iniciais e o
