@@ -254,6 +254,20 @@ void relocation(Fixture &fixture) {
   const auto &fonts = FileResolver::getFontMap();
   require(!fonts.count("OFL.txt") && !fonts.count("invalid.ttf"),
           "Licenses and invalid files are not registered as memory fonts");
+
+  // A font shipped with mixed-case extension must be found when a port uses
+  // an extensionless or lowercase key (School Days typography does this).
+  const auto reference = FileResolver::loadFontMemory(defaultFontName());
+  require(!reference.empty(), "Default font bytes are available");
+  const auto mixedCase = fs::path("assets/fonts/KotonohaCaseTest.TTF");
+  {
+    std::ofstream file(mixedCase, std::ios::binary);
+    file.write(reinterpret_cast<const char *>(reference.data()),
+               static_cast<std::streamsize>(reference.size()));
+  }
+  require(FileResolver::loadFontMemory("KotonohaCaseTest") == reference &&
+              FileResolver::loadFontMemory("kotonohacasetest.ttf") == reference,
+          "Font lookup ignores extension and letter case");
 }
 void sharedPresencePreferenceIsolation(const fs::path &root) {
   auto *env = SDL_GetEnvironment();
