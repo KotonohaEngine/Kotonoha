@@ -1,5 +1,6 @@
 // Synthetic GAN header plus optional local Clannad samples.
 #include <RealLive/GanCodec.hpp>
+#include <RealLive/Images.hpp>
 
 #include <cstdint>
 #include <cstdlib>
@@ -83,6 +84,38 @@ void localSample(const char *path) {
   const auto layers = RealLive::ganFrameLayers(parsedFrames);
   require(layers.size() == parsedFrames.size() && !layers.front().empty(),
           "GAN layer projection must cover every frame");
+  const auto imageIds = RealLive::ganImageLayerIds(header);
+  require(imageIds.size() == 2 && imageIds[0] == 30100u &&
+              imageIds[1] == 30101u,
+          "GAN image layer ids must come from header entry 30000");
+  const auto resolved =
+      RealLive::resolveGanLayers(parsedFrames, imageIds, 64);
+  require(resolved.size() == parsedFrames.size(),
+          "GAN sprite resolution must cover every frame");
+  std::size_t validSprites = 0;
+  for (const auto &layers : resolved)
+    for (const auto &layer : layers)
+      if (layer.valid)
+        ++validSprites;
+  require(validSprites > 0, "GAN frames must resolve G00 sprite patterns");
+  if (const char *g00Path = std::getenv("GAN_G00_SAMPLE")) {
+    std::ifstream imageFile(g00Path, std::ios::binary);
+    if (imageFile) {
+      const std::vector<std::uint8_t> imageBytes(
+          (std::istreambuf_iterator<char>(imageFile)),
+          std::istreambuf_iterator<char>());
+      const auto image = RealLive::decodeG00(imageBytes);
+      const auto decoded = RealLive::resolveGanLayers(
+          parsedFrames, imageIds, image.regions.size());
+      std::size_t decodedSprites = 0;
+      for (const auto &layers : decoded)
+        for (const auto &layer : layers)
+          if (layer.valid)
+            ++decodedSprites;
+      std::cout << "GAN G00 regions=" << image.regions.size()
+                << " resolved=" << decodedSprites << "\n";
+    }
+  }
   std::cout << "local GAN timing frames=" << timing.frameCount
             << " duration=" << timing.duration << " opacity="
             << timing.opacity << "\n";
@@ -146,6 +179,18 @@ int main() {
                 syntheticFrames[0].assignments[0].second == 51 &&
                 syntheticFrames[0].layers[1].first == 30101u,
             "synthetic GAN frame tables must normalize to (id,value)");
+
+    const auto syntheticIds = RealLive::ganImageLayerIds(header);
+    require(syntheticIds.size() == 2 && syntheticIds[1] == 30101u,
+            "synthetic GAN image ids must be derived from entry 30000");
+    const auto syntheticResolved =
+        RealLive::resolveGanLayers(syntheticFrames, syntheticIds, 4);
+    require(syntheticResolved.size() == 1 &&
+                syntheticResolved[0].size() == 3 &&
+                syntheticResolved[0][0].valid &&
+                syntheticResolved[0][0].pattern == 1 &&
+                !syntheticResolved[0][1].valid,
+            "GAN sprite patterns must resolve within G00 region count");
 
     auto bad = build();
     bad[0] = 0;

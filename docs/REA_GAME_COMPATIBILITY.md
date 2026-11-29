@@ -93,10 +93,12 @@ frames, normalizing every record to `(id,value)`. The local `sccec00.gan`
 `projectGanTiming()` exposes the header's frame count, loop point, duration and
 opacity, and `ganFrameLayers()` merges both tables per frame. The local
 `sccec00.gan` sample yields 42 frames with 463 normalized records and timing
-`frames=51 duration=400 opacity=255`; ids reference G00 sprite resources
-(decoded by `modules/formats/image/g00/`). GAN containers carry no embedded
-pixel magic in these samples, so 1:1 palette/playback parity is still
-unverified.
+`frames=51 duration=400 opacity=255`. Header entry `30000` gives the image
+layer count (30100, 30101, ...); `resolveGanLayers()` maps their pattern
+indices into G00/PDT regions decoded by `modules/formats/image/g00/`. The local
+`sccec00.gan` + `SCCEC00.g00` pair resolves 126 sprite references across 42
+frames over 50 regions. GAN containers carry no embedded pixel magic, so 1:1
+palette/playback parity is still unverified.
 
 REA of `nekopara_vol0.exe` (SHA `8f2d864e…`) recovered the compiled script
 container: the `TJS2100` magic at `0x72abc8` is written by `FUN_004d4360`

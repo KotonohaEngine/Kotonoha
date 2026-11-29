@@ -78,4 +78,23 @@ GanTiming projectGanTiming(const GanHeader &header);
 std::vector<std::vector<std::pair<std::uint32_t, std::uint32_t>>>
 ganFrameLayers(const std::vector<GanFrame> &frames);
 
+// Header entry 30000 stores the number of image layers (30100, 30101, ...).
+// Those are the ids whose frame values index G00/PDT regions; the remaining
+// ids carry positions/effects and are not sprite indices.
+std::vector<std::uint32_t> ganImageLayerIds(const GanHeader &header);
+
+struct GanResolvedLayer {
+  std::uint32_t id = 0;
+  std::uint32_t pattern = 0;
+  std::size_t region = 0;
+  bool valid = false;
+};
+// Resolves each image layer's pattern index against the decoded G00/PDT
+// region count. Out-of-range patterns stay in the result with valid=false so
+// the caller can report missing sprites instead of silently dropping them.
+std::vector<std::vector<GanResolvedLayer>>
+resolveGanLayers(const std::vector<GanFrame> &frames,
+                 const std::vector<std::uint32_t> &imageIds,
+                 std::size_t regionCount);
+
 } // namespace RealLive

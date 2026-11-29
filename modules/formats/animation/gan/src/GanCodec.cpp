@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <initializer_list>
 #include <utility>
 
 namespace RealLive {
@@ -180,6 +181,47 @@ ganFrameLayers(const std::vector<GanFrame> &frames) {
     layers.push_back(std::move(merged));
   }
   return layers;
+}
+
+std::vector<std::uint32_t> ganImageLayerIds(const GanHeader &header) {
+  std::uint32_t layerCount = 0;
+  for (const auto &entry : header.entries)
+    if (entry.resourceId == 30000u) {
+      layerCount = entry.value;
+      break;
+    }
+  if (!layerCount || layerCount > 16)
+    return {};
+  std::vector<std::uint32_t> ids;
+  ids.reserve(layerCount);
+  for (std::uint32_t i = 0; i < layerCount; ++i)
+    ids.push_back(30100u + i);
+  return ids;
+}
+
+std::vector<std::vector<GanResolvedLayer>>
+resolveGanLayers(const std::vector<GanFrame> &frames,
+                 const std::vector<std::uint32_t> &imageIds,
+                 std::size_t regionCount) {
+  std::vector<std::vector<GanResolvedLayer>> resolved;
+  resolved.reserve(frames.size());
+  for (const auto &frame : frames) {
+    std::vector<GanResolvedLayer> layers;
+    for (const auto &table : {&frame.assignments, &frame.layers})
+      for (const auto &record : *table) {
+        if (std::find(imageIds.begin(), imageIds.end(), record.first) ==
+            imageIds.end())
+          continue;
+        GanResolvedLayer layer;
+        layer.id = record.first;
+        layer.pattern = record.second;
+        layer.region = record.second;
+        layer.valid = record.second < regionCount;
+        layers.push_back(layer);
+      }
+    resolved.push_back(std::move(layers));
+  }
+  return resolved;
 }
 
 std::vector<GanFrame> groupGanFrames(const std::vector<GanBlock> &blocks) {
