@@ -25,3 +25,5 @@ add_subdirectory("${CMAKE_CURRENT_LIST_DIR}/data/reallivesave" "${CMAKE_CURRENT_
 add_subdirectory("${CMAKE_CURRENT_LIST_DIR}/animation/gan" "${CMAKE_CURRENT_BINARY_DIR}/animation/gan")
 add_subdirectory("${CMAKE_CURRENT_LIST_DIR}/data/tjs2100" "${CMAKE_CURRENT_BINARY_DIR}/data/tjs2100")
 add_subdirectory("${CMAKE_CURRENT_LIST_DIR}/data/nps" "${CMAKE_CURRENT_BINARY_DIR}/data/nps")
+add_subdirectory("${CMAKE_CURRENT_LIST_DIR}/video/mpegps" "${CMAKE_CURRENT_BINARY_DIR}/video/mpegps")
+add_subdirectory("${CMAKE_CURRENT_LIST_DIR}/data/npk3" "${CMAKE_CURRENT_BINARY_DIR}/data/npk3")
