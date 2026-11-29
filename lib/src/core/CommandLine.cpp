@@ -121,6 +121,10 @@ CommandLine::CommandLine(std::string program, EngineOptions &engine)
            engine.assetOverlayPath = path;
            engine.assetOverlaySpecified = true;
          });
+  option("--window-icon", "FILE",
+         "Use an explicit image for the game window icon",
+         [&engine](const std::string &path) { engine.windowIconPath = path; });
+  alias("--window-icon", "--icon");
   flag("--no-asset-overlay",
        "Use original assets, ignoring a remembered overlay", [&engine] {
          engine.assetOverlayPath.clear();

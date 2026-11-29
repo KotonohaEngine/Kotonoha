@@ -22,6 +22,13 @@ public:
   ~RealLiveRuntime() override;
   void shutdown();
   bool continuousTouch() const override { return true; }
+  // REA: classic AIR uses Air.ico; CLANNAD_FV ships CLANNAD_FV.ICO. Both are
+  // resolved from the user's local game assets by the shared engine helper.
+  Kotonoha::WindowIcon windowIcon() const override {
+    return windowIconFor(gameTitle().find("CLANNAD") != std::string::npos
+                             ? "CLANNAD_FV.ICO"
+                             : "Air.ico");
+  }
   std::string diagnostic() const override;
   std::string gameTitle() const override;
   bool hasGenericRuntimeName() const override { return true; }

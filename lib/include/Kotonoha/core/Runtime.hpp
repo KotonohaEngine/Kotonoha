@@ -15,6 +15,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 namespace Kotonoha {
@@ -56,6 +57,11 @@ public:
 protected:
   GameState currentState = GameState::Splash;
 
+  // REA-identified logo/icon file name supplied by a game port. Resolved from
+  // that game's local game-assets directory first, then from engine assets.
+  // No commercial binary is versioned: the port only names the file.
+  std::string windowIconAssetName_;
+
   // Vetores de cenas divididos por estado
   std::vector<Scene *> splashScenes;
   std::vector<Scene *> menuScenes;
@@ -87,6 +93,16 @@ private:
 public:
   Runtime(std::string name, std::string version, std::string identify);
   virtual ~Runtime();
+  // Called by a port with the icon file that the original game actually uses
+  // (e.g. "snowrad.ico"). Resolution stays in the engine; passing an empty
+  // name restores the shared brand fallback.
+  void setWindowIconAsset(std::string name) {
+    windowIconAssetName_ = std::move(name);
+  }
+  // Resolves one REA-identified icon name through the game's local assets,
+  // then engine assets, generic candidates and the shared brand fallback.
+  // Ports may call this from windowIcon() without duplicating any loading.
+  WindowIcon windowIconFor(const std::string &name) const;
   // Native script menus may poll pointer-down and pointer-up on different
   // frames.
   virtual bool continuousTouch() const { return false; }

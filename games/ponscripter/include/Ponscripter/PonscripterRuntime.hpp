@@ -18,6 +18,10 @@ public:
   ~PonscripterRuntime() override;
   void shutdown();
 
+  // REA: Saya no Uta ships icon.ico beside the PONScripter interpreter.
+  Kotonoha::WindowIcon windowIcon() const override {
+    return windowIconFor("icon.ico");
+  }
   SDL_Point viewport() const override;
   bool continuousTouch() const override { return true; }
   std::string gameTitle() const override;

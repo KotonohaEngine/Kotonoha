@@ -41,6 +41,10 @@ public:
   void initMenu(Kotonoha::Engine &engine) override;
   void initGameplay(Kotonoha::Engine &engine) override;
 
+  // REA: AUTORUN.INF sets icon=data\pmail.ico.
+  Kotonoha::WindowIcon windowIcon() const override {
+    return windowIconFor("pmail.ico");
+  }
   SDL_Point viewport() const override { return {800, 600}; }
   bool continuousTouch() const override { return true; }
   void render(Kotonoha::RendererRef renderer, float scale) override;

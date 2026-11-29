@@ -31,6 +31,10 @@ public:
   void initMenu(Kotonoha::Engine &engine) override;
   void initGameplay(Kotonoha::Engine &engine) override;
 
+  // REA: AUTORUN.INF sets icon=data\snowrad.ico; resolved by the engine.
+  Kotonoha::WindowIcon windowIcon() const override {
+    return windowIconFor("snowrad.ico");
+  }
   SDL_Point viewport() const override { return {kViewWidth, kViewHeight}; }
   bool continuousTouch() const override { return true; }
   SDL_FPoint sceneSize(const Kotonoha::Scene &scene) const override;

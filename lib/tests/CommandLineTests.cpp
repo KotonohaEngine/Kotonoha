@@ -68,6 +68,19 @@ void expectUnknownOption(std::vector<std::string> arguments,
         "Rejected developer option must not modify engine state");
 }
 
+void expectWindowIconOption() {
+  Kotonoha::EngineOptions options;
+  Kotonoha::CommandLine cli("PortSmoke", options);
+  std::vector<std::string> args{"PortSmoke", "--window-icon", "my-icon.png"};
+  std::vector<char *> argv;
+  for (auto &arg : args)
+    argv.push_back(arg.data());
+  cli.parse(static_cast<int>(argv.size()), argv.data());
+  check(options.windowIconPath == "my-icon.png" &&
+            cli.help().find("--window-icon FILE") != std::string::npos,
+        "Window icon option must reach EngineOptions");
+}
+
 #if !defined(KOTONOHA_DISTRIBUTION_BUILD)
 void expectDeveloperLog() {
   Kotonoha::EngineOptions options;
@@ -88,6 +101,7 @@ int main() {
   try {
     check(Kotonoha::defaultLauncherEnabled(),
           "All platforms must initialize the launcher by default");
+    expectWindowIconOption();
     caseLauncher({"PortSmoke"}, true);
     caseLauncher({"PortSmoke", "--launcher"}, true);
     caseLauncher({"PortSmoke", "--no-launcher"}, false);

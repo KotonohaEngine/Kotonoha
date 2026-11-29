@@ -28,6 +28,10 @@ public:
   std::vector<Kotonoha::DebugNode> debugNodes() const override;
   void debugJumpToNode(const std::string &) override;
   [[nodiscard]] bool isMeoOverlayOpen() const;
+  // REA: icon.ico is the shell icon for both Summer Radish and MEO builds.
+  Kotonoha::WindowIcon windowIcon() const override {
+    return windowIconFor("icon.ico");
+  }
   [[nodiscard]] bool continuousTouch() const override { return true; }
   SDL_Point viewport() const override { return {960, 720}; }
   SDL_FPoint sceneSize(const Kotonoha::Scene &) const override;

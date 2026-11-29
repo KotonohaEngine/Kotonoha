@@ -180,9 +180,29 @@ std::vector<std::filesystem::path> Runtime::splashPictures() const {
 }
 
 WindowIcon Runtime::windowIcon() const {
-  // The shared brand icon lives with the engine assets, not in game data, so
-  // every port gets a correct window icon without duplicating binary files.
-  // A game-specific "icons/<title>.png" takes precedence when present.
+  return windowIconFor(windowIconAssetName_);
+}
+
+WindowIcon Runtime::windowIconFor(const std::string &name) const {
+  // Game-owned icon files stay in the user's local game-assets directory.
+  // The engine only knows their logical names, never their bytes, so no
+  // commercial data is versioned. This is the single place where a port's
+  // REA-identified icon is resolved, for every game and every platform.
+  const auto inGameAssets = [this](const std::filesystem::path &relative) {
+    return FileResolver::findGameAsset(identify, relative);
+  };
+  if (!name.empty()) {
+    if (auto found = inGameAssets(name))
+      return {{}, *found};
+    if (auto found = FileResolver::findEngineAsset(name))
+      return {{}, *found};
+  }
+  for (const char *candidate :
+       {"window-icon.png", "icon.png", "icon.ico", "ICON.ICO"}) {
+    if (auto found = inGameAssets(candidate))
+      return {{}, *found};
+  }
+
   std::string title = gameTitle();
   if (title.empty())
     title = name;
@@ -193,6 +213,9 @@ WindowIcon Runtime::windowIcon() const {
       key.push_back(static_cast<char>(ch));
   }
   if (!key.empty()) {
+    if (auto found = inGameAssets(std::filesystem::path("icons") /
+                                  (key + ".png")))
+      return {{}, *found};
     if (auto found = FileResolver::findEngineAsset(
             std::filesystem::path("icons") / (key + ".png")))
       return {{}, *found};

@@ -62,6 +62,9 @@ struct EngineOptions {
   // "AIR") used as the window title, app metadata, diagnostics label and
   // Discord Rich Presence name when running a generic multi-game runtime.
   std::string gameTitle;
+  // Explicit icon file supplied by a launcher or CLI. Highest priority in
+  // Engine::applyWindowIcon(); still installed through the shared SDL path.
+  std::string windowIconPath;
   // Asset source; defaults to plain files relative to the working directory.
   std::shared_ptr<AssetProvider> assets;
 };
@@ -83,6 +86,7 @@ private:
   std::string windowSubtitle;
   std::string activeGameTitle;
   std::string activeWindowTitle;
+  std::filesystem::path explicitWindowIconPath;
   Log log;
   SDLSession session;
 

@@ -26,6 +26,11 @@ public:
   void renderGameplay(Kotonoha::RendererRef renderer, float scale) override;
   bool onEvent(Kotonoha::EventRef event) override;
 
+  // REA: NEKOPARA_VOL0_PT-BR ships nekopara_vol0.ico beside the XP3 set.
+  Kotonoha::WindowIcon windowIcon() const override {
+    return windowIconFor("nekopara_vol0.ico");
+  }
+
   // Advance a blocked dialogue node (called on player advance input or MCP).
   bool handleAdvanceAction() override;
 

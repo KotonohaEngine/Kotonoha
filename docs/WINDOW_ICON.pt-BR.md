@@ -30,9 +30,26 @@ Um arquivo complementar opcional `icons/<game>-64.png` é registrado com
 BMP são decodificadas por `MediaDecoder`, o mesmo caminho RGBA neutro usado por
 todas as outras imagens da engine.
 
-`games/school-days/src/SchoolDaysRuntime.cpp` sobrescreve o hook para usar
-`assets/SchoolDays.ico`, de propriedade do fork; todas as outras portas usam o
-ícone de marca compartilhado.
+`--window-icon FILE` (alias `--icon`) e `EngineOptions::windowIconPath` definem
+um ícone explícito pelo launcher ou CLI; tem a maior prioridade e ainda passa
+pela mesma chamada `SDL_SetWindowIcon`.
+
+## Ícones por jogo
+
+Cada porta informa o arquivo de ícone realmente usado pelo original; a engine
+o resolve no diretório local `game-assets` do usuário (nunca em dados versionados):
+
+| Porta | Arquivo identificado por REA |
+|---|---|
+| AIR clássico, Clannad | `Air.ico`, `CLANNAD_FV.ICO` |
+| Snow Radish, Summer Radish, MEO | `snowrad.ico`, `icon.ico` |
+| Pure Mail, Saya no Uta | `pmail.ico`, `icon.ico` |
+| NEKOPARA_VOL0_PT-BR | `nekopara_vol0.ico` |
+| School Days HQ | `assets/SchoolDays.ico` (do fork) |
+
+Jogos cujo ícone original existe apenas como recurso PE incorporado (DDLC,
+NUKITASHI, Steins;Gate, AIR Steam e outros) mantêm o ícone de marca compartilhado:
+extrair o binário retail significaria redistribuir dados comerciais.
 
 ## Adicionando um ícone específico de jogo
 

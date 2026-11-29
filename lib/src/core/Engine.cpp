@@ -377,7 +377,8 @@ Engine::Engine(Runtime &run, EngineOptions options)
       activeGameTitle(resolveGameTitle(run, explicitGameTitle, runtimeGameTitle,
                                        optionGameTitle)),
       activeWindowTitle(composeWindowTitle(activeGameTitle, windowSubtitle)),
-      log(options.logPath), session(runtime, activeGameTitle),
+      explicitWindowIconPath(options.windowIconPath), log(options.logPath),
+      session(runtime, activeGameTitle),
       assets(options.assets ? std::move(options.assets)
                             : std::make_shared<FileSystemAssetProvider>()),
       settings(options.settings), settingsPath(options.settingsPath) {
@@ -591,6 +592,16 @@ void Engine::applyWindowIcon() {
     return;
   const WindowIcon requested = runtime.windowIcon();
   SurfacePtr icon;
+  // A launcher or --window-icon wins over every game/engine default.
+  if (!explicitWindowIconPath.empty()) {
+    try {
+      icon = decodeIconFile(explicitWindowIconPath);
+      addHighDpiIcon(icon, explicitWindowIconPath);
+    } catch (const std::exception &error) {
+      SDL_LogWarn(LogCore, "Window icon %s: %s",
+                  explicitWindowIconPath.string().c_str(), error.what());
+    }
+  }
   if (!requested.assetId.empty()) {
     try {
       icon = assets->loadSurface(requested.assetId);
