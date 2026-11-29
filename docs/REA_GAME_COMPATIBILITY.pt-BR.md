@@ -124,7 +124,10 @@ compilado: o magic `TJS2100` em `0x72abc8` é escrito por `FUN_004d4360` junto
 com um u32 de tamanho e chunks `DATA`/`OBJS`. Um parser puro existe agora em
 `modules/formats/data/tjs2100/` com testes sintéticos. A flag PackinOne do XP3
 (`0x80000000`) ainda exige chaves proprietárias, então a estimativa do NEKOPARA
-permanece em ~30%.
+permanece em ~30%. Uma análise estática de viabilidade
+(`game-reports/DrmKeyDerivationPlan.md`) conclui que a recuperação de diretórios
+pode ser viável, mas a recuperação de chaves de payload não está estabelecida
+para NEKOPARA, Pack Collection ou Muramasa NPK3 sem evidências adicionais.
 
 Um primeiro passo para o bloqueio PAK do AIR Steam é a sonda de cabeçalho pura
 em `modules/formats/data/reallivepak/`. Ela valida os 32 bytes iniciais e o
