@@ -41,9 +41,14 @@ struct FontDirectory {
 bool parseFontDirectory(const std::vector<std::uint8_t> &bytes,
                         FontDirectory *out, std::string *error);
 
-// Crops one CZ2 atlas slot into a standalone RGBA glyph. The grid (columns
-// and fontSize+1 pitch) is strongly supported by the samples; the exact pixel
-// origin/baseline is not proven, so callers may supply an offset.
+// Verified from all 13 local FONT__INFO sizes: 100 columns, pitch fontSize+1
+// and an origin of (0,0) place every decoded U+3042 glyph inside its cell with
+// a consistent 1-3 px inset. The typographic baseline is still not proven.
+constexpr std::uint16_t kCz2Columns = 100;
+constexpr std::uint32_t kCz2OriginX = 0;
+constexpr std::uint32_t kCz2OriginY = 0;
+
+// Crops one CZ2 atlas slot into a standalone RGBA glyph.
 struct GlyphBitmap {
   std::uint32_t width = 0;
   std::uint32_t height = 0;

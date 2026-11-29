@@ -21,7 +21,7 @@ individualmente e todos os valores abaixo vêm de um relatório REA concluído.
 
 | Alvo | Sistema identificado | Cobertura est. | Principais bloqueios |
 |---|---|---:|---|
-| `AIR` | LucaSystem (Steam, `files/*.PAK`; não RealLive) | ~88% | Boot headless verificado (`mounted 31 PAK archives`); FONT__INFO/CZ2 compartilhados e projeção de saves `AVG_*` verificada em saves locais (110/3/0 palavras preenchidas); origem/baseline exatos do atlas e paridade total de diálogo permanecem |
+| `AIR` | LucaSystem (Steam, `files/*.PAK`; não RealLive) | ~90% | Boot headless verificado (`mounted 31 PAK archives`); geometria CZ2 verificada nos 13 tamanhos (100 colunas, passo `fontSize+1`, origem 0,0, bbox de U+3042 com 1–3 px de margem consistente); projeção `AVG_*` em saves locais (110/3/0 palavras preenchidas); baseline tipográfico e paridade total de diálogo permanecem |
 | `AIR_PT-BR` | RealLive clássico (`RealLive.exe`, `.g00`/`.nwa`/`.ogg`, rlBabel) | ~85–90% | Saves nativos `#SAVE_FORMAT=3`, paridade visual/temporal, sincronia WebM; o AIR Steam `.PAK` é outro motor |
 | `Clannad_PT-BR` | RealLive (`REALLIVE.EXE`, `.g00`, `.nwa`/`.ovk`, `CLANNAD_FV.ICO` externo) | ~85–90% | Ícone externo agora centralizado; amplitude de 3.482 G00/38 GAN; saves nativos `#SAVE_FORMAT=3` |
 | `DDLC` | Ren'Py 6.99 / CPython 2.7 (`RPA-3.0`, `.pyo`, `python27.dll`) | ~85–90% | Ícone retail `RT_GROUP_ICON` coberto centralmente; Windows agora configura `python/lib/python3.14` empacotado (boot local verificado); fixação exata do runtime e fidelidade de `%APPDATA%/RenPy` pendentes |

@@ -2,6 +2,8 @@
 #include <RealLive/FontInfo.hpp>
 #include <LucaSystem/CzImage.hpp>
 
+#include <algorithm>
+#include <array>
 #include <cstdint>
 #include <cstdlib>
 #include <fstream>
@@ -70,8 +72,9 @@ int main() {
     std::vector<std::uint8_t> atlas(1304 * 937 * 4, 0);
     atlas[(0 * 1304 + 33 * 13) * 4 + 3] = 255;
     RealLive::GlyphBitmap glyph;
-    require(RealLive::composeCz2Glyph(atlas, 1304, 937, 33, 12, 100, 0, 0,
-                                      &glyph, &error),
+    require(RealLive::composeCz2Glyph(
+                atlas, 1304, 937, 33, 12, RealLive::kCz2Columns,
+                RealLive::kCz2OriginX, RealLive::kCz2OriginY, &glyph, &error),
             "synthetic glyph crop must succeed: " + error);
     require(glyph.width == 12 && glyph.height == 12 &&
                 glyph.rgba[3] == 255,
@@ -111,21 +114,46 @@ int main() {
         require(RealLive::parseFontDirectory(faceBytes, &faceDir, &error),
                 "local font face directory must parse: " + error);
         require(!faceDir.entries.empty(), "font face must have a strike");
-        const auto &strike = faceDir.entries[0];
-        const auto begin = faceBytes.begin() +
-                           static_cast<std::ptrdiff_t>(strike.offset);
-        const auto image = LucaSystem::DecodeCzImage(std::vector<std::uint8_t>(
-            begin, begin + static_cast<std::ptrdiff_t>(strike.byteLength)));
-        const auto slot = local.sizes[0].glyphSlots[0x3042];
-        RealLive::GlyphBitmap composed;
-        require(RealLive::composeCz2Glyph(
-                    image.rgba, static_cast<std::uint32_t>(image.width),
-                    static_cast<std::uint32_t>(image.height), slot,
-                    local.sizes[0].fontSize, 100, 0, 0, &composed, &error),
-                "local CZ2 glyph crop must succeed: " + error);
-        std::cout << "local CZ2 atlas=" << image.width << "x" << image.height
-                  << " glyph=" << composed.width << "x" << composed.height
-                  << "\n";
+        const auto bbox = [](const RealLive::GlyphBitmap &glyph) {
+          int x1 = 1000, y1 = 1000, x2 = -1, y2 = -1;
+          for (std::uint32_t y = 0; y < glyph.height; ++y)
+            for (std::uint32_t x = 0; x < glyph.width; ++x)
+              if (glyph.rgba[(y * glyph.width + x) * 4 + 3] > 8) {
+                x1 = std::min<int>(x1, int(x));
+                y1 = std::min<int>(y1, int(y));
+                x2 = std::max<int>(x2, int(x));
+                y2 = std::max<int>(y2, int(y));
+              }
+          return std::array<int, 4>{x1, y1, x2, y2};
+        };
+        std::size_t paired = 0;
+        for (std::size_t i = 0;
+             i < std::min(faceDir.entries.size(), local.sizes.size()); ++i) {
+          const auto &strike = faceDir.entries[i];
+          const auto begin = faceBytes.begin() +
+                             static_cast<std::ptrdiff_t>(strike.offset);
+          const auto image = LucaSystem::DecodeCzImage(
+              std::vector<std::uint8_t>(begin,
+                  begin + static_cast<std::ptrdiff_t>(strike.byteLength)));
+          const auto slot = local.sizes[i].glyphSlots[0x3042];
+          RealLive::GlyphBitmap composed;
+          require(RealLive::composeCz2Glyph(
+                      image.rgba, static_cast<std::uint32_t>(image.width),
+                      static_cast<std::uint32_t>(image.height), slot,
+                      local.sizes[i].fontSize, RealLive::kCz2Columns,
+                       RealLive::kCz2OriginX, RealLive::kCz2OriginY, &composed,
+                       &error),
+                  "local CZ2 glyph crop must succeed: " + error);
+          const auto box = bbox(composed);
+          if (box[2] >= 0)
+            ++paired;
+          std::cout << "local CZ2 size=" << local.sizes[i].fontSize
+                    << " slot=" << slot << " atlas=" << image.width << "x"
+                    << image.height << " bbox=" << box[0] << "," << box[1]
+                    << "," << box[2] << "," << box[3] << "\n";
+        }
+        require(paired >= 2,
+                "at least two decoded glyphs must carry visible pixels");
       }
     }
 
