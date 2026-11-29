@@ -40,6 +40,39 @@ parsePakHeader(const std::vector<std::uint8_t> &bytes,
   return out;
 }
 
+std::vector<std::uint8_t>
+extractPakEntry(const std::vector<std::uint8_t> &bytes, const PakEntry &entry) {
+  if (entry.offset > bytes.size() || entry.size > bytes.size() - entry.offset)
+    return {};
+  const auto begin = bytes.begin() + static_cast<std::ptrdiff_t>(entry.offset);
+  return std::vector<std::uint8_t>(
+      begin, begin + static_cast<std::ptrdiff_t>(entry.size));
+}
+
+std::vector<PakEntry>
+findPakEntries(const std::vector<std::uint8_t> &bytes,
+               std::uint64_t totalSize) {
+  std::vector<PakEntry> best;
+  for (std::size_t start = 0x20; start + 8 <= bytes.size() && start <= 0x200;
+       start += 4) {
+    std::vector<PakEntry> run;
+    std::uint32_t previous = 0;
+    for (std::size_t p = start; p + 8 <= bytes.size(); p += 8) {
+      const auto offset = u32(bytes, p);
+      const auto size = u32(bytes, p + 4);
+      if (offset < 32 || offset > totalSize || size == 0 ||
+          static_cast<std::uint64_t>(offset) + size > totalSize ||
+          (!run.empty() && offset < previous))
+        break;
+      previous = offset;
+      run.push_back({offset, size});
+    }
+    if (run.size() > best.size())
+      best = std::move(run);
+  }
+  return best;
+}
+
 std::vector<PakNamedEntry>
 parsePakNamedDirectory(const std::vector<std::uint8_t> &bytes,
                        std::size_t tableOffset, std::size_t maxEntries) {

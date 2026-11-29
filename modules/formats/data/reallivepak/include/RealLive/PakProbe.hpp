@@ -29,6 +29,23 @@ std::optional<PakHeader> parsePakHeader(const std::vector<std::uint8_t> &bytes,
 
 // One 18-byte named-directory record of the `flags=4 / marker 01 06 0b 08`
 // PAK layout observed in AIR's SCRIPT.PAK.
+// A raw payload descriptor from the [offset,size] table.
+struct PakEntry {
+  std::uint32_t offset = 0;
+  std::uint32_t size = 0;
+};
+
+// Finds the longest valid run of little-endian [offset,size] pairs between
+// 0x20 and 0x200. Offsets must be non-decreasing and payloads must fit inside
+// `totalSize`; the header count is treated as a hint, not an authority.
+std::vector<PakEntry> findPakEntries(const std::vector<std::uint8_t> &bytes,
+                                     std::uint64_t totalSize);
+
+// Copies one payload out of a fully materialized archive. Returns an empty
+// vector for out-of-range descriptors; no decompression is performed here.
+std::vector<std::uint8_t>
+extractPakEntry(const std::vector<std::uint8_t> &bytes, const PakEntry &entry);
+
 struct PakNamedEntry {
   std::uint16_t sequence = 0;   // [+4] increments with the resource id
   std::uint16_t resourceId = 0; // [+6] 1-based id

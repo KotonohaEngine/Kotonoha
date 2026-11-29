@@ -20,7 +20,7 @@ values below come from a completed per-target REA report.
 
 | Target | Identified system | Est. coverage | Main blockers |
 |---|---|---:|---|
-| `AIR` | RealLive (Steam x64, PAK/WebM) | ~60% | RealLive PAK/LZW container, native `AVG_*` saves, FONT/FONTZC + ATRAC/Ogg inside PAKs |
+| `AIR` | RealLive (Steam x64, PAK/WebM) | ~70% | LZW/XOR payloads, native `AVG_*` saves, FONT/FONTZC + ATRAC/Ogg inside PAKs |
 | `AIR_PT-BR` | Classic RealLive (`RealLive.exe`, `.g00`/`.nwa`/`.ogg`, rlBabel) | ~85–90% | `#SAVE_FORMAT=3` native saves, visual/timing parity, WebM sync; Steam `.PAK` AIR is a separate engine |
 | `Clannad_PT-BR` | RealLive (`REALLIVE.EXE`, `.g00`, `.nwa`/`.ovk`, external `CLANNAD_FV.ICO`) | ~85–90% | External icon now wired centrally; 3,482 G00/38 GAN asset breadth; `#SAVE_FORMAT=3` native saves |
 | `DDLC` | Ren'Py 6.99 / CPython 2.7 (`RPA-3.0`, `.pyo`, `python27.dll`) | ~85–90% | PE `RT_GROUP_ICON` retail icon (now covered centrally); exact runtime pinning; `%APPDATA%/RenPy` and `firstrun` fidelity |
@@ -89,10 +89,13 @@ correctly: `SCRIPT.PAK` (offset `0x394`, 35 entries, base id 1), `PARAM.PAK`
 51, 60001). A second step parses the named 18-byte directory records at
 `dataOffset + 0x20` (signature `0x01000011`, `-6`, 8-byte ASCII name):
 `SCRIPT.PAK` recovers 69 entries `#12001`–`#12069` (the header's `35` is not the
-named-record count). The following variable-length records use a `u16` length
-prefix, but their mapping to payload offsets is not yet proven. Full payload
-extraction and the LZW decoder still require that offset/size table, so the AIR
-estimate stays at ~60%.
+named-record count). The offset/size table is now found data-driven as the longest monotonic run of
+`u32` pairs between `0x20` and `0x200`: `SCRIPT.PAK` has 35 entries (first
+offset `0xe5`, size 338074), `PARAM.PAK` 5, `MUSIC.PAK` 27 and `SYSCG.PAK` 48.
+`extractPakEntry()` copies a payload from that table; the retail `SCRIPT.PAK`
+entry 1 yields 289,674 bytes containing its original scene text. LZW-style
+payloads still need the RealLive XOR/back-reference decoder, so the AIR
+estimate rises only modestly and remains below 100%.
 
 ### Retail-asset validation (local files, never committed)
 

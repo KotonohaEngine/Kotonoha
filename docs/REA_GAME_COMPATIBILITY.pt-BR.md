@@ -21,7 +21,7 @@ individualmente e todos os valores abaixo vêm de um relatório REA concluído.
 
 | Alvo | Sistema identificado | Cobertura est. | Principais bloqueios |
 |---|---|---:|---|
-| `AIR` | RealLive (Steam x64, PAK/WebM) | ~60% | Contêiner PAK/LZW do RealLive, saves nativos `AVG_*`, FONT/FONTZC + ATRAC/Ogg dentro de PAKs |
+| `AIR` | RealLive (Steam x64, PAK/WebM) | ~70% | Payloads LZW/XOR, saves nativos `AVG_*`, FONT/FONTZC + ATRAC/Ogg dentro de PAKs |
 | `AIR_PT-BR` | RealLive clássico (`RealLive.exe`, `.g00`/`.nwa`/`.ogg`, rlBabel) | ~85–90% | Saves nativos `#SAVE_FORMAT=3`, paridade visual/temporal, sincronia WebM; o AIR Steam `.PAK` é outro motor |
 | `Clannad_PT-BR` | RealLive (`REALLIVE.EXE`, `.g00`, `.nwa`/`.ovk`, `CLANNAD_FV.ICO` externo) | ~85–90% | Ícone externo agora centralizado; amplitude de 3.482 G00/38 GAN; saves nativos `#SAVE_FORMAT=3` |
 | `DDLC` | Ren'Py 6.99 / CPython 2.7 (`RPA-3.0`, `.pyo`, `python27.dll`) | ~85–90% | Ícone retail `RT_GROUP_ICON` no PE (agora coberto centralmente); fixação exata do runtime; fidelidade de `%APPDATA%/RenPy` e `firstrun` |
@@ -90,10 +90,13 @@ analisam corretamente: `SCRIPT.PAK` (offset `0x394`, 35 entradas, id base 1),
 (`0x800`, 51, 60001). Um segundo passo analisa os registros nomeados de 18 bytes
 em `dataOffset + 0x20` (assinatura `0x01000011`, `-6`, nome ASCII de 8 bytes):
 `SCRIPT.PAK` recupera 69 entradas `#12001`–`#12069` (o `35` do cabeçalho não é a
-contagem de registros nomeados). Os registros seguintes usam prefixo de tamanho
-`u16`, mas o mapeamento para offsets de payload ainda não foi provado. A extração
-completa e o decodificador LZW continuam exigindo essa tabela offset/tamanho,
-então a estimativa do AIR permanece em ~60%.
+contagem de registros nomeados). A tabela offset/tamanho agora é localizada de forma data-driven como a maior
+sequência monotônica de pares `u32` entre `0x20` e `0x200`: `SCRIPT.PAK` tem 35
+entradas (primeiro offset `0xe5`, tamanho 338074), `PARAM.PAK` 5, `MUSIC.PAK` 27
+e `SYSCG.PAK` 48. `extractPakEntry()` copia um payload dessa tabela; a entrada 1
+do `SCRIPT.PAK` retail produz 289.674 bytes contendo o texto original da cena.
+Payloads com compressão LZW/XOR ainda exigem o decodificador do RealLive, então
+a estimativa do AIR sobe apenas modestamente e permanece abaixo de 100%.
 
 ### Validação com assets retail (arquivos locais, nunca versionados)
 

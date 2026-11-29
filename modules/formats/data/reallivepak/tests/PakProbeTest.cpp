@@ -5,6 +5,7 @@
 #include <fstream>
 #include <iostream>
 #include <iterator>
+#include <algorithm>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -74,6 +75,25 @@ void localSample(const std::string &path) {
             << header->dataOffset << " count=" << std::dec
             << header->entryCount << " baseId=" << header->baseId << "\n";
   // The header count is not the named-record count; scan the full table.
+  const auto entries = RealLive::findPakEntries(bytes, size);
+  check(!entries.empty(), "retail PAK entry table must be found");
+  std::cout << "  entries=" << entries.size() << " first offset=0x" << std::hex
+            << entries.front().offset << " size=" << std::dec
+            << entries.front().size << "\n";
+  if (path.find("SCRIPT.PAK") != std::string::npos && entries.size() > 1) {
+    std::ifstream all(path, std::ios::binary);
+    const std::vector<std::uint8_t> full(
+        (std::istreambuf_iterator<char>(all)),
+        std::istreambuf_iterator<char>());
+    const auto payload = RealLive::extractPakEntry(full, entries[1]);
+    check(payload.size() == entries[1].size,
+          "PAK payload must be copied at the declared offset and size");
+    const auto found = std::search(payload.begin(), payload.end(),
+                                   "s happened?", "s happened?" + 11);
+    check(found != payload.end(),
+          "retail SCRIPT.PAK payload must contain its original scene text");
+    std::cout << "  extracted payload=" << payload.size() << " bytes\n";
+  }
   const auto names = RealLive::parsePakNamedDirectory(
       bytes, header->dataOffset + 0x20, 1024);
   if (!names.empty()) {
