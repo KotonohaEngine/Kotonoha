@@ -84,11 +84,13 @@ the OVK/NWK slice-table parser are header-only pure-stdlib interfaces exposed
 through `RealLive/VoiceCodec.hpp`. CMake, Xcode and Visual Studio source lists
 remain valid. GAN animation containers now have a shared pure-stdlib header parser in
 `modules/formats/animation/gan/` (version fields, label, `0x4e20` marker and
-control records). The `999999`-terminated u32-pair frame blocks are now parsed
-too: local Clannad samples yield 12/42/18 frames with 141/505/216 control
-records; the numeric ids reference G00 sprite resources (decoded by
-`modules/formats/image/g00/`). GAN containers carry no embedded pixel magic in
-these samples, so full 1:1 animation timing/palette parity is still unverified.
+control records). `parseGanFrames()` now groups the alternating `(id,value)`
+and `(value,id)` tables terminated by the two `999999` sentinels into complete
+frames, normalizing every record to `(id,value)`. The local `sccec00.gan`
+sample yields 42 frames with 463 normalized records; ids reference G00 sprite
+resources (decoded by `modules/formats/image/g00/`). GAN containers carry no
+embedded pixel magic in these samples, so 1:1 animation timing/palette parity
+is still unverified.
 
 REA of `nekopara_vol0.exe` (SHA `8f2d864e…`) recovered the compiled script
 container: the `TJS2100` magic at `0x72abc8` is written by `FUN_004d4360`

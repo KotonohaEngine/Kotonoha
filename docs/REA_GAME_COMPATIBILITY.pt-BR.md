@@ -85,12 +85,14 @@ de tabelas OVK/NWK são interfaces puras C++ somente cabeçalho em
 `RealLive/VoiceCodec.hpp`. As listas de fontes de CMake, Xcode e Visual Studio
 continuam válidas. Contêineres de animação GAN agora têm um parser de cabeçalho
 compartilhado e puro em `modules/formats/animation/gan/` (campos de versão,
-rótulo, marcador `0x4e20` e registros de controle). Os blocos de quadros de pares
-`u32` terminados por `999999` também são analisados: amostras locais do Clannad
-produzem 12/42/18 quadros com 141/505/216 registros de controle; os ids numéricos
-referenciam sprites G00 (decodificados por `modules/formats/image/g00/`).
-Esses contêineres GAN não contêm magic de pixel nas amostras, então a paridade
-completa de tempo/paleta da animação ainda não foi verificada.
+rótulo, marcador `0x4e20` e registros de controle). `parseGanFrames()` agora
+agrupa as tabelas alternadas `(id,value)` e `(value,id)`, terminadas pelos dois
+sentinelas `999999`, em quadros completos, normalizando cada registro para
+`(id,value)`. A amostra local `sccec00.gan` produz 42 quadros com 463 registros
+normalizados; os ids referenciam sprites G00 (decodificados por
+`modules/formats/image/g00/`). Esses contêineres GAN não contêm magic de pixel
+nas amostras, então a paridade 1:1 de tempo/paleta da animação ainda não foi
+verificada.
 
 A REA em `nekopara_vol0.exe` (SHA `8f2d864e…`) recuperou o contêiner de script
 compilado: o magic `TJS2100` em `0x72abc8` é escrito por `FUN_004d4360` junto

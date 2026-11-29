@@ -63,9 +63,25 @@ void localSample(const char *path) {
   for (const auto &frame : frames)
     records += frame.assignments.size() + frame.layers.size();
   require(records > 0, "local GAN frames must carry control records");
+  std::vector<RealLive::GanFrame> parsedFrames;
+  require(RealLive::parseGanFrames(bytes, header.payloadOffset, &parsedFrames,
+                                   &error),
+          "local GAN alternating frame tables must parse: " + error);
+  std::size_t parsedRecords = 0;
+  for (const auto &frame : parsedFrames) {
+    parsedRecords += frame.assignments.size() + frame.layers.size();
+    for (const auto &record : frame.assignments)
+      require(record.first >= 30000,
+              "assignment table must be normalized to (id,value)");
+    for (const auto &record : frame.layers)
+      require(record.first >= 30000,
+              "layer table must be normalized to (id,value)");
+  }
+  require(!parsedFrames.empty() && parsedRecords > 0,
+          "local GAN must carry normalized animation frames");
   std::cout << "local GAN " << header.label << " entries="
-            << header.entries.size() << " frames=" << frames.size()
-            << " records=" << records << "\n";
+            << header.entries.size() << " frames=" << parsedFrames.size()
+            << " records=" << parsedRecords << "\n";
 }
 
 } // namespace
@@ -93,6 +109,31 @@ int main() {
     require(blocks.size() == 1 && blocks[0].records.size() == 1 &&
                 blocks[0].records[0].second == 30000,
             "synthetic GAN block must round-trip");
+
+    // One frame is two alternating tables: (id,value) then (value,id).
+    std::vector<std::uint8_t> frameBytes(8 * 6, 0);
+    const std::uint32_t frameValues[] = {
+        30000u, 51u,        30100u, 1u,  999999u, 30000u,
+        7u,     30100u,     0u,     30101u};
+    for (std::size_t i = 0; i < 10; ++i)
+      for (std::size_t b = 0; b < 4; ++b)
+        frameBytes[4 * i + b] =
+            static_cast<std::uint8_t>(frameValues[i] >> (8 * b));
+    // Second sentinel (value,999999) closes the layer table.
+    const std::uint32_t tail[] = {0u, 999999u};
+    for (std::size_t i = 0; i < 2; ++i)
+      for (std::size_t b = 0; b < 4; ++b)
+        frameBytes[40 + 4 * i + b] =
+            static_cast<std::uint8_t>(tail[i] >> (8 * b));
+    std::vector<RealLive::GanFrame> syntheticFrames;
+    require(RealLive::parseGanFrames(frameBytes, 0, &syntheticFrames, &error),
+            "synthetic GAN frames must parse: " + error);
+    require(syntheticFrames.size() == 1 &&
+                syntheticFrames[0].assignments.size() == 2 &&
+                syntheticFrames[0].layers.size() == 2 &&
+                syntheticFrames[0].assignments[0].second == 51 &&
+                syntheticFrames[0].layers[1].first == 30101u,
+            "synthetic GAN frame tables must normalize to (id,value)");
 
     auto bad = build();
     bad[0] = 0;
