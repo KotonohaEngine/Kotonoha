@@ -1095,6 +1095,9 @@ void N2Runtime::update() {
     const auto &dialogue = vm_.dialogueSystem();
     const auto rawSpeaker = std::string(dialogue.speaker());
     const auto rawText = std::string(dialogue.fullText());
+    if (autoSelect && !rawText.empty() && rawText != impl_->lastBacklogText)
+      SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "N2System: text: %s",
+                  rawText.c_str());
     const auto route = translationRoute();
     const auto speaker =
         impl_->engine ? impl_->engine->GetTranslation().text(route, rawSpeaker)

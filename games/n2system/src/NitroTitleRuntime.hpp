@@ -4,18 +4,19 @@
 #include <Kotonoha/core/Engine.hpp>
 #include <Kotonoha/core/Runtime.hpp>
 #include <Kotonoha/core/SDL.hpp>
+#include <Kotonoha/core/UI.hpp>
+#include <NitroPak/NpsRuntime.hpp>
 #include <NitroPak/NpsScript.hpp>
 
 #include <algorithm>
 #include <cstdint>
 #include <cstdlib>
 #include <string>
-#include <unordered_map>
-#include <utility>
 #include <vector>
 
 // NitroSystem presentation path: plays the authored NPS command stream from
-// the PAK archives through the shared SDL3 engine lifecycle. No retail EXE is
+// the PAK archives through the shared SDL3 engine lifecycle. The script state
+// machine is the shared, engine-neutral NitroPak::NpsRuntime. No retail EXE is
 // involved and no game data is versioned here.
 class NitroTitleRuntime final : public Kotonoha::Runtime {
 public:
@@ -34,35 +35,24 @@ public:
   void initGameplay(Kotonoha::Engine &engine) override {
     engine_ = &engine;
     texture_ = nullptr;
-    commands_.clear();
-    markers_.clear();
+    dialogue_.clear();
     choices_.clear();
     choosing_ = false;
     selected_ = 0;
-    index_ = 0;
     waitUntilNs_ = SDL_GetTicksNS();
     try {
       const auto bytes = engine.GetAssets().read("script/minigame_start.nps");
-      commands_ = NitroPak::parseNps(
-          std::string(bytes.begin(), bytes.end()));
+      script_.load(NitroPak::parseNps(
+          std::string(bytes.begin(), bytes.end())));
     } catch (...) {
-      commands_.clear();
+      script_.load({});
     }
-    for (std::size_t i = 0; i < commands_.size(); ++i) {
-      const auto &command = commands_[i];
-      if (command.tag == "marker") {
-        const auto name = command.attributes.find("name");
-        if (name != command.attributes.end())
-          markers_[name->second] = i + 1;
-      }
-    }
-    SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "NPS commands=%zu markers=%zu",
-                commands_.size(), markers_.size());
+    SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "NPS runtime loaded");
     advance();
   }
 
   void update() override {
-    if (!engine_ || index_ >= commands_.size())
+    if (!engine_)
       return;
     if (choosing_) {
       // Headless QA hook: auto-select the highlighted option after a short
@@ -97,32 +87,25 @@ public:
   void selectChoice() {
     if (!choosing_ || choices_.empty())
       return;
-    const auto href = choices_[selected_].attributes.find("href");
     const auto label = choices_[selected_].attributes.find("text");
-    SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "NPS selected: %s -> %s",
+    SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "NPS selected: %s",
                 label == choices_[selected_].attributes.end()
                     ? ""
-                    : label->second.c_str(),
-                href == choices_[selected_].attributes.end()
-                    ? ""
-                    : href->second.c_str());
-    const std::string destination =
-        href == choices_[selected_].attributes.end() ? std::string{}
-                                                     : href->second;
+                    : label->second.c_str());
+    const auto destination = script_.select(selected_);
     choosing_ = false;
     choices_.clear();
-    const auto marker = markers_.find(destination);
-    if (marker != markers_.end()) {
-      index_ = marker->second;
+    if (!destination.empty())
       SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "NPS jumped to %s",
                   destination.c_str());
-    }
     waitUntilNs_ = SDL_GetTicksNS();
   }
 
   void renderGameplay(Kotonoha::RendererRef renderer, float) override {
     if (texture_)
       SDL_RenderTexture(&renderer, texture_, nullptr, nullptr);
+    if (!dialogue_.empty())
+      engine_->GetVNUI().text(renderer, dialogue_, 48.0f, 430.0f, 704.0f);
     if (!choosing_)
       return;
     for (std::size_t i = 0; i < choices_.size(); ++i) {
@@ -131,68 +114,69 @@ public:
       SDL_SetRenderDrawColor(&renderer, active ? 90 : 30, active ? 70 : 30,
                              active ? 160 : 60, 220);
       SDL_RenderFillRect(&renderer, &box);
+      const auto text = choices_[i].attributes.find("text");
+      if (text != choices_[i].attributes.end())
+        engine_->GetVNUI().text(renderer, text->second, 88.0f,
+                                502.0f + float(i) * 34.0f, 620.0f);
     }
     SDL_SetRenderDrawColor(&renderer, 0, 0, 0, 255);
   }
 
 private:
+  void waitFor(double seconds) {
+    constexpr std::uint64_t kNsPerSecond = 1000000000ull;
+    const auto capped = std::min(seconds, 2.0);
+    waitUntilNs_ = SDL_GetTicksNS() +
+                   static_cast<std::uint64_t>(capped * kNsPerSecond);
+  }
+
+  // NPS TIME values are frame counts at 60 Hz, not seconds.
+  double frames(const std::string &value, double fallback) const {
+    if (value.empty())
+      return fallback;
+    try {
+      return std::stod(value) / 60.0;
+    } catch (...) {
+      return fallback;
+    }
+  }
+
   void advance() {
-    while (engine_ && index_ < commands_.size()) {
-      const auto &command = commands_[index_++];
-      const auto waitFor = [this](double seconds) {
-        constexpr std::uint64_t kNsPerSecond = 1000000000ull;
-        const auto capped = std::min(seconds, 2.0);
-        waitUntilNs_ = SDL_GetTicksNS() +
-                       static_cast<std::uint64_t>(capped * kNsPerSecond);
-      };
-      if (command.tag == "background" || command.tag == "bg") {
-        const auto it = command.attributes.find("src");
-        if (it != command.attributes.end())
-          texture_ = findBackground(it->second);
+    while (engine_) {
+      const auto step = script_.advance();
+      switch (step.kind) {
+      case NitroPak::NpsRuntime::StepKind::End:
+        return;
+      case NitroPak::NpsRuntime::StepKind::Background:
+        texture_ = findBackground(step.parameter);
         waitFor(0.4);
         return;
-      }
-      if (command.tag == "clear") {
+      case NitroPak::NpsRuntime::StepKind::Clear:
         texture_ = nullptr;
+        dialogue_.clear();
         waitFor(0.1);
         return;
-      }
-      // NPS TIME values are frame counts at 60 Hz, not seconds.
-      const auto frames = [&](double fallback) {
-        const auto it = command.attributes.find("time");
-        if (it == command.attributes.end())
-          return fallback;
-        try {
-          return std::stod(it->second) / 60.0;
-        } catch (...) {
-          return fallback;
-        }
-      };
-      if (command.tag == "wipe" || command.tag == "bgm") {
-        waitFor(frames(0.1));
+      case NitroPak::NpsRuntime::StepKind::Transition:
+        waitFor(0.1);
         return;
-      }
-      if (command.tag == "wait") {
-        waitFor(frames(0.2));
+      case NitroPak::NpsRuntime::StepKind::Wait:
+        waitFor(frames(step.parameter, 0.2));
         return;
-      }
-      if (command.tag == "choice") {
-        for (std::size_t i = index_ - 1; i < commands_.size() &&
-                                        commands_[i].tag == "choice"; ++i) {
-          choices_.push_back(commands_[i]);
-          ++index_;
-        }
+      case NitroPak::NpsRuntime::StepKind::Choice:
+        choices_ = script_.choices();
         choosing_ = true;
         selected_ = 0;
         choiceUntilNs_ = SDL_GetTicksNS() + 300000000ull;
         SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "NPS choices=%zu",
                     choices_.size());
         return;
+      case NitroPak::NpsRuntime::StepKind::Text:
+        dialogue_ = step.text;
+        SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "NPS text: %s",
+                    dialogue_.c_str());
+        waitFor(std::getenv("KOTONOHA_NPS_AUTOSELECT") ? 0.05 : 1.5);
+        return;
       }
-      if (command.tag == "marker")
-        continue;
-      if (!command.text.empty())
-        continue;
     }
   }
 
@@ -220,13 +204,12 @@ private:
   }
 
   Kotonoha::Engine *engine_ = nullptr;
-  std::vector<NitroPak::NpsCommand> commands_;
-  std::unordered_map<std::string, std::size_t> markers_;
+  NitroPak::NpsRuntime script_;
   std::vector<NitroPak::NpsCommand> choices_;
   std::size_t selected_ = 0;
   bool choosing_ = false;
-  std::size_t index_ = 0;
   std::uint64_t waitUntilNs_ = 0;
   std::uint64_t choiceUntilNs_ = 0;
   SDL_Texture *texture_ = nullptr;
+  std::string dialogue_;
 };

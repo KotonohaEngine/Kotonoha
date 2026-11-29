@@ -3,7 +3,7 @@ if(TARGET kotonoha_format_nps)
     return()
 endif()
 
-add_library(kotonoha_format_nps STATIC src/NpsScript.cpp)
+add_library(kotonoha_format_nps STATIC src/NpsScript.cpp src/NpsRuntime.cpp)
 target_include_directories(kotonoha_format_nps PUBLIC
     "${CMAKE_CURRENT_LIST_DIR}/include"
 )

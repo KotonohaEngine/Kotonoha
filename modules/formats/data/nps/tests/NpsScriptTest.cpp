@@ -1,4 +1,5 @@
 // Synthetic NPS parsing vectors; no proprietary data required.
+#include <NitroPak/NpsRuntime.hpp>
 #include <NitroPak/NpsScript.hpp>
 
 #include <iostream>
@@ -33,6 +34,43 @@ int main() {
     if (!commands[5].tag.empty() ||
         commands[5].text.find("war") == std::string::npos)
       throw std::runtime_error("NPS: dialogue text not parsed");
+    // Neutral runtime: markers, variables, dialogue and choice jumps.
+    const std::string story =
+        "<MARKER NAME=\"#start\">\n"
+        "<BACKGROUND SRC=\"title1\">\n"
+        "<A HREF=\"#next\" OPERATOR=\"ambitionOP=0;\"></A>\n"
+        "  A time of war.\n"
+        "<MARKER NAME=\"#next\">\n"
+        "<CHOICE HREF=\"#prologue\" TEXT=\"Prologue\"></A>\n"
+        "<CHOICE HREF=\"#manual\" TEXT=\"Manual\"></A>\n"
+        "<MARKER NAME=\"#prologue\">\n"
+        "  The story begins.\n"
+        "<MARKER NAME=\"#manual\">\n"
+        "  Manual text.\n";
+    NitroPak::NpsRuntime runtime;
+    runtime.load(NitroPak::parseNps(story));
+    auto step = runtime.advance();
+    if (step.kind != NitroPak::NpsRuntime::StepKind::Background ||
+        step.parameter != "title1")
+      throw std::runtime_error("NPS runtime: background step");
+    // <A> carries OPERATOR but is not a boundary; advance reaches the text.
+    step = runtime.advance();
+    if (step.kind != NitroPak::NpsRuntime::StepKind::Text ||
+        step.text.find("war") == std::string::npos)
+      throw std::runtime_error("NPS runtime: dialogue step");
+    if (runtime.variables().at("ambitionOP") != "0")
+      throw std::runtime_error("NPS runtime: OPERATOR variable");
+    step = runtime.advance();
+    if (step.kind != NitroPak::NpsRuntime::StepKind::Choice ||
+        runtime.choices().size() != 2)
+      throw std::runtime_error("NPS runtime: choice step");
+    if (runtime.select(0) != "#prologue")
+      throw std::runtime_error("NPS runtime: choice destination");
+    step = runtime.advance();
+    if (step.kind != NitroPak::NpsRuntime::StepKind::Text ||
+        step.text.find("begins") == std::string::npos)
+      throw std::runtime_error("NPS runtime: story jump");
+
     std::cout << "NPS parser regressions passed\n";
     return 0;
   } catch (const std::exception &error) {
