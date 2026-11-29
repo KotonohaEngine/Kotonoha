@@ -32,6 +32,9 @@
 
 namespace {
 using namespace Kotonoha;
+// Local classes cannot declare static data members; keep the synthetic stream
+// size at namespace scope so both MSVC and GCC accept the test fixture.
+constexpr std::uint64_t kCountingStreamSize = 16ull * 1024 * 1024;
 void require(bool ok, const char *message) {
   if (!ok)
     throw std::runtime_error(message);
