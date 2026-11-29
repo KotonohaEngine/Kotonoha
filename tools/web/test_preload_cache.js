@@ -485,3 +485,61 @@ const manager = browserWindow.KotonohaAssetCache;
     console.error(error);
     process.exitCode = 1;
 });
+
+// Console-path check: with a real local manifest and a playthrough trace,
+// exercise the same KotonohaAssetCache functions the DevTools console calls
+// (configure/recordFetch/KotonohaSceneEntered/buildPreload) and validate the
+// emitted preload.json graph. No C++ code generates the guide.
+if (process.env.PRELOAD_MANIFEST && process.env.PRELOAD_TRACE) {
+  (async () => {
+    const manifestText = fs.readFileSync(process.env.PRELOAD_MANIFEST, "utf8");
+    const trace = JSON.parse(fs.readFileSync(process.env.PRELOAD_TRACE, "utf8"));
+    const consoleWindow = {
+      KotonohaCppPrefetchActive: false,
+      indexedDB,
+      KotonohaCacheMaxBytes: 2 * 1024 * 1024 * 1024
+    };
+    const consoleSandbox = {
+      window: consoleWindow, indexedDB, IDBKeyRange: idbRange,
+      URL, TextEncoder, TextDecoder, Uint8Array, Blob, Response,
+      AbortController, console, navigator: {onLine: true}, fetch: fetchNetwork,
+      setTimeout, Date, Math
+    };
+    vm.createContext(consoleSandbox);
+    vm.runInContext(source, consoleSandbox, {filename: "KotonohaPreloadCache.js"});
+    const cache = consoleWindow.KotonohaAssetCache;
+    const scope = "https://local.invalid/kaigen/game-assets/";
+    cache.configure(scope, manifestText);
+
+    for (const step of trace.nodes) {
+      consoleWindow.KotonohaSceneEntered(step.node);
+      for (const asset of step.assets) {
+        const length = Math.min(asset.length || 4096, 65536);
+        cache.recordFetch(asset.path, asset.offset || 0, new Uint8Array(length));
+      }
+    }
+
+    const preload = await cache.buildPreload();
+    assert.equal(preload.schemaVersion, 1);
+    assert(preload.entries.length > 0, "console guide must contain downloaded ranges");
+    const nodeIds = Object.keys(preload.nodes);
+    for (const step of trace.nodes)
+      assert(nodeIds.includes(step.node), "console guide must contain visited node " + step.node);
+    let edges = 0;
+    for (const node of Object.values(preload.nodes))
+      edges += node.next.length;
+    assert(edges >= trace.nodes.length - 1,
+        "console guide must record observed transitions as next edges");
+    const first = preload.nodes[trace.nodes[0].node];
+    assert(first.assets.length > 0, "first node must own recorded assets");
+
+    if (process.env.PRELOAD_OUTPUT)
+      fs.writeFileSync(process.env.PRELOAD_OUTPUT,
+                       JSON.stringify(preload, null, 2) + "\n");
+    console.log("console preload graph: " + preload.entries.length +
+                " entries, " + nodeIds.length + " nodes, " + edges + " edges");
+  })().catch(error => {
+    console.error("console preload check failed:", error);
+    process.exitCode = 1;
+  });
+}

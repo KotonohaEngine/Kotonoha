@@ -116,7 +116,11 @@ compartilhado da C++, então requisições HTTP `Range`
 preditivas acontecem mesmo antes de existir um dump de uma partida. A semente
 é despachada uma vez para rótulos de cena não reconhecidos; um `preload.json`
 autoral sempre tem precedência. Valide com
-`node tools/web/test_preload_graph.js`.
+`node tools/web/test_preload_graph.js`. O caminho de exportação do console pode
+ser exercitado localmente com `PRELOAD_MANIFEST`, `PRELOAD_TRACE` e
+`PRELOAD_OUTPUT` definidos para `node tools/web/test_preload_cache.js`: ele
+chama `configure`, `recordFetch`, `KotonohaSceneEntered` e `buildPreload` e
+valida o grafo `nodes`/`next` emitido, sem nenhum gerador em C++.
 
 O campo `entries`
 é **o conjunto obrigatório do boot**: todos esses bytes precisam estar em

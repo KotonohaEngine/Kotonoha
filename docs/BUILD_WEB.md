@@ -116,7 +116,12 @@ script-like assets, plus one node per selected asset. `Runtime::installPrefetch(
 `Prefetch::Scheduler`, so predictive HTTP `Range`
 requests happen even before a playthrough dump exists. The seed is dispatched
 once for unrecognized story labels; an authored `preload.json` always wins.
-Validate the seed with `node tools/web/test_preload_graph.js`.
+Validate the seed with `node tools/web/test_preload_graph.js`. The console
+export path itself can be exercised locally with
+`PRELOAD_MANIFEST`, `PRELOAD_TRACE` and `PRELOAD_OUTPUT` set for
+`node tools/web/test_preload_cache.js`: it calls `configure`,
+`recordFetch`, `KotonohaSceneEntered` and `buildPreload`, then validates the
+emitted `nodes`/`next` graph without any C++ generator.
 
 The exported `entries` remain the **mandatory boot set**: all listed byte
 ranges must finish before the engine starts. If you only want boot menus and
