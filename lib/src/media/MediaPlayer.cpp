@@ -398,6 +398,10 @@ struct MediaPlayer::State {
         webVideoFailed = true;
         return;
       }
+      // Retain the fed bytes so a Blob failure can fall back to FFmpeg even
+      // when the underlying AssetStream cannot seek back to the start.
+      bytes.insert(bytes.end(), webPipeScratch.begin(),
+                   webPipeScratch.begin() + count);
       const bool accepted =
           EM_ASM_INT(
               {

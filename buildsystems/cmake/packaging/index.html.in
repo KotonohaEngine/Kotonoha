@@ -1039,7 +1039,11 @@
             window.KotonohaVideoSetPaused = function(id, paused) {
                 if (id !== session) return;
                 desiredPaused = !!paused;
-                if (!desiredPaused) userPaused = false;
+                if (!desiredPaused) {
+                    userPaused = false;
+                    if (lastMediaElement === video)
+                        lastMediaElement = null;
+                }
                 if (desiredPaused) {
                     try { video.pause(); } catch (error) {}
                 } else {
@@ -1334,7 +1338,11 @@
                 const state = audioSessions.get(id);
                 if (!state) return window.KotonohaVideoSetPaused(id, paused);
                 state.paused = !!paused;
-                if (!state.paused) state.userPaused = false;
+                if (!state.paused) {
+                    state.userPaused = false;
+                    if (lastMediaElement === state.element)
+                        lastMediaElement = null;
+                }
                 if (state.paused) state.element.pause();
                 else state.tryPlay();
             };
