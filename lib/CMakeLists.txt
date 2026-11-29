@@ -290,6 +290,7 @@ endif ()
 # Add modules to the build system. Format decoders are added before archive
 # providers so providers can link the kotonoha_format_* libraries.
 add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../modules/formats" "${CMAKE_CURRENT_BINARY_DIR}/formats")
+target_link_libraries(KotonohaEngine PRIVATE kotonoha_format_mpegps)
 add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../modules/providers/n2" "${CMAKE_CURRENT_BINARY_DIR}/n2archive")
 add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../modules/providers/nitropak" "${CMAKE_CURRENT_BINARY_DIR}/nitropak")
 # C++17 N2System/NsScript index (independent of the other game VMs).

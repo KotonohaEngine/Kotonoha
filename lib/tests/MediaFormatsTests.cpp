@@ -8,8 +8,10 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <iterator>
 #include <fstream>
 #include <iostream>
 #include <map>
@@ -516,6 +518,15 @@ void decoder() {
           "Reject undecodable picture");
   rejects([&] { MediaDecoder::decodeAudio(bitmap(2, 2, {})); },
           "Reject audio without a stream");
+  if (const char *movie = std::getenv("NGS_SAMPLE")) {
+    std::ifstream file(movie, std::ios::binary);
+    require(file.good(), "NGS_SAMPLE must be readable");
+    const std::vector<Uint8> bytes((std::istreambuf_iterator<char>(file)),
+                                   std::istreambuf_iterator<char>());
+    const double seconds = MediaDecoder::duration(bytes);
+    require(seconds > 0.0, "local .ngs must probe as a playable movie");
+    std::cout << "local .ngs duration=" << seconds << "s\n";
+  }
 }
 
 void shaderPresets() {

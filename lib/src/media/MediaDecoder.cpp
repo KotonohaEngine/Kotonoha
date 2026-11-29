@@ -1,5 +1,6 @@
 #include "FFmpegSupport.hpp"
 #include <Kotonoha/media/MediaDecoder.hpp>
+#include <MpegPs/Container.hpp>
 
 extern "C" {
 #include <libavcodec/avcodec.h>
@@ -109,7 +110,12 @@ public:
     }
     format->pb = io;
     format->flags |= AVFMT_FLAG_CUSTOM_IO;
-    const int opened = avformat_open_input(&format, nullptr, nullptr, nullptr);
+    // NitroSystem .ngs movies are raw MPEG-2 program streams; naming the
+    // demuxer avoids relying on FFmpeg's probe heuristics for these files.
+    const AVInputFormat *forcedFormat =
+        MpegPs::isProgramStream(bytes) ? av_find_input_format("mpeg") : nullptr;
+    const int opened =
+        avformat_open_input(&format, nullptr, forcedFormat, nullptr);
     if (opened < 0) {
       release();
       check(opened, "Open media");
