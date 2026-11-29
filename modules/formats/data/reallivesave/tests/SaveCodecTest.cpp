@@ -51,10 +51,13 @@ void localSample(const char *path) {
   for (const auto &entry : state.strings)
     if (entry.text == "Comic Sans MS")
       hasLabel = true;
+  RealLive::AvgSaveSemantics semantics;
+  require(RealLive::projectAvgSaveSemantics(bytes, &semantics, &error),
+          "local save semantics must project: " + error);
   std::cout << "local save " << header.name << " v" << header.version
             << " bytes=" << header.sectionBytes << " words=" << state.words.size()
             << " strings=" << state.strings.size() << " font=" << hasLabel
-            << "\n";
+            << " populated=" << semantics.populatedWords.size() << "\n";
 }
 
 } // namespace

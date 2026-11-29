@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace RealLive {
@@ -40,5 +41,15 @@ struct AvgSaveState {
 
 bool projectAvgSaveState(const std::vector<std::uint8_t> &bytes,
                          AvgSaveState *out, std::string *error);
+
+// Higher-level, still neutral view used by save/load regression tests: the
+// populated u32 slots and the font label when the payload contains one. No
+// game-specific variable semantics are inferred.
+struct AvgSaveSemantics {
+  std::vector<std::pair<std::size_t, std::uint32_t>> populatedWords;
+  std::string fontName;
+};
+bool projectAvgSaveSemantics(const std::vector<std::uint8_t> &bytes,
+                             AvgSaveSemantics *out, std::string *error);
 
 } // namespace RealLive

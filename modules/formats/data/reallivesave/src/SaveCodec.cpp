@@ -92,4 +92,24 @@ bool projectAvgSaveState(const std::vector<std::uint8_t> &bytes,
   return true;
 }
 
+bool projectAvgSaveSemantics(const std::vector<std::uint8_t> &bytes,
+                             AvgSaveSemantics *out, std::string *error) {
+  if (!out)
+    return fail(error, "RealLive save: missing semantics output");
+  AvgSaveState state;
+  if (!projectAvgSaveState(bytes, &state, error))
+    return false;
+  out->populatedWords.clear();
+  out->fontName.clear();
+  for (std::size_t i = 0; i < state.words.size(); ++i)
+    if (state.words[i])
+      out->populatedWords.emplace_back(
+          state.header.payloadOffset + i * 4, state.words[i]);
+  for (const auto &entry : state.strings)
+    if (entry.text.find("Font") != std::string::npos ||
+        entry.text.find("Sans") != std::string::npos)
+      out->fontName = entry.text;
+  return true;
+}
+
 } // namespace RealLive
