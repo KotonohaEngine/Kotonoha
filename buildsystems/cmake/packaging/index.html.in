@@ -920,7 +920,8 @@
                         if (attemptedSession !== session)
                             return;
                         video.muted = false;
-                        if (!desiredPaused) video.play().catch(function() {});
+                        if (!desiredPaused && !userPaused)
+                            video.play().catch(function() {});
                         document.removeEventListener("pointerdown", unlock);
                         document.removeEventListener("keydown", unlock);
                         if (videoUnlock === unlock) videoUnlock = null;
@@ -1086,9 +1087,6 @@
                 if (Math.abs(video.currentTime - target) > 0.01) {
                     syncingVideoTime = true;
                     try { video.currentTime = target; } catch (error) {}
-                    // An authorised seek must not look like a stall.
-                    lastVideoTime = video.currentTime;
-                    lastVideoProgress = performance.now();
                 } else {
                     syncingVideoTime = false;
                 }
@@ -1279,7 +1277,8 @@
                             document.removeEventListener("pointerdown", state.unlock);
                             document.removeEventListener("keydown", state.unlock);
                             state.unlock = null;
-                            tryPlay();
+                            if (!state.userPaused)
+                                tryPlay();
                         };
                         document.addEventListener("pointerdown", state.unlock);
                         document.addEventListener("keydown", state.unlock);
@@ -1431,8 +1430,6 @@
                 if (Math.abs(state.element.currentTime - target) > 0.01) {
                     state.syncingTime = true;
                     state.element.currentTime = target;
-                    state.lastTime = state.element.currentTime;
-                    state.lastProgress = performance.now();
                 } else {
                     state.syncingTime = false;
                 }
