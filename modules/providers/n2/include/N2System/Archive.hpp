@@ -23,6 +23,10 @@ struct ArchiveEntry {
   std::uint8_t fileKey = 0;
 };
 
+// Neutral access to the solved substitution tables, used by synthetic tests
+// and archive tooling. Contains no game assets, only cipher permutations.
+const std::uint8_t *npaCipherTable(std::string_view name);
+
 // Abstract random-access byte source for streaming archive reads without
 // loading multi-hundred-megabyte archives into memory.
 class ArchiveSource {
@@ -42,6 +46,9 @@ public:
   explicit Archive(std::shared_ptr<ArchiveSource> source);
 
   ArchiveFormat format() const { return format_; }
+  // Title-specific substitution table selected for encrypted NPA archives.
+  // Empty for AFS/SG-NPA or unencrypted NPA files.
+  std::string_view npaCipher() const noexcept { return npaCipher_; }
   const std::vector<ArchiveEntry> &entries() const { return entries_; }
   const ArchiveEntry *find(std::string_view name) const;
   bool contains(std::string_view name) const;
@@ -63,6 +70,7 @@ private:
   void init();
   void parseAfs();
   void parseNpa();
+  int detectNpaTable() const;
   void parseSgNpa();
   std::vector<std::uint8_t> inflateNpa(const ArchiveEntry &entry) const;
   void check(std::uint64_t offset, std::uint64_t size) const;
@@ -73,6 +81,10 @@ private:
   std::shared_ptr<ArchiveSource> source_;
   std::uint64_t totalSize_ = 0;
   ArchiveFormat format_ = ArchiveFormat::AFS;
+  // Index into the neutral NPA cipher table catalogue; auto-detected from
+  // zlib headers / printable payloads when an encrypted NPA is parsed.
+  int npaTable_ = 0;
+  std::string_view npaCipher_;
   std::vector<ArchiveEntry> entries_;
   std::map<std::string, std::size_t> index_;
 };

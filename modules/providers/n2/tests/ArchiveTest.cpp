@@ -137,10 +137,11 @@ struct NpaSpec {
 
 Bytes makeNpa(std::uint32_t first, std::uint32_t second, bool compressedFlag,
               bool encryptedFlag, const std::vector<NpaSpec> &specs,
-              const Bytes &zlibPayload) {
+              const Bytes &zlibPayload,
+              const std::uint8_t *tableData = kNpaTable) {
   std::uint8_t encryptTable[256] = {};
   for (std::size_t i = 0; i < 256; ++i)
-    encryptTable[kNpaTable[i]] = static_cast<std::uint8_t>(i);
+    encryptTable[tableData[i]] = static_cast<std::uint8_t>(i);
 
   Bytes table, data;
   for (std::size_t index = 0; index < specs.size(); ++index) {
@@ -299,6 +300,7 @@ int main() {
                                  {});
     N2System::Archive encrypted(fixture);
     require(encrypted.format() == N2System::ArchiveFormat::NPA);
+    require(encrypted.npaCipher() == "hanachirasu");
     require(encrypted.entries().size() == 2);
     const auto *entry = encrypted.find(longName);
     require(entry != nullptr && entry->size == longData.size());
@@ -340,6 +342,23 @@ int main() {
                 sizeof(slice));
     require(std::memcmp(slice, plain.data() + 100, sizeof(slice)) == 0,
             "compressed NPA seekable read mismatch");
+  }
+
+  // Title-specific cipher detection: Demonbane uses a different permutation.
+  // The solver has no game-specific path knowledge: the zlib header alone must
+  // select the right table and the compressed entry must inflate correctly.
+  {
+    const auto *demonTable = N2System::npaCipherTable("demonbane");
+    require(demonTable != nullptr, "Demonbane cipher table missing");
+    Bytes plain(512, 'A');
+    const auto fixture =
+        makeNpa(7, 13, true, true, {{"NSS\\boot.nss", plain, true}}, kZlibA,
+                demonTable);
+    N2System::Archive compressed(fixture);
+    require(compressed.npaCipher() == "demonbane",
+            "zlib header must select the Demonbane table");
+    require(compressed.read("nss/boot.nss") == plain,
+            "Demonbane table decrypted compressed entry incorrectly");
   }
 
   // A corrupt zlib stream is reported at read time, not at open time.
@@ -440,6 +459,6 @@ int main() {
     }
     std::cout << "N2System optional NPA sample passed: "
               << sample.entries().size() << " entries, " << pngCount
-              << " PNG headers\n";
+              << " PNG headers, cipher=" << sample.npaCipher() << "\n";
   }
 }

@@ -42,7 +42,7 @@ individualmente e todos os valores abaixo vêm de um relatório REA concluído.
 | `[991126-160428]…` | Pack Overflow de 16 títulos (ISO/MDS/CCD/IMG, ZIP/RAR/LZH/MZP) | ~45–55% | MDS/MDF, CloneCD CCD/IMG/SUB e imagens divididas `I00–I03`; Shiny/Island/Strip Days sem port, ROM 3DS, camadas LHA/RAR |
 | `Kaigen's Ambition` | NitroSystem (2005), `Ambition.exe` stub + `system.dll`, 7 `.pak` v3 (TOC zlib), 72 scripts `.nps` com tags XML | ~60% | Parser NPS compartilhado executa o boot (290 comandos); escolha por teclado salta para `#prologue` (10 marcadores indexados); faltam fidelidade de história e entrada completa |
 | `Hanachirasu` | Família NitroSystem v2, 6 arquivos `NPA\x01` clássicos, scripts NSB + `lua5.1.dll` (carregado dinamicamente) | ~55-65% | NPA criptografado/comprimido rejeitado por `modules/providers/n2/src/Archive.cpp:244-247`; glue de `System.ini`/saves do título |
-| `Demonbane` | Nitro+ `db_usa.exe` + 5 arquivos `NPA\x01` criptografados + 11 filmes MPEG-PS `.ngs` | ~40% | Provider/VM N2System e detecção raiz `system.ini`+`boot.nss` se aplicam; a tabela NPA de Hanachirasu não descriptografa Demonbane; 807 scripts `.nss` e caminhos do título não validados |
+| `Demonbane` | Nitro+ `db_usa.exe` + 5 arquivos `NPA\x01` criptografados + 11 filmes MPEG-PS `.ngs` | ~55% | Tabela de substituição distinta resolvida dos cabeçalhos zlib (permutação bijetiva) e detectada automaticamente por arquivo em `modules/providers/n2`; os 807 scripts `.nss` locais e `system.ini` decodificam, e a porta carrega `boot.nss` (`N2System: native script=boot.nss`); história/escolhas e playback `.ngs` ainda não validados |
 
 ## Achados transversais
 

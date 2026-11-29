@@ -49,6 +49,49 @@ constexpr std::array<std::uint8_t, 256> kNpaKeyTable = {
     0xBE, 0xEA, 0x53, 0x70,
 };
 
+// Demonbane uses the same encrypted NPA layout with a different substitution
+// table. Solved from local samples without any proprietary resource: the zlib
+// header of every compressed script voted for exactly one value per ciphertext
+// byte (255 distinct bytes, no ambiguity) and the remaining permutation entry
+// follows because the table is bijective. All 807 scripts in nss.npa and
+// system.ini then decode to their recorded unpacked sizes.
+constexpr std::array<std::uint8_t, 256> kNpaDemonbaneTable = {
+    0x5C, 0x1C, 0x09, 0xA5, 0xA1, 0x6C, 0x1D, 0x14, 0x39, 0xD1, 0x55, 0x20,
+    0x8A, 0xED, 0x9D, 0xD9, 0x17, 0x3A, 0xC2, 0xB0, 0xD3, 0xB8, 0x98, 0x64,
+    0x9A, 0xE5, 0xC3, 0x75, 0xFA, 0x70, 0xBA, 0xB5, 0x46, 0x50, 0x40, 0xCA,
+    0xA4, 0xA2, 0x87, 0x97, 0xF2, 0x32, 0xE9, 0x8E, 0xC5, 0x59, 0xB2, 0x65,
+    0xD4, 0x7D, 0xD8, 0xB9, 0x1B, 0x05, 0xDD, 0x49, 0x18, 0xB3, 0x7A, 0x6A,
+    0x2F, 0xEB, 0xF5, 0xDF, 0x11, 0x9C, 0x0F, 0x10, 0x2A, 0x0A, 0x7F, 0x35,
+    0xB7, 0x92, 0x63, 0x78, 0xD6, 0x0E, 0x86, 0x0B, 0xCB, 0x3D, 0x88, 0x43,
+    0x1F, 0xE1, 0xCC, 0xE8, 0x62, 0x8D, 0x3C, 0x90, 0x16, 0x4A, 0x71, 0x8F,
+    0xE4, 0xC7, 0x47, 0xDB, 0x34, 0xFE, 0xF3, 0xC4, 0xA0, 0x3F, 0x66, 0x4E,
+    0xF6, 0x27, 0x5D, 0x69, 0x22, 0x72, 0x15, 0x3E, 0x07, 0x41, 0x03, 0x38,
+    0x42, 0x08, 0xDA, 0x81, 0x82, 0xF8, 0x26, 0x91, 0x68, 0x8C, 0x84, 0xD0,
+    0xFF, 0x00, 0xEF, 0x45, 0xDC, 0xA9, 0x5A, 0xCE, 0x79, 0x85, 0x6F, 0x95,
+    0x2E, 0x28, 0x74, 0x7E, 0x30, 0xC6, 0x5B, 0x04, 0xD7, 0x5F, 0x4D, 0xFB,
+    0x4F, 0x56, 0x31, 0xA7, 0xA6, 0x6D, 0x54, 0x9E, 0x0C, 0x01, 0x7B, 0x9B,
+    0x23, 0x0D, 0x93, 0x48, 0x4C, 0x4B, 0xBF, 0xF4, 0x36, 0x6B, 0x94, 0x21,
+    0xDE, 0x76, 0x2D, 0xE7, 0x99, 0xC9, 0xD2, 0x57, 0x12, 0xAB, 0xA3, 0x67,
+    0xFD, 0xFC, 0xAF, 0x2C, 0x2B, 0xF1, 0xEA, 0x6E, 0x44, 0x96, 0xBD, 0xE6,
+    0xCD, 0xB1, 0x51, 0x89, 0x58, 0x29, 0x02, 0xAD, 0x60, 0xE3, 0x73, 0xE2,
+    0x9F, 0x33, 0xC1, 0xB6, 0xC8, 0xBB, 0xBE, 0x24, 0xF0, 0xF7, 0x25, 0x13,
+    0xBC, 0xC0, 0x77, 0x1E, 0x80, 0x7C, 0xF9, 0x3B, 0xAC, 0xEE, 0x37, 0xCF,
+    0x5E, 0xAA, 0xEC, 0xA8, 0x19, 0xB4, 0x52, 0x06, 0x83, 0x8B, 0x1A, 0x61,
+    0xAE, 0xD5, 0x53, 0xE0,
+};
+
+struct NpaCipher {
+  std::string_view name;
+  const std::array<std::uint8_t, 256> &table;
+};
+
+// Catalogue order is stable: index 0 stays the historical default so older
+// archives without any detectable sample keep their previous behaviour.
+constexpr NpaCipher kNpaCiphers[] = {
+    {"hanachirasu", kNpaKeyTable},
+    {"demonbane", kNpaDemonbaneTable},
+};
+
 constexpr std::uint32_t kNpaNameKey = 0x87654321u;
 
 std::uint8_t npaFileKey(std::uint32_t first, std::uint32_t second,
@@ -177,6 +220,13 @@ std::uint8_t nameKey(std::uint32_t character, std::uint32_t entry,
 }
 
 } // namespace
+
+const std::uint8_t *npaCipherTable(std::string_view name) {
+  for (const auto &cipher : kNpaCiphers)
+    if (cipher.name == name)
+      return cipher.table.data();
+  return nullptr;
+}
 
 Archive::Archive(std::vector<std::uint8_t> bytes)
     : source_(std::make_shared<MemoryArchiveSource>(std::move(bytes))) {
@@ -352,6 +402,57 @@ void Archive::parseNpa() {
   }
   if (pos > tableSize || actualFiles != files)
     throw std::runtime_error("N2System: inconsistent NPA table");
+  if (encryptedNpa) {
+    npaTable_ = detectNpaTable();
+    npaCipher_ = kNpaCiphers[npaTable_].name;
+  }
+}
+
+// Select the title-specific substitution table without game-specific paths or
+// embedded sample data. Compressed entries must start with a zlib header;
+// uncompressed entries must start with printable text, CR/LF or a PNG magic.
+// A wrong permutation would have to satisfy those constraints for every
+// sampled entry by chance, so the highest score identifies the archive.
+int Archive::detectNpaTable() const {
+  int best = 0;
+  int bestScore = std::numeric_limits<int>::min();
+  for (std::size_t t = 0; t < std::size(kNpaCiphers); ++t) {
+    const auto &table = kNpaCiphers[t].table;
+    int score = 0;
+    std::size_t tested = 0;
+    for (const auto &entry : entries_) {
+      if (tested >= 16)
+        break;
+      if (!entry.encryptedPrefix || entry.offset > totalSize_ ||
+          totalSize_ - entry.offset < 2)
+        continue;
+      const auto head = readSource(entry.offset, 2);
+      if (head.size() < 2)
+        continue;
+      const auto first = static_cast<std::uint8_t>(
+          table[head[0]] - entry.fileKey);
+      const auto second = static_cast<std::uint8_t>(
+          table[head[1]] - entry.fileKey - 1u);
+      if (entry.packedSize && entry.packedSize != entry.size) {
+        const bool zlibHeader = first == 0x78 &&
+                                (second == 0x01 || second == 0x5e ||
+                                 second == 0x9c || second == 0xda);
+        score += zlibHeader ? 3 : -3;
+      } else {
+        const bool textLike = (first >= 0x20 && first <= 0x7e) ||
+                              first == '\r' || first == '\n' || first == 0x89;
+        score += textLike ? 1 : -1;
+      }
+      ++tested;
+    }
+    if (!tested)
+      break; // No encrypted entries: keep the historical default table.
+    if (score > bestScore) {
+      bestScore = score;
+      best = static_cast<int>(t);
+    }
+  }
+  return best;
 }
 
 void Archive::parseSgNpa() {
@@ -478,7 +579,7 @@ std::vector<std::uint8_t> Archive::inflateNpa(const ArchiveEntry &entry) const {
         std::min<std::uint64_t>(packed.size(), entry.encryptedPrefix);
     for (std::size_t i = 0; i < prefix; ++i) {
       packed[i] = static_cast<std::uint8_t>(
-          kNpaKeyTable[packed[i]] - entry.fileKey -
+          kNpaCiphers[npaTable_].table[packed[i]] - entry.fileKey -
           static_cast<std::uint8_t>(i));
     }
   }
@@ -529,7 +630,7 @@ std::size_t Archive::readAt(const ArchiveEntry &entry, std::uint64_t offset,
     for (std::size_t i = 0;
          i < got && offset + i < entry.encryptedPrefix; ++i) {
       buffer[i] = static_cast<std::uint8_t>(
-          kNpaKeyTable[buffer[i]] - entry.fileKey -
+          kNpaCiphers[npaTable_].table[buffer[i]] - entry.fileKey -
           static_cast<std::uint8_t>(offset + i));
     }
   }

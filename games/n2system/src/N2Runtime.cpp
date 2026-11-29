@@ -693,6 +693,11 @@ void N2Runtime::init(Kotonoha::Engine &engine) {
   impl_->nativeScript = scriptSource;
   impl_->nativeIndex = ScriptIndex::Parse(impl_->nativeScript);
   vm_.loadScript(scriptSource, initialChapter);
+  SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
+              "N2System: native script=%s chapter=%s",
+              impl_->nativeScriptId.empty() ? "<fallback>"
+                                            : impl_->nativeScriptId.c_str(),
+              std::string(initialChapter).c_str());
   SetState(Kotonoha::GameState::Gameplay);
 }
 
