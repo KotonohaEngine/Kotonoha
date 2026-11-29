@@ -1043,6 +1043,9 @@
                     userPaused = false;
                     if (lastMediaElement === video)
                         lastMediaElement = null;
+                    // An engine resume must not inherit a stale stall clock.
+                    lastVideoTime = video.currentTime;
+                    lastVideoProgress = performance.now();
                 }
                 if (desiredPaused) {
                     try { video.pause(); } catch (error) {}
@@ -1352,6 +1355,8 @@
                     state.userPaused = false;
                     if (lastMediaElement === state.element)
                         lastMediaElement = null;
+                    state.lastTime = state.element.currentTime;
+                    state.lastProgress = performance.now();
                 }
                 if (state.paused) state.element.pause();
                 else state.tryPlay();

@@ -661,6 +661,8 @@ void FetchAssetProvider::pump() {
           file->remotePath.empty() ? file->info.path : file->remotePath;
       const std::string url = base_ + encodePath(remotePath);
       const auto fileSize = file->info.size;
+      // Waiters are keyed by the manifest key, not the remote URL path.
+      const std::string wakeKey = job.key;
       ++active_;
       // Explicit 32-bit halves avoid JS precision loss for i64 arguments.
       // All supported offsets are exact integers <= 2^53 - 1.
@@ -674,6 +676,7 @@ void FetchAssetProvider::pump() {
             const length = ($5 >>> 0) + ($6 >>> 0) * 4294967296;
             const full = !!$7;
             const fileSize = ($8 >>> 0) + ($9 >>> 0) * 4294967296;
+            const wakeKey = UTF8ToString($10);
             let delivered = false;
             Promise.resolve()
                 .then(function() {
@@ -711,7 +714,7 @@ void FetchAssetProvider::pump() {
                   }
                   // Only readers of this asset need to recheck their cursor.
                   if (typeof globalThis.__kotonohaWakeFetchFile == "function")
-                    globalThis.__kotonohaWakeFetchFile(path);
+                    globalThis.__kotonohaWakeFetchFile(wakeKey);
                 })
                 .catch(function(error) {
                   console.error("[Kotonoha] IndexedDB/HTTP asset request:",
@@ -725,7 +728,7 @@ void FetchAssetProvider::pump() {
                   }
                   // A dispatch failure marks the whole file unusable.
                   if (typeof globalThis.__kotonohaWakeFetchFile == "function")
-                    globalThis.__kotonohaWakeFetchFile(path);
+                    globalThis.__kotonohaWakeFetchFile(wakeKey);
                   else if (typeof globalThis.__kotonohaWakeFetchWaiters ==
                            "function")
                     globalThis.__kotonohaWakeFetchWaiters();
@@ -740,7 +743,8 @@ void FetchAssetProvider::pump() {
           static_cast<int>(job.full),
           static_cast<std::uint32_t>(static_cast<std::uint64_t>(fileSize)),
           static_cast<std::uint32_t>(static_cast<std::uint64_t>(fileSize) >>
-                                     32));
+                                     32),
+          wakeKey.c_str());
     }
     return;
   }
