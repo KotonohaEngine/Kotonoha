@@ -6,13 +6,15 @@
 
 namespace N2System {
 
-void ScriptVm::loadScript(std::string source, std::string_view initialChapter) {
+void ScriptVm::loadScript(std::string source, std::string_view initialChapter,
+                          bool permissive) {
   source_ = std::move(source);
   executor_ = std::make_unique<ScriptExecutor>(
       source_, initialChapter,
       [this](const Invocation &inv, const std::vector<std::string> &args) {
         return handleInvocation(inv, args);
-      });
+      },
+      permissive);
 }
 
 std::size_t ScriptVm::step(std::size_t budget) {

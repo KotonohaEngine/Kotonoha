@@ -19,7 +19,8 @@ class ScriptVm {
 public:
   ScriptVm() = default;
 
-  void loadScript(std::string source, std::string_view initialChapter = "main");
+  void loadScript(std::string source, std::string_view initialChapter = "main",
+                  bool permissive = false);
 
   std::size_t step(std::size_t budget = 8192);
   void update(float dtSeconds);

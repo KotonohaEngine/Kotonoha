@@ -473,6 +473,64 @@ std::string ShiftJisToUtf8(std::string_view text) {
 #endif
 }
 
+std::string Utf8ToCp932(std::string_view text) {
+#ifdef _WIN32
+  if (text.empty())
+    return {};
+  const int wideCount = MultiByteToWideChar(
+      CP_UTF8, MB_ERR_INVALID_CHARS, text.data(),
+      static_cast<int>(text.size()), nullptr, 0);
+  if (wideCount <= 0)
+    throw std::runtime_error("UTF-8 to CP932 conversion failed");
+  std::wstring wide(static_cast<std::size_t>(wideCount), L'\0');
+  if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text.data(),
+                           static_cast<int>(text.size()), wide.data(),
+                           wideCount))
+    throw std::runtime_error("UTF-8 to CP932 conversion failed");
+  const int byteCount = WideCharToMultiByte(
+      932, 0, wide.data(), wideCount, nullptr, 0, nullptr, nullptr);
+  if (byteCount <= 0)
+    throw std::runtime_error("UTF-8 to CP932 conversion failed");
+  std::string result(static_cast<std::size_t>(byteCount), '\0');
+  if (!WideCharToMultiByte(932, 0, wide.data(), wideCount, result.data(),
+                           byteCount, nullptr, nullptr))
+    throw std::runtime_error("UTF-8 to CP932 conversion failed");
+  return result;
+#elif defined(__ANDROID__)
+  // Java's Shift_JIS encoder covers the CP932 subset used by script paths.
+  JNIEnv *env = static_cast<JNIEnv *>(SDL_GetAndroidJNIEnv());
+  if (!env)
+    throw std::runtime_error("JNIEnv indisponivel para conversao de texto no Android");
+  jstring source = env->NewStringUTF(text.data());
+  jstring charset = env->NewStringUTF("Shift_JIS");
+  jclass stringClass = env->FindClass("java/lang/String");
+  jmethodID getBytes =
+      env->GetMethodID(stringClass, "getBytes", "(Ljava/lang/String;)[B");
+  auto bytes = static_cast<jbyteArray>(
+      env->CallObjectMethod(source, getBytes, charset));
+  const jsize length = env->GetArrayLength(bytes);
+  std::string result(static_cast<std::size_t>(length), '\0');
+  env->GetByteArrayRegion(bytes, 0, length,
+                          reinterpret_cast<jbyte *>(result.data()));
+  return result;
+#else
+  for (const char *name : {"CP932", "WINDOWS-31J", "SHIFT_JIS", "SJIS"}) {
+    Converter converter("UTF-8", name);
+    if (!converter.valid())
+      continue;
+    return converter.run(text, [](const unsigned char *p, size_t left) {
+      const unsigned char first = p[0];
+      const size_t n = first < 0x80 ? 1
+                       : first < 0xE0 ? 2
+                       : first < 0xF0 ? 3
+                                      : 4;
+      return n <= left ? n : size_t(1);
+    });
+  }
+  throw std::runtime_error("UTF-8 to CP932 conversion unavailable");
+#endif
+}
+
 std::u16string Utf8ToUtf16(std::string_view text) {
   std::u16string result;
   result.reserve(text.size());

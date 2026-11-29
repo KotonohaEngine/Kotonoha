@@ -28,7 +28,7 @@ using VmCallback = std::function<VmAction(
 class ScriptExecutor {
 public:
   ScriptExecutor(std::string source, std::string_view initialChapter,
-                 VmCallback callback);
+                 VmCallback callback, bool permissive = false);
   // ScriptCursor borrows our ScriptIndex. Implicit copying/moving would
   // leave it referencing the previous object's index (possibly destroyed).
   ScriptExecutor(const ScriptExecutor &) = delete;
@@ -62,5 +62,6 @@ private:
   std::vector<ReturnFrame> callStack_;
   static constexpr std::size_t MaxCallDepth = 1024;
   bool paused_ = false, finished_ = false;
+  bool permissive_ = false;
 };
 } // namespace N2System

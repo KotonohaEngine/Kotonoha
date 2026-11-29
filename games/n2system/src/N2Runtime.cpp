@@ -8,6 +8,7 @@
 #include <Kotonoha/Filesystem/AtomicFile.hpp>
 #include <Kotonoha/Filesystem/Filesystem.hpp>
 #include <Kotonoha/Filesystem/StoragePaths.hpp>
+#include <Kotonoha/localization/Encoding.hpp>
 #include <Kotonoha/components/ChoiceQuestionScene.hpp>
 #include <Kotonoha/components/InGameMenu.hpp>
 #include <Kotonoha/components/VNBacklog.hpp>
@@ -39,55 +40,109 @@
 namespace N2System {
 namespace {
 
-// NSS boot scripts compose their function library with `#include` directives.
-// Inline those local files (bounded and cycle-safe) before indexing so calls
-// such as ShowTitle()/TitleSelect() resolve to their authored bodies. No game
-// data is copied into the repository; bytes come from the mounted provider.
+// NSS boot scripts compose their function library with `#include` directives
+// and enter later scripts with `call_chapter <path>;`. Inline both before
+// indexing so authored calls resolve to real bodies. External chapters are
+// renamed to unique functions and invoked in place; the shared function-call
+// support then handles entry and implicit return. No game data is versioned
+// here: bytes always come from the mounted provider.
 std::string loadNssWithIncludes(N2ArchiveAssets *assets,
                                 const std::string &path) {
   std::string output;
   std::unordered_set<std::string> visited;
-  const auto visit = [&](const auto &self, const std::string &current,
-                         int depth) -> void {
-    if (depth > 8 || visited.size() > 256 || visited.count(current))
-      return;
-    visited.insert(current);
-    std::string lookup = current;
+  unsigned externalCounter = 0;
+
+  const auto loadText = [assets](const std::string &name) {
+    // NPA indexes store raw CP932 names; authored paths arrive as UTF-8 after
+    // boot.nss was decoded. Convert before asking the provider to resolve.
+    std::string lookup = name;
+    if (std::any_of(lookup.begin(), lookup.end(),
+                    [](unsigned char c) { return c >= 0x80; })) {
+      try {
+        lookup = Kotonoha::Utf8ToCp932(lookup);
+      } catch (...) {
+        // Keep the original name: ASCII-only paths still resolve unchanged.
+      }
+    }
     std::replace(lookup.begin(), lookup.end(), '/', '\\');
-    std::string text;
     try {
-      text = assets->loadTextUtf8(lookup, "CP932");
+      return assets->loadTextUtf8(lookup, "CP932");
     } catch (...) {
-      // Classic NPA indexes store script names flat (`function.nss`) while
-      // the authored #include uses `nss/function.nss`. Retry by leaf name.
+      // Classic NPA indexes store script names flat (`function.nss`).
       const auto slash = lookup.find_last_of("\\/");
       if (slash != std::string::npos) {
         try {
-          text = assets->loadTextUtf8(lookup.substr(slash + 1), "CP932");
+          return assets->loadTextUtf8(lookup.substr(slash + 1), "CP932");
         } catch (...) {
-          text.clear();
         }
       }
     }
-    if (text.empty()) {
-      SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
-                  "N2System: include failed: %s", current.c_str());
-      return;
-    }
+    return std::string{};
+  };
+
+  const auto process = [&](const auto &self, const std::string &text,
+                           int depth, const std::string &rename) -> void {
     std::size_t cursor = 0;
     while (cursor <= text.size()) {
       const auto end = text.find('\n', cursor);
       const auto stop = end == std::string::npos ? text.size() : end;
       std::string line = text.substr(cursor, stop - cursor);
       cursor = end == std::string::npos ? text.size() + 1 : end + 1;
-      if (line.compare(0, 8, "#include") == 0) {
-        const auto rest = line.substr(8);
+      const auto firstNonSpace = line.find_first_not_of(" \t");
+      const std::string trimmed =
+          firstNonSpace == std::string::npos ? std::string{}
+                                             : line.substr(firstNonSpace);
+
+      if (!rename.empty() && trimmed.compare(0, 8, "chapter ") == 0) {
+        const auto nameStart = std::size_t(8);
+        const auto nameEnd = trimmed.find_first_of(" \t\r\n{", nameStart);
+        const std::string chapterName = trimmed.substr(
+            nameStart, nameEnd == std::string::npos ? std::string::npos
+                                                    : nameEnd - nameStart);
+        line = line.substr(0, firstNonSpace) + "function " + rename +
+               trimmed.substr(nameStart + chapterName.size());
+      }
+
+      if (trimmed.compare(0, 8, "#include") == 0) {
+        const auto rest = trimmed.substr(8);
         const auto quote = rest.find('"');
         const auto close = quote == std::string::npos
                                ? std::string::npos
                                : rest.find('"', quote + 1);
         if (quote != std::string::npos && close != std::string::npos) {
-          self(self, rest.substr(quote + 1, close - quote - 1), depth + 1);
+          const auto included = rest.substr(quote + 1, close - quote - 1);
+          const auto source = loadText(included);
+          if (!source.empty() && depth < 8 && visited.size() < 256)
+            self(self, source, depth + 1, {});
+          continue;
+        }
+      }
+      if (trimmed.compare(0, 12, "call_chapter") == 0) {
+        auto rest = trimmed.substr(12);
+        const auto quote = rest.find('"');
+        const auto close = quote == std::string::npos
+                               ? std::string::npos
+                               : rest.find('"', quote + 1);
+        std::string target;
+        if (quote != std::string::npos && close != std::string::npos)
+          target = rest.substr(quote + 1, close - quote - 1);
+        else {
+          const auto first = rest.find_first_not_of(" \t");
+          if (first != std::string::npos) {
+            const auto last = rest.find_first_of(" \t;", first);
+            target = rest.substr(first, last == std::string::npos
+                                            ? std::string::npos
+                                            : last - first);
+          }
+        }
+        const auto source = loadText(target);
+
+        if (!source.empty() && depth < 8 && visited.size() < 256) {
+          const std::string function =
+              "__external_chapter_" + std::to_string(externalCounter++);
+          visited.insert(target);
+          self(self, source, depth + 1, function);
+          output += function + "();\n";
           continue;
         }
       }
@@ -95,7 +150,10 @@ std::string loadNssWithIncludes(N2ArchiveAssets *assets,
       output.push_back('\n');
     }
   };
-  visit(visit, path, 0);
+
+  const auto source = loadText(path);
+  if (!source.empty())
+    process(process, source, 0, {});
   return output;
 }
 
@@ -758,7 +816,7 @@ void N2Runtime::init(Kotonoha::Engine &engine) {
 
   impl_->nativeScript = scriptSource;
   impl_->nativeIndex = ScriptIndex::Parse(impl_->nativeScript);
-  vm_.loadScript(scriptSource, initialChapter);
+  vm_.loadScript(scriptSource, initialChapter, true);
   SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
               "N2System: native script=%s chapter=%s chapters=%zu mainCalls=%zu",
               impl_->nativeScriptId.empty() ? "<fallback>"
@@ -1804,7 +1862,7 @@ void N2Runtime::debugJumpToNode(const std::string &id) {
       (label.empty() || !chapter->findLabel(label)))
     throw std::invalid_argument("Unknown N2System label: " + id);
   if (vm_.currentChapter() != chapterName || label.empty())
-    vm_.loadScript(impl_->nativeScript, chapterName);
+    vm_.loadScript(impl_->nativeScript, chapterName, true);
   if (!label.empty() && !vm_.debugJumpToLabel(label))
     throw std::logic_error("N2System validated label jump failed");
   impl_->choiceActive = false;

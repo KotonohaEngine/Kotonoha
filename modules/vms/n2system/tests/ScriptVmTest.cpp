@@ -192,6 +192,19 @@ int main() {
     check(functionVm.hasPendingChoice(),
           "function body CreateChoice reaches the shared choice path");
 
+    // Retail NSS scripts are loaded permissively: assignments and bare calls
+    // stay inert while indexed invocations remain executable.
+    const std::string retailLike =
+        "chapter main {\n"
+        "$SYSTEM_menu_lock = false;\n"
+        "CreateChoice(\"start\", \"Start\");\n"
+        "}\n";
+    N2System::ScriptVm permissiveVm;
+    permissiveVm.loadScript(retailLike, "main", true);
+    permissiveVm.step(2);
+    check(permissiveVm.hasPendingChoice(),
+          "permissive retail script still executes indexed calls");
+
     std::cout << "All N2System VM tests passed!\n";
     return 0;
   } catch (const std::exception &e) {

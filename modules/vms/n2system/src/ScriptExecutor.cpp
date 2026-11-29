@@ -287,15 +287,26 @@ std::vector<std::string> looseArguments(const Invocation &inv,
 
 ScriptExecutor::ScriptExecutor(std::string source,
                                std::string_view initialChapter,
-                               VmCallback callback)
+                               VmCallback callback, bool permissive)
     : source_(std::move(source)), index_(ScriptIndex::Parse(source_)),
-      cursor_(index_, initialChapter), callback_(std::move(callback)) {
+      cursor_(index_, initialChapter), callback_(std::move(callback)),
+      permissive_(permissive) {
   if (!callback_)
     throw std::invalid_argument("NsScript: missing host command callback");
   validate(); // Reject unsupported control flow BEFORE first side effect.
 }
 
 void ScriptExecutor::validate() {
+  if (permissive_) {
+    // Authored retail NSS uses assignments, bare calls and nested control
+    // blocks that the strict literal subset cannot parse. Keep every indexed
+    // call executable with neutral string arguments, without trying to
+    // interpret unsupported statements.
+    for (const auto &chapter : index_.chapters())
+      for (const auto &inv : chapter.invocations)
+        arguments_.emplace(inv.offset, looseArguments(inv, source_));
+    return;
+  }
   for (const auto &chapter : index_.chapters()) {
     if (chapter.isFunction) {
       for (const auto &inv : chapter.invocations)
