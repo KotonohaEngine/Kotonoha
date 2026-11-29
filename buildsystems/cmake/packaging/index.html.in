@@ -981,11 +981,16 @@
                 stopSession();
                 mode = "blob";
                 mime = mime || "";
-                const blob = new Blob([bytes], { type: mime });
-                if (blobUrl) URL.revokeObjectURL(blobUrl);
-                blobUrl = URL.createObjectURL(blob);
-                video.src = blobUrl;
-                video.load();
+                try {
+                    const blob = new Blob([bytes], { type: mime });
+                    if (blobUrl) URL.revokeObjectURL(blobUrl);
+                    blobUrl = URL.createObjectURL(blob);
+                    video.src = blobUrl;
+                    video.load();
+                } catch (error) {
+                    failed = true;
+                    return 0; // C++ falls back to FFmpeg WASM.
+                }
                 videoLoadStarted = performance.now();
                 ready = false;
                 layoutVideo(true);
@@ -1008,12 +1013,17 @@
                     failed = true;
                     return false;
                 }
-                const blob = new Blob(chunks, { type: mime || "video/mp4" });
-                chunks = null;
-                if (blobUrl) URL.revokeObjectURL(blobUrl);
-                blobUrl = URL.createObjectURL(blob);
-                video.src = blobUrl;
-                video.load();
+                try {
+                    const blob = new Blob(chunks, { type: mime || "video/mp4" });
+                    chunks = null;
+                    if (blobUrl) URL.revokeObjectURL(blobUrl);
+                    blobUrl = URL.createObjectURL(blob);
+                    video.src = blobUrl;
+                    video.load();
+                } catch (error) {
+                    failed = true;
+                    return false; // C++ falls back to FFmpeg WASM.
+                }
                 videoLoadStarted = performance.now();
                 ready = false;
                 return true;
@@ -1141,15 +1151,14 @@
                 // Only play/pause are exposed. Seeking, track skipping and
                 // stop are engine-owned; the browser must never move the
                 // playhead or switch media on the user's behalf.
-                // A null handler only removes ours; the browser may then
-                // apply its own default (scrub / skip track). Register
-                // explicit no-ops so those controls cannot change playback.
-                const noMediaAction = function() {};
+                // Unregistering hides the scrub/skip/stop controls from the
+                // browser/OS surface. Any default seek the browser still
+                // performs is reverted by the `seeking` guards below.
                 for (const action of ["seekto", "seekbackward", "seekforward",
                                       "previoustrack", "nexttrack", "skipad",
                                       "stop", "seektotrack"])
                     try { navigator.mediaSession.setActionHandler(action,
-                        noMediaAction); } catch (error) {}
+                        null); } catch (error) {}
                 if (window.MediaMetadata)
                     navigator.mediaSession.metadata =
                         new MediaMetadata({title: "@APP_TITLE@"});
@@ -1272,8 +1281,13 @@
                 if (!bytes || !bytes.length || !window.KotonohaMediaCanPlay(type))
                     return 0;
                 const id = audioSession(type);
-                setAudioBlob(audioSessions.get(id), [bytes]);
-                return id;
+                try {
+                    setAudioBlob(audioSessions.get(id), [bytes]);
+                    return id;
+                } catch (error) {
+                    stopAudio(id);
+                    return 0; // C++ falls back to FFmpeg WASM.
+                }
             };
             window.KotonohaMediaBegin = function(id, type, size, audioOnly) {
                 if (!audioOnly) return window.KotonohaVideoBegin(id, type, size);
@@ -1293,9 +1307,14 @@
                 const state = audioSessions.get(id);
                 if (!state) return window.KotonohaVideoFinish(id);
                 if (!state.chunks || !state.chunks.length) return false;
-                setAudioBlob(state, state.chunks);
-                state.chunks = null;
-                return true;
+                try {
+                    setAudioBlob(state, state.chunks);
+                    state.chunks = null;
+                    return true;
+                } catch (error) {
+                    state.failed = true;
+                    return false; // C++ falls back to FFmpeg WASM.
+                }
             };
             window.KotonohaMediaStop = function(id) {
                 if (audioSessions.has(id)) stopAudio(id);
