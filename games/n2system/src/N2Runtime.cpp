@@ -52,9 +52,11 @@ std::string loadNssWithIncludes(N2ArchiveAssets *assets,
     if (depth > 8 || visited.size() > 256 || visited.count(current))
       return;
     visited.insert(current);
+    std::string lookup = current;
+    std::replace(lookup.begin(), lookup.end(), '/', '\\');
     std::string text;
     try {
-      text = assets->loadTextUtf8(current, "CP932");
+      text = assets->loadTextUtf8(lookup, "CP932");
     } catch (...) {
       SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
                   "N2System: include failed: %s", current.c_str());
@@ -66,20 +68,15 @@ std::string loadNssWithIncludes(N2ArchiveAssets *assets,
       const auto stop = end == std::string::npos ? text.size() : end;
       std::string line = text.substr(cursor, stop - cursor);
       cursor = end == std::string::npos ? text.size() + 1 : end + 1;
-      const auto hash = line.find('#');
-      if (hash != std::string::npos) {
-        auto rest = line.substr(hash);
-        const auto start = rest.find("include");
-        if (start == 0) {
-          rest = rest.substr(7);
-          const auto quote = rest.find('"');
-          const auto close = quote == std::string::npos
-                                 ? std::string::npos
-                                 : rest.find('"', quote + 1);
-          if (quote != std::string::npos && close != std::string::npos) {
-            self(self, rest.substr(quote + 1, close - quote - 1), depth + 1);
-            continue;
-          }
+      if (line.compare(0, 8, "#include") == 0) {
+        const auto rest = line.substr(8);
+        const auto quote = rest.find('"');
+        const auto close = quote == std::string::npos
+                               ? std::string::npos
+                               : rest.find('"', quote + 1);
+        if (quote != std::string::npos && close != std::string::npos) {
+          self(self, rest.substr(quote + 1, close - quote - 1), depth + 1);
+          continue;
         }
       }
       output += line;
