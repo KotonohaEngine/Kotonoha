@@ -55,7 +55,10 @@ inline void decompressRlInto(const std::uint8_t *src, std::size_t src_len,
   std::uint8_t *dst_start = dst;
   const std::uint8_t *dst_end = dst + dst_len;
   src += 8;
-  std::size_t maskIndex = 8;
+  // The XOR mask repeats every 256 bytes. The original libreallive decoder
+  // used an `unsigned char` index, which wrapped implicitly; keep that wrap
+  // here or long scripts read past kXorMask and decode as garbage.
+  std::uint8_t maskIndex = 8;
   std::uint8_t flag = static_cast<std::uint8_t>(*src++) ^ kXorMask[maskIndex++];
   while (dst < dst_end) {
     if (bit == 256) {

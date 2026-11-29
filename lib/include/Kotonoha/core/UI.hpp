@@ -3,6 +3,7 @@
 #include <Kotonoha/core/SDL.hpp>
 #include <SDL3_ttf/SDL_ttf.h>
 #include <cstdint>
+#include <deque>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -25,6 +26,9 @@ class UI {
   std::vector<uint8_t> fontData;
   FontPtr font;
   std::unordered_map<std::string, CachedText> cache;
+  // Insertion order for bounded eviction; a full cache.clear() made every
+  // visible line re-shape at once when the 512-entry limit was reached.
+  std::deque<std::string> cacheOrder;
   // Resizing a font invalidates all TTF_Text objects using that font.
   std::unordered_map<std::string, FontPtr> rasterFonts;
   RendererTextEnginePtr textEngine;

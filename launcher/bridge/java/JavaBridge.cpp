@@ -298,6 +298,18 @@ Java_me_hirameki_kotonoha_android_LauncherBridge_nativeValidateRoute(
   return jniValidateRoute(env, ktrfPath);
 }
 
+JNIEXPORT jboolean JNICALL
+Java_me_hirameki_kotonoha_android_LauncherBridge_nativeGetDiscordPresence(
+    JNIEnv *, jclass) {
+  return KotonohaLauncherGetDiscordPresence() != 0 ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT void JNICALL
+Java_me_hirameki_kotonoha_android_LauncherBridge_nativeSetDiscordPresence(
+    JNIEnv *, jclass, jboolean enabled) {
+  KotonohaLauncherSetDiscordPresence(enabled == JNI_TRUE ? 1 : 0);
+}
+
 JNIEXPORT jstring JNICALL
 Java_me_hirameki_kotonoha_android_LauncherBridge_nativeLaunchJson(
     JNIEnv *env, jclass, jstring gamePath, jstring engineSlug,

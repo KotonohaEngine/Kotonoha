@@ -136,6 +136,7 @@
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
         "KOTONOHA_BUILD_ALL": "ON",
+        "KOTONOHA_BUILD_RICH_PRESENCE": "ON",
         "BUILD_TESTING": "ON"
       }
     },
@@ -217,6 +218,42 @@
         "KOTONOHA_BUILD_EXAMPLE": "ON",
         "BUILD_TESTING": "OFF"
       }
+    },
+    {
+      "name": "linux-base",
+      "hidden": true,
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/out/build/${presetName}",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "KOTONOHA_BUILD_ALL": "ON",
+        "KOTONOHA_BUILD_RICH_PRESENCE": "ON",
+        "BUILD_TESTING": "ON"
+      }
+    },
+    {
+      "name": "linux-x64-system",
+      "displayName": "Linux x86_64 - system packages (all games)",
+      "inherits": "linux-base",
+      "cacheVariables": {
+        "KOTONOHA_DEPS_PROVIDER": "SYSTEM",
+        "KOTONOHA_SDL_PROVIDER": "SYSTEM",
+        "KOTONOHA_IMGUI_PROVIDER": "SUBMODULES"
+      }
+    },
+    {
+      "name": "linux-x64-vcpkg",
+      "displayName": "Linux x86_64 - vcpkg (all games)",
+      "inherits": "linux-base",
+      "cacheVariables": {
+        "CMAKE_TOOLCHAIN_FILE": "$env{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake",
+        "VCPKG_TARGET_TRIPLET": "x64-linux-dynamic",
+        "VCPKG_OVERLAY_PORTS": "${sourceDir}/vcpkg-overlays/ports",
+        "VCPKG_MANIFEST_FEATURES": "sdl-vcpkg;imgui-vcpkg",
+        "KOTONOHA_DEPS_PROVIDER": "VCPKG",
+        "KOTONOHA_SDL_PROVIDER": "VCPKG",
+        "KOTONOHA_IMGUI_PROVIDER": "VCPKG"
+      }
     }
   ],
   "buildPresets": [
@@ -273,6 +310,16 @@
     {
       "name": "wasm-vcpkg",
       "configurePreset": "wasm-vcpkg",
+      "configuration": "Release"
+    },
+    {
+      "name": "linux-x64-system",
+      "configurePreset": "linux-x64-system",
+      "configuration": "Release"
+    },
+    {
+      "name": "linux-x64-vcpkg",
+      "configurePreset": "linux-x64-vcpkg",
       "configuration": "Release"
     }
   ]

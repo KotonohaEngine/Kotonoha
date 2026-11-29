@@ -8,6 +8,10 @@ O menu interno oferece **Display**, **Audio** e **VN text**. O launcher tem opç
 - **Audio:** volume/mute geral e canais do mixer fornecidos pelo port. Mudanças são imediatas e preservam fades/ganhos nativos do roteiro.
 - **VN text:** seleção opcional de fonte (`.ttf`, `.otf`, `.ttc`) e cores independentes para diálogo e nome. Mudanças são aplicadas sem reiniciar a visual novel.
 
+## Modo de lançamento do launcher
+
+Builds desktop do launcher ImGui normalmente iniciam um `KotonohaGameHost` desatracado. Ative **Force attached launch** (`forceAttachedLaunch` em `settings.json`, em **Advanced → Launch**) para executar o jogo no processo do launcher; o launcher fecha enquanto o jogo está ativo. Builds mobile e WebAssembly sempre usam modo atracado; o gerenciador Avalonia, o hub SwiftUI macOS e os testes sempre usam hosts desatracados (o caminho iOS do SwiftUI lança no mesmo processo).
+
 ## Legendas ASS forçadas
 
 A opção **Enable forced subtitles** vem ativada e é salva como `enableForcedSubtitles`. A pasta `forced_subtitles/` pode fornecer arquivos `.ass` pelo ID do nodo/evento (exemplo: `80005:66` vira `80005-66.ass`). Cenas Timed usam o relógio da timeline; cenas Standard contam tempo de cena não pausado. F8 mostra IDs e tempo no HUD.

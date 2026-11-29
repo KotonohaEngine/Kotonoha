@@ -10,7 +10,11 @@ extern "C" {
 #include <libswscale/swscale.h>
 }
 
+#include <condition_variable>
+#include <deque>
 #include <memory>
+#include <mutex>
+#include <thread>
 
 namespace Kotonoha {
 namespace {
@@ -256,6 +260,94 @@ bool SavePng(SDL_Surface *surface, const char *path) {
 
 bool SaveJpeg(SDL_Surface *surface, const char *path) {
   return SaveImage(surface, path, ImageFormat::Jpeg);
+}
+
+#ifndef __EMSCRIPTEN__
+namespace {
+class ScreenshotQueue final {
+public:
+  struct Job {
+    SurfacePtr surface;
+    std::string path;
+    ImageFormat format;
+  };
+
+  ~ScreenshotQueue() {
+    {
+      std::lock_guard<std::mutex> lock(mutex_);
+      stopping_ = true;
+    }
+    cv_.notify_all();
+    if (worker_.joinable())
+      worker_.join();
+  }
+
+  void enqueue(SurfacePtr surface, std::string path, ImageFormat format) {
+    if (!surface)
+      return;
+    {
+      std::lock_guard<std::mutex> lock(mutex_);
+      if (!worker_.joinable())
+        worker_ = std::thread(&ScreenshotQueue::run, this);
+      jobs_.push_back({std::move(surface), std::move(path), format});
+    }
+    cv_.notify_one();
+  }
+
+  void flush() {
+    std::unique_lock<std::mutex> lock(mutex_);
+    idle_.wait(lock, [this] { return jobs_.empty() && !writing_; });
+  }
+
+private:
+  void run() {
+    for (;;) {
+      Job job;
+      {
+        std::unique_lock<std::mutex> lock(mutex_);
+        cv_.wait(lock, [this] { return stopping_ || !jobs_.empty(); });
+        if (stopping_ && jobs_.empty())
+          return;
+        job = std::move(jobs_.front());
+        jobs_.pop_front();
+        writing_ = true;
+      }
+      SaveImage(job.surface.get(), job.path.c_str(), job.format);
+      {
+        std::lock_guard<std::mutex> lock(mutex_);
+        writing_ = false;
+      }
+      idle_.notify_all();
+    }
+  }
+
+  std::mutex mutex_;
+  std::condition_variable cv_, idle_;
+  std::deque<Job> jobs_;
+  std::thread worker_;
+  bool stopping_ = false;
+  bool writing_ = false;
+};
+
+ScreenshotQueue &screenshotQueue() {
+  static ScreenshotQueue queue;
+  return queue;
+}
+} // namespace
+#endif
+
+void SaveImageAsync(SurfacePtr surface, std::string path, ImageFormat format) {
+#if defined(__EMSCRIPTEN__)
+  SaveImage(surface.get(), path.c_str(), format);
+#else
+  screenshotQueue().enqueue(std::move(surface), std::move(path), format);
+#endif
+}
+
+void FlushSavedImages() {
+#if !defined(__EMSCRIPTEN__)
+  screenshotQueue().flush();
+#endif
 }
 
 } // namespace Kotonoha

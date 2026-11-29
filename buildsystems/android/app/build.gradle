@@ -175,6 +175,7 @@ android {
           cmake {
             // Must match the variable consumed by the root CMakeLists.txt.
             arguments "-DANDROID_PLATFORM=android-${flavor == 'schoolDays' ? 30 : 28}",
+              '-DKOTONOHA_BUILD_RICH_PRESENCE=ON',
               "-DKOTONOHA_BUILD_GAME=${game[0]}",
               "-DKOTONOHA_VCPKG_BASE_DIR=${rootProject.projectDir}/build/vcpkg${flavor in ['dokiDoki', 'katawaShoujo', 'launcher'] ? '-python' : ''}"
             targets game[1]

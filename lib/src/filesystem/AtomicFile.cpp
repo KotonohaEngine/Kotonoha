@@ -241,7 +241,9 @@ bool writeBinaryFileAtomically(const fs::path &path,
                                                 : path.parent_path();
   if (!destinationSafe(path, parent, error))
     return false;
+#if !defined(__EMSCRIPTEN__)
   pruneOldOrphans(path, parent);
+#endif
 
   std::string lastError = "Atomic temporary creation failed";
   for (unsigned creationAttempt = 0; creationAttempt < 3; ++creationAttempt) {

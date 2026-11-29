@@ -1,8 +1,10 @@
 #include <Kotonoha/core/BuildVersion.hpp>
+#include <Kotonoha/core/OpenGL.hpp>
 #include <Kotonoha/core/SDL.hpp>
 #include <Kotonoha/debug/ImGuiTheme.hpp>
 #include <Kotonoha/debug/SystemInfo.hpp>
 
+#include <cstdint>
 #include <cstdio>
 #include <imgui.h>
 #include <sstream>
@@ -42,6 +44,79 @@ void row(SystemInfoSection &section, const char *name, std::string value) {
   section.fields.emplace_back(name, std::move(value));
 }
 } // namespace
+
+GpuInfo captureGpuInfo(SDL_Renderer *renderer) {
+  GpuInfo info{"Unavailable for this SDL_Renderer backend", {},
+               "Not exposed by the SDL_GPU API"};
+  const SDL_PropertiesID properties =
+      renderer ? SDL_GetRendererProperties(renderer) : 0;
+  const char *backend = renderer ? SDL_GetRendererName(renderer) : nullptr;
+
+  auto querySdlGpu = [&]() {
+    SDL_GPUDevice *device = nullptr;
+#if SDL_VERSION_ATLEAST(3, 4, 0)
+    if (renderer)
+      device = SDL_GetGPURendererDevice(renderer);
+#endif
+#if defined(SDL_PROP_RENDERER_GPU_DEVICE_POINTER)
+    if (!device && properties)
+      device = static_cast<SDL_GPUDevice *>(SDL_GetPointerProperty(
+          properties, SDL_PROP_RENDERER_GPU_DEVICE_POINTER, nullptr));
+#endif
+    if (!device)
+      return;
+#if defined(SDL_PROP_GPU_DEVICE_NAME_STRING)
+    const auto deviceProps = SDL_GetGPUDeviceProperties(device);
+    if (deviceProps)
+      info.name = valid(SDL_GetStringProperty(
+          deviceProps, SDL_PROP_GPU_DEVICE_NAME_STRING, nullptr));
+    info.driver = valid(SDL_GetGPUDeviceDriver(device));
+#endif
+  };
+
+  auto queryOpenGL = [&]() {
+    char glRenderer[256] = {}, vendor[128] = {};
+    unsigned long long vramKiB = 0;
+    if (!KotonohaOpenGLQueryDeviceInfo(glRenderer, sizeof(glRenderer), vendor,
+                                       sizeof(vendor), &vramKiB))
+      return;
+    if (glRenderer[0])
+      info.name = glRenderer;
+    else if (vendor[0])
+      info.name = vendor;
+    if (vendor[0])
+      info.driver = std::string("OpenGL / ") + vendor;
+    if (vramKiB > 0)
+      info.vram = std::to_string(vramKiB / 1024) +
+                  " MiB (GL_NVX_gpu_memory_info)";
+  };
+
+  enum class BackendKind { OpenGL, SdlGpu, Other };
+  BackendKind kind = BackendKind::Other;
+  if (backend) {
+    if (SDL_strcasecmp(backend, "opengl") == 0 ||
+        SDL_strcasecmp(backend, "opengl-es") == 0 ||
+        SDL_strcasecmp(backend, "opengles") == 0 ||
+        SDL_strcasecmp(backend, "opengles2") == 0)
+      kind = BackendKind::OpenGL;
+    else if (SDL_strcasecmp(backend, "gpu") == 0 ||
+             SDL_strcasecmp(backend, "metal") == 0)
+      kind = BackendKind::SdlGpu;
+  }
+
+  switch (kind) {
+  case BackendKind::OpenGL:
+    queryOpenGL();
+    break;
+  case BackendKind::SdlGpu:
+    querySdlGpu();
+    break;
+  default:
+    querySdlGpu();
+    break;
+  }
+  return info;
+}
 
 std::string SystemInfoSnapshot::text() const {
   std::ostringstream stream;
@@ -121,22 +196,11 @@ SystemInfoSnapshot captureSystemInfo(SDL_Window *window,
     row(video, "Renderer VSync",
         vsync == -1 ? "Unavailable" : std::to_string(vsync));
   }
-  std::string gpuName = "Unavailable for this SDL_Renderer backend";
-#if defined(SDL_PROP_RENDERER_GPU_DEVICE_POINTER) &&                           \
-    defined(SDL_PROP_GPU_DEVICE_NAME_STRING)
-  if (properties) {
-    auto *device = static_cast<SDL_GPUDevice *>(SDL_GetPointerProperty(
-        properties, SDL_PROP_RENDERER_GPU_DEVICE_POINTER, nullptr));
-    if (device) {
-      const auto gpuProps = SDL_GetGPUDeviceProperties(device);
-      if (gpuProps)
-        gpuName = valid(SDL_GetStringProperty(
-            gpuProps, SDL_PROP_GPU_DEVICE_NAME_STRING, nullptr));
-    }
-  }
-#endif
-  row(video, "GPU hardware", gpuName);
-  row(video, "GPU VRAM", "Not exposed by the SDL_Renderer API");
+  const GpuInfo gpu = captureGpuInfo(renderer);
+  row(video, "GPU hardware", gpu.name);
+  if (!gpu.driver.empty())
+    row(video, "GPU backend", gpu.driver);
+  row(video, "GPU VRAM", gpu.vram);
   if (renderer) {
     int w = 0, h = 0;
     if (SDL_GetCurrentRenderOutputSize(renderer, &w, &h))

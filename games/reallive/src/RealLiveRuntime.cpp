@@ -565,9 +565,10 @@ struct Text : VNTextBox {
       // normal, hover, pressed, hover-active and the red active toggle.
       // Region 116/108 (group + 4) is the red "auto/skip on" frame; +3 is
       // only the unfilled active frame and made enabled toggles look idle.
-      const int index =
-          groups[i] +
-          (active && controls.state(int(i)) == 0 ? 4 : controls.state(int(i)));
+      const int btnState = controls.state(int(i));
+      // An enabled auto/skip toggle must show its red "on" frame even while
+      // the pointer hovers it; otherwise clicking appears to do nothing.
+      const int index = active ? groups[i] + 4 : groups[i] + btnState;
       if (index < int(buttonImage.regions.size())) {
         const auto &region = buttonImage.regions.at(index);
         SDL_FRect source{float(region.atlasX), float(region.atlasY),
@@ -2271,6 +2272,10 @@ struct RealLiveRuntime::Impl {
       clip.samples.resize(size_t(end) * clip.channels);
     if (&p == &bgm) {
       // Track changes preserve the script's gain, but cancel an old fade.
+      // A pending/complete fade-to-stop left bgmGain at zero; restore it or
+      // the new track inherits silence (Kanon title -> new game).
+      if (fadeStops)
+        bgmGain = bgmGainAfterStop(bgmGain);
       fadeDuration = fadeElapsed = 0;
       fadeStops = false;
       bgmScriptPaused = false;
@@ -2326,10 +2331,8 @@ struct RealLiveRuntime::Impl {
     if (fadeDuration == 0) {
       bgmGain = fadeTo;
       bgm.SetGain(bgmGain);
-      if (fadeStops) {
-        bgm.Stop();
-        musicID.clear();
-      }
+      if (fadeStops)
+        stopBgm();
     }
   }
   void stopBgm() {
@@ -3647,10 +3650,8 @@ bool RealLiveRuntime::Impl::command(const libreallive::CommandElement &c) {
       if (fadeDuration == 0) {
         bgmGain = fadeTo;
         bgm.SetGain(bgmGain);
-        if (fadeStops) {
-          bgm.Stop();
-          musicID.clear();
-        }
+        if (fadeStops)
+          stopBgm();
       }
       if (op == 102 || op == 103)
         wait(fadeDuration);
@@ -3663,10 +3664,9 @@ bool RealLiveRuntime::Impl::command(const libreallive::CommandElement &c) {
       fadeDuration = std::max(0, value(c, 0, 1000));
       fadeStops = true;
       if (!fadeDuration) {
-        bgm.Stop();
-        musicID.clear();
         bgmGain = 0.0f;
         bgm.SetGain(bgmGain);
+        stopBgm();
       }
       if (op == 106 || op == 107)
         wait(fadeDuration);
@@ -5113,10 +5113,8 @@ void RealLiveRuntime::update() {
     i.bgm.SetGain(i.bgmGain);
     if (i.fadeElapsed == i.fadeDuration) {
       i.fadeDuration = 0;
-      if (i.fadeStops) {
-        i.bgm.Stop();
-        i.musicID.clear();
-      }
+      if (i.fadeStops)
+        i.stopBgm();
     }
   }
   i.bgm.SetPaused(paused || i.bgmScriptPaused);

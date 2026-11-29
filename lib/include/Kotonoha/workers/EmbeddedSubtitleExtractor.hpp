@@ -7,6 +7,8 @@
 #include <vector>
 
 namespace Kotonoha {
+class AssetStream;
+
 namespace workers {
 
 struct EmbeddedSubtitleResult {
@@ -25,6 +27,12 @@ struct EmbeddedSubtitleResult {
 // decoderAvailable=false/found=false and a human-readable reason.
 EmbeddedSubtitleResult
 extractEmbeddedSubtitles(const std::vector<Uint8> &mediaBytes);
+
+// Stream-backed variant: probes container headers on demand via AVIO without
+// downloading or buffering the entire media file when no subtitle stream exists.
+EmbeddedSubtitleResult
+extractEmbeddedSubtitles(AssetStream &stream,
+                         std::uint64_t maxBytes = 64ull * 1024 * 1024);
 
 } // namespace workers
 } // namespace Kotonoha

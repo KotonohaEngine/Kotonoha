@@ -24,6 +24,13 @@ bool KotonohaOpenGLInit(void);
 void KotonohaOpenGLReset(void);
 bool KotonohaOpenGLIsLoaded(void);
 
+/* Diagnostics: reads GL_RENDERER/GL_VENDOR and, when exposed by the driver,
+   GL_NVX_gpu_memory_info. Requires a current OpenGL context. Returns false
+   when OpenGL is unavailable. Outputs are NUL-terminated. */
+bool KotonohaOpenGLQueryDeviceInfo(char *rendererName, int rendererNameSize,
+                                   char *vendorName, int vendorNameSize,
+                                   unsigned long long *totalVramKiB);
+
 #if !defined(__ANDROID__) && !defined(ANDROID) &&                              \
     !(defined(TARGET_OS_IPHONE) && TARGET_OS_IPHONE)
 /* OpenGL 2.0 */

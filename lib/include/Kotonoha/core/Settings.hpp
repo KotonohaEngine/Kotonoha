@@ -15,6 +15,10 @@ struct EngineSettings {
   float refreshRate = 0;
   bool resizable = true;
   bool vsync = true;
+  // ImGui launcher only: run the game in this process instead of spawning the
+  // detached host. Desktop builds can use detached hosts; mobile/WASM always
+  // run in-process regardless of this value.
+  bool forceAttachedLaunch = false;
   // Swap the controller face buttons used for confirm/cancel. Shown in the
   // settings UI only while at least one gamepad is connected.
   bool swapControllerAB = false;

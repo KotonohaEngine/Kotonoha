@@ -153,6 +153,63 @@ bool KotonohaOpenGLInit(void) {
   return true;
 }
 
+bool KotonohaOpenGLQueryDeviceInfo(char *rendererName, int rendererNameSize,
+                                   char *vendorName, int vendorNameSize,
+                                   unsigned long long *totalVramKiB) {
+  if (rendererName && rendererNameSize > 0)
+    rendererName[0] = '\0';
+  if (vendorName && vendorNameSize > 0)
+    vendorName[0] = '\0';
+  if (totalVramKiB)
+    *totalVramKiB = 0;
+  if (SDL_GL_GetCurrentContext() == NULL)
+    return false;
+
+  // MinGW's SDL_opengl.h does not expose these typedefs. Win32 uses __stdcall
+  // for OpenGL entry points, so preserve that convention on 32-bit Windows;
+  // every other supported target uses the platform default.
+#if defined(_WIN32) && !defined(_WIN64)
+#define KOTONOHA_GLAPI __stdcall
+#else
+#define KOTONOHA_GLAPI
+#endif
+  using GlGetStringFn = const unsigned char *(KOTONOHA_GLAPI *)(unsigned int);
+  using GlGetIntegervFn = void(KOTONOHA_GLAPI *)(unsigned int, int *);
+  auto getString = reinterpret_cast<GlGetStringFn>(
+      SDL_GL_GetProcAddress("glGetString"));
+  auto getIntegerv = reinterpret_cast<GlGetIntegervFn>(
+      SDL_GL_GetProcAddress("glGetIntegerv"));
+  if (!getString || !getIntegerv)
+    return false;
+
+  constexpr GLenum GlRenderer = 0x1F01; // GL_RENDERER
+  constexpr GLenum GlVendor = 0x1F00;   // GL_VENDOR
+  constexpr GLenum GlNvxTotalVram = 0x9048; // GL_GPU_MEM_INFO_TOTAL_AVAILABLE_MEM_NVX
+
+  const char *renderer =
+      reinterpret_cast<const char *>(getString(GlRenderer));
+  const char *vendor = reinterpret_cast<const char *>(getString(GlVendor));
+  if (renderer && rendererName && rendererNameSize > 0)
+    SDL_strlcpy(rendererName, renderer,
+                static_cast<std::size_t>(rendererNameSize));
+  if (vendor && vendorName && vendorNameSize > 0)
+    SDL_strlcpy(vendorName, vendor, static_cast<std::size_t>(vendorNameSize));
+
+  // Querying an unsupported enum leaves GL_INVALID_ENUM in the shared
+  // renderer context, so only read VRAM when the driver advertises it.
+  constexpr GLenum GlExtensions = 0x1F03; // GL_EXTENSIONS
+  const char *extensions =
+      reinterpret_cast<const char *>(getString(GlExtensions));
+  GLint kib = 0;
+  if (extensions && SDL_strstr(extensions, "GL_NVX_gpu_memory_info")) {
+    getIntegerv(GlNvxTotalVram, &kib);
+    if (kib > 0 && totalVramKiB)
+      *totalVramKiB = static_cast<unsigned long long>(kib);
+  }
+  return (renderer && *renderer) || (vendor && *vendor) || kib > 0;
+}
+#undef KOTONOHA_GLAPI
+
 #undef GL_LOAD_FUNC
 #undef GL_LOAD_FUNC_EXT
 
@@ -167,6 +224,11 @@ bool KotonohaOpenGLIsLoaded(void) { return g_glLoaded; }
 bool KotonohaOpenGLInit(void) {
   g_glLoaded = true;
   return true;
+}
+
+bool KotonohaOpenGLQueryDeviceInfo(char *, int, char *, int,
+                                   unsigned long long *) {
+  return false;
 }
 
 #endif

@@ -1,13 +1,18 @@
 #!/usr/bin/env python3
 """Standard Python driver for Kotonoha's Linux CMake builds, tests and packaging.
 
+Build settings live in ``CMakePresets.json``; this script selects a preset and
+only forwards explicit command-line overrides.
+
     python3 tools/linux/BuildLinux.py --target Kotonoha
-    python3 tools/linux/BuildLinux.py --all --test
+    python3 tools/linux/BuildLinux.py --provider system --all --test
     python3 tools/linux/BuildLinux.py --provider vcpkg --all --rich-presence
+    python3 tools/linux/BuildLinux.py --preset linux-x64-vcpkg --all
 """
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import shutil
 import subprocess
@@ -15,6 +20,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+PRESETS = {"system": "linux-x64-system", "vcpkg": "linux-x64-vcpkg"}
 
 
 def say(message: str) -> None:
@@ -41,34 +47,38 @@ def prompt_build_type() -> str:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "--provider", choices=("system", "vcpkg"), default="system",
-        help="Dependency provider: system packages or vcpkg manifest",
+        "--provider", choices=tuple(PRESETS), default="system",
+        help="Dependency provider, selects linux-x64-system or linux-x64-vcpkg",
+    )
+    parser.add_argument(
+        "--preset", default=None,
+        help="Explicit CMake configure preset (overrides --provider)",
     )
     parser.add_argument(
         "--build-dir", type=Path, default=None,
-        help="CMake build directory (default: out/build/linux-<provider>)",
+        help="CMake build directory (default: out/build/<preset>)",
     )
     parser.add_argument(
         "--build-type", "--config", dest="build_type",
         choices=("Debug", "Release", "RelWithDebInfo"),
         default=None,
-        help="Single CMake build type (Ninja/single-config; interactive prompt if omitted on TTY, else Release)",
+        help="Override CMAKE_BUILD_TYPE from the preset (interactive prompt on TTY)",
     )
     parser.add_argument(
         "--target", action="append", default=[],
         help="CMake target to build (repeatable; defaults to all configured)",
     )
     parser.add_argument(
-        "--all", action="store_true",
-        help="Enable KOTONOHA_BUILD_ALL=ON (all desktop games and launcher)",
+        "--all", action=argparse.BooleanOptionalAction, default=None,
+        help="Override KOTONOHA_BUILD_ALL from the preset",
     )
     parser.add_argument(
-        "--rich-presence", action=argparse.BooleanOptionalAction, default=True,
-        help="Enable Discord Rich Presence IPC transport (default: enabled)",
+        "--rich-presence", action=argparse.BooleanOptionalAction, default=None,
+        help="Override KOTONOHA_BUILD_RICH_PRESENCE from the preset",
     )
     parser.add_argument(
-        "--testing", action=argparse.BooleanOptionalAction, default=True,
-        help="Configure CTest targets (default: enabled)",
+        "--testing", action=argparse.BooleanOptionalAction, default=None,
+        help="Override BUILD_TESTING from the preset",
     )
     parser.add_argument("--test", action="store_true", help="Run headless CTest after building")
     parser.add_argument("--cpack", action="store_true", help="Run CPack after building")
@@ -81,33 +91,46 @@ def main() -> int:
     )
     args = parser.parse_args()
 
-    build_type = args.build_type
-    if build_type is None:
-        build_type = prompt_build_type() if sys.stdin.isatty() else "Release"
+    preset = args.preset or PRESETS[args.provider]
+
+    presets_file = ROOT / "CMakePresets.json"
+    try:
+        data = json.loads(presets_file.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        print(f"error: [Kotonoha/BuildLinux] cannot read {presets_file}: {exc}", file=sys.stderr)
+        return 1
+    if preset not in {p.get("name") for p in data.get("configurePresets", [])}:
+        print(
+            f"error: [Kotonoha/BuildLinux] unknown configure preset '{preset}' "
+            f"in {presets_file}",
+            file=sys.stderr,
+        )
+        return 1
 
     extra = list(args.extra_cmake_args)
     if extra and extra[0] == "--":
         extra = extra[1:]
 
-    build_dir = args.build_dir or (ROOT / "out/build" / f"linux-{args.provider}")
-    if args.clean and build_dir.exists():
-        say(f"Removing existing build directory: {build_dir}")
-        shutil.rmtree(build_dir)
+    if (
+        args.build_type is None
+        and sys.stdin.isatty()
+        and not any(arg.startswith("-DCMAKE_BUILD_TYPE=") for arg in extra)
+    ):
+        args.build_type = prompt_build_type()
 
-    configure = [
-        "cmake", "-S", str(ROOT), "-B", str(build_dir),
-        f"-DCMAKE_BUILD_TYPE={build_type}",
-        f"-DKOTONOHA_BUILD_RICH_PRESENCE={'ON' if args.rich_presence else 'OFF'}",
-        f"-DBUILD_TESTING={'ON' if args.testing else 'OFF'}",
-    ]
-    if shutil.which("ninja"):
-        configure.extend(["-G", "Ninja"])
-    if args.all:
-        configure.append("-DKOTONOHA_BUILD_ALL=ON")
-    else:
-        configure.append("-DKOTONOHA_BUILD_EXAMPLE=ON")
+    overrides: list[str] = []
+    for option, value in (
+        ("CMAKE_BUILD_TYPE", args.build_type),
+        ("KOTONOHA_BUILD_ALL", args.all),
+        ("KOTONOHA_BUILD_RICH_PRESENCE", args.rich_presence),
+        ("BUILD_TESTING", args.testing),
+    ):
+        if value is not None:
+            rendered = ("ON" if value else "OFF") if isinstance(value, bool) else value
+            overrides.append(f"-D{option}={rendered}")
+    overrides.extend(extra)
 
-    if args.provider == "vcpkg":
+    if "vcpkg" in preset:
         vcpkg_root = os.environ.get("VCPKG_ROOT", "")
         toolchain = Path(vcpkg_root) / "scripts/buildsystems/vcpkg.cmake"
         if not vcpkg_root or not toolchain.is_file():
@@ -116,26 +139,31 @@ def main() -> int:
                 file=sys.stderr,
             )
             return 1
-        configure.extend([
-            f"-DCMAKE_TOOLCHAIN_FILE={toolchain}",
-            "-DVCPKG_MANIFEST_FEATURES=sdl-vcpkg;imgui-vcpkg",
-            "-DKOTONOHA_DEPS_PROVIDER=VCPKG",
-            "-DKOTONOHA_SDL_PROVIDER=VCPKG",
-            "-DKOTONOHA_IMGUI_PROVIDER=VCPKG",
-        ])
-    else:
-        configure.extend([
-            "-DKOTONOHA_DEPS_PROVIDER=SYSTEM",
-            "-DKOTONOHA_SDL_PROVIDER=SYSTEM",
-        ])
 
-    configure.extend(extra)
+    build_dir = args.build_dir or (ROOT / "out" / "build" / preset)
+    if args.build_dir is not None and not build_dir.is_absolute():
+        build_dir = ROOT / build_dir
+    if args.build_dir is not None and "vcpkg" in preset:
+        # Keep a custom build tree's dependencies with that tree instead of
+        # sharing (and potentially deleting) the preset's vcpkg_installed.
+        overrides.append(f"-DVCPKG_INSTALLED_DIR={build_dir / 'vcpkg_installed'}")
+    if args.clean and build_dir.exists():
+        say(f"Removing existing build directory: {build_dir}")
+        shutil.rmtree(build_dir)
+
+    configure = ["cmake", "--preset", preset]
+    if args.build_dir is not None:
+        configure.extend(["-B", str(build_dir)])
+    configure.extend(overrides)
 
     try:
         run(configure)
         if args.configure_only:
             return 0
-        build_cmd = ["cmake", "--build", str(build_dir)]
+        if args.build_dir is not None:
+            build_cmd = ["cmake", "--build", str(build_dir)]
+        else:
+            build_cmd = ["cmake", "--build", "--preset", preset]
         for target in args.target:
             build_cmd.extend(["--target", target])
         if args.jobs > 0:

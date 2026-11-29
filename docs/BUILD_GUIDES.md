@@ -28,6 +28,11 @@ vcpkg supplies the native libraries. Select dependency sources with
 `KOTONOHA_DEPS_PROVIDER`, `KOTONOHA_SDL_PROVIDER` and
 `KOTONOHA_IMGUI_PROVIDER`; see [dependency providers](DEPENDENCIES.md).
 
+On Linux, use `linux-x64-system` (system packages) or `linux-x64-vcpkg`
+(`x64-linux-dynamic` triplet). Both inherit the hidden `linux-base` preset and
+build all games in Release with CTest enabled. `python3 tools/linux/BuildLinux.py`
+selects them with `--provider system` / `--provider vcpkg` (or `--preset`).
+
 ## Desktop
 
 ```sh

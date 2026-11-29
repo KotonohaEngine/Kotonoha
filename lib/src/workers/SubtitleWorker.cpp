@@ -29,6 +29,8 @@ public:
     ASS_Image *images =
         ass_render_frame(renderer_, track_, request.timeMs, &changed);
     result.changed = changed;
+    if (changed == 0 && request.skipUnchangedBitmaps)
+      return result;
     size_t totalPixels = 0;
     for (ASS_Image *image = images; image; image = image->next) {
       if (!image->bitmap || image->w <= 0 || image->h <= 0 || image->w > 8192 ||
@@ -75,6 +77,7 @@ struct SubtitleWorker::Impl {
   SDL_Thread *thread = nullptr;
   SDL_Mutex *mutex = nullptr;
   SDL_Condition *work = nullptr;
+  SDL_Condition *deliveredSignal = nullptr;
   RasterRequest request;
   RasterResult result;
   bool pending = false;
@@ -86,11 +89,13 @@ struct SubtitleWorker::Impl {
       : backend(std::move(rasterBackend)), sink(&frameSink) {
     mutex = SDL_CreateMutex();
     work = SDL_CreateCondition();
-    if (!mutex || !work)
+    deliveredSignal = SDL_CreateCondition();
+    if (!mutex || !work || !deliveredSignal)
       throw std::runtime_error(SDL_GetError());
   }
 
   ~Impl() {
+    SDL_DestroyCondition(deliveredSignal);
     SDL_DestroyCondition(work);
     SDL_DestroyMutex(mutex);
   }
@@ -118,6 +123,7 @@ struct SubtitleWorker::Impl {
     }
     self->error = std::move(failure);
     self->delivered = true;
+    SDL_SignalCondition(self->deliveredSignal);
     SDL_UnlockMutex(self->mutex);
   }
 
@@ -156,6 +162,7 @@ struct SubtitleWorker::Impl {
         if (error.empty())
           error = SDL_GetError();
         delivered = true;
+        SDL_SignalCondition(deliveredSignal);
         SDL_UnlockMutex(mutex);
       }
     }
@@ -212,17 +219,16 @@ void SubtitleWorker::renderFrame(const RasterRequest &request) {
   SDL_SignalCondition(self.work);
   SDL_UnlockMutex(self.mutex);
 
-  // SDL drains the SDL_RunOnMainThread queue from SDL_PumpEvents(). Keep
-  // pumping until the delivery callback has uploaded/blitted this frame.
-  for (;;) {
-    SDL_LockMutex(self.mutex);
-    const bool done = self.delivered;
-    SDL_UnlockMutex(self.mutex);
-    if (done)
-      break;
-    SDL_PumpEvents();
-  }
+  // SDL drains the SDL_RunOnMainThread queue from SDL_PumpEvents(). Wait on
+  // a condition instead of spinning at 100% CPU; the short timeout keeps
+  // pumping so the delivery callback can actually run.
   SDL_LockMutex(self.mutex);
+  while (!self.delivered) {
+    SDL_WaitConditionTimeout(self.deliveredSignal, self.mutex, 4);
+    SDL_UnlockMutex(self.mutex);
+    SDL_PumpEvents();
+    SDL_LockMutex(self.mutex);
+  }
   std::string failure = std::move(self.error);
   SDL_UnlockMutex(self.mutex);
   if (!failure.empty())

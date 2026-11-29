@@ -8,6 +8,10 @@ The engine settings menu provides **Display**, **Audio**, and **VN text** contro
 - **Audio:** global mute/volume and port-provided mixer channels. Audio changes take effect immediately and preserve the script's own fades and gains.
 - **VN text:** optional font override (`.ttf`, `.otf`, `.ttc`), and separate dialogue/speaker color overrides. Changes apply without restarting the visual novel.
 
+## Launcher launch mode
+
+Desktop ImGui builds normally spawn a detached `KotonohaGameHost`. Enable **Force attached launch** (`forceAttachedLaunch` in `settings.json`, found under **Advanced → Launch**) to run the game in the launcher process; the launcher closes while the game runs. Mobile and WebAssembly builds always use attached launch; the Avalonia manager, macOS SwiftUI hub and tests always use detached hosts (the iOS SwiftUI path launches in-process).
+
 ## Forced ASS subtitles
 
 The **Enable forced subtitles** option defaults to enabled; it is persisted as `enableForcedSubtitles`. A `forced_subtitles/` folder can provide `.ass` files keyed by the current node/event ID (for example `80005:66` maps to `80005-66.ass`). Timed scenes use their timeline clock; standard scenes use elapsed, unpaused scene time. The F8 HUD displays IDs and timing.

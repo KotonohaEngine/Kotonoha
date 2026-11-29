@@ -477,6 +477,8 @@
         // failed browser decode returns zero and lets the C++ decoder try.
         const decodedImages = new Map();
         let nextDecodedImage = 0;
+        let decodeCanvas = null;
+        let decodeContext = null;
         window.KotonohaDecodeImage = async function(bytes) {
             if (!window.createImageBitmap || !bytes || !bytes.length) return 0;
             try {
@@ -486,18 +488,26 @@
                     bitmap.close();
                     return 0;
                 }
-                const canvas = document.createElement("canvas");
-                canvas.width = bitmap.width;
-                canvas.height = bitmap.height;
-                const context = canvas.getContext("2d", {willReadFrequently: true});
-                if (!context) { bitmap.close(); return 0; }
-                context.drawImage(bitmap, 0, 0);
+                if (!decodeCanvas) {
+                    decodeCanvas = typeof OffscreenCanvas === "function"
+                        ? new OffscreenCanvas(bitmap.width, bitmap.height)
+                        : document.createElement("canvas");
+                    decodeContext = decodeCanvas.getContext("2d",
+                        {willReadFrequently: true});
+                }
+                if (!decodeContext) { bitmap.close(); return 0; }
+                if (decodeCanvas.width !== bitmap.width)
+                    decodeCanvas.width = bitmap.width;
+                if (decodeCanvas.height !== bitmap.height)
+                    decodeCanvas.height = bitmap.height;
+                decodeContext.clearRect(0, 0, bitmap.width, bitmap.height);
+                decodeContext.drawImage(bitmap, 0, 0);
                 bitmap.close();
-                const pixels = context.getImageData(0, 0, canvas.width,
-                                                    canvas.height).data;
+                const pixels = decodeContext.getImageData(
+                    0, 0, decodeCanvas.width, decodeCanvas.height).data;
                 const token = ++nextDecodedImage;
-                decodedImages.set(token, {width: canvas.width,
-                                          height: canvas.height, pixels});
+                decodedImages.set(token, {width: decodeCanvas.width,
+                                          height: decodeCanvas.height, pixels});
                 return token;
             } catch (error) { return 0; }
         };
@@ -506,6 +516,10 @@
         window.KotonohaCopyImage = function(token, pointer, pitch) {
             const image = decodedImages.get(token);
             if (!image || pitch < image.width * 4) return 0;
+            if (pitch === image.width * 4) {
+                Module.HEAPU8.set(image.pixels, pointer);
+                return 1;
+            }
             for (let y = 0; y < image.height; ++y)
                 Module.HEAPU8.set(image.pixels.subarray(y * image.width * 4,
                     (y + 1) * image.width * 4), pointer + y * pitch);
@@ -514,13 +528,32 @@
         window.KotonohaReleaseImage = token => decodedImages.delete(token);
         const decodedAudio = new Map();
         let nextDecodedAudio = 0;
+        let sharedAudioDecoder = null;
+        function getSharedAudioDecoder() {
+            if (sharedAudioDecoder) return sharedAudioDecoder;
+            const OfflineType = window.OfflineAudioContext ||
+                                window.webkitOfflineAudioContext;
+            if (OfflineType) {
+                try {
+                    sharedAudioDecoder = new OfflineType(2, 1, 48000);
+                    return sharedAudioDecoder;
+                } catch (error) {}
+            }
+            const AudioContextType = window.AudioContext ||
+                                     window.webkitAudioContext;
+            if (!AudioContextType) return null;
+            try {
+                sharedAudioDecoder = new AudioContextType();
+                if (typeof sharedAudioDecoder.suspend === "function")
+                    sharedAudioDecoder.suspend().catch(function() {});
+                return sharedAudioDecoder;
+            } catch (error) { return null; }
+        }
         window.KotonohaDecodeAudio = async function(bytes) {
             if (!bytes || !bytes.length) return 0;
-            const AudioContextType = window.AudioContext || window.webkitAudioContext;
-            if (!AudioContextType) return 0;
-            let context;
+            const context = getSharedAudioDecoder();
+            if (!context) return 0;
             try {
-                context = new AudioContextType();
                 const buffer = await context.decodeAudioData(bytes.buffer);
                 if (!buffer.length || !buffer.numberOfChannels ||
                     buffer.numberOfChannels > 8 ||
@@ -530,7 +563,6 @@
                 decodedAudio.set(token, buffer);
                 return token;
             } catch (error) { return 0; }
-            finally { if (context) context.close().catch(function() {}); }
         };
         window.KotonohaAudioChannels = token =>
             decodedAudio.get(token)?.numberOfChannels || 0;
@@ -539,13 +571,28 @@
         window.KotonohaCopyAudio = function(token, pointer) {
             const buffer = decodedAudio.get(token);
             if (!buffer) return 0;
-            const channels = Array.from({length: buffer.numberOfChannels},
-                (_, index) => buffer.getChannelData(index));
+            const count = buffer.numberOfChannels;
+            const frames = buffer.length;
             const samples = new Float32Array(Module.HEAPU8.buffer, pointer,
-                buffer.length * channels.length);
-            for (let frame = 0; frame < buffer.length; ++frame)
-                for (let channel = 0; channel < channels.length; ++channel)
-                    samples[frame * channels.length + channel] =
+                frames * count);
+            if (count === 1) {
+                samples.set(buffer.getChannelData(0));
+                return 1;
+            }
+            if (count === 2) {
+                const left = buffer.getChannelData(0);
+                const right = buffer.getChannelData(1);
+                for (let frame = 0, out = 0; frame < frames; ++frame) {
+                    samples[out++] = left[frame];
+                    samples[out++] = right[frame];
+                }
+                return 1;
+            }
+            const channels = Array.from({length: count},
+                (_, index) => buffer.getChannelData(index));
+            for (let frame = 0; frame < frames; ++frame)
+                for (let channel = 0; channel < count; ++channel)
+                    samples[frame * count + channel] =
                         channels[channel][frame];
             return 1;
         };
@@ -575,6 +622,10 @@
             let lastVideoTime = 0;
             let videoLoadStarted = 0;
             let desiredRate = 1;
+            let lastCopiedSession = 0;
+            let lastCopiedTime = -1;
+            let lastCopiedWidth = 0;
+            let lastCopiedHeight = 0;
             let layoutKey = "";
             let lastLayoutCheck = 0;
             let lastBufferWidth = 0;
@@ -649,11 +700,17 @@
                 return "";
             }
 
+            const canPlayCache = new Map();
+            let canPlayProbe = null;
             function canPlay(type) {
                 if (!type) return false;
+                if (canPlayCache.has(type)) return canPlayCache.get(type);
                 try {
-                    const probe = document.createElement("video");
-                    return probe.canPlayType(type) !== "";
+                    if (!canPlayProbe)
+                        canPlayProbe = document.createElement("video");
+                    const supported = canPlayProbe.canPlayType(type) !== "";
+                    canPlayCache.set(type, supported);
+                    return supported;
                 } catch (error) {
                     return false;
                 }
@@ -685,6 +742,10 @@
                 lastVideoTime = 0;
                 videoLoadStarted = 0;
                 desiredRate = 1;
+                lastCopiedSession = 0;
+                lastCopiedTime = -1;
+                lastCopiedWidth = 0;
+                lastCopiedHeight = 0;
             }
 
             function tryPlay() {
@@ -1139,6 +1200,17 @@
             window.KotonohaMediaVideoHeight = function(id) {
                 return id === session && ready && !failed ? video.videoHeight : 0;
             };
+            window.KotonohaMediaHasNewVideoFrame = function(id) {
+                if (id !== session || !ready || failed)
+                    return 0;
+                const width = video.videoWidth, height = video.videoHeight;
+                if (!width || !height)
+                    return 0;
+                return (id !== lastCopiedSession ||
+                        video.currentTime !== lastCopiedTime ||
+                        width !== lastCopiedWidth ||
+                        height !== lastCopiedHeight) ? 1 : 0;
+            };
             window.KotonohaMediaCopyVideoFrame = function(id, output) {
                 if (id !== session || !ready || failed || !frameContext)
                     return 0;
@@ -1151,6 +1223,10 @@
                     if (frameCanvas.height !== height) frameCanvas.height = height;
                     frameContext.drawImage(video, 0, 0, width, height);
                     output.set(frameContext.getImageData(0, 0, width, height).data);
+                    lastCopiedSession = id;
+                    lastCopiedTime = video.currentTime;
+                    lastCopiedWidth = width;
+                    lastCopiedHeight = height;
                     return 1;
                 } catch (error) {
                     failed = true;
@@ -1347,15 +1423,6 @@
                             // command KotonohaDumpPreload(). Do not release the
                             // Emscripten startup dependency until every range
                             // exists in persistent IndexedDB.
-                            if (!window.KotonohaAssetCache)
-                                throw new Error("KotonohaPreloadCache.js is missing");
-                            window.KotonohaAssetCache.configure(origin.href, manifest);
-                            window.KotonohaRemoteManifestIndexed = indexed;
-                            window.KotonohaFetchAsset = function(path) {
-                                return Module.ccall("KotonohaRequestRemoteAsset",
-                                    "number", ["string"], [path],
-                                    { async: true });
-                            };
                             setStatus("checkingPreload");
                             const preloaded = await window.KotonohaAssetCache.preloadIfPresent(
                                 (completed, total, path) => {
@@ -1400,6 +1467,7 @@
                         let loaded = 0;
                         try {
                             Module.FS_createPath("/", "game-assets", true, true);
+                            const preparedEntries = [];
                             for (const file of files) {
                                 // Mobile browsers may permit picking individual
                                 // files but omit webkitRelativePath. Those files
@@ -1416,22 +1484,31 @@
                                 const key = relative.toLowerCase();
                                 if (localFiles.has(key))
                                     throw new Error(window.KotonohaText("duplicateLocal", {path: relative}));
-                                const directory = parts.slice(0, -1).join("/");
-                                if (directory)
-                                    Module.FS_createPath("/game-assets", directory, true, true);
-                                Module.FS_createDataFile(
-                                    "/game-assets" + (directory ? "/" + directory : ""),
-                                    parts[parts.length - 1],
-                                    new Uint8Array(await file.arrayBuffer()),
-                                    true, true, true);
                                 localFiles.set(key, file);
-                                kotonohaLocalAssets.set(relative, file);
-                                loaded++;
+                                preparedEntries.push({file, parts, relative});
+                            }
+                            const batchSize = 8;
+                            for (let start = 0; start < preparedEntries.length; start += batchSize) {
+                                const batch = preparedEntries.slice(start, start + batchSize);
+                                const buffers = await Promise.all(
+                                    batch.map(item => item.file.arrayBuffer()));
+                                for (let idx = 0; idx < batch.length; ++idx) {
+                                    const {file, parts, relative} = batch[idx];
+                                    const directory = parts.slice(0, -1).join("/");
+                                    if (directory)
+                                        Module.FS_createPath("/game-assets", directory, true, true);
+                                    Module.FS_createDataFile(
+                                        "/game-assets" + (directory ? "/" + directory : ""),
+                                        parts[parts.length - 1],
+                                        new Uint8Array(buffers[idx]),
+                                        true, true, true);
+                                    kotonohaLocalAssets.set(relative, file);
+                                    loaded++;
+                                }
                                 if (barEl) barEl.style.width =
                                     Math.round(loaded / files.length * 100) + "%";
                                 setStatus("localLoading", {done: loaded, total: files.length});
-                                if (loaded % 8 === 0)
-                                    await pause(0);
+                                await pause(0);
                             }
                             if (!loaded)
                                 throw new Error(window.KotonohaText("emptyFolder"));

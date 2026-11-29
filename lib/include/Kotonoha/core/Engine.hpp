@@ -144,6 +144,10 @@ private:
   // A screen-space control owns both edges of a mouse press, even if the
   // pressed edge opens a modal before the release event arrives.
   Uint32 screenCapturedMouseButtons = 0;
+  // Sampled once per Iterate() rather than crossing the EM_ASM boundary from
+  // both isStoryPaused() and the per-frame pause check.
+  bool browserPlaybackBlockedCache_ = false;
+  std::string appliedIconKey;
   Clock frameClock;
   Translation translation;
   std::unordered_map<std::type_index, std::unique_ptr<Scene>> sharedScenes;
@@ -242,6 +246,8 @@ public:
   const std::optional<AssStyle> &GetSubtitleStyle() const { return subtitleStyle; }
   void applySettings(const EngineSettings &value, bool persist = true);
   void saveSettings() const;
+  // Coalesced, worker-thread variant for per-interaction UI changes.
+  void scheduleSettingsSave() const;
   void openSettings();
   SettingsMenu &GetSettingsMenu() { return *settingsMenu; }
   bool isStoryPaused() const;

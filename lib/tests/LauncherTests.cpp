@@ -223,6 +223,7 @@ void launcher(const std::filesystem::path &directory) {
     launcher.settings().height = 900;
     launcher.settings().translationPath = transPath;
     launcher.settings().fontPath = "font.ttf";
+    launcher.settings().forceAttachedLaunch = true;
     launcher.valid = false;
     require(!launcher.launch() &&
                 launcher.state() == Launcher::State::Running &&
@@ -245,12 +246,13 @@ void launcher(const std::filesystem::path &directory) {
               saved.upscaling.backend == UpscaleBackend::MetalFX &&
               saved.width == 1600 &&
               saved.translationPath == "translation.json" &&
-              saved.fontPath == "font.ttf",
+              saved.fontPath == "font.ttf" && saved.forceAttachedLaunch,
           "The engine settings file holds the launcher choices");
 
   {
     TestLauncher reopened("Test", path);
-    require(reopened.settings().upscaling.factor == 2.5f,
+    require(reopened.settings().upscaling.factor == 2.5f &&
+                reopened.settings().forceAttachedLaunch,
             "Launcher reloads saved settings");
     reopened.open();
     reopened.iterate();
@@ -285,6 +287,26 @@ void launcher(const std::filesystem::path &directory) {
           "Invalid file falls back to defaults with a message");
 }
 
+void attachedLaunchHandoff() {
+  TestLauncher launcher("Handoff", "");
+  launcher.open();
+  // Model the desktop attached launch: the engine creates its own window
+  // before the launcher hands off control to it.
+  SDL_Window *engineWindow = SDL_CreateWindow("Engine", 320, 240, 0);
+  require(engineWindow != nullptr, "Engine window for attached handoff");
+  const auto engineId = SDL_GetWindowID(engineWindow);
+  launcher.closeForInProcessLaunch();
+  require(SDL_GetWindowFromID(engineId) == engineWindow &&
+              SDL_WasInit(SDL_INIT_VIDEO) != 0,
+          "Attached handoff keeps the engine window and SDL video alive");
+  require(!launcher.isOpen(), "Attached handoff releases the launcher UI");
+  SDL_DestroyWindow(engineWindow);
+  // A later destructor must not replay the skipped subsystem quit.
+  launcher.close();
+  require(SDL_WasInit(SDL_INIT_VIDEO) != 0,
+          "Handoff does not quit SDL video when the launcher is destroyed");
+}
+
 } // namespace
 
 int main() {
@@ -299,6 +321,7 @@ int main() {
                                    Kotonoha::defaultFontName());
     std::filesystem::current_path(directory);
     launcher(directory);
+    attachedLaunchHandoff();
     pathDiscovery(directory);
     gameLauncher(directory);
   } catch (const std::exception &error) {

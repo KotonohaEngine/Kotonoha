@@ -6,6 +6,7 @@
 #include <Kotonoha/core/SDL.hpp>
 #include <Kotonoha/core/Settings.hpp>
 
+#include <filesystem>
 #include <functional>
 #include <memory>
 #include <string>
@@ -39,6 +40,11 @@ public:
 
   void open();
   void close();
+  // Destroys the launcher window/renderer/ImGui context but deliberately keeps
+  // the SDL video and gamepad subsystems alive. Use only when an in-process
+  // engine has already created its own window: close() would quit those shared
+  // subsystems and destroy the engine window along with the launcher's.
+  void closeForInProcessLaunch();
   bool isOpen() const;
   SDL_AppResult event(const SDL_Event &event);
   SDL_AppResult iterate();
@@ -90,6 +96,9 @@ protected:
   // tabbed presentation, without duplicating or weakening their behavior.
   void drawVideo();
   void drawUpscaling();
+  // Standalone ports still need this picker; the unified hub hides it because
+  // translation there is selected per game.
+  bool showTranslationTab = true;
   void drawTranslation();
   void drawAdvanced();
   // General engine font picker restored for upstream Launcher.cpp.
@@ -120,6 +129,7 @@ private:
 #endif
 
   void draw();
+  void closeResources(bool quitSubsystems);
 
   bool drawing_ = false; // re-entrancy guard for draw() (macOS Cocoa)
   std::string overlayChecked, overlayInfo;
@@ -127,6 +137,17 @@ private:
   bool overlayCheckedOnce = false;
   void checkOverlay(bool force = false);
   void selectOverlayFolder(const std::string &path);
+
+  // Path-keyed existence/resolution samples. The launcher's ImGui draw runs
+  // every frame; re-stating the same path 60-144 times per second was a
+  // measurable main-thread I/O cost (PORT-P0-1).
+  std::string translationChecked;
+  bool translationExists = false;
+  bool translationCheckedOnce = false;
+  std::string fontChecked;
+  std::filesystem::path fontResolved;
+  bool fontExists = false;
+  bool fontCheckedOnce = false;
 };
 
 } // namespace Kotonoha

@@ -317,7 +317,7 @@ function(kotonoha_configure_app target)
                 @ONLY
             )
             add_custom_command(TARGET ${target} POST_BUILD
-                COMMAND python3
+                COMMAND "${Python3_EXECUTABLE}"
                     "${KOTONOHA_PROJECT_ROOT}/tools/web/generate_pwa_icons.py"
                     "${target}"
                     "${KOTONOHA_OUTPUT_CONFIG_DIR}/${target}"
@@ -336,7 +336,7 @@ function(kotonoha_configure_app target)
             # Detect a mismatched/broken JS + WASM Asyncify pair at build
             # time, before browsers can abort with _asyncify_start_unwind.
             add_custom_command(TARGET ${target} POST_BUILD
-                COMMAND python3 "${KOTONOHA_PROJECT_ROOT}/tools/web/check_wasm_asyncify.py"
+                COMMAND "${Python3_EXECUTABLE}" "${KOTONOHA_PROJECT_ROOT}/tools/web/check_wasm_asyncify.py"
                         "$<TARGET_FILE:${target}>"
                 COMMENT "Checking required Asyncify exports in WASM binary"
                 VERBATIM
@@ -349,7 +349,7 @@ function(kotonoha_configure_app target)
         if(EMSCRIPTEN)
             # Index the final served directory after the asset copy.
             add_custom_command(TARGET ${target} POST_BUILD
-                COMMAND python3 "${KOTONOHA_PROJECT_ROOT}/tools/web/generate_manifest.py"
+                COMMAND "${Python3_EXECUTABLE}" "${KOTONOHA_PROJECT_ROOT}/tools/web/generate_manifest.py"
                         "${KOTONOHA_OUTPUT_CONFIG_DIR}/${target}/game-assets"
                         "${KOTONOHA_OUTPUT_CONFIG_DIR}/${target}/manifest.json"
                 COMMENT "Generating mandatory HTTP manifest.json beside index.html"

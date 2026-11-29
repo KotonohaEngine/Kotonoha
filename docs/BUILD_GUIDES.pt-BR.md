@@ -25,6 +25,11 @@ vcpkg fornece as bibliotecas nativas. Selecione os provedores com
 `KOTONOHA_IMGUI_PROVIDER`; veja
 [provedores de dependências](DEPENDENCIES.pt-BR.md).
 
+No Linux, use `linux-x64-system` (pacotes do sistema) ou `linux-x64-vcpkg`
+(triplet `x64-linux-dynamic`). Ambos herdam o preset oculto `linux-base` e
+compilam todos os jogos em Release com CTest habilitado. `python3 tools/linux/BuildLinux.py`
+os seleciona com `--provider system` / `--provider vcpkg` (ou `--preset`).
+
 ## Desktop
 
 ```sh

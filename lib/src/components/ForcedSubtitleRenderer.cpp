@@ -164,8 +164,19 @@ ForcedSubtitleRenderer::ForcedSubtitleRenderer(
   const auto size = engine.GetRuntime().sceneSize(*this);
   setLogicalSize(static_cast<int>(std::lround(size.x)),
                  static_cast<int>(std::lround(size.y)));
+#if !defined(__EMSCRIPTEN__)
+  // Indexing walks the whole forced_subtitles tree and canonicalizes every
+  // file. Start it now, during Engine construction, instead of on the first
+  // gameplay frame.
+  cacheThread_ = std::thread([this] { buildSubtitleCache(); });
+#else
+  buildSubtitleCache(); // No pthreads on WASM: keep the synchronous path.
+#endif
 }
-ForcedSubtitleRenderer::~ForcedSubtitleRenderer() = default;
+ForcedSubtitleRenderer::~ForcedSubtitleRenderer() {
+  if (cacheThread_.joinable())
+    cacheThread_.join();
+}
 
 void ForcedSubtitleRenderer::setLocale(const std::string &locale) {
   auto normalized = normalizeLocale(locale);
@@ -235,9 +246,14 @@ void ForcedSubtitleRenderer::buildSubtitleCache() {
     if (locale_.empty() || locale_ == "en")
       legacy = scan(sourceDirectory_, true);
   }
-  subtitleCache = std::move(selected);
-  legacySubtitleCache = std::move(legacy);
-  cacheBuilt = true;
+  {
+    std::lock_guard<std::mutex> lock(cacheMutex_);
+    subtitleCache = std::move(selected);
+    legacySubtitleCache = std::move(legacy);
+  }
+  cacheReady_.store(true, std::memory_order_release);
+  cacheGeneration_.fetch_add(1, std::memory_order_release);
+  cacheCv_.notify_all();
 }
 
 void ForcedSubtitleRenderer::updateForActiveNode() {
@@ -257,18 +273,33 @@ void ForcedSubtitleRenderer::updateForActiveNode() {
 }
 
 void ForcedSubtitleRenderer::loadForNode(const std::string &nodeId) {
-  if (nodeId == lastLoadedNodeId)
+  const auto generation = cacheGeneration_.load(std::memory_order_acquire);
+  const bool ready = cacheIsReady();
+  if (nodeId == lastLoadedNodeId && generation == appliedGeneration_ && ready)
     return;
   lastLoadedNodeId = nodeId;
+  appliedGeneration_ = generation;
   if (nodeId.empty()) {
     clearForcedSubtitles();
     activeFile.clear();
     useNodeClock = false;
     return;
   }
+  if (!ready) {
+    // The background index has not published yet. Keep retrying on the next
+    // frame; its generation bump will force a fresh lookup.
+    clearForcedSubtitles();
+    activeFile.clear();
+    useNodeClock = false;
+    return;
+  }
   try {
-    if (!cacheBuilt)
-      buildSubtitleCache();
+    std::map<std::string, std::filesystem::path> selectedCache, legacyCache;
+    {
+      std::lock_guard<std::mutex> lock(cacheMutex_);
+      selectedCache = subtitleCache;
+      legacyCache = legacySubtitleCache;
+    }
     if (!sourceDirectory_.empty() &&
         std::filesystem::is_symlink(sourceDirectory_))
       throw std::runtime_error("Forced subtitle source is a symlink");
@@ -297,9 +328,9 @@ void ForcedSubtitleRenderer::loadForNode(const std::string &nodeId) {
         selected = findPath(nodeOnlyId, cache, dumpLocale);
       return std::make_pair(selected, eventSpecific);
     };
-    auto [selected, eventSpecific] = findForLocale(subtitleCache, locale_);
+    auto [selected, eventSpecific] = findForLocale(selectedCache, locale_);
     if (!selected && (locale_.empty() || locale_ == "en"))
-      std::tie(selected, eventSpecific) = findForLocale(legacySubtitleCache, "");
+      std::tie(selected, eventSpecific) = findForLocale(legacyCache, "");
     if (!selected) {
       clearForcedSubtitles();
       activeFile.clear();
@@ -345,14 +376,25 @@ void ForcedSubtitleRenderer::loadForNode(const std::string &nodeId) {
 }
 
 void ForcedSubtitleRenderer::reload() {
-  cacheBuilt = false;
+  if (cacheThread_.joinable())
+    cacheThread_.join();
+  {
+    std::lock_guard<std::mutex> lock(cacheMutex_);
+    subtitleCache.clear();
+    legacySubtitleCache.clear();
+  }
+  cacheReady_.store(false, std::memory_order_release);
   lastLoadedNodeId.clear();
-  subtitleCache.clear();
-  legacySubtitleCache.clear();
+  appliedGeneration_ = 0;
   localeDirectory_.clear();
   clearForcedSubtitles();
   activeFile.clear();
   useNodeClock = false;
+#if !defined(__EMSCRIPTEN__)
+  cacheThread_ = std::thread([this] { buildSubtitleCache(); });
+#else
+  buildSubtitleCache();
+#endif
 }
 
 std::filesystem::path ForcedSubtitleRenderer::dumpForActiveNode() {

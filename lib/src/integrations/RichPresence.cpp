@@ -70,9 +70,36 @@ void RichPresence::run() noexcept {
   auto reconnect = Clock::now();
   auto publishAfter = reconnect;
   auto checkAfter = reconnect;
+  auto preferenceCheckAfter = reconnect;
   std::unique_lock<std::mutex> lock(mutex_);
   while (!stopping_) {
     auto now = Clock::now();
+
+    bool haveSampler = false;
+    {
+      std::lock_guard<std::mutex> sampleLock(samplerMutex_);
+      haveSampler = static_cast<bool>(sampler_);
+    }
+    if (haveSampler && now >= preferenceCheckAfter) {
+      std::function<bool()> sampler;
+      {
+        std::lock_guard<std::mutex> sampleLock(samplerMutex_);
+        sampler = sampler_;
+      }
+      // The filesystem probe runs here, on the worker, never on the caller
+      // of EnginePresence::update().
+      bool allowed = false;
+      try {
+        allowed = sampler ? sampler() : false;
+      } catch (...) {
+        allowed = false;
+      }
+      preferenceAllowed_.store(allowed, std::memory_order_release);
+      preferenceSampled_.store(true, std::memory_order_release);
+      preferenceCheckAfter = Clock::now() + timing_.heartbeat;
+      now = Clock::now();
+    }
+
     if (desired_.empty()) {
       changed_.wait(lock);
       continue;
@@ -87,7 +114,10 @@ void RichPresence::run() noexcept {
         sentState = State::Gameplay;
       }
       reconnect = Clock::now() + timing_.retry;
-      changed_.wait_until(lock, reconnect);
+      auto waitUntil = reconnect;
+      if (haveSampler)
+        waitUntil = std::min(waitUntil, preferenceCheckAfter);
+      changed_.wait_until(lock, waitUntil);
       continue;
     }
     bool ok = true;
@@ -121,6 +151,8 @@ void RichPresence::run() noexcept {
       auto wake = connected ? checkAfter : reconnect;
       if (connected && (desired_ != sent || state_ != sentState))
         wake = std::min(wake, publishAfter);
+      if (haveSampler)
+        wake = std::min(wake, preferenceCheckAfter);
       changed_.wait_until(lock, wake);
     }
 

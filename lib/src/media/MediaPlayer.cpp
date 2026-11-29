@@ -117,8 +117,11 @@ struct MediaPlayer::State {
   SDL_PixelFormat textureFormat = SDL_PIXELFORMAT_UNKNOWN;
   bool yuvTextureUnavailable = false;
   Uint64 textureSerial = 0;
+  std::vector<uint8_t> rgbaScratch;
 #ifdef __EMSCRIPTEN__
   std::unique_ptr<Filesystem::BrowserBlobAdapter> webVirtualBlob;
+  std::vector<Uint8> webPipeScratch;
+  std::vector<Uint8> webFramePixels;
   bool webVideo = false;
   bool webAudioOnly = false;
   bool webVideoStarted = false;
@@ -293,17 +296,16 @@ struct MediaPlayer::State {
       }
       return;
     }
-    constexpr std::size_t budgetMax = 8u * 1024u * 1024u;
-    constexpr std::size_t chunkMax = 2u * 1024u * 1024u;
+    constexpr std::size_t budgetMax = 2u * 1024u * 1024u;
+    constexpr std::size_t chunkMax = 1u * 1024u * 1024u;
     std::size_t budget = budgetMax;
-    std::vector<Uint8> chunk;
     while (budget && webVideoFed < webVideoSize) {
       const auto want = static_cast<std::size_t>(std::min<std::uint64_t>(
           std::min(budget, chunkMax), webVideoSize - webVideoFed));
-      chunk.resize(want);
+      webPipeScratch.resize(want);
       std::size_t count = 0;
       try {
-        count = readWebVideo(chunk.data(), chunk.size());
+        count = readWebVideo(webPipeScratch.data(), webPipeScratch.size());
       } catch (const std::exception &) {
         webVideoFailed = true;
         return;
@@ -321,7 +323,8 @@ struct MediaPlayer::State {
                            ? 1
                            : 0;
               },
-              webVideoSession, chunk.data(), static_cast<int>(count)) != 0;
+              webVideoSession, webPipeScratch.data(),
+              static_cast<int>(count)) != 0;
       if (!accepted) {
         webVideoFailed = true;
         return;
@@ -1101,13 +1104,14 @@ struct MediaPlayer::State {
         height, AV_PIX_FMT_RGBA, SWS_BILINEAR, nullptr, nullptr, nullptr);
     if (!scaler)
       throw std::runtime_error("Cannot create video pixel converter");
-    std::vector<uint8_t> pixels(static_cast<std::size_t>(width) * height * 4);
-    uint8_t *planes[]{pixels.data()};
+    rgbaScratch.resize(static_cast<std::size_t>(width) * height * 4);
+    uint8_t *planes[]{rgbaScratch.data()};
     int strides[]{width * 4};
     check(sws_scale(scaler, image->data, image->linesize, 0, height, planes,
                     strides),
           "Convert video frame");
-    if (!SDL_UpdateTexture(texture.get(), nullptr, pixels.data(), width * 4))
+    if (!SDL_UpdateTexture(texture.get(), nullptr, rgbaScratch.data(),
+                           width * 4))
       throw std::runtime_error(SDL_GetError());
     textureSerial = ++nextTextureSerial;
   }
@@ -1717,6 +1721,7 @@ void MediaPlayer::updateDecoder(RendererRef renderer, double position) {
           s.webVideoFailed = true;
           return;
         }
+        bool recreated = false;
         if (!s.texture || s.width != width || s.height != height) {
           s.texture.reset(SDL_CreateTexture(&renderer, SDL_PIXELFORMAT_RGBA32,
                                             SDL_TEXTUREACCESS_STREAMING, width,
@@ -1726,24 +1731,37 @@ void MediaPlayer::updateDecoder(RendererRef renderer, double position) {
           s.width = width;
           s.height = height;
           s.aspect = static_cast<double>(width) / height;
+          recreated = true;
         }
-        std::vector<Uint8> pixels(static_cast<std::size_t>(width) * height * 4);
-        const bool copied =
+        const bool hasNewFrame =
+            recreated ||
             EM_ASM_INT(
                 {
-                  return typeof KotonohaMediaCopyVideoFrame == "function" &&
-                                 KotonohaMediaCopyVideoFrame(
-                                     $0, HEAPU8.subarray($1, $1 + $2))
-                             ? 1
-                             : 0;
+                  if (typeof KotonohaMediaHasNewVideoFrame == "function")
+                    return KotonohaMediaHasNewVideoFrame($0) ? 1 : 0;
+                  return 1;
                 },
-                s.webVideoSession, pixels.data(),
-                static_cast<int>(pixels.size())) != 0;
-        if (copied) {
-          if (!SDL_UpdateTexture(s.texture.get(), nullptr, pixels.data(),
-                                 width * 4))
-            throw std::runtime_error(SDL_GetError());
-          s.textureSerial = ++nextTextureSerial;
+                s.webVideoSession) != 0;
+        if (hasNewFrame) {
+          const auto byteCount = static_cast<std::size_t>(width) * height * 4;
+          s.webFramePixels.resize(byteCount);
+          const bool copied =
+              EM_ASM_INT(
+                  {
+                    return typeof KotonohaMediaCopyVideoFrame == "function" &&
+                                   KotonohaMediaCopyVideoFrame(
+                                       $0, HEAPU8.subarray($1, $1 + $2))
+                               ? 1
+                               : 0;
+                  },
+                  s.webVideoSession, s.webFramePixels.data(),
+                  static_cast<int>(s.webFramePixels.size())) != 0;
+          if (copied) {
+            if (!SDL_UpdateTexture(s.texture.get(), nullptr,
+                                   s.webFramePixels.data(), width * 4))
+              throw std::runtime_error(SDL_GetError());
+            s.textureSerial = ++nextTextureSerial;
+          }
         }
       }
     }

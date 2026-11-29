@@ -32,7 +32,7 @@ public sealed class SettingsViewModel : ViewModelBase
             try { MetalHud = KotonohaLauncher.GetMetalHud(); }
             catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException) { }
         }
-        try { DiscordPresence = KotonohaLauncher.GetDiscordPresence(); }
+        try { _discordPresence = KotonohaLauncher.GetDiscordPresence(); }
         catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException) { }
 
         try
@@ -81,7 +81,16 @@ public sealed class SettingsViewModel : ViewModelBase
     private bool _metalHud;
     public bool MetalHud { get => _metalHud; set => SetProperty(ref _metalHud, value); }
     private bool _discordPresence;
-    public bool DiscordPresence { get => _discordPresence; set => SetProperty(ref _discordPresence, value); }
+    public bool DiscordPresence
+    {
+        get => _discordPresence;
+        set
+        {
+            if (!SetProperty(ref _discordPresence, value)) return;
+            try { KotonohaLauncher.SetDiscordPresence(value); }
+            catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException) { }
+        }
+    }
 
     private bool _splitSavesByGame;
     public bool SplitSavesByGame { get => _splitSavesByGame; set => SetProperty(ref _splitSavesByGame, value); }
@@ -136,8 +145,6 @@ public sealed class SettingsViewModel : ViewModelBase
             try { KotonohaLauncher.SetMetalHud(MetalHud); }
             catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException) { }
         }
-        try { KotonohaLauncher.SetDiscordPresence(DiscordPresence); }
-        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException) { }
         _settings.Save();
         Status = "Ajustes salvos.";
     }

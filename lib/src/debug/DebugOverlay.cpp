@@ -78,8 +78,7 @@ bool isCJKFont(const std::string &name) {
 std::vector<std::string> uiFontNames() {
   std::vector<std::string> names;
   try {
-    for (const auto &[name, bytes] : FileResolver::getFontMap()) {
-      (void)bytes;
+    for (const auto &name : FileResolver::getFontNames()) {
       names.push_back(name);
     }
   } catch (...) {
@@ -284,16 +283,14 @@ void DebugOverlay::takeScreenshot(RendererRef renderer) {
     if (!frame)
       throw std::runtime_error(std::string("Cannot read frame: ") +
                                SDL_GetError());
-    if (!SaveImage(frame.get(), path.string().c_str(), screenshotFormat)) {
-      const char *detail = SDL_GetError();
-      throw std::runtime_error(
-          std::string("FFmpeg image encoding failed") +
-          (detail && *detail ? std::string(": ") + detail : std::string()));
-    }
-    status = "Screenshot saved: " + path.string();
+    // Only the GPU readback stays on this thread; sws_scale + PNG/JPEG
+    // compression and the atomic file write run on the screenshot worker.
+    const std::string target = path.string();
+    SaveImageAsync(std::move(frame), target, screenshotFormat);
+    status = "Screenshot queued: " + target;
     statusError = false;
     SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "Debug screenshot: %s",
-                path.string().c_str());
+                target.c_str());
   } catch (const std::exception &error) {
     status = std::string("Screenshot failed: ") + error.what();
     statusError = true;
@@ -1724,26 +1721,33 @@ void DebugOverlay::renderMenu(RendererRef renderer) {
   // represented by the framebuffer density (e.g. Windows display scaling).
   const float displayScale = SDL_GetWindowDisplayScale(&engine.GetWindow());
   const float pixelDensity = SDL_GetWindowPixelDensity(&engine.GetWindow());
-  // Headless drivers may report 0 for display scale / pixel density.
-  if (displayScale <= 0)
-    throw std::runtime_error(SDL_GetError());
-  if (pixelDensity <= 0)
-    throw std::runtime_error(SDL_GetError());
+  // Headless/dummy drivers report 0 for display scale and pixel density.
+  // Use a neutral 1:1 scale instead of throwing, so debug UI frames still work
+  // in automated tests without a real display.
+  const float safeDisplayScale = displayScale > 0 ? displayScale : 1.0f;
+  const float safePixelDensity = pixelDensity > 0 ? pixelDensity : 1.0f;
   const float scale =
-      displayScale / pixelDensity * engine.GetSettings().debugUIScale;
+      safeDisplayScale / safePixelDensity * engine.GetSettings().debugUIScale;
   if (contentScale != scale) {
     ImGuiTheme::apply(scale);
     contentScale = scale;
   }
   ImGuiFrameScope frame;
+  SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "DBG render drawAppletHub();");
   drawAppletHub();
+  SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "DBG render drawOptionsWindow();");
   drawOptionsWindow();
+  SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "DBG render drawTranslationWindow();");
   drawTranslationWindow();
+  SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "DBG render drawDubbingWindow();");
   drawDubbingWindow();
+  SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "DBG render drawInfoWindow();");
   drawInfoWindow();
+  SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "DBG render drawAssetTextViewer();");
   drawAssetTextViewer();
   if (!isVisible())
     stopPreviewAudio();
+  SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "DBG render frame.render();");
   frame.render();
   // SDLRenderer3 expects vertex scaling through SDL, not just FramebufferScale.
   // Disable logical presentation so the density is applied exactly once.

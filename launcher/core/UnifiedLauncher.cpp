@@ -1114,6 +1114,8 @@ UnifiedLauncher::UnifiedLauncher(std::string settingsPath,
                                  Kotonoha::EngineSettings defaults)
     : Launcher("Kotonoha", settingsPath,
                std::move(defaults)) {
+  // Translation is chosen per game in the unified hub, not globally.
+  showTranslationTab = false;
   if (!settingsPath.empty()) {
     const fs::path parent = fs::path(settingsPath).parent_path();
     rememberFilePath = (parent / "library.txt").string();
@@ -1418,22 +1420,35 @@ void UnifiedLauncher::drawGameOptions() {
             "Route file (.ktnroute / .ktrf) — leave empty for bundled default",
             &current.params.ktrfPath);
         // ValidateRoute paridade com SwiftUI/Android, via a mesma C ABI.
-        char routeInfo[512] = {};
-        const int routeOk = KotonohaLauncherValidateRoute(
-            current.params.ktrfPath.c_str(), routeInfo,
-            static_cast<int>(sizeof(routeInfo)));
-        if (routeInfo[0] != '\0') {
-          ImGui::PushStyleColor(ImGuiCol_Text, routeOk != 0
-                                                  ? Kotonoha::ImGuiTheme::success()
-                                                  : Kotonoha::ImGuiTheme::warning());
-          ImGui::TextWrapped("%s", routeInfo);
+        // The panel is DefaultOpen, so cache the parse by path instead of
+        // opening and validating the .ktrf on every ImGui frame.
+        if (!routeCheckedOnce || routeCheckedPath != current.params.ktrfPath) {
+          routeCheckedOnce = true;
+          routeCheckedPath = current.params.ktrfPath;
+          char routeInfo[512] = {};
+          routeCheckedValid = KotonohaLauncherValidateRoute(
+              routeCheckedPath.c_str(), routeInfo,
+              static_cast<int>(sizeof(routeInfo)));
+          routeCheckedInfo = routeInfo;
+        }
+        if (!routeCheckedInfo.empty()) {
+          ImGui::PushStyleColor(
+              ImGuiCol_Text, routeCheckedValid != 0
+                                 ? Kotonoha::ImGuiTheme::success()
+                                 : Kotonoha::ImGuiTheme::warning());
+          ImGui::TextWrapped("%s", routeCheckedInfo.c_str());
           ImGui::PopStyleColor();
         }
-        char *defaultRoute = KotonohaLauncherDefaultSchoolDaysRoute();
-        if (defaultRoute) {
-          ImGui::TextDisabled("Default route: %s", defaultRoute);
-          KotonohaLauncherFreeString(defaultRoute);
+        if (!defaultRouteChecked) {
+          defaultRouteChecked = true;
+          char *defaultRoute = KotonohaLauncherDefaultSchoolDaysRoute();
+          if (defaultRoute) {
+            defaultRouteValue = defaultRoute;
+            KotonohaLauncherFreeString(defaultRoute);
+          }
         }
+        if (!defaultRouteValue.empty())
+          ImGui::TextDisabled("Default route: %s", defaultRouteValue.c_str());
 #if !(defined(__APPLE__) && TARGET_OS_IPHONE)
         ImGui::SameLine();
         if (ImGui::Button("Route (.ktnroute)...")) {
@@ -1565,6 +1580,15 @@ void UnifiedLauncher::registerDetachedLaunch(const DiscoveredGameEntry &entry,
 
 bool UnifiedLauncher::isGameRunning(const std::string &gamePath) const {
   return runningPid(gamePath) > 0;
+}
+
+bool UnifiedLauncher::hasRunningGames() const {
+  for (const auto &[path, session] : detachedSessions) {
+    (void)path;
+    if (session.pid > 0)
+      return true;
+  }
+  return false;
 }
 
 int UnifiedLauncher::runningPid(const std::string &gamePath) const {

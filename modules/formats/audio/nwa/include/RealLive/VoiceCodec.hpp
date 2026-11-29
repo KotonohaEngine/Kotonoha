@@ -32,10 +32,16 @@ inline void write(std::vector<std::uint8_t> &out, std::size_t p, std::uint32_t n
   for (int i = 0; i < count; ++i)
     out.at(p + i) = static_cast<std::uint8_t>(n >> (8 * i));
 }
+inline void writeTag(std::vector<std::uint8_t> &out, std::size_t p,
+                     const char *tag, std::size_t count) {
+  for (std::size_t i = 0; i < count; ++i)
+    out.at(p + i) = static_cast<std::uint8_t>(tag[i]);
+}
 } // namespace
 
 using detail::read32;
 using detail::write;
+using detail::writeTag;
 
 inline std::vector<std::uint8_t> nwaToWav(const std::vector<std::uint8_t> &b) {
   if (b.size() < 44)
@@ -146,9 +152,9 @@ inline std::vector<std::uint8_t> nwaToWav(const std::vector<std::uint8_t> &b) {
     if (pcm.size() != dataSize)
       throw std::runtime_error("Compressed NWA output size mismatch");
     std::vector<std::uint8_t> out(44 + pcm.size());
-    std::copy_n("RIFF", 4, out.begin());
-    std::copy_n("WAVEfmt ", 8, out.begin() + 8);
-    std::copy_n("data", 4, out.begin() + 36);
+    writeTag(out, 0, "RIFF", 4);
+    writeTag(out, 8, "WAVEfmt ", 8);
+    writeTag(out, 36, "data", 4);
     write(out, 4, 36 + std::uint32_t(pcm.size()), 4);
     write(out, 16, 16, 4);
     write(out, 20, 1, 2);
@@ -167,9 +173,9 @@ inline std::vector<std::uint8_t> nwaToWav(const std::vector<std::uint8_t> &b) {
       size % (channels * (bits / 8)))
     throw std::runtime_error("Invalid NWA PCM header");
   std::vector<std::uint8_t> out(44 + size);
-  std::copy_n("RIFF", 4, out.begin());
-  std::copy_n("WAVEfmt ", 8, out.begin() + 8);
-  std::copy_n("data", 4, out.begin() + 36);
+  writeTag(out, 0, "RIFF", 4);
+  writeTag(out, 8, "WAVEfmt ", 8);
+  writeTag(out, 36, "data", 4);
   write(out, 4, 36 + size, 4);
   write(out, 16, 16, 4);
   write(out, 20, 1, 2);

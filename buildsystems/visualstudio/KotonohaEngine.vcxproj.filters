@@ -83,6 +83,7 @@
     <ClCompile Include="$(RepoRoot)lib\src\parsers\KtrfTyped.cpp"><Filter>Sources</Filter></ClCompile>
     <ClCompile Include="$(RepoRoot)lib\src\parsers\Ors.cpp"><Filter>Sources</Filter></ClCompile>
     <ClCompile Include="$(RepoRoot)lib\src\prefetch\Scheduler.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)lib\src\prefetch\NativeBackend.cpp"><Filter>Sources</Filter></ClCompile>
     <ClCompile Include="$(RepoRoot)lib\src\prefetch\WasmBackend.cpp"><Filter>Sources</Filter></ClCompile>
     <ClCompile Include="$(RepoRoot)lib\src\routing\KtrfAdapter.cpp"><Filter>Sources</Filter></ClCompile>
     <ClCompile Include="$(RepoRoot)lib\src\routing\KtrfRouter.cpp"><Filter>Sources</Filter></ClCompile>

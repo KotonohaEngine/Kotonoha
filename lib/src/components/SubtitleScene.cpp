@@ -456,30 +456,63 @@ bool SubtitleScene::openVideoSubtitles(const AssetProvider &assets,
     }
   }
 
-  // Embedded subtitle stream. Large media is deliberately skipped rather than
-  // materialized a second time in memory for the demuxer.
+  // Embedded subtitle stream. Probe via AssetStream first so WASM/archive
+  // containers inspect only header bytes (~64 KiB) instead of downloading the
+  // entire video when no subtitle stream is present.
   const bool hadEmbedded = state->embeddedDecoderAvailable;
-  std::vector<Uint8> bytes;
-  try {
-    bytes = assets.read(videoAssetId);
-  } catch (const std::exception &error) {
-    SDL_LogWarn(LogMedia, "Embedded subtitles %s: %s", videoAssetId.c_str(),
-                error.what());
+  workers::EmbeddedSubtitleResult embedded;
+  bool probedViaStream = false;
+  if (!assets.hasOverlay(videoAssetId)) {
+    try {
+      if (auto stream = assets.openStream(videoAssetId)) {
+        probedViaStream = true;
+        if (stream->size() <= 64ull * 1024 * 1024) {
+          embedded = workers::extractEmbeddedSubtitles(*stream);
+          state->embeddedDecoderAvailable = embedded.decoderAvailable;
+          state->embeddedReason = embedded.reason;
+          if (!embedded.decoderAvailable &&
+              hadEmbedded != embedded.decoderAvailable)
+            SDL_LogWarn(LogMedia, "Embedded subtitles unavailable: %s",
+                        embedded.reason.c_str());
+          if (embedded.found)
+            state->sources.setEmbedded(embedded.script, videoSeconds);
+        } else {
+          state->embeddedDecoderAvailable = false;
+          state->embeddedReason =
+              "Media too large to scan for embedded subtitles";
+          SDL_LogWarn(LogMedia, "Embedded subtitles: %s",
+                      state->embeddedReason.c_str());
+        }
+      }
+    } catch (const std::exception &error) {
+      SDL_LogWarn(LogMedia, "Embedded subtitles stream %s: %s",
+                  videoAssetId.c_str(), error.what());
+    }
   }
-  if (bytes.size() <= 64ull * 1024 * 1024) {
-    const auto embedded = workers::extractEmbeddedSubtitles(bytes);
-    state->embeddedDecoderAvailable = embedded.decoderAvailable;
-    state->embeddedReason = embedded.reason;
-    if (!embedded.decoderAvailable && hadEmbedded != embedded.decoderAvailable)
-      SDL_LogWarn(LogMedia, "Embedded subtitles unavailable: %s",
-                  embedded.reason.c_str());
-    if (embedded.found)
-      state->sources.setEmbedded(embedded.script, videoSeconds);
-  } else {
-    state->embeddedDecoderAvailable = false;
-    state->embeddedReason = "Media too large to scan for embedded subtitles";
-    SDL_LogWarn(LogMedia, "Embedded subtitles: %s",
-                state->embeddedReason.c_str());
+  if (!probedViaStream) {
+    std::vector<Uint8> bytes;
+    try {
+      bytes = assets.read(videoAssetId);
+    } catch (const std::exception &error) {
+      SDL_LogWarn(LogMedia, "Embedded subtitles %s: %s", videoAssetId.c_str(),
+                  error.what());
+    }
+    if (bytes.size() <= 64ull * 1024 * 1024) {
+      embedded = workers::extractEmbeddedSubtitles(bytes);
+      state->embeddedDecoderAvailable = embedded.decoderAvailable;
+      state->embeddedReason = embedded.reason;
+      if (!embedded.decoderAvailable &&
+          hadEmbedded != embedded.decoderAvailable)
+        SDL_LogWarn(LogMedia, "Embedded subtitles unavailable: %s",
+                    embedded.reason.c_str());
+      if (embedded.found)
+        state->sources.setEmbedded(embedded.script, videoSeconds);
+    } else {
+      state->embeddedDecoderAvailable = false;
+      state->embeddedReason = "Media too large to scan for embedded subtitles";
+      SDL_LogWarn(LogMedia, "Embedded subtitles: %s",
+                  state->embeddedReason.c_str());
+    }
   }
   const auto kind = state->sources.select().kind;
   return kind == workers::SubtitleSourceKind::Sidecar ||
@@ -692,7 +725,7 @@ void SubtitleScene::render(RendererRef renderer, float) {
     } catch (const std::exception &e) {
       SDL_LogWarn(LogMedia, "Subtitle font: %s", e.what());
     }
-#if defined(__ANDROID__)
+#if defined(__ANDROID__) || defined(__EMSCRIPTEN__)
     constexpr auto fontProvider = ASS_FONTPROVIDER_NONE;
 #else
     constexpr auto fontProvider = ASS_FONTPROVIDER_AUTODETECT;
@@ -790,6 +823,7 @@ void SubtitleScene::render(RendererRef renderer, float) {
   request.timeMs = std::llround(activeClock * 1000);
   request.scaleX = float(width) / w;
   request.scaleY = float(height) / h;
+  request.skipUnchangedBitmaps = state->cacheValid;
 
   // The engine advances its clock once per Engine::Iterate() pass and calls
   // render() from that pass. Coalesce repeat render() calls for the same tick

@@ -46,6 +46,10 @@ class AssetProvider {
   mutable std::deque<std::string> recentAudio_;
   mutable std::unordered_map<std::string, AudioClip> originalAudio_;
   mutable std::mutex debugAudioMutex_;
+#ifndef __EMSCRIPTEN__
+  std::unordered_map<std::string, SurfacePtr> prefetchedSurfaces_;
+  mutable std::mutex prefetchMutex_;
+#endif
 
 public:
   AssetProvider();
@@ -116,6 +120,13 @@ public:
   // Default decoders: SDL first (BMP/PNG/JPG, WAV), then FFmpeg for every
   // other picture, video (first frame) or audio format it can probe.
   SurfacePtr loadSurface(const std::string &id) const;
+#ifndef __EMSCRIPTEN__
+  // Decode on a worker and stage the surface for a later renderer-thread
+  // stageTexture() call (native prefetch backend).
+  void prefetchSurface(const std::string &id);
+#endif
+  // Moves a staged decode into `out`; called on the renderer thread.
+  bool takePrefetchedSurface(const std::string &id, SurfacePtr &out);
   // `forceOriginal` bypasses the mounted engine overlay. This is primarily
   // useful to compare the retail voice with a live dubbing replacement.
   AudioClip loadAudio(const std::string &id, bool forceOriginal = false) const;
@@ -148,6 +159,8 @@ public:
   SurfacePtr surface(RendererRef renderer, const std::string &id, float scale,
                      Upscaling *upscaling) const;
   std::size_t cachedTextures() const;
+  // Public read-only catalog of asset IDs (used by native prefetch seeding).
+  std::vector<std::string> assetIds() const { return listAsset({}); }
   void clearCache();
 };
 

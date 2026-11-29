@@ -212,6 +212,9 @@ public:
   void registerDetachedLaunch(const DiscoveredGameEntry &entry, int pid,
                               const std::string &logPath);
   bool isGameRunning(const std::string &gamePath) const;
+  // True while any detached host is still tracked. Attached launch refuses to
+  // run in that state because closing the hub would forget those sessions.
+  bool hasRunningGames() const;
   int runningPid(const std::string &gamePath) const;
   bool terminateRunningGame(const std::string &gamePath);
   void reportLaunchFailure(const std::string &message);
@@ -242,6 +245,15 @@ private:
   std::uint64_t lastDetachedPollMs = 0;
   int selected = 0;
   bool isolateSavesPerGame = true;
+
+  // Route parsing opens and validates a .ktrf file. Cache it by path so the
+  // always-open School Days parameter panel does not reparse it every frame.
+  bool routeCheckedOnce = false;
+  std::string routeCheckedPath;
+  std::string routeCheckedInfo;
+  int routeCheckedValid = 1;
+  bool defaultRouteChecked = false;
+  std::string defaultRouteValue;
 
   void rescan();
   void loadSavedGameParams();

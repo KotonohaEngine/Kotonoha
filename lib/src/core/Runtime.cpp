@@ -97,6 +97,11 @@ void Runtime::publishPredictiveNode(std::string node) {
     if (!manifestSeedDispatched_ && recognizedPrefetchNodes_.count("*")) {
       manifestSeedDispatched_ = true;
       prefetchScheduler_.observeAndPrefetch("*");
+#if !defined(__EMSCRIPTEN__)
+      if (dynamic_cast<Prefetch::NativeBackend *>(
+              prefetchScheduler_.backend()))
+        prefetchScheduler_.dispatch();
+#endif
     }
     return;
   }
@@ -108,6 +113,12 @@ void Runtime::publishPredictiveNode(std::string node) {
     prefetchScheduler_.observe(std::move(node));
   } else {
     prefetchScheduler_.observeAndPrefetch(std::move(node));
+#if !defined(__EMSCRIPTEN__)
+    // Scheduler::prefetch() stays a build-wide no-op for WasmBackend tests;
+    // only the explicit native worker backend is dispatched here.
+    if (dynamic_cast<Prefetch::NativeBackend *>(prefetchScheduler_.backend()))
+      prefetchScheduler_.dispatch();
+#endif
   }
 }
 
@@ -163,8 +174,42 @@ void Runtime::installPrefetch() {
   // manifest seed. The JS cache always records transitions either way.
   const bool cppDispatch = !authoredPrefetchGraph_ && !graph.empty();
   EM_ASM({ window.KotonohaCppPrefetchActive = $0 ? true : false; }, cppDispatch);
+#else
+  // Native builds have no browser manifest. Engine already installed the
+  // bounded worker and its AssetProvider-backed warmer; just make sure the
+  // scheduler keeps pointing at it after runtime.init().
+  prefetchScheduler_.setBackend(&nativePrefetchBackend_);
 #endif
 }
+
+#if !defined(__EMSCRIPTEN__)
+void Runtime::installNativePrefetch(const std::vector<std::string> &assetIds,
+                                    Prefetch::NativeBackend::Warmer warmer) {
+  nativePrefetchBackend_.setWarmer(std::move(warmer));
+  prefetchScheduler_.clear();
+  prefetchScheduler_.setBackend(&nativePrefetchBackend_);
+  recognizedPrefetchNodes_.clear();
+  manifestSeedDispatched_ = false;
+  lastPredictiveNode_.clear();
+  // A manifest seed lets publishPredictiveNode() warm the first assets once,
+  // exactly like the WASM first-run path. Games can add precise graph hints.
+  if (!assetIds.empty()) {
+    recognizedPrefetchNodes_.insert("*");
+    std::size_t added = 0;
+    for (const auto &id : assetIds) {
+      if (id.empty() || added >= 8)
+        continue;
+      prefetchScheduler_.registerHint("*", id, 1.0f);
+      ++added;
+    }
+  }
+}
+
+void Runtime::prefetchAsset(const std::string &id) {
+  if (!id.empty())
+    nativePrefetchBackend_.prefetch(id);
+}
+#endif
 
 void Runtime::init(Engine &engine) {
   splashEngine = &engine;

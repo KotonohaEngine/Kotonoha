@@ -30,10 +30,47 @@ struct FetchAssetProvider::Slot {
   // Immutable byte slices indexed by their absolute origin in the file.
   std::map<std::uint64_t, std::shared_ptr<const std::vector<Uint8>>> chunks;
   std::map<std::uint64_t, std::uint64_t> lastUse;
+  std::map<std::uint64_t, std::list<LruEntry>::iterator> lruNodes;
   bool failed = false;
   ErrorCode failure = ErrorCode::NetworkError;
   std::string message;
 };
+
+#ifdef __EMSCRIPTEN__
+namespace {
+// Suspends Asyncify once and resumes on the exact microtask when an in-flight
+// browser/IndexedDB/HTTP fetch completes, avoiding 15 ms timer-polling stalls.
+// clang-format off
+EM_ASYNC_JS(void, waitBrowserFetchSignal, (int maxWaitMs), {
+  await new Promise(function(resolve) {
+    let settled = false;
+    const done = function() {
+      if (settled) return;
+      settled = true;
+      resolve();
+    };
+    const timer = setTimeout(done, maxWaitMs);
+    const finish = function() {
+      clearTimeout(timer);
+      done();
+    };
+    if (!globalThis.__kotonohaFetchWaiters)
+      globalThis.__kotonohaFetchWaiters = [];
+    globalThis.__kotonohaFetchWaiters.push(finish);
+    if (!globalThis.__kotonohaWakeFetchWaiters) {
+      globalThis.__kotonohaWakeFetchWaiters = function() {
+        const waiters = globalThis.__kotonohaFetchWaiters;
+        if (!waiters || !waiters.length) return;
+        const snapshot = waiters.splice(0, waiters.length);
+        for (let i = 0; i < snapshot.length; ++i)
+          snapshot[i]();
+      };
+    }
+  });
+});
+// clang-format on
+} // namespace
+#endif
 
 namespace {
 std::string parent(const std::string &path) {
@@ -221,7 +258,35 @@ void FetchAssetProvider::enqueue(Job job) {
                      std::to_string(job.length);
   if (requested_.insert(dedup).second) {
     ++requestedCount_;
-    queued_.push_back(std::move(job));
+    if (job.urgent)
+      queued_.push_front(std::move(job));
+    else
+      queued_.push_back(std::move(job));
+    return;
+  }
+  if (job.urgent) {
+    const auto it = std::find_if(
+        queued_.begin(), queued_.end(), [&](const Job &queuedJob) {
+          return queuedJob.key == job.key && queuedJob.start == job.start &&
+                 queuedJob.length == job.length;
+        });
+    if (it != queued_.end() && !it->urgent) {
+      Job promoted = std::move(*it);
+      promoted.urgent = true;
+      queued_.erase(it);
+      queued_.push_front(std::move(promoted));
+    }
+  }
+}
+
+void FetchAssetProvider::touchLru(const std::string &key, Slot &slot,
+                                  std::uint64_t offset) const {
+  const auto it = slot.lruNodes.find(offset);
+  if (it != slot.lruNodes.end()) {
+    lruOrder_.splice(lruOrder_.end(), lruOrder_, it->second);
+  } else {
+    slot.lruNodes.emplace(
+        offset, lruOrder_.insert(lruOrder_.end(), LruEntry{key, offset}));
   }
 }
 
@@ -237,7 +302,7 @@ void FetchAssetProvider::begin(std::size_t preloadLimit) {
         static_cast<std::uint64_t>(file->info.size) > remaining)
       continue;
     const auto size = static_cast<std::uint64_t>(file->info.size);
-    enqueue({key, 0, size, true});
+    enqueue({key, 0, size, true, false});
     remaining -= static_cast<std::size_t>(size);
   }
   pump();
@@ -245,14 +310,14 @@ void FetchAssetProvider::begin(std::size_t preloadLimit) {
 
 void FetchAssetProvider::prefetchRange(std::string_view id,
                                        std::uint64_t offset,
-                                       std::uint64_t length) {
+                                       std::uint64_t length, bool urgent) {
   const auto entry = slot(id);
   if (!length || length > (1u << 20) ||
       offset > static_cast<std::uint64_t>(entry->info.size) ||
       length > static_cast<std::uint64_t>(entry->info.size) - offset)
     throw FilesystemError(ErrorCode::InvalidPath,
                           "Fetch Range must be within the asset and <=4 MiB");
-  enqueue({lookupKey(id), offset, length, false});
+  enqueue({lookupKey(id), offset, length, false, urgent});
   if (started_)
     pump();
 }
@@ -339,27 +404,27 @@ FetchAssetProvider::open(std::string_view id) const {
   const auto key = lookupKey(id);
   return std::make_unique<CachedHandle>(
       data->info.size,
-      [data, owner, key](void *output, std::size_t count,
-                         std::uint64_t cursor) -> std::int64_t {
+      [data, owner, key, lastEnd = std::uint64_t{UINT64_MAX}](
+          void *output, std::size_t count,
+          std::uint64_t cursor) mutable -> std::int64_t {
 #ifdef __EMSCRIPTEN__
         if (data->info.size > 0) {
-          auto cachedAt = [&]() {
-            const auto after = data->chunks.upper_bound(cursor);
+          auto cachedAt = [&](std::uint64_t pos) {
+            const auto after = data->chunks.upper_bound(pos);
             return after != data->chunks.begin() &&
-                   cursor - std::prev(after)->first <
+                   pos - std::prev(after)->first <
                        std::prev(after)->second->size();
           };
-          if (!cachedAt() && !data->failed) {
+          if (!cachedAt(cursor) && !data->failed) {
             const auto available =
                 static_cast<std::uint64_t>(data->info.size) - cursor;
             owner->prefetchRange(key, cursor,
-                                 std::min<std::uint64_t>(available, 1u << 20));
-#ifdef __EMSCRIPTEN__
+                                 std::min<std::uint64_t>(available, 1u << 20),
+                                 true);
             const double deadline = emscripten_get_now() + 31000;
-            while (!data->failed && !cachedAt() &&
+            while (!data->failed && !cachedAt(cursor) &&
                    emscripten_get_now() < deadline)
-              emscripten_sleep(15);
-#endif
+              waitBrowserFetchSignal(50);
           }
         }
 #endif
@@ -376,9 +441,34 @@ FetchAssetProvider::open(std::string_view id) const {
           throw FilesystemError(ErrorCode::WouldBlock,
                                 "Remote range is not prefetched");
         data->lastUse[start] = ++owner->accessClock_;
+        owner->touchLru(key, *data, start);
         const auto inChunk = static_cast<std::size_t>(cursor - start);
         const auto amount = std::min(count, bytes.size() - inChunk);
         std::memcpy(output, bytes.data() + inChunk, amount);
+#ifdef __EMSCRIPTEN__
+        // Non-blocking sequential read-ahead: when streaming sequentially
+        // past 25% of a large chunk, prefetch the next 1 MiB page in the
+        // background so the caller hits C++ RAM with zero Asyncify unwind.
+        if (cursor == lastEnd && bytes.size() >= (256u << 10) &&
+            inChunk + amount >= (bytes.size() >> 2)) {
+          const auto nextOffset = start + bytes.size();
+          const auto fileSize = static_cast<std::uint64_t>(data->info.size);
+          if (nextOffset < fileSize && !data->failed) {
+            const auto nextAfter = data->chunks.upper_bound(nextOffset);
+            const bool nextCached =
+                nextAfter != data->chunks.begin() &&
+                nextOffset - std::prev(nextAfter)->first <
+                    std::prev(nextAfter)->second->size();
+            if (!nextCached) {
+              owner->prefetchRange(
+                  key, nextOffset,
+                  std::min<std::uint64_t>(fileSize - nextOffset, 1u << 20),
+                  false);
+            }
+          }
+        }
+#endif
+        lastEnd = cursor + amount;
         return static_cast<std::int64_t>(amount);
       });
 }
@@ -460,37 +550,30 @@ void FetchAssetProvider::complete(const Job &job, unsigned status,
     return;
   }
 
-  // Bounded LRU across all files. Files often need only index/footer
+  // O(1) bounded LRU across all files. Files often need only index/footer
   // pages from many GPKs, followed by different payload pages during play.
   // Evict older cached ranges rather than permanently failing a GPK when
   // the cumulative page volume exceeds the memory budget.
   while (count > static_cast<std::uint64_t>(budget_ - cached_)) {
-    std::shared_ptr<Slot> oldestFile;
-    std::uint64_t oldestOffset = 0;
-    std::uint64_t oldestStamp = UINT64_MAX;
-    for (auto &[name, entry] : files_) {
-      for (const auto &[offset, stamp] : entry->lastUse) {
-        if (stamp < oldestStamp) {
-          oldestStamp = stamp;
-          oldestFile = entry;
-          oldestOffset = offset;
-        }
-      }
-    }
-    if (!oldestFile) {
+    if (lruOrder_.empty()) {
       file->failed = true;
       file->failure = ErrorCode::IOError;
       file->message = "Fetch cache accounting mismatch";
       return;
     }
-    const auto it = oldestFile->chunks.find(oldestOffset);
-    if (it == oldestFile->chunks.end()) {
-      oldestFile->lastUse.erase(oldestOffset);
+    const auto [oldestKey, oldestOffset] = lruOrder_.front();
+    lruOrder_.pop_front();
+    const auto fileIt = files_.find(oldestKey);
+    if (fileIt == files_.end())
       continue;
-    }
+    auto &oldestFile = *fileIt->second;
+    oldestFile.lruNodes.erase(oldestOffset);
+    oldestFile.lastUse.erase(oldestOffset);
+    const auto it = oldestFile.chunks.find(oldestOffset);
+    if (it == oldestFile.chunks.end())
+      continue;
     cached_ -= it->second->size();
-    oldestFile->chunks.erase(it);
-    oldestFile->lastUse.erase(oldestOffset);
+    oldestFile.chunks.erase(it);
   }
   auto bytes = std::make_shared<std::vector<Uint8>>();
   if (count) {
@@ -506,6 +589,7 @@ void FetchAssetProvider::complete(const Job &job, unsigned status,
   cached_ += static_cast<std::size_t>(count);
   file->chunks.emplace(offset, std::move(bytes));
   file->lastUse[offset] = ++accessClock_;
+  touchLru(job.key, *file, offset);
 }
 
 #ifdef __EMSCRIPTEN__
@@ -538,7 +622,11 @@ void FetchAssetProvider::pump() {
                    ? 1
                    : 0;
       })) {
-    while (active_ < 4 && !queued_.empty()) {
+    constexpr std::size_t kMaxBrowserActive = 12;
+    constexpr std::size_t kBackgroundActiveCap = 8;
+    while (!queued_.empty() &&
+           active_ < (queued_.front().urgent ? kMaxBrowserActive
+                                             : kBackgroundActiveCap)) {
       auto job = std::move(queued_.front());
       queued_.pop_front();
       auto *ctx = new FetchContext{
@@ -607,6 +695,11 @@ void FetchAssetProvider::pump() {
                         [ "number", "number", "number", "number", "string" ],
                         [ ctx, 0, 0, 0, "" ]);
                   }
+                })
+                .finally(function() {
+                  if (typeof globalThis.__kotonohaWakeFetchWaiters ==
+                      "function")
+                    globalThis.__kotonohaWakeFetchWaiters();
                 });
           },
           static_cast<std::uintptr_t>(reinterpret_cast<std::uintptr_t>(ctx)),
@@ -707,6 +800,10 @@ void FetchAssetProvider::pump() {
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
                      "[Kotonoha] Unknown error dispatching HTTP Fetch");
       }
+      EM_ASM({
+        if (typeof globalThis.__kotonohaWakeFetchWaiters == "function")
+          globalThis.__kotonohaWakeFetchWaiters();
+      });
     };
     attr.onsuccess = finish;
     attr.onerror = finish;

@@ -1,9 +1,13 @@
 #pragma once
 
 #include <Kotonoha/components/SubtitleScene.hpp>
+#include <atomic>
+#include <condition_variable>
 #include <filesystem>
 #include <map>
+#include <mutex>
 #include <string>
+#include <thread>
 
 namespace Kotonoha {
 
@@ -21,8 +25,18 @@ class ForcedSubtitleRenderer final : public SubtitleScene {
   std::filesystem::path activeFile;
   std::string lastLoadedNodeId;
   bool useNodeClock = false;
-  bool cacheBuilt = false;
+  // The recursive forced_subtitles/ walk runs on a background thread created
+  // at construction so the first gameplay node never pays for it.
+  mutable std::mutex cacheMutex_;
+  std::condition_variable cacheCv_;
+  std::thread cacheThread_;
+  std::atomic<bool> cacheReady_{false};
+  std::atomic<std::uint64_t> cacheGeneration_{0};
+  std::uint64_t appliedGeneration_ = 0;
   void buildSubtitleCache();
+  bool cacheIsReady() const noexcept {
+    return cacheReady_.load(std::memory_order_acquire);
+  }
   static std::string fileName(const std::string &nodeId);
 
 public:

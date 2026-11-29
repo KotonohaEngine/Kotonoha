@@ -2,6 +2,9 @@
 // Synthetic RealLive LZ/XOR vectors; no proprietary game data is required.
 #include "libreallive/compression.h"
 
+#include <RealLive/Compression.hpp>
+
+#include <algorithm>
 #include <array>
 #include <iostream>
 #include <stdexcept>
@@ -46,6 +49,24 @@ template <typename F> void rejects(F operation, const char *message) {
     threw = true;
   }
   require(threw, message);
+}
+
+// Literal-only block long enough to wrap the 256-byte XOR mask several times.
+std::vector<char> longLiterals(std::size_t count) {
+  std::vector<char> encoded(8, 0);
+  std::size_t mask = 8;
+  for (std::size_t base = 0; base < count; base += 8) {
+    const std::size_t n = std::min<std::size_t>(8, count - base);
+    std::uint8_t flag = 0;
+    for (std::size_t i = 0; i < n; ++i)
+      flag = static_cast<std::uint8_t>(flag | (1u << i));
+    encoded.push_back(
+        static_cast<char>(flag ^ RealLive::kXorMask[mask++ % 256]));
+    for (std::size_t i = 0; i < n; ++i)
+      encoded.push_back(static_cast<char>(
+          (0x41 + (base + i) % 26) ^ RealLive::kXorMask[mask++ % 256]));
+  }
+  return encoded;
 }
 } // namespace
 
@@ -111,6 +132,13 @@ int main() {
     libreallive::compression::XorKey key[] = {{{0}, 256, 16}, {{0}, -1, -1}};
     require(decode(abc, 3, key) == "ABC",
             "short scripts skip per-game XOR ranges safely");
+
+    constexpr std::size_t kLongSize = 600;
+    std::string expected;
+    for (std::size_t i = 0; i < kLongSize; ++i)
+      expected.push_back(static_cast<char>(0x41 + i % 26));
+    require(decode(longLiterals(kLongSize), kLongSize) == expected,
+            "legacy decoder must repeat the XOR mask every 256 bytes");
 
     std::cout << "RealLive compression regressions passed\n";
     return 0;

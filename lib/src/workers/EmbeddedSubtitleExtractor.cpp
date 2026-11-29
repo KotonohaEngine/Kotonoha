@@ -1,5 +1,6 @@
 #include <Kotonoha/workers/EmbeddedSubtitleExtractor.hpp>
 
+#include <Kotonoha/core/AssetProvider.hpp>
 #include <Kotonoha/core/Log.hpp>
 
 extern "C" {
@@ -60,6 +61,59 @@ int64_t seekBytes(void *opaque, int64_t offset, int whence) {
   return target;
 }
 
+struct StreamSource {
+  AssetStream *stream = nullptr;
+  std::uint64_t size = 0;
+};
+
+int readStream(void *opaque, Uint8 *destination, int size) {
+  auto *source = static_cast<StreamSource *>(opaque);
+  if (!source || !source->stream || size <= 0)
+    return AVERROR_EOF;
+  try {
+    const auto position = source->stream->tell();
+    if (position >= source->size)
+      return AVERROR_EOF;
+    const auto count = source->stream->read(
+        destination,
+        static_cast<std::size_t>(std::min<std::uint64_t>(
+            static_cast<std::uint64_t>(size), source->size - position)));
+    return count == 0 ? AVERROR_EOF : static_cast<int>(count);
+  } catch (...) {
+    return AVERROR_EXTERNAL;
+  }
+}
+
+int64_t seekStream(void *opaque, int64_t offset, int whence) {
+  auto *source = static_cast<StreamSource *>(opaque);
+  if (!source || !source->stream)
+    return AVERROR(EINVAL);
+  if (whence == AVSEEK_SIZE)
+    return source->size <= static_cast<std::uint64_t>(INT64_MAX)
+               ? static_cast<int64_t>(source->size)
+               : AVERROR(EINVAL);
+  whence &= ~AVSEEK_FORCE;
+  try {
+    int64_t base = 0;
+    if (whence == SEEK_SET)
+      base = 0;
+    else if (whence == SEEK_CUR)
+      base = static_cast<int64_t>(source->stream->tell());
+    else if (whence == SEEK_END)
+      base = static_cast<int64_t>(source->size);
+    else
+      return AVERROR(EINVAL);
+    const int64_t target = base + offset;
+    if (target < 0 || static_cast<std::uint64_t>(target) > source->size)
+      return AVERROR(EINVAL);
+    return source->stream->seek(static_cast<std::uint64_t>(target))
+               ? target
+               : AVERROR(EIO);
+  } catch (...) {
+    return AVERROR_EXTERNAL;
+  }
+}
+
 std::string timestamp(double seconds) {
   const auto cs = static_cast<long long>(std::llround(seconds * 100));
   std::ostringstream result;
@@ -105,17 +159,10 @@ constexpr const char *kHeader =
     "[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, "
     "MarginV, Effect, Text\n";
 
-} // namespace
-
 EmbeddedSubtitleResult
-extractEmbeddedSubtitles(const std::vector<Uint8> &mediaBytes) {
+extractFromCallbacks(void *opaque, int (*readFn)(void *, Uint8 *, int),
+                     int64_t (*seekFn)(void *, int64_t, int)) {
   EmbeddedSubtitleResult result;
-  if (mediaBytes.empty()) {
-    result.reason = "No media bytes to inspect for embedded subtitles";
-    return result;
-  }
-
-  ByteSource source{mediaBytes.data(), mediaBytes.size(), 0};
   unsigned char *ioBuffer = static_cast<unsigned char *>(av_malloc(64 * 1024));
   AVIOContext *io = nullptr;
   AVFormatContext *format = nullptr;
@@ -143,8 +190,8 @@ extractEmbeddedSubtitles(const std::vector<Uint8> &mediaBytes) {
     cleanup();
     return result;
   }
-  io = avio_alloc_context(ioBuffer, 64 * 1024, 0, &source, readBytes, nullptr,
-                          seekBytes);
+  io = avio_alloc_context(ioBuffer, 64 * 1024, 0, opaque, readFn, nullptr,
+                          seekFn);
   if (!io) {
     result.reason = "Cannot create FFmpeg subtitle I/O context";
     cleanup();
@@ -274,6 +321,43 @@ extractEmbeddedSubtitles(const std::vector<Uint8> &mediaBytes) {
   SDL_LogInfo(LogMedia, "Embedded subtitles: %s", result.reason.c_str());
   cleanup();
   return result;
+}
+
+} // namespace
+
+EmbeddedSubtitleResult
+extractEmbeddedSubtitles(const std::vector<Uint8> &mediaBytes) {
+  if (mediaBytes.empty()) {
+    EmbeddedSubtitleResult empty;
+    empty.reason = "No media bytes to inspect for embedded subtitles";
+    return empty;
+  }
+  ByteSource source{mediaBytes.data(), mediaBytes.size(), 0};
+  return extractFromCallbacks(&source, readBytes, seekBytes);
+}
+
+EmbeddedSubtitleResult extractEmbeddedSubtitles(AssetStream &stream,
+                                                std::uint64_t maxBytes) {
+  EmbeddedSubtitleResult result;
+  std::uint64_t totalSize = 0;
+  try {
+    totalSize = stream.size();
+  } catch (const std::exception &error) {
+    result.reason =
+        std::string("Cannot inspect media stream size: ") + error.what();
+    return result;
+  }
+  if (totalSize == 0) {
+    result.reason = "No media bytes to inspect for embedded subtitles";
+    return result;
+  }
+  if (totalSize > maxBytes) {
+    result.decoderAvailable = false;
+    result.reason = "Media too large to scan for embedded subtitles";
+    return result;
+  }
+  StreamSource source{&stream, totalSize};
+  return extractFromCallbacks(&source, readStream, seekStream);
 }
 
 } // namespace workers

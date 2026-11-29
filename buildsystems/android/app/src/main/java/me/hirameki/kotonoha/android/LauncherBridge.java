@@ -67,4 +67,8 @@ public final class LauncherBridge {
     public static native String nativeDefaultSchoolDaysRoute();
 
     public static native String nativeValidateRoute(String ktrfPath);
+
+    public static native boolean nativeGetDiscordPresence();
+
+    public static native void nativeSetDiscordPresence(boolean enabled);
 }

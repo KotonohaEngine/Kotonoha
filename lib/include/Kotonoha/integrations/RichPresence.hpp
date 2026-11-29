@@ -10,6 +10,7 @@
 #include <ctime>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -30,8 +31,13 @@ inline std::atomic<bool> &richPresenceEnabled() noexcept {
   static std::atomic<bool> enabled{true};
   return enabled;
 }
-inline void setRichPresenceEnabled(bool enabled) noexcept {
+inline void setRichPresencePreference(bool enabled);
+
+// Single owner of the opt-in: update the in-process flag and the shared file
+// so every frontend and detached host observes the same decision.
+inline void setRichPresenceEnabled(bool enabled) {
   richPresenceEnabled().store(enabled, std::memory_order_release);
+  setRichPresencePreference(enabled);
 }
 
 inline std::atomic<std::uint64_t> &richPresencePreferenceGeneration() noexcept {
@@ -83,19 +89,60 @@ inline RichPresencePreferenceState richPresencePreferenceState() noexcept {
   }
 }
 
+// Sampled preference state. Readers never touch the filesystem; RichPresence's
+// worker refreshes the sample on its heartbeat, and writers refresh it eagerly.
+inline std::atomic<int> &richPresencePreferenceCache() noexcept {
+  static std::atomic<int> state{-1}; // -1 == not sampled yet
+  return state;
+}
+
+inline std::atomic<std::uint64_t> &richPresencePreferenceCacheTime() noexcept {
+  static std::atomic<std::uint64_t> ms{0};
+  return ms;
+}
+
+inline std::uint64_t richPresenceNowMs() noexcept {
+  using namespace std::chrono;
+  return static_cast<std::uint64_t>(
+      duration_cast<milliseconds>(steady_clock::now().time_since_epoch())
+          .count());
+}
+
+inline void refreshRichPresencePreferenceCache(bool force = false) noexcept {
+  const auto now = richPresenceNowMs();
+  const auto last =
+      richPresencePreferenceCacheTime().load(std::memory_order_acquire);
+  if (!force && last != 0 && now >= last && now - last < 1000)
+    return;
+  richPresencePreferenceCache().store(
+      static_cast<int>(richPresencePreferenceState()),
+      std::memory_order_release);
+  richPresencePreferenceCacheTime().store(now, std::memory_order_release);
+}
+
+inline RichPresencePreferenceState cachedRichPresencePreference() noexcept {
+  const int value = richPresencePreferenceCache().load(std::memory_order_acquire);
+  if (value < 0)
+    return RichPresencePreferenceState::Missing;
+  return static_cast<RichPresencePreferenceState>(value);
+}
+
 inline bool richPresencePreferenceEnabled() noexcept {
-  return richPresencePreferenceState() == RichPresencePreferenceState::On;
+  refreshRichPresencePreferenceCache();
+  return cachedRichPresencePreference() == RichPresencePreferenceState::On;
 }
 
 inline bool richPresenceActive() noexcept {
-  return richPresenceEnabled().load(std::memory_order_acquire) &&
-         richPresencePreferenceEnabled();
+  // The shared persisted preference is authoritative; a process-local flag
+  // must never veto an external re-enable.
+  return richPresencePreferenceEnabled();
 }
 
 inline void setRichPresencePreference(bool enabled) {
   Kotonoha::writeTextFileAtomically(richPresencePreferencePath(true).string(),
                                     enabled ? "on\n" : "off\n");
   richPresencePreferenceGeneration().fetch_add(1, std::memory_order_release);
+  refreshRichPresencePreferenceCache(true);
 }
 
 inline std::string sanitizePresenceText(std::string_view text) {
@@ -197,6 +244,20 @@ public:
   void setDetails(std::string details);
   void setState(State state) noexcept;
 
+  // Install a preference probe executed on the worker's heartbeat turn.
+  // EnginePresence uses it so the render thread never stats/reads files.
+  void setPreferenceSampler(std::function<bool()> sampler) {
+    std::lock_guard<std::mutex> lock(samplerMutex_);
+    sampler_ = std::move(sampler);
+    preferenceSampled_.store(false, std::memory_order_release);
+  }
+  bool hasPreferenceSample() const noexcept {
+    return preferenceSampled_.load(std::memory_order_acquire);
+  }
+  bool preferenceAllowed() const noexcept {
+    return preferenceAllowed_.load(std::memory_order_acquire);
+  }
+
 private:
   void run() noexcept;
   std::unique_ptr<PresenceTransport> transport_;
@@ -209,6 +270,10 @@ private:
   State state_ = State::Gameplay;
   bool stopping_ = false;
   std::thread worker_;
+  std::mutex samplerMutex_;
+  std::function<bool()> sampler_;
+  std::atomic<bool> preferenceSampled_{false};
+  std::atomic<bool> preferenceAllowed_{false};
 };
 
 // Engine-owned wrapper: games only supply identity/details, the library owns
@@ -265,6 +330,23 @@ public:
       session_ = std::make_unique<RichPresence>(
           std::move(transport), std::time(nullptr), RichPresence::Timing{},
           gameName);
+      // The fallback discord-presence.txt probe runs on RichPresence's
+      // worker, so update() below stays lock-free and disk-free.
+      session_->setPreferenceSampler([fallbackSettingsPath] {
+        // Runs on the RichPresence worker: refresh both the global sample
+        // (for UI readers) and the fallback-file decision used by Engine.
+        refreshRichPresencePreferenceCache(true);
+        const auto shared = cachedRichPresencePreference();
+        if (shared == RichPresencePreferenceState::On)
+          return true;
+        if (shared == RichPresencePreferenceState::Missing &&
+            !fallbackSettingsPath.empty())
+          return readRichPresencePreferenceFile(
+                     fallbackSettingsPath.parent_path() /
+                     "discord-presence.txt") ==
+                 RichPresencePreferenceState::On;
+        return false;
+      });
       applicationId_ = std::move(appId);
       gameName_ = gameName;
       largeImage_ = descriptor.largeImage;
@@ -283,8 +365,6 @@ public:
   }
 
 private:
-  using Clock = std::chrono::steady_clock;
-
   void resetSession() {
     session_.reset();
     applicationId_.clear();
@@ -296,28 +376,17 @@ private:
 
   bool isPreferenceAllowed(
       const std::filesystem::path &fallbackSettingsPath) noexcept {
-    const auto generation =
-        richPresencePreferenceGeneration().load(std::memory_order_acquire);
-    const auto now = Clock::now();
-    if (hasPreferenceSample_ && generation == lastGeneration_ &&
-        now - lastPreferenceCheck_ < std::chrono::seconds(1))
-      return preferenceAllowed_;
-
-    const auto shared = richPresencePreferenceState();
-    bool allowed = false;
-    if (shared == RichPresencePreferenceState::On) {
-      allowed = true;
-    } else if (shared == RichPresencePreferenceState::Missing &&
-               !fallbackSettingsPath.empty()) {
-      const auto local = readRichPresencePreferenceFile(
-          fallbackSettingsPath.parent_path() / "discord-presence.txt");
-      allowed = local == RichPresencePreferenceState::On;
-    }
-    hasPreferenceSample_ = true;
-    lastGeneration_ = generation;
-    lastPreferenceCheck_ = now;
-    preferenceAllowed_ = allowed;
-    return allowed;
+    if (session_ && session_->hasPreferenceSample())
+      return session_->preferenceAllowed();
+    const auto shared = cachedRichPresencePreference();
+    if (shared == RichPresencePreferenceState::On)
+      return true;
+    // Nothing on disk is read here. When the shared preference is absent we
+    // optimistically allow a session so its worker can sample the fallback
+    // file; the worker disconnects it on the next heartbeat if it says "off".
+    return shared == RichPresencePreferenceState::Missing &&
+           !fallbackSettingsPath.empty() &&
+           richPresenceEnabled().load(std::memory_order_acquire);
   }
 
   std::unique_ptr<RichPresence> session_;
@@ -327,10 +396,6 @@ private:
   std::string sentDetails_;
   RichPresence::State sentState_ = RichPresence::State::Gameplay;
   bool hasSentState_ = false;
-  bool hasPreferenceSample_ = false;
-  bool preferenceAllowed_ = false;
-  std::uint64_t lastGeneration_ = 0;
-  Clock::time_point lastPreferenceCheck_{};
 };
 
 } // namespace Kotonoha::Integrations

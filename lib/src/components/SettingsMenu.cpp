@@ -169,7 +169,7 @@ void SettingsMenu::applyTextSpeedDraft() {
 
 void SettingsMenu::persistAudio() {
   try {
-    engine.saveSettings();
+    engine.scheduleSettingsSave();
   } catch (const std::exception &failure) {
     error = failure.what();
     SDL_LogError(LogConfig, "Settings save: %s", error.c_str());
@@ -285,7 +285,6 @@ void SettingsMenu::activate(int index, int direction) {
     using Kotonoha::Integrations::setRichPresencePreference;
     const bool next = !richPresenceActive();
     setRichPresenceEnabled(next);
-    setRichPresencePreference(next);
   }
 #endif
   else if (index == 8) {

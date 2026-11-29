@@ -31,6 +31,9 @@ struct RasterRequest {
   // height). Used to convert libass image positions into scene coordinates.
   float scaleX = 1.0f;
   float scaleY = 1.0f;
+  // When true and libass reports changed == 0, skips copying unchanged glyph
+  // bitmaps since FrameSink already retains valid cached glyph textures.
+  bool skipUnchangedBitmaps = false;
 };
 
 struct RasterResult {

@@ -26,10 +26,15 @@
 #include <algorithm>
 #include <cctype>
 #include <charconv>
+#include <chrono>
 #include <cmath>
+#include <condition_variable>
 #include <filesystem>
 #include <iterator>
+#include <map>
+#include <mutex>
 #include <stdexcept>
+#include <thread>
 #include <vector>
 
 #ifdef __EMSCRIPTEN__
@@ -51,6 +56,225 @@ bool browserMediaPlaybackBlocked() {
   return false;
 #endif
 }
+
+// SDL_ConvertEventToRenderCoordinates() reads the renderer's *current*
+// logical presentation. Input dispatch needs both the Screen (stretch) and the
+// Novel (letterbox) mappings in the same event, which previously meant calling
+// configureRenderSpace() twice per event and mutating renderer state 60-144
+// times a second. Reproduce SDL's mapping mathematically instead, leaving the
+// renderer in whatever space the frame loop established.
+void mapLogicalPoint(float &x, float &y, float &scaleX, float &scaleY,
+                     int outputW, int outputH, int logicalW, int logicalH,
+                     bool letterbox) noexcept {
+  if (outputW <= 0 || outputH <= 0 || logicalW <= 0 || logicalH <= 0)
+    return;
+  if (letterbox) {
+    const float scale = std::min(static_cast<float>(outputW) / logicalW,
+                                 static_cast<float>(outputH) / logicalH);
+    if (scale <= 0.0f)
+      return;
+    const float offsetX = (outputW - logicalW * scale) * 0.5f;
+    const float offsetY = (outputH - logicalH * scale) * 0.5f;
+    x = (x - offsetX) / scale;
+    y = (y - offsetY) / scale;
+    scaleX = 1.0f / scale;
+    scaleY = 1.0f / scale;
+  } else {
+    scaleX = static_cast<float>(logicalW) / outputW;
+    scaleY = static_cast<float>(logicalH) / outputH;
+    x *= scaleX;
+    y *= scaleY;
+  }
+}
+
+bool convertEventCoordinates(const SDL_Event *source, int outputW, int outputH,
+                             int logicalW, int logicalH, bool letterbox,
+                             SDL_Event &target) noexcept {
+  target = *source;
+  if (outputW <= 0 || outputH <= 0 || logicalW <= 0 || logicalH <= 0)
+    return true;
+  switch (source->type) {
+  case SDL_EVENT_MOUSE_MOTION: {
+    float sx = 1.0f, sy = 1.0f;
+    mapLogicalPoint(target.motion.x, target.motion.y, sx, sy, outputW, outputH,
+                    logicalW, logicalH, letterbox);
+    target.motion.xrel *= sx;
+    target.motion.yrel *= sy;
+    break;
+  }
+  case SDL_EVENT_MOUSE_BUTTON_DOWN:
+  case SDL_EVENT_MOUSE_BUTTON_UP: {
+    float sx = 1.0f, sy = 1.0f;
+    mapLogicalPoint(target.button.x, target.button.y, sx, sy, outputW, outputH,
+                    logicalW, logicalH, letterbox);
+    break;
+  }
+  case SDL_EVENT_MOUSE_WHEEL: {
+    float sx = 1.0f, sy = 1.0f;
+    mapLogicalPoint(target.wheel.x, target.wheel.y, sx, sy, outputW, outputH,
+                    logicalW, logicalH, letterbox);
+    break;
+  }
+  case SDL_EVENT_FINGER_DOWN:
+  case SDL_EVENT_FINGER_UP:
+  case SDL_EVENT_FINGER_MOTION: {
+    float x = source->tfinger.x * outputW;
+    float y = source->tfinger.y * outputH;
+    float sx = 1.0f, sy = 1.0f;
+    mapLogicalPoint(x, y, sx, sy, outputW, outputH, logicalW, logicalH,
+                    letterbox);
+    target.tfinger.x = x / logicalW;
+    target.tfinger.y = y / logicalH;
+    break;
+  }
+  default:
+    break;
+  }
+  return true;
+}
+
+// Settings persistence performs a durable atomic write (FlushFileBuffers /
+// fsync). Coalesce bursts - e.g. dragging a volume slider or toggling
+// fullscreen with Alt+Enter - into one write on a serialized worker. WASM has
+// no pthreads, so it keeps the original synchronous behavior.
+class SettingsSaveQueue final {
+public:
+  using Clock = std::chrono::steady_clock;
+
+  ~SettingsSaveQueue() {
+    flush();
+#if !defined(__EMSCRIPTEN__)
+    {
+      std::lock_guard<std::mutex> lock(mutex_);
+      stopping_ = true;
+    }
+    cv_.notify_all();
+    if (worker_.joinable())
+      worker_.join();
+#endif
+  }
+
+  void schedule(const std::string &path, const EngineSettings &value) {
+    if (path.empty())
+      return;
+#if defined(__EMSCRIPTEN__)
+    pending_[path] = value;
+    deadline_ = Clock::now() + std::chrono::milliseconds(350);
+#else
+    {
+      std::lock_guard<std::mutex> lock(mutex_);
+      if (!worker_.joinable())
+        worker_ = std::thread(&SettingsSaveQueue::run, this);
+      pending_[path] = value; // Last value wins; no FIFO backlog.
+      deadline_ = Clock::now() + std::chrono::milliseconds(500);
+    }
+    cv_.notify_one();
+#endif
+  }
+
+  void pump() {
+#if defined(__EMSCRIPTEN__)
+    if (pending_.empty() || Clock::now() < deadline_)
+      return;
+    flush();
+#endif
+  }
+
+  void flush() {
+#if defined(__EMSCRIPTEN__)
+    auto batch = std::move(pending_);
+    pending_.clear();
+    for (const auto &[path, value] : batch) {
+      try {
+        value.save(path);
+      } catch (const std::exception &error) {
+        SDL_LogWarn(LogConfig, "Deferred settings save failed: %s",
+                    error.what());
+      } catch (...) {
+        SDL_LogWarn(LogConfig, "Deferred settings save failed");
+      }
+    }
+#else
+    std::unique_lock<std::mutex> lock(mutex_);
+    if (pending_.empty() && !writing_)
+      return;
+    deadline_ = Clock::now();
+    cv_.notify_one();
+    idle_.wait(lock, [this] { return pending_.empty() && !writing_; });
+#endif
+  }
+
+private:
+#if defined(__EMSCRIPTEN__)
+  std::map<std::string, EngineSettings> pending_;
+  Clock::time_point deadline_{};
+#else
+  void run() {
+    for (;;) {
+      std::string path;
+      EngineSettings value;
+      {
+        std::unique_lock<std::mutex> lock(mutex_);
+        cv_.wait(lock, [this] {
+          return stopping_ || (!pending_.empty() && Clock::now() >= deadline_);
+        });
+        if (stopping_ && pending_.empty())
+          return;
+        if (pending_.empty())
+          continue;
+        auto it = pending_.begin();
+        path = it->first;
+        value = std::move(it->second);
+        pending_.erase(it);
+        writing_ = true;
+      }
+      try {
+        value.save(path);
+      } catch (const std::exception &error) {
+        SDL_LogWarn(LogConfig, "Deferred settings save failed: %s",
+                    error.what());
+      } catch (...) {
+        SDL_LogWarn(LogConfig, "Deferred settings save failed");
+      }
+      {
+        std::lock_guard<std::mutex> lock(mutex_);
+        writing_ = false;
+      }
+      idle_.notify_all();
+    }
+  }
+
+  std::mutex mutex_;
+  std::condition_variable cv_, idle_;
+  std::map<std::string, EngineSettings> pending_;
+  std::thread worker_;
+  Clock::time_point deadline_{};
+  bool stopping_ = false;
+  bool writing_ = false;
+#endif
+};
+
+SettingsSaveQueue &settingsSaveQueue() {
+  static SettingsSaveQueue queue;
+  return queue;
+}
+
+#if !defined(__EMSCRIPTEN__)
+void installNativePrefetchFor(Runtime &runtime,
+                              const std::shared_ptr<AssetProvider> &assets) {
+  if (!assets)
+    return;
+  auto seeds = assets->assetIds();
+  if (seeds.size() > 64)
+    seeds.resize(64);
+  std::weak_ptr<AssetProvider> weakAssets = assets;
+  runtime.installNativePrefetch(
+      seeds, [weakAssets](const Prefetch::NodeId &id) {
+        if (auto provider = weakAssets.lock())
+          provider->prefetchSurface(id);
+      });
+}
+#endif
 
 std::string sanitizeDisplayTitle(std::string_view input) {
   std::string out;
@@ -382,6 +606,9 @@ Engine::Engine(Runtime &run, EngineOptions options)
       assets(options.assets ? std::move(options.assets)
                             : std::make_shared<FileSystemAssetProvider>()),
       settings(options.settings), settingsPath(options.settingsPath) {
+#if !defined(__EMSCRIPTEN__)
+  installNativePrefetchFor(runtime, assets);
+#endif
   if (!options.subtitleStylePath.empty())
     subtitleStyle = AssStyle::load(options.subtitleStylePath);
   if (settingsPath.empty() && options.persistSettings)
@@ -594,6 +821,13 @@ void Engine::applyWindowIcon() {
   if (!window)
     return;
   const WindowIcon requested = runtime.windowIcon();
+  // Refreshing the window title must not re-read and re-decode the same icon
+  // every time. Only a changed source (or an explicit override) re-installs it.
+  const std::string iconKey =
+      explicitWindowIconPath.string() + '\n' + requested.assetId + '\n' +
+      requested.path.string();
+  if (!appliedIconKey.empty() && appliedIconKey == iconKey)
+    return;
   SurfacePtr icon;
   // A launcher or --window-icon wins over every game/engine default.
   if (!explicitWindowIconPath.empty()) {
@@ -640,6 +874,7 @@ void Engine::applyWindowIcon() {
     return;
   }
   // SDL3 copies the surface into the window, so the local handle can die.
+  appliedIconKey = iconKey;
   if (!SDL_SetWindowIcon(window.get(), icon.get()))
     SDL_LogWarn(LogCore, "SDL_SetWindowIcon failed: %s", SDL_GetError());
   else
@@ -673,6 +908,8 @@ Engine::~Engine() {
     assets->clearCache();
   if (!settingsPath.empty()) {
     try {
+      // Any deferred write still in flight must land before shutdown.
+      settingsSaveQueue().flush();
       saveSettings();
     } catch (const std::exception &error) {
       SDL_LogError(LogConfig, "Cannot save settings: %s", error.what());
@@ -823,7 +1060,7 @@ void Engine::applySettings(const EngineSettings &value, bool persist) {
     settings.upscaling.backend = UpscaleBackend::None;
 #endif
     if (persist)
-      saveSettings();
+      settingsSaveQueue().schedule(settingsPath, settings);
   } catch (const std::exception &error) {
     const std::string failure = error.what();
     settings = previous;
@@ -857,6 +1094,10 @@ void Engine::saveSettings() const {
     settings.save(settingsPath);
 }
 
+void Engine::scheduleSettingsSave() const {
+  settingsSaveQueue().schedule(settingsPath, settings);
+}
+
 void Engine::openSettings() {
   synchronizeTimeline();
   settingsMenu->open();
@@ -864,7 +1105,7 @@ void Engine::openSettings() {
 }
 
 bool Engine::isStoryPaused() const {
-  return agentPaused || browserMediaPlaybackBlocked() ||
+  return agentPaused || browserPlaybackBlockedCache_ ||
          runtime.hasPausingScene() ||
          (settingsMenu && settingsMenu->isOpen())
 #if !defined(KOTONOHA_DISTRIBUTION_BUILD)
@@ -1040,6 +1281,9 @@ void Engine::SetAssetProvider(std::shared_ptr<AssetProvider> provider) {
   if (!settings.assetOverlayPath.empty())
     provider->setOverlay(settings.assetOverlayPath);
   assets = std::move(provider);
+#if !defined(__EMSCRIPTEN__)
+  installNativePrefetchFor(runtime, assets);
+#endif
   SDL_LogInfo(LogCore, "Asset provider: %s", assets->name().c_str());
 }
 
@@ -1055,7 +1299,7 @@ std::filesystem::path Engine::ensureAssetOverlay() {
   std::filesystem::create_directories(root);
   assets->setOverlay(root);
   settings.assetOverlayPath = root.string();
-  saveSettings();
+  settingsSaveQueue().schedule(settingsPath, settings);
   SDL_LogInfo(LogCore, "Created engine asset overlay: %s",
               root.string().c_str());
   return assets->overlayDirectory();
@@ -1176,7 +1420,8 @@ SDL_AppResult Engine::dispatchEvent(EventPtr event) {
 #if !defined(KOTONOHA_DISTRIBUTION_BUILD)
   runtime.devInputProcessed(*event);
 #endif
-  synchronizeTimeline();
+  // Iterate() already synchronizes the timeline once per frame. Doing it here
+  // as well made every mouse-motion event seek/decode media synchronously.
 #if !defined(KOTONOHA_DISTRIBUTION_BUILD)
   const bool debugConsumed = debug->handleEvent(*event);
   if (debugConsumed) {
@@ -1190,10 +1435,15 @@ SDL_AppResult Engine::dispatchEvent(EventPtr event) {
     return SDL_APP_CONTINUE;
   }
 #endif
-  configureRenderSpace(RenderSpace::Screen);
-  SDL_Event screenEvent = *event;
-  if (!SDL_ConvertEventToRenderCoordinates(renderer.get(), &screenEvent))
+  int outputW = 0, outputH = 0;
+  if (!SDL_GetRenderOutputSize(renderer.get(), &outputW, &outputH))
     throw std::runtime_error(SDL_GetError());
+  const auto screenSizePoint = screenSize();
+  const int screenW = std::max(1, static_cast<int>(screenSizePoint.x));
+  const int screenH = std::max(1, static_cast<int>(screenSizePoint.y));
+  SDL_Event screenEvent{};
+  convertEventCoordinates(event, outputW, outputH, screenW, screenH, false,
+                          screenEvent);
   bool consumed =
       !settingsMenu->isOpen() && runtime.onScreenEvent(screenEvent);
   if (event->type == SDL_EVENT_MOUSE_BUTTON_DOWN ||
@@ -1207,7 +1457,6 @@ SDL_AppResult Engine::dispatchEvent(EventPtr event) {
     }
   }
   const bool touchTap = inputActions.tap();
-  configureRenderSpace(RenderSpace::Novel);
   if (event->type == SDL_EVENT_KEY_DOWN && !event->key.repeat &&
       (event->key.key == SDLK_F11 ||
        (event->key.key == SDLK_RETURN && (event->key.mod & SDL_KMOD_ALT)))) {
@@ -1223,9 +1472,10 @@ SDL_AppResult Engine::dispatchEvent(EventPtr event) {
     settings.width = event->window.data1;
     settings.height = event->window.data2;
   }
-  SDL_Event logical = *event;
-  if (!SDL_ConvertEventToRenderCoordinates(renderer.get(), &logical))
-    throw std::runtime_error(SDL_GetError());
+  const SDL_Point view = runtime.viewport();
+  SDL_Event logical{};
+  convertEventCoordinates(event, outputW, outputH, view.x, view.y, true,
+                          logical);
   // A game can letterbox/compress only its authored Novel frame without
   // changing the native Screen controls or the engine-wide SettingsMenu.
   // Invert that transform for story/title input so hotspots still align with
@@ -1233,7 +1483,6 @@ SDL_AppResult Engine::dispatchEvent(EventPtr event) {
   if (!consumed && !settingsMenu->isOpen()) {
     const float novelHeightScale = runtime.narrativePresentationHeightScale();
     if (novelHeightScale > 0.0f && novelHeightScale < 1.0f) {
-      const SDL_Point view = runtime.viewport();
       const float yInset = view.y * (1.0f - novelHeightScale) * 0.5f;
       if (logical.type == SDL_EVENT_MOUSE_MOTION)
         logical.motion.y = (logical.motion.y - yInset) / novelHeightScale;
@@ -1242,7 +1491,6 @@ SDL_AppResult Engine::dispatchEvent(EventPtr event) {
         logical.button.y = (logical.button.y - yInset) / novelHeightScale;
     }
   }
-  const SDL_Point view = runtime.viewport();
   const auto frame = UI::designFrame(view);
   SDL_Event framed = UI::toFrame(logical, frame);
 
@@ -1355,6 +1603,10 @@ void Engine::refreshGameTitle(bool forceWindowUpdate) {
 SDL_AppResult Engine::Iterate() {
   const char *stage = "frame setup";
   try {
+    // One browser round-trip per frame serves both the pause decision and
+    // isStoryPaused(); previously it was paid twice, plus once per event.
+    browserPlaybackBlockedCache_ = browserMediaPlaybackBlocked();
+    settingsSaveQueue().pump();
     refreshGameTitle();
 #if KOTONOHA_HAS_DISCORD_RPC
     try {
@@ -1414,7 +1666,7 @@ SDL_AppResult Engine::Iterate() {
     // A browser media-control pause must also stop game logic, not just the
     // timeline clock. Continue rendering so native browser controls remain
     // usable; resume automatically as soon as browser playback resumes.
-    if (browserMediaPlaybackBlocked()) {
+    if (browserPlaybackBlockedCache_) {
 #if !defined(KOTONOHA_DISTRIBUTION_BUILD)
       stage = "runtime idle";
       runtime.devIdle();

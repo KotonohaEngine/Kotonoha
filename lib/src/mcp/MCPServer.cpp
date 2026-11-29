@@ -478,13 +478,14 @@ struct MCPServer::State {
       if (!surface)
         throw std::runtime_error(std::string("Cannot read frame: ") +
                                  SDL_GetError());
-      if (!Kotonoha::SaveImage(surface.get(), path.c_str(),
-                               Kotonoha::ImageFormat::Png))
-        throw std::runtime_error(std::string("Cannot save frame: ") + path);
+      const int width = surface->w;
+      const int height = surface->h;
+      Kotonoha::SaveImageAsync(std::move(surface), path,
+                               Kotonoha::ImageFormat::Png);
       auto result = object();
       put(result.get(), "path", path);
-      put(result.get(), "width", static_cast<int>(surface->w));
-      put(result.get(), "height", static_cast<int>(surface->h));
+      put(result.get(), "width", width);
+      put(result.get(), "height", height);
       return result;
     }
     if (engine.GetSettingsMenu().isOpen() && name != "set_paused" &&

@@ -237,6 +237,15 @@ struct Application {
 
       gameOptions = options;
       gameOptions.launcher = false;
+      // The unified hub hides the global translation picker; a stale saved
+      // path must not prevent every game from starting.
+      auto validTranslation = [](const std::string &path) {
+        return !path.empty() &&
+               Kotonoha::FileResolver::findAsset(path).has_value();
+      };
+      // Validation runs after save isolation below, so references that live
+      // inside the selected game's profile resolve correctly.
+      gameOptions.settings.translationPath.clear();
       if (!entry.params.assetOverlayPath.empty()) {
         gameOptions.assetOverlayPath = entry.params.assetOverlayPath;
         gameOptions.assetOverlaySpecified = true;
@@ -277,6 +286,40 @@ struct Application {
       if (_wputenv_s(L"KOTONOHA_USER_DATA_DIR", nativeRoot.c_str()) != 0)
         throw std::runtime_error("Unable to set the game save environment");
 #endif
+
+      // Save isolation may have selected a per-game settings file. The engine
+      // reloads that file before opening translations; a stale path there must
+      // be cleared or the unified hub can never recover from it.
+      if (!gameOptions.settingsPath.empty()) {
+        std::error_code settingsEc;
+        if (std::filesystem::is_regular_file(gameOptions.settingsPath,
+                                             settingsEc)) {
+          try {
+            auto stored =
+                Kotonoha::EngineSettings::load(gameOptions.settingsPath);
+            if (!stored.translationPath.empty() &&
+                !validTranslation(stored.translationPath)) {
+              SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
+                          "Clearing missing translation from settings: %s",
+                          stored.translationPath.c_str());
+              stored.translationPath.clear();
+              stored.save(gameOptions.settingsPath);
+            }
+          } catch (const std::exception &error) {
+            SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
+                        "Could not sanitize settings translation: %s",
+                        error.what());
+          }
+        }
+      }
+
+      if (!gameOptions.translationPath.empty() &&
+          !validTranslation(gameOptions.translationPath)) {
+        SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
+                    "Ignoring missing translation file: %s",
+                    gameOptions.translationPath.c_str());
+        gameOptions.translationPath.clear();
+      }
 
       phase = "game assets and runtime construction";
       auto mounted = registry.instantiate(entry, gameOptions);
@@ -565,6 +608,9 @@ SDL_AppResult KotonohaPortCallbacks::init(void **appstate, int argc,
   KOTONOHA_SET_APP_METADATA("Kotonoha",
                             "me.hirameki.kotonoha");
   try {
+    // Let SDL throttle the main callback on idle native hubs instead of
+    // sleeping inside SDL_AppIterate (P3-1).
+    SDL_SetHint(SDL_HINT_MAIN_CALLBACK_RATE, "60");
     auto app = std::make_unique<Application>();
     app->options.persistSettings = true;
 
@@ -776,7 +822,6 @@ SDL_AppResult KotonohaPortCallbacks::iterate(void *state) {
           throw std::runtime_error("Unable to start the detached game host");
         return SDL_APP_CONTINUE;
       }
-      SDL_Delay(8);
       return SDL_APP_CONTINUE;
     }
 #endif
@@ -842,7 +887,6 @@ SDL_AppResult KotonohaPortCallbacks::iterate(void *state) {
         }
         return SDL_APP_CONTINUE;
       }
-      SDL_Delay(16);
       return SDL_APP_CONTINUE;
     }
 #endif
@@ -858,6 +902,48 @@ SDL_AppResult KotonohaPortCallbacks::iterate(void *state) {
         app.customSaveRoot = app.launcher->customSaveRoot();
 #if !defined(__ANDROID__) && !defined(__EMSCRIPTEN__) &&                       \
     !(defined(__APPLE__) && defined(TARGET_OS_IPHONE) && TARGET_OS_IPHONE)
+        // Optional attached mode: the user can force the game to run in this
+        // process instead of spawning KotonohaGameHost. The launcher closes
+        // while the game is running, exactly like the mobile/WASM path.
+        if (app.options.settings.forceAttachedLaunch) {
+          // Closing the hub in attached mode drops its detached-session map.
+          // Refuse while any detached host is alive so no game can be launched
+          // twice against the same save profile later in this session.
+          if (app.launcher->hasRunningGames()) {
+            app.launcher->reportLaunchFailure(
+                "Close all running games before starting '" + choice.title +
+                "' in attached mode");
+            app.launcher->resetLaunchState();
+            return SDL_APP_CONTINUE;
+          }
+          // Close the launcher first: its ImGui context must not be current
+          // while the engine creates its own DebugOverlay, and no game window
+          // exists yet for SDL_QuitSubSystem to destroy.
+          app.launcher->close();
+          app.launcher.reset();
+          bool started = false;
+          std::string failure;
+          try {
+            started = app.startInProcess(choice);
+          } catch (const std::exception &error) {
+            failure = error.what();
+          }
+          if (!started) {
+            // A failed handoff must not exit the hub: clean up any partial
+            // game state and reopen the launcher so the user can retry.
+            app.stopGame();
+            app.openHub();
+            if (app.launcher) {
+              app.launcher->reportLaunchFailure(
+                  failure.empty()
+                      ? "Unable to start '" + choice.title + "' (" +
+                            choice.engine.slug + ") in-process"
+                      : failure);
+            }
+            return SDL_APP_CONTINUE;
+          }
+          return SDL_APP_CONTINUE;
+        }
         // Desktop builds spawn KotonohaGameHost in a separate process and keep
         // the launcher open so multiple games can be monitored, logged, and
         // closed independently.
@@ -876,10 +962,9 @@ SDL_AppResult KotonohaPortCallbacks::iterate(void *state) {
         app.launcher->resetLaunchState();
         return SDL_APP_CONTINUE;
 #else
-        const bool started = app.startInProcess(choice);
         app.launcher->close();
         app.launcher.reset();
-        if (!started)
+        if (!app.startInProcess(choice))
           throw std::runtime_error("Unable to start the game in-process");
         return SDL_APP_CONTINUE;
 #endif

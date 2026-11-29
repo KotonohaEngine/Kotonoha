@@ -119,6 +119,13 @@ public:
   // once per frame, so ports with custom init/update loops still publish a
   // stable node and install the authored/preload graph before play starts.
   void installPrefetch();
+#if !defined(__EMSCRIPTEN__)
+  // Binds the bounded native worker and registers the first asset IDs as a
+  // one-shot manifest seed. Games may call prefetchAsset() for precise hints.
+  void installNativePrefetch(const std::vector<std::string> &assetIds,
+                             Prefetch::NativeBackend::Warmer warmer);
+  void prefetchAsset(const std::string &id);
+#endif
   void publishCurrentPredictiveNode();
   // Native script menus may poll pointer-down and pointer-up on different
   // frames.

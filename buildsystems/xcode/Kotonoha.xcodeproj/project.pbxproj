@@ -1163,6 +1163,7 @@
 		CE8E832E30B618EA00322FE6 /* SubtitleWorker.cpp in Sources */ = {isa = PBXBuildFile; fileRef = E8A000000000000000000043 /* SubtitleWorker.cpp */; };
 		CE8E832F30B618EA00322FE6 /* WasmBackend.cpp in Sources */ = {isa = PBXBuildFile; fileRef = E8A000000000000000000041 /* WasmBackend.cpp */; };
 		CE8E833030B618EA00322FE6 /* Scheduler.cpp in Sources */ = {isa = PBXBuildFile; fileRef = E8A000000000000000000040 /* Scheduler.cpp */; };
+		E8A000000000000000000055 /* NativeBackend.cpp in Sources */ = {isa = PBXBuildFile; fileRef = E8A000000000000000000044 /* NativeBackend.cpp */; };
 		CE8E833130B618EA00322FE6 /* CzImage.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 196840683DC0B0DF058B04D6 /* CzImage.cpp */; };
 		CE8E833230B618EA00322FE6 /* LucaSystemAssets.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 36AB3541375B3CA51CECE3A9 /* LucaSystemAssets.cpp */; };
 		CECBF67530B340B1007CF3B9 /* NsbSnapshot.cpp in Sources */ = {isa = PBXBuildFile; fileRef = CECBF67430B340B1007CF3B9 /* NsbSnapshot.cpp */; };
@@ -1427,6 +1428,7 @@
 		E8A000000000000000000030 /* CzImage.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 196840683DC0B0DF058B04D6 /* CzImage.cpp */; };
 		E8A000000000000000000031 /* LucaSystemAssets.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 36AB3541375B3CA51CECE3A9 /* LucaSystemAssets.cpp */; };
 		E8A000000000000000000050 /* Scheduler.cpp in Sources */ = {isa = PBXBuildFile; fileRef = E8A000000000000000000040 /* Scheduler.cpp */; };
+		CE8E833430B618EA00322FE6 /* NativeBackend.cpp in Sources */ = {isa = PBXBuildFile; fileRef = E8A000000000000000000044 /* NativeBackend.cpp */; };
 		E8A000000000000000000051 /* WasmBackend.cpp in Sources */ = {isa = PBXBuildFile; fileRef = E8A000000000000000000041 /* WasmBackend.cpp */; };
 		E8A000000000000000000053 /* SubtitleWorker.cpp in Sources */ = {isa = PBXBuildFile; fileRef = E8A000000000000000000043 /* SubtitleWorker.cpp */; };
 		E8A000000000000000000070 /* SubtitleFontRegistry.cpp in Sources */ = {isa = PBXBuildFile; fileRef = E8A000000000000000000060 /* SubtitleFontRegistry.cpp */; };
@@ -2718,6 +2720,7 @@
 		E8A000000000000000000024 /* KotonohaIOSLauncherHost.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; name = KotonohaIOSLauncherHost.mm; path = ../../launcher/app/ios/KotonohaIOSLauncherHost.mm; sourceTree = SOURCE_ROOT; };
 		E8A000000000000000000026 /* KotonohaLauncher-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = "KotonohaLauncher-Bridging-Header.h"; path = "../../launcher/app/ios/KotonohaLauncher-Bridging-Header.h"; sourceTree = SOURCE_ROOT; };
 		E8A000000000000000000040 /* Scheduler.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = Scheduler.cpp; path = ../../lib/src/prefetch/Scheduler.cpp; sourceTree = SOURCE_ROOT; };
+		E8A000000000000000000044 /* NativeBackend.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = NativeBackend.cpp; path = ../../lib/src/prefetch/NativeBackend.cpp; sourceTree = SOURCE_ROOT; };
 		E8A000000000000000000041 /* WasmBackend.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = WasmBackend.cpp; path = ../../lib/src/prefetch/WasmBackend.cpp; sourceTree = SOURCE_ROOT; };
 		E8A000000000000000000043 /* SubtitleWorker.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = SubtitleWorker.cpp; path = ../../lib/src/workers/SubtitleWorker.cpp; sourceTree = SOURCE_ROOT; };
 		E8A000000000000000000060 /* SubtitleFontRegistry.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = SubtitleFontRegistry.cpp; path = ../../lib/src/workers/SubtitleFontRegistry.cpp; sourceTree = SOURCE_ROOT; };
@@ -4111,6 +4114,7 @@
 			isa = PBXGroup;
 			children = (
 				E8A000000000000000000040 /* Scheduler.cpp */,
+				E8A000000000000000000044 /* NativeBackend.cpp */,
 				E8A000000000000000000041 /* WasmBackend.cpp */,
 			);
 			name = prefetch;
@@ -8320,6 +8324,7 @@
 				E8A000000000000000000053 /* SubtitleWorker.cpp in Sources */,
 				E8A000000000000000000051 /* WasmBackend.cpp in Sources */,
 				E8A000000000000000000050 /* Scheduler.cpp in Sources */,
+				E8A000000000000000000055 /* NativeBackend.cpp in Sources */,
 				A1A100000000000000000011 /* AtomicFile.cpp in Sources */,
 				A1A100000000000000000013 /* SurfaceTexture.cpp in Sources */,
 				A1A100000000000000000015 /* WebAssetFetch.cpp in Sources */,
@@ -8740,6 +8745,7 @@
 				CE8E832E30B618EA00322FE6 /* SubtitleWorker.cpp in Sources */,
 				CE8E832F30B618EA00322FE6 /* WasmBackend.cpp in Sources */,
 				CE8E833030B618EA00322FE6 /* Scheduler.cpp in Sources */,
+				CE8E833430B618EA00322FE6 /* NativeBackend.cpp in Sources */,
 				A1A100000000000000000012 /* AtomicFile.cpp in Sources */,
 				A1A100000000000000000014 /* SurfaceTexture.cpp in Sources */,
 				A1A100000000000000000016 /* WebAssetFetch.cpp in Sources */,

@@ -27,10 +27,10 @@ struct Plan {
 
 constexpr std::size_t kDefaultMaxNodes = 8;
 constexpr std::size_t kDefaultRecencyCapacity = 16;
-constexpr std::uint64_t kDefaultRangeBytes = 4096;
+constexpr std::uint64_t kDefaultRangeBytes = 256u * 1024u;
 // FetchAssetProvider::prefetchRange() rejects ranges above 1 MiB.
 constexpr std::uint64_t kMaxRangeBytes = 1u << 20;
 // Mirrors the in-flight cap inside FetchAssetProvider::pump() (one origin).
-constexpr std::size_t kMaxConcurrentPerOrigin = 4;
+constexpr std::size_t kMaxConcurrentPerOrigin = 12;
 
 } // namespace Kotonoha::Prefetch

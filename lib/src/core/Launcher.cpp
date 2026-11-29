@@ -6,6 +6,9 @@
 #include <Kotonoha/core/Log.hpp>
 #include <Kotonoha/core/SDL.hpp>
 #include <Kotonoha/media/AudioMixer.hpp>
+#if KOTONOHA_HAS_DISCORD_RPC
+#include <Kotonoha/integrations/RichPresence.hpp>
+#endif
 
 #include <imgui.h>
 #include <imgui_impl_sdl3.h>
@@ -77,6 +80,7 @@ const char *requiredRenderer(UpscaleBackend backend,
 Launcher::Launcher(std::string name, std::string path, EngineSettings values)
     : title(std::move(name)), settingsPath(std::move(path)), draft(values),
       defaults(std::move(values)) {
+
 #if KOTONOHA_ENABLE_UPSCALER
   shaderPicker = std::make_unique<ImGuiTheme::ShaderFilePicker>();
 #endif
@@ -186,7 +190,11 @@ void Launcher::open() {
               SDL_GetRendererName(renderer.get()));
 }
 
-void Launcher::close() {
+void Launcher::close() { closeResources(true); }
+
+void Launcher::closeForInProcessLaunch() { closeResources(false); }
+
+void Launcher::closeResources(bool quitSubsystems) {
   if (context) {
     ImGui::SetCurrentContext(context);
     ImGui_ImplSDLRenderer3_Shutdown();
@@ -197,12 +205,16 @@ void Launcher::close() {
   renderer.reset();
   window.reset();
   gamepadManager.clear();
+  // After a handoff the engine still owns windows/renderers in these
+  // subsystems, so forget our references without quitting them.
   if (gamepadInitialized) {
-    SDL_QuitSubSystem(SDL_INIT_GAMEPAD);
+    if (quitSubsystems)
+      SDL_QuitSubSystem(SDL_INIT_GAMEPAD);
     gamepadInitialized = false;
   }
   if (videoInitialized) {
-    SDL_QuitSubSystem(SDL_INIT_VIDEO);
+    if (quitSubsystems)
+      SDL_QuitSubSystem(SDL_INIT_VIDEO);
     videoInitialized = false;
   }
 }
@@ -244,6 +256,7 @@ void Launcher::checkOverlay(bool force) {
 }
 
 void Launcher::selectOverlayFolder(const std::string &path) {
+  const bool changed = draft.assetOverlayPath != path;
   draft.assetOverlayPath = path;
   std::error_code ec;
   if (std::filesystem::is_directory(path, ec)) {
@@ -253,7 +266,7 @@ void Launcher::selectOverlayFolder(const std::string &path) {
     draft.assetOverlays[name] = path;
     draft.assetOverlayName = name;
   }
-  checkOverlay(true);
+  checkOverlay(changed);
 }
 
 bool Launcher::validate(std::string &error) {
@@ -531,9 +544,12 @@ void Launcher::draw() {
       // a (name -> absolute path) pair; the display always shows the absolute
       // path. The persisted absolute is tried first, otherwise the name is
       // resolved through the standard overlay folder search.
+      // Re-validating an unchanged overlay path forces AssetOverlay to walk
+      // the whole directory tree with canonical() on every idle frame. Only
+      // rescan when the text was actually committed.
       if (ImGui::InputText("Overlay folder", &draft.assetOverlayPath,
                            ImGuiInputTextFlags_EnterReturnsTrue) ||
-          !ImGui::IsItemActive())
+          ImGui::IsItemDeactivatedAfterEdit())
         selectOverlayFolder(draft.assetOverlayPath);
       if (ImGui::Button("Browse overlay..."))
         browseFolder(draft.assetOverlayPath, [this](const std::string &path) {
@@ -563,7 +579,7 @@ void Launcher::draw() {
       drawUpscaling();
       ImGui::EndTabItem();
     }
-    if (ImGui::BeginTabItem("Translation")) {
+    if (showTranslationTab && ImGui::BeginTabItem("Translation")) {
       drawTranslation();
       ImGui::EndTabItem();
     }
@@ -840,7 +856,21 @@ void Launcher::drawAdvanced() {
       "Load .ass files from \"forced_subtitles\" folder for each node");
 #if KOTONOHA_HAS_DISCORD_RPC
   ImGuiTheme::sectionHeader("Integrations");
-  ImGui::Checkbox("Discord Rich Presence", &draft.discordRichPresence);
+  draft.discordRichPresence =
+      Kotonoha::Integrations::richPresencePreferenceState() !=
+      Kotonoha::Integrations::RichPresencePreferenceState::Off;
+  if (ImGui::Checkbox("Discord Rich Presence", &draft.discordRichPresence))
+    Kotonoha::Integrations::setRichPresenceEnabled(
+        draft.discordRichPresence);
+#endif
+#if !defined(__ANDROID__) && !defined(__EMSCRIPTEN__) &&                       \
+    !(defined(__APPLE__) && defined(TARGET_OS_IPHONE) && TARGET_OS_IPHONE)
+  ImGuiTheme::sectionHeader("Launch");
+  ImGui::Checkbox("Force attached launch", &draft.forceAttachedLaunch);
+  ImGui::TextWrapped(
+      "Runs the game in the launcher process instead of a detached game host. "
+      "The launcher closes while the game runs; mobile and WebAssembly builds "
+      "always use attached launch.");
 #endif
   ImGui::Separator();
   int priority = static_cast<int>(draft.logPriority) - SDL_LOG_PRIORITY_TRACE;
@@ -848,38 +878,6 @@ void Launcher::drawAdvanced() {
     draft.logPriority =
         static_cast<SDL_LogPriority>(priority + SDL_LOG_PRIORITY_TRACE);
 }
-
-namespace {
-struct FontOption {
-  std::string filename;
-  std::string label;
-  bool isCJK = false;
-};
-
-std::vector<FontOption> getAvailableFonts() {
-  std::vector<FontOption> options;
-  try {
-    for (const auto &[name, bytes] : FileResolver::getFontMap()) {
-      bool cjk = (name.find("JP") != std::string::npos ||
-                  name.find("Japanese") != std::string::npos ||
-                  name.find("CJK") != std::string::npos ||
-                  name.find("Gothic") != std::string::npos ||
-                  name.find("Mincho") != std::string::npos ||
-                  name.find("NotoSans") != std::string::npos);
-      std::string label = name + (cjk ? " [CJK / JP]" : " [Latin]");
-      options.push_back({name, label, cjk});
-    }
-  } catch (...) {
-  }
-  std::sort(options.begin(), options.end(),
-            [](const FontOption &a, const FontOption &b) {
-              if (a.isCJK != b.isCJK)
-                return a.isCJK > b.isCJK;
-              return a.filename < b.filename;
-            });
-  return options;
-}
-} // namespace
 
 void Launcher::drawTranslation() {
   ImGui::TextUnformatted("Translation dictionary (JSON)");
@@ -910,9 +908,16 @@ void Launcher::drawTranslation() {
     draft.translationPath.clear();
   }
 
-  std::error_code ec;
+  if (!translationCheckedOnce || translationChecked != draft.translationPath) {
+    translationCheckedOnce = true;
+    translationChecked = draft.translationPath;
+    std::error_code ec;
+    translationExists = !draft.translationPath.empty() &&
+                        std::filesystem::exists(draft.translationPath, ec) &&
+                        !ec;
+  }
   if (!draft.translationPath.empty()) {
-    if (std::filesystem::exists(draft.translationPath, ec)) {
+    if (translationExists) {
       ImGui::PushStyleColor(ImGuiCol_Text, ImGuiTheme::success());
       ImGui::TextUnformatted("Translation file found");
       ImGui::PopStyleColor();
@@ -933,6 +938,41 @@ void Launcher::drawTranslation() {
                       "(applies to UI, ImGui and Debug UI).");
 }
 
+namespace {
+struct FontOption {
+  std::string filename;
+  std::string label;
+  bool isCJK = false;
+};
+
+const std::vector<FontOption> &getAvailableFonts() {
+  static std::vector<FontOption> options;
+  static std::once_flag flag;
+  std::call_once(flag, []() {
+    try {
+      for (const auto &name : FileResolver::getFontNames()) {
+        bool cjk = (name.find("JP") != std::string::npos ||
+                    name.find("Japanese") != std::string::npos ||
+                    name.find("CJK") != std::string::npos ||
+                    name.find("Gothic") != std::string::npos ||
+                    name.find("Mincho") != std::string::npos ||
+                    name.find("NotoSans") != std::string::npos);
+        std::string label = name + (cjk ? " [CJK / JP]" : " [Latin]");
+        options.push_back({name, label, cjk});
+      }
+    } catch (...) {
+    }
+    std::sort(options.begin(), options.end(),
+              [](const FontOption &a, const FontOption &b) {
+                if (a.isCJK != b.isCJK)
+                  return a.isCJK > b.isCJK;
+                return a.filename < b.filename;
+              });
+  });
+  return options;
+}
+} // namespace
+
 void Launcher::drawFontSelector(std::string &fontPath) {
   const ImGuiStyle &style = ImGui::GetStyle();
   constexpr const char *Browse = "Browse...";
@@ -944,7 +984,7 @@ void Launcher::drawFontSelector(std::string &fontPath) {
   ImGui::SetNextItemWidth(-buttonWidth - style.ItemSpacing.x);
   ImGui::InputText("##fontPath", &fontPath);
 
-  auto fonts = getAvailableFonts();
+  const auto &fonts = getAvailableFonts();
 
   std::string currentLabel =
       fontPath.empty() ? std::string(defaultFontName()) : fontPath;
@@ -978,13 +1018,20 @@ void Launcher::drawFontSelector(std::string &fontPath) {
     ImGuiTheme::apply(contentScale);
   }
 
-  if (!fontPath.empty()) {
-    std::filesystem::path resolvedFont;
+  if (!fontCheckedOnce || fontChecked != fontPath) {
+    fontCheckedOnce = true;
+    fontChecked = fontPath;
+    fontResolved.clear();
+    fontExists = false;
     try {
-      resolvedFont = FileResolver::font(fontPath);
+      fontResolved = FileResolver::font(fontPath);
     } catch (const std::exception &) {
     }
-    if (!resolvedFont.empty() && std::filesystem::exists(resolvedFont)) {
+    fontExists =
+        !fontResolved.empty() && std::filesystem::exists(fontResolved);
+  }
+  if (!fontPath.empty()) {
+    if (fontExists) {
       ImGui::PushStyleColor(ImGuiCol_Text, ImGuiTheme::success());
       ImGui::TextUnformatted("UI font file found");
       ImGui::PopStyleColor();

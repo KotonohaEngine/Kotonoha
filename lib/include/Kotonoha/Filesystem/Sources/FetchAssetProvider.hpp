@@ -6,11 +6,13 @@
 #include <cstddef>
 #include <cstdint>
 #include <deque>
+#include <list>
 #include <map>
 #include <memory>
 #include <set>
 #include <string>
 #include <string_view>
+#include <utility>
 
 #ifndef KOTONOHA_WASM_FETCH_CACHE_MIB
 #define KOTONOHA_WASM_FETCH_CACHE_MIB 64
@@ -28,17 +30,20 @@ class FetchAssetProvider final
       public IMount,
       public std::enable_shared_from_this<FetchAssetProvider> {
   struct Slot;
+  using LruEntry = std::pair<std::string, std::uint64_t>;
   struct Job {
     std::string key;
     std::uint64_t start = 0;
     std::uint64_t length = 0;
     bool full = false;
+    bool urgent = false;
   };
   std::string base_;
   std::map<std::string, FileInfo> nodes_;
   std::map<std::string, std::shared_ptr<Slot>> files_;
   std::deque<Job> queued_;
   std::set<std::string> requested_;
+  mutable std::list<LruEntry> lruOrder_;
   std::size_t active_ = 0, cached_ = 0;
   std::uint64_t accessClock_ = 0; // LRU access age for cached byte ranges
   std::size_t completed_ = 0, failures_ = 0, requestedCount_ = 0;
@@ -47,6 +52,8 @@ class FetchAssetProvider final
 
   FetchAssetProvider(std::string base, std::size_t budget);
   void enqueue(Job job);
+  void touchLru(const std::string &key, Slot &slot,
+                std::uint64_t offset) const;
   void pump();
   void complete(const Job &job, unsigned status, const char *body,
                 std::uint64_t bytes, const std::string &responseHeaders);
@@ -70,7 +77,7 @@ public:
   void begin(std::size_t preloadLimit = 4u << 20);
   // Explicit asynchronous Range prefetch; up to 1 MiB per request.
   void prefetchRange(std::string_view id, std::uint64_t offset,
-                     std::uint64_t length);
+                     std::uint64_t length, bool urgent = false);
   bool ready(std::string_view id) const;
   bool started() const noexcept { return started_; }
   std::size_t pending() const noexcept { return queued_.size() + active_; }

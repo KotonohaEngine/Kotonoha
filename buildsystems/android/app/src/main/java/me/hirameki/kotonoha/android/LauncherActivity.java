@@ -868,6 +868,13 @@ public final class LauncherActivity extends AppCompatActivity {
         View factorLayout = sheet.findViewById(R.id.layout_global_factor);
         View presetLayout = sheet.findViewById(R.id.layout_global_preset);
         TextInputEditText saveRootInput = sheet.findViewById(R.id.input_save_root);
+        MaterialSwitch discordSwitch = sheet.findViewById(R.id.switch_discord_presence);
+        boolean rpcAvailable = LauncherBridge.ensureLoaded() && BuildConfig.HAS_DISCORD_RPC;
+        discordSwitch.setEnabled(rpcAvailable);
+        discordSwitch.setChecked(!rpcAvailable || LauncherBridge.nativeGetDiscordPresence());
+        discordSwitch.setOnCheckedChangeListener((button, checked) -> {
+            if (rpcAvailable) LauncherBridge.nativeSetDiscordPresence(checked);
+        });
         TextView detectStatus = sheet.findViewById(R.id.text_detect_status);
         detectStatusText = detectStatus;
         dialog.setOnDismissListener(d -> detectStatusText = null);

@@ -370,6 +370,7 @@ void pauseSources(Engine &engine, TestRuntime &runtime) {
   require(!runtime.hasPausingScene(),
           "Debug pause reaches native runtimes without a modal scene");
   checkPaused();
+  std::cerr << "DBG controls open" << std::endl;
   menu.open();
   debug.setVisible(false);
   checkPaused();
@@ -1277,6 +1278,35 @@ void subtitleSources(Engine &engine) {
           "Closing the video restores default source and clears its fonts");
   scene.setPosition(3.5);
   require(draw() > 0, "Default cue renders again after the video closes");
+
+  // Streaming embedded-subtitle probe must inspect only container headers
+  // rather than downloading an entire multi-megabyte stream when no subtitle
+  // stream exists.
+  struct CountingAssetStream final : Kotonoha::AssetStream {
+    std::size_t bytesRead = 0;
+    std::uint64_t cursor = 0;
+    std::uint64_t size() const override { return kCountingStreamSize; }
+    std::uint64_t tell() const override { return cursor; }
+    std::size_t read(Uint8 *dst, std::size_t count) override {
+      if (cursor >= kCountingStreamSize)
+        return 0;
+      const auto n = static_cast<std::size_t>(
+          std::min<std::uint64_t>(count, kCountingStreamSize - cursor));
+      std::memset(dst, 0, n);
+      cursor += n;
+      bytesRead += n;
+      return n;
+    }
+    bool seek(std::uint64_t offset) override {
+      if (offset > kCountingStreamSize)
+        return false;
+      cursor = offset;
+      return true;
+    }
+  } streamProbe;
+  const auto streamSub = Kotonoha::workers::extractEmbeddedSubtitles(streamProbe);
+  require(!streamSub.found && streamProbe.bytesRead < (2u << 20),
+          "Streaming subtitle probe must not read entire 16 MiB media stream");
 }
 
 void controls(Engine &engine, TestRuntime &runtime) {
@@ -1298,6 +1328,7 @@ void controls(Engine &engine, TestRuntime &runtime) {
           "High DPI rendering preserves font metrics used by layout");
   SDL_SetRenderScale(&engine.GetRenderer(), 1, 1);
   engine.GetUI().setPixelDensity(previousDensity);
+  std::cerr << "DBG controls menu" << std::endl;
   SettingsMenu menu(engine);
   const auto press = [&](SDL_Keycode key) {
     SDL_Event event{};
@@ -1336,6 +1367,7 @@ void controls(Engine &engine, TestRuntime &runtime) {
           "Non-MPV settings expose scale while preserving the hidden shader "
           "selection");
   engine.applySettings(settings, false);
+  std::cerr << "DBG controls debug" << std::endl;
   engine.GetDebug().renderMenu(engine.GetRenderer());
   const float padding = ImGui::GetStyle().FramePadding.x;
   engine.GetDebug().renderMenu(engine.GetRenderer());
@@ -1598,15 +1630,25 @@ int main() {
                 loaded.text(7, "GLOBAL UI") == "X" &&
                 loaded.getSections().at("nodo").count("Unseen UI"),
             "Export separates global interface strings from scene routes");
+    std::cerr << "DBG before subtitles(engine);" << std::endl;
     subtitles(engine);
+    std::cerr << "DBG before subtitleRasterization(engine);" << std::endl;
     subtitleRasterization(engine);
+    std::cerr << "DBG before subtitleWorker(engine);" << std::endl;
     subtitleWorker(engine);
+    std::cerr << "DBG before subtitleSources(engine);" << std::endl;
     subtitleSources(engine);
+    std::cerr << "DBG before controls(engine, runtime);" << std::endl;
     controls(engine, runtime);
+    std::cerr << "DBG before pauseSources(engine, runtime);" << std::endl;
     pauseSources(engine, runtime);
+    std::cerr << "DBG before forcedSubtitles(engine, runtime);" << std::endl;
     forcedSubtitles(engine, runtime);
+    std::cerr << "DBG before forcedSubtitleLocales(engine, runtime);" << std::endl;
     forcedSubtitleLocales(engine, runtime);
+    std::cerr << "DBG before fades(engine);" << std::endl;
     fades(engine);
+    std::cerr << "DBG before splashUpscaling(engine);" << std::endl;
     splashUpscaling(engine);
     // Regression: VisualTransition::compose/copy disables logical presentation
     // while snapshotting owned Novel targets. renderNarrativeOverlay (BackLog,

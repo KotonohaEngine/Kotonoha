@@ -42,15 +42,33 @@ EMSCRIPTEN_KEEPALIVE void KotonohaMountSaveStorage() {
 }
 
 EMSCRIPTEN_KEEPALIVE void KotonohaSyncSaveStorage() {
+  // Coalesce rapid consecutive save/settings flushes onto a single serialized
+  // IDBFS sync chain so overlapping FS.syncfs(false) calls never collide or
+  // block the main thread.
   EM_ASM({
-    Module["KotonohaSaveSyncPromise"] = new Promise(function(resolve) {
-      FS.syncfs(
-          false, function(error) {
-            if (error)
-              console.error("[Kotonoha] Cannot persist saves:", error);
-            resolve(error || null);
-          });
-    });
+    if (Module["KotonohaSaveSyncInFlight"]) {
+      Module["KotonohaSaveSyncPending"] = true;
+      return;
+    }
+    const runSync = function() {
+      Module["KotonohaSaveSyncInFlight"] = true;
+      Module["KotonohaSaveSyncPending"] = false;
+      return new Promise(function(resolve) {
+        FS.syncfs(
+            false, function(error) {
+              if (error)
+                console.error("[Kotonoha] Cannot persist saves:", error);
+              Module["KotonohaSaveSyncInFlight"] = false;
+              if (Module["KotonohaSaveSyncPending"]) {
+                runSync().then(resolve);
+                return;
+              }
+              resolve(error || null);
+            });
+      });
+    };
+    const tail = Module["KotonohaSaveSyncPromise"] || Promise.resolve(null);
+    Module["KotonohaSaveSyncPromise"] = tail.then(runSync, runSync);
   });
 }
 

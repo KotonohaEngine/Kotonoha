@@ -40,8 +40,8 @@ IOStreamPtr memoryStream(const std::vector<Uint8> &bytes) {
 // clang-format treats JavaScript operators inside EM_ASYNC_JS as C++ tokens.
 // clang-format off
 EM_ASYNC_JS(int, browserDecodeImage, (const Uint8 *data, int size), {
-  if (typeof KotonohaDecodeImage !== "function") return 0;
-  return await KotonohaDecodeImage(HEAPU8.slice(data, data + size));
+  if (typeof KotonohaDecodeImage != "function") return 0;
+  return await KotonohaDecodeImage(HEAPU8.subarray(data, data + size));
 });
 // clang-format on
 
@@ -79,7 +79,7 @@ SurfacePtr browserPicture(const std::vector<Uint8> &bytes) {
 
 // clang-format off
 EM_ASYNC_JS(int, browserDecodeAudio, (const Uint8 *data, int size), {
-  if (typeof KotonohaDecodeAudio !== "function") return 0;
+  if (typeof KotonohaDecodeAudio != "function") return 0;
   return await KotonohaDecodeAudio(HEAPU8.slice(data, data + size));
 });
 // clang-format on
@@ -335,6 +335,36 @@ SurfacePtr AssetProvider::loadSurface(const std::string &id) const {
   }
   return loadSurfaceAsset(id);
 }
+
+#ifndef __EMSCRIPTEN__
+void AssetProvider::prefetchSurface(const std::string &id) {
+  if (id.empty())
+    return;
+  auto surface = loadSurface(id); // CPU decode runs on the prefetch worker.
+  if (!surface)
+    return;
+  std::lock_guard<std::mutex> lock(prefetchMutex_);
+  prefetchedSurfaces_[id] = std::move(surface);
+}
+#endif
+
+bool AssetProvider::takePrefetchedSurface(const std::string &id,
+                                          SurfacePtr &out) {
+#if defined(__EMSCRIPTEN__)
+  (void)id;
+  (void)out;
+  return false;
+#else
+  std::lock_guard<std::mutex> lock(prefetchMutex_);
+  const auto found = prefetchedSurfaces_.find(id);
+  if (found == prefetchedSurfaces_.end() || !found->second)
+    return false;
+  out = std::move(found->second);
+  prefetchedSurfaces_.erase(found);
+  return true;
+#endif
+}
+
 SurfacePtr AssetProvider::loadFrame(const std::string &id,
                                     double seconds) const {
   if (!overlayPath(id).empty()) {
@@ -395,9 +425,16 @@ void AssetProvider::noteAudio(const std::string &id,
     recentAudio_.pop_back();
   // Voice lines are cheap to retain for waveform editing. Large music tracks
   // remain discoverable but are reloaded on selection instead of duplicated.
-  if (clip.data.size() <= 128u * 1024u * 1024u)
+#ifdef __EMSCRIPTEN__
+  constexpr std::size_t kMaxRetainedClipBytes = 8u * 1024u * 1024u;
+  constexpr std::size_t kMaxRetainedClips = 8;
+#else
+  constexpr std::size_t kMaxRetainedClipBytes = 128u * 1024u * 1024u;
+  constexpr std::size_t kMaxRetainedClips = 64;
+#endif
+  if (clip.data.size() <= kMaxRetainedClipBytes)
     originalAudio_[id] = clip;
-  if (originalAudio_.size() > 64)
+  if (originalAudio_.size() > kMaxRetainedClips)
     for (auto i = recentAudio_.rbegin(); i != recentAudio_.rend(); ++i)
       if (*i != id && originalAudio_.erase(*i))
         break;
@@ -529,6 +566,9 @@ SDL_Texture &AssetProvider::texture(RendererRef renderer,
   }
   if (auto found = textures.find(id); found != textures.end())
     return *found->second;
+  SurfacePtr staged;
+  if (takePrefetchedSurface(id, staged) && staged)
+    return stageTexture(renderer, id, std::move(staged));
   return stageTexture(renderer, id, loadSurface(id));
 }
 
@@ -623,6 +663,10 @@ std::size_t AssetProvider::cachedTextures() const { return textures.size(); }
 void AssetProvider::clearCache() {
   textures.clear();
   textureRenderer = nullptr;
+#if !defined(__EMSCRIPTEN__)
+  std::lock_guard<std::mutex> lock(prefetchMutex_);
+  prefetchedSurfaces_.clear();
+#endif
 }
 
 namespace {

@@ -214,6 +214,8 @@ const indexedDB = {
 };
 let online = true;
 let networkFetches = 0;
+let activeNetworkFetches = 0;
+let maxConcurrentFetches = 0;
 let guide = null;
 let malformed = false;
 let withhold = null;
@@ -239,7 +241,14 @@ async function fetchNetwork(url, options = {}) {
     const sourceBytes = files.get(relative);
     if (!sourceBytes) return new Response("", {status: 404});
     networkFetches++;
-    if (withhold) await withhold;
+    activeNetworkFetches++;
+    if (activeNetworkFetches > maxConcurrentFetches)
+        maxConcurrentFetches = activeNetworkFetches;
+    try {
+        if (withhold) await withhold;
+    } finally {
+        activeNetworkFetches--;
+    }
     const range = /^bytes=(\d+)-(\d+)$/.exec(options.headers?.Range || "");
     if (!range) {
         return new Response(sourceBytes, {status: 200,
@@ -444,6 +453,32 @@ const manager = browserWindow.KotonohaAssetCache;
     await assert.rejects(manager.preloadIfPresent(),
         /Mandatory preload exceeds cache limit/,
         "boot must fail if the required assets cannot fit in cache");
+
+    // Verify concurrent mandatory preload dispatch across uncached chunks.
+    browserWindow.KotonohaCacheMaxBytes = 1024;
+    const parallelScope = "https://example.invalid/Parallel/game-assets/";
+    manager.configure(parallelScope, manifest);
+    const parallelDump = await manager.buildPreload();
+    guide = JSON.stringify({
+        ...parallelDump,
+        entries: [
+            {path: "opening.bin", ranges: [[0, 17]]},
+            {path: "later.bin", ranges: [[0, 16]]},
+            {path: "future.bin", ranges: [[0, 18]]},
+            {path: "own.bin", ranges: [[0, 16]]}
+        ],
+        nodes: {}
+    });
+    maxConcurrentFetches = 0;
+    let releaseParallel;
+    withhold = new Promise(resolve => { releaseParallel = resolve; });
+    const parallelBoot = manager.preloadIfPresent();
+    await new Promise(resolve => setTimeout(resolve, 10));
+    assert(maxConcurrentFetches >= 4,
+        "mandatory boot preload must dispatch missing chunks concurrently");
+    releaseParallel();
+    assert.equal(await parallelBoot, true);
+    withhold = null;
 
     console.log("Kotonoha persistent IndexedDB/preload/LRU runtime tests passed.");
 })().catch(error => {

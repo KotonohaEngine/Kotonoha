@@ -119,6 +119,7 @@ public:
   static std::filesystem::path
   font(const std::string &file = "NotoSansJP-Regular.ttf");
   static std::vector<uint8_t> loadFontMemory(const std::string &file = {});
+  static const std::vector<std::string> &getFontNames();
   static const std::unordered_map<std::string, std::vector<uint8_t>> &
   getFontMap();
   static const std::vector<uint8_t> *getFontBytes(const std::string &name);

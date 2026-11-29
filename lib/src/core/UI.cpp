@@ -138,6 +138,7 @@ float UI::textSized(RendererRef renderer, const std::string &original, float x,
   // renderers therefore compose text on the GPU; other backends remain native.
   if (textRenderer != &renderer) {
     cache.clear(); // Drop SDL textures while the previous renderer still lives.
+    cacheOrder.clear();
     rasterFonts.clear();
     textEngine.reset();
     textRenderer = &renderer;
@@ -150,8 +151,13 @@ float UI::textSized(RendererRef renderer, const std::string &original, float x,
 
   auto found = cache.find(key);
   if (found == cache.end()) {
-    if (cache.size() >= 512)
-      cache.clear();
+    // Evict just the oldest shaped line instead of wiping every TTF_Text in
+    // the atlas (which produced a large frame-time spike at the 512 limit).
+    if (cache.size() >= 512 && !cacheOrder.empty()) {
+      const std::string oldest = std::move(cacheOrder.front());
+      cacheOrder.pop_front();
+      cache.erase(oldest);
+    }
     CachedText entry;
     if (textEngine) {
       // Dedicated fonts per size avoid invalidating every atlas glyph on
@@ -161,6 +167,7 @@ float UI::textSized(RendererRef renderer, const std::string &original, float x,
       if (sized == rasterFonts.end()) {
         if (rasterFonts.size() >= 64) {
           cache.clear(); // Text objects must die before their fonts.
+          cacheOrder.clear();
           rasterFonts.clear();
           sized = rasterFonts.end();
         }
@@ -216,6 +223,7 @@ float UI::textSized(RendererRef renderer, const std::string &original, float x,
       entry.height = static_cast<float>(surface->h) / raster;
     }
     found = cache.emplace(key, std::move(entry)).first;
+    cacheOrder.push_back(key);
   }
 
   auto &entry = found->second;

@@ -365,7 +365,8 @@ private final class MacLauncherStore: ObservableObject {
     }
     @Published var discordPresence: Bool {
         didSet {
-            UserDefaults.standard.set(discordPresence, forKey: Self.discordPresenceKey)
+            // Shared preference file (via the native bridge) is authoritative;
+            // do not keep a second mirror in UserDefaults.
             KotonohaLauncherSetDiscordPresence(discordPresence ? 1 : 0)
         }
     }
@@ -404,9 +405,7 @@ private final class MacLauncherStore: ObservableObject {
         self.upscalerBackend = defaults.string(forKey: Self.upscalerBackendKey) ?? "none"
         self.upscalerPreset = defaults.string(forKey: Self.upscalerPresetKey) ?? "0"
         self.upscalerFactor = defaults.string(forKey: Self.upscalerFactorKey) ?? "2.0"
-        let initialDiscordPresence = KotonohaLauncherGetDiscordPresence() != 0
-        self.discordPresence = initialDiscordPresence
-        defaults.set(initialDiscordPresence, forKey: Self.discordPresenceKey)
+        self.discordPresence = KotonohaLauncherGetDiscordPresence() != 0
         let initialMetalHud = KotonohaLauncherGetMetalHud() != 0
         self.metalHud = initialMetalHud
         defaults.set(initialMetalHud, forKey: Self.metalHudKey)
