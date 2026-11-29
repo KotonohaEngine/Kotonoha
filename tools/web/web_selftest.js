@@ -299,8 +299,8 @@ async function main() {
     await page.locator('#add-browser-folder').click();
     await (await chooserPromise).setFiles(path.join(output, 'forced_subtitles'));
     await page.waitForFunction(() =>
-      document.getElementById('browser-folder-status').textContent
-        .includes('arquivo(s) montado(s)'));
+      /file\(s\) mounted|arquivo\(s\) montado\(s\)/.test(
+        document.getElementById('browser-folder-status').textContent));
     await page.locator('#local-assets-folder').setInputFiles(
       path.join(output, 'game-assets'));
     await ready();
@@ -458,17 +458,17 @@ async function main() {
       pwa.registeredScope === pwa.expectedScope,
       'WebAssembly test target must install as a scoped per-game PWA');
 
-    const indexed = await page.evaluate(async () => {
+    const indexed = await page.evaluate(async name => {
       const listed = Module.ccall('KotonohaWebSelfTestRemoteListContains',
         'number', ['string', 'string'],
         ['data/pack', 'data/pack/script.dat']);
       const late = await Module.ccall('KotonohaWebSelfTestRemoteSize',
-        'number', ['string'], ['late-unindexed.txt'], { async: true });
+        'number', ['string'], [name], { async: true });
       return {
         selected: window.KotonohaRemoteManifestIndexed === true,
         listed, late
       };
-    });
+    }, lateName);
     console.log('REQUIRED_MANIFEST', JSON.stringify(indexed));
     assert(fs.statSync(manifestPath).size > 256 * 1024,
       'manifest fixture must be large enough to reproduce ccall stack overflow');
@@ -504,8 +504,9 @@ async function main() {
       'downloaded preload.json must contain previously fetched archive ranges');
 
     // Install the dumped guide server-side. The extra uncached file proves
-    // the startup run dependency stays held until HTTP Range + IndexedDB
-    // have completed, while the GPK chunks must be reused from IndexedDB.
+    // boot does not wait for guide ranges: the engine starts on demand reads
+    // and the range is filled after the first frame. Cached GPK chunks must
+    // be reused from IndexedDB without a second network fetch.
     const required = structuredClone(preloadSnapshot.dump);
     required.entries.push({path: lateName,
       ranges: [[0, Buffer.byteLength(lateBody)]]});
@@ -520,14 +521,15 @@ async function main() {
       await page.reload({waitUntil: 'domcontentloaded'});
       await page.locator('#use-server-assets').click();
       await ready();
-      const preloadReady = await page.evaluate(async expectedLength => ({
-        completed: window.KotonohaInitialPreloadReady === true,
-        loaded: new TextDecoder().decode(await
-          window.KotonohaAssetCache.readRange('late-unindexed.txt',
-            0, expectedLength))
-      }), Buffer.byteLength(lateBody));
-      assert(preloadReady.completed && preloadReady.loaded === lateBody,
-        'required preload must be committed to IndexedDB before engine boot');
+      const bootReady = await page.evaluate(() =>
+        window.KotonohaInitialPreloadReady === false);
+      assert(bootReady, 'optional preload ranges must not block engine boot');
+      await page.waitForFunction(async expected => {
+        const bytes = await window.KotonohaAssetCache.readRange(
+          expected.name, 0, expected.length);
+        return !!bytes && new TextDecoder().decode(bytes) === expected.body;
+      }, {name: lateName, length: Buffer.byteLength(lateBody), body: lateBody},
+         {timeout: 120000});
       assert(gpkReloadRequests === 0,
         'reload must reuse persisted GPK ranges without a second network fetch');
     } finally {
@@ -535,7 +537,7 @@ async function main() {
       fs.rmSync(preloadPath, {force: true});
     }
 
-    const prepared = await page.evaluate(() => {
+    const prepared = await page.evaluate(async () => {
       let staged = false;
       try {
         Module.FS_readFile('/game-assets/selftest.webm');
@@ -543,8 +545,11 @@ async function main() {
       } catch (error) { /* Fetch data does not live in MEMFS. */ }
       return {
         write: Module.ccall('KotonohaWebSelfTestWriteSave', 'number', [], []),
-        remoteSize: Module.ccall('KotonohaWebSelfTestRemoteSize',
-                                 'number', ['string'], ['selftest.webm']),
+        // A cold remote read suspends through Asyncify, so the ccall must be
+        // awaited instead of assuming the bytes are already in the JS cache.
+        remoteSize: await Module.ccall('KotonohaWebSelfTestRemoteSize',
+                                 'number', ['string'], ['selftest.webm'],
+                                 { async: true }),
         staged
       };
     });

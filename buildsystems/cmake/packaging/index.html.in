@@ -741,7 +741,7 @@
                     return;
                 // A native scrub must be reverted even when it lands within
                 // the engine's 0.3 s clock-sync tolerance.
-                if (Math.abs(video.currentTime - desiredVideoTime) > 0.02) {
+                if (Math.abs(video.currentTime - desiredVideoTime) > 0.001) {
                     try { video.currentTime = desiredVideoTime; }
                     catch (error) {}
                 }
@@ -1142,7 +1142,7 @@
                 element.addEventListener("seeking", function() {
                     if (state.syncingTime || !Number.isFinite(state.desiredTime))
                         return;
-                    if (Math.abs(element.currentTime - state.desiredTime) > 0.02) {
+                    if (Math.abs(element.currentTime - state.desiredTime) > 0.001) {
                         try { element.currentTime = state.desiredTime; }
                         catch (error) {}
                     }

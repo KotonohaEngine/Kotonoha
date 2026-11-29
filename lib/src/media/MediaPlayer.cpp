@@ -1203,11 +1203,13 @@ void MediaPlayer::open(std::unique_ptr<Filesystem::FileHandle> source,
           std::min<std::uint64_t>(length, 64u * 1024u)));
       const auto got = source->read(probe.data(), probe.size());
       probe.resize(got);
-      source->seek(0);
+      source->seek(0, Filesystem::SeekOrigin::Begin);
       if (auto detected = State::mimeForMediaBytes(probe, audioOnly);
           !detected.empty())
         mime = detected;
     }
+    // A bounded Blob is required for browser playback; larger handles go
+    // through the FFmpeg WASM fallback below, which streams the FileHandle.
     if (!mime.empty() && State::canPlayWebMedia(mime) && length >= 0 &&
         length <= (64ll << 20)) {
       next->webVirtualBlob = std::make_unique<Filesystem::BrowserBlobAdapter>(

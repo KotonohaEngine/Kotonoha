@@ -59,9 +59,27 @@ public:
     if (choosing_) {
       // Headless QA hook: auto-select the highlighted option after a short
       // delay. Normal gameplay still requires a real key event.
-      if (std::getenv("KOTONOHA_NPS_AUTOSELECT") &&
-          SDL_GetTicksNS() >= choiceUntilNs_)
+      const char *forced = std::getenv("KOTONOHA_NPS_CHOICE");
+      if ((forced || std::getenv("KOTONOHA_NPS_AUTOSELECT")) &&
+          SDL_GetTicksNS() >= choiceUntilNs_) {
+        if (forced && !choices_.empty()) {
+          const std::string value(forced);
+          std::size_t target = 0;
+          if (value == "cycle") {
+            target = choiceCounter_ % choices_.size();
+            ++choiceCounter_;
+          } else {
+            try {
+              target = static_cast<std::size_t>(std::stoul(value)) %
+                       choices_.size();
+            } catch (...) {
+              target = 0;
+            }
+          }
+          selected_ = target;
+        }
         selectChoice();
+      }
       return;
     }
     if (SDL_GetTicksNS() >= waitUntilNs_)
@@ -192,6 +210,13 @@ private:
         choiceUntilNs_ = SDL_GetTicksNS() + 300000000ull;
         SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "NPS choices=%zu",
                     choices_.size());
+        for (std::size_t i = 0; i < choices_.size(); ++i) {
+          const auto text = choices_[i].attributes.find("text");
+          SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "NPS option[%zu]=%s", i,
+                      text == choices_[i].attributes.end()
+                          ? ""
+                          : text->second.c_str());
+        }
         return;
       case NitroPak::NpsRuntime::StepKind::Text:
         dialogue_ = step.text;
@@ -240,6 +265,7 @@ private:
   NitroPak::NpsRuntime script_;
   std::vector<NitroPak::NpsCommand> choices_;
   std::size_t selected_ = 0;
+  std::size_t choiceCounter_ = 0;
   bool choosing_ = false;
   std::uint64_t waitUntilNs_ = 0;
   std::uint64_t choiceUntilNs_ = 0;
