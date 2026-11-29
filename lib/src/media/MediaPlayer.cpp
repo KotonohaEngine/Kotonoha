@@ -132,6 +132,7 @@ struct MediaPlayer::State {
   int webVideoSession = 0;
   std::uint64_t webVideoSize = 0;
   std::uint64_t webVideoFed = 0;
+  double webSyncPosition = -1.0;
   std::string webVideoId, webVideoMime;
 
   static std::string mimeForMediaPath(const std::string &path, bool audioOnly) {
@@ -215,14 +216,14 @@ struct MediaPlayer::State {
     const std::string originalMime = mimeForMediaPath(id, false);
     if (!audioOnly && !originalMime.empty() &&
         !canPlayWebMedia(originalMime) && canPlayWebMedia("video/webm") &&
-        assets.contains(sidecar))
-      if (configureWebVideo(assets, sidecar, false))
-        return true;
+        assets.contains(sidecar) && configureWebVideo(assets, sidecar, false))
+      return true;
     const auto overlay = assets.overlayPath(id);
-    auto source = overlay.empty()
-        ? assets.openStream(id)
-        : std::make_unique<HandleAssetStream>(
-              std::make_unique<Filesystem::SDLFileSource>(overlay));
+    std::unique_ptr<AssetStream> source =
+        overlay.empty() ? assets.openStream(id)
+                        : std::make_unique<HandleAssetStream>(
+                              std::make_unique<Filesystem::SDLFileSource>(
+                                  overlay));
     if (!source) {
       const auto path = assets.localPath(id);
       if (!path.empty() && std::filesystem::is_regular_file(path))
@@ -276,8 +277,9 @@ struct MediaPlayer::State {
       return false;
     if (webVideoStarted)
       return true;
+    const bool singleBlob = !assetStream && bytes.size() <= INT_MAX;
     const int session =
-        !assetStream && bytes.size() <= INT_MAX
+        singleBlob
             ? EM_ASM_INT(
                   {
                     return typeof KotonohaMediaBeginBlob == "function"
@@ -308,16 +310,14 @@ struct MediaPlayer::State {
     SDL_Log("[Kotonoha] Browser-native %s playback selected (%s); decoding "
             "acceleration is browser-controlled",
             webAudioOnly ? "audio" : "video", webVideoMime.c_str());
-    webVideoReady = !assetStream && bytes.size() <= INT_MAX;
+    webVideoReady = singleBlob;
     return true;
   }
 
   void serviceWebVideo() {
     if (!webVideo || webVideoReady || webVideoFailed)
       return;
-    if (!beginWebVideo())
-      return;
-    if (webVideoReady)
+    if (!beginWebVideo() || webVideoReady)
       return;
     constexpr std::size_t budgetMax = 2u * 1024u * 1024u;
     constexpr std::size_t chunkMax = 1u * 1024u * 1024u;
@@ -1702,12 +1702,17 @@ void MediaPlayer::updateDecoder(RendererRef renderer, double position,
         // buffer so FFmpeg receives the complete asset, not a prefix.
         if (s.assetStream) {
           Uint8 buffer[64 * 1024];
-          for (;;) {
-            const auto n = s.assetStream->read(buffer, sizeof(buffer));
+          while (!s.webVideoSize || s.bytes.size() < s.webVideoSize) {
+            const auto want = s.webVideoSize
+                                  ? std::min<std::uint64_t>(
+                                        sizeof(buffer),
+                                        s.webVideoSize - s.bytes.size())
+                                  : sizeof(buffer);
+            const auto n = s.assetStream->read(buffer, want);
+            if (n > want || (!n && s.webVideoSize))
+              throw std::runtime_error("Incomplete media: " + s.webVideoId);
             if (!n)
               break;
-            if (n > sizeof(buffer))
-              throw std::runtime_error("Media stream over-read");
             s.bytes.insert(s.bytes.end(), buffer, buffer + n);
           }
         }
@@ -1729,15 +1734,23 @@ void MediaPlayer::updateDecoder(RendererRef renderer, double position,
               wasAudioOnly ? "audio" : "video");
       return;
     }
-    if (s.webVideoStarted)
+    if (s.webVideoStarted) {
+      // Let a running browser clock follow ordinary frame ticks. A timeline
+      // jump (or a paused preview) still seeks to the requested position.
+      const bool follow = !pausedAt && s.webSyncPosition >= 0.0 &&
+                          position >= s.webSyncPosition &&
+                          position - s.webSyncPosition <= 0.1;
       EM_ASM(
           {
             if (typeof KotonohaMediaSetGain == "function")
               KotonohaMediaSetGain($0, $2);
             if ($3 && typeof KotonohaMediaSync == "function")
-              KotonohaMediaSync($0, $1);
+              KotonohaMediaSync($0, $1, $4);
           },
-          s.webVideoSession, position, audioGain(), synchronizeBrowser);
+          s.webVideoSession, position, audioGain(), synchronizeBrowser,
+          follow ? 0.1 : 0.01);
+      s.webSyncPosition = synchronizeBrowser ? position : -1.0;
+    }
     if (s.webVideoStarted && !s.webAudioOnly) {
       const int width = EM_ASM_INT(
           {

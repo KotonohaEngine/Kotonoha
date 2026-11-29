@@ -706,6 +706,8 @@
             function mediaClock(element) {
                 let approved = 0;
                 let seekTarget = null;
+                let correction = null;
+                let seekStarted = null;
                 let lastTime = 0;
                 let lastProgress = performance.now();
                 const read = function() {
@@ -723,24 +725,40 @@
                     element.currentTime = target;
                     // Capture the browser's representation (it may round).
                     seekTarget = element.seeking ? element.currentTime : null;
+                    if (seekTarget !== null && seekStarted === null)
+                        seekStarted = performance.now();
                 };
                 const revert = function() {
-                    const target = seekTarget ?? approved;
-                    try { seek(target); } catch (error) { seekTarget = target; }
+                    if (correction !== null) return;
+                    seekTarget = seekTarget ?? approved;
+                    // Let the current media event finish before replacing the
+                    // native seek. Keep its time hidden while it is pending.
+                    correction = setTimeout(function() {
+                        correction = null;
+                        try { seek(seekTarget); } catch (error) {}
+                    }, 0);
+                };
+                const cancelCorrection = function() {
+                    if (correction !== null) clearTimeout(correction);
+                    correction = null;
                 };
                 element.addEventListener("seeking", function() {
-                    if (element.currentTime !== (seekTarget ?? approved))
+                    const target = seekTarget ?? approved;
+                    const difference = Math.abs(element.currentTime - target);
+                    if (difference > (element.seeking || seekTarget === null ? 0 : 0.05))
                         revert();
                 });
                 element.addEventListener("seeked", function() {
-                    if (element.seeking) return;
-                    if (element.currentTime !== (seekTarget ?? approved) &&
-                        seekTarget === null) {
+                    if (element.seeking || correction !== null) return;
+                    if (seekTarget === null ||
+                        Math.abs(element.currentTime - seekTarget) > 0.05) {
+                        if (element.currentTime === approved) return;
                         revert();
                         return;
                     }
                     seekTarget = null;
-                    read();
+                    seekStarted = null;
+                    baseline();
                 });
                 element.addEventListener("timeupdate", read);
                 return {
@@ -749,16 +767,18 @@
                     reset: function() {
                         approved = 0;
                         seekTarget = null;
+                        seekStarted = null;
+                        cancelCorrection();
                         lastTime = 0;
                         lastProgress = performance.now();
                     },
-                    sync: function(position) {
+                    sync: function(position, tolerance = 0.01) {
                         const duration = element.duration;
                         if (!Number.isFinite(position) ||
                             !Number.isFinite(duration) || duration <= 0)
                             return;
                         const target = Math.max(0, Math.min(position, duration));
-                        if (Math.abs(read() - target) <= 0.01) return;
+                        if (Math.abs(read() - target) <= tolerance) return;
                         const previousTarget = seekTarget;
                         try {
                             seek(target);
@@ -766,14 +786,24 @@
                             seekTarget = previousTarget;
                             return;
                         }
+                        cancelCorrection();
                         approved = target;
                         baseline();
                     },
                     stalled: function(paused) {
                         const time = read();
                         if (paused || element.paused || element.ended ||
-                            element.seeking || seekTarget !== null ||
-                            document.hidden || time !== lastTime) {
+                            document.hidden) {
+                            seekStarted = null;
+                            baseline();
+                            return false;
+                        }
+                        if (element.seeking || seekTarget !== null) {
+                            if (seekStarted === null)
+                                seekStarted = performance.now();
+                            return performance.now() - seekStarted > 15000;
+                        }
+                        if (time !== lastTime) {
                             baseline();
                             return false;
                         }
@@ -1127,11 +1157,11 @@
                 try { video.playbackRate = desiredRate; } catch (error) {}
             };
 
-            window.KotonohaVideoSync = function(id, position) {
+            window.KotonohaVideoSync = function(id, position, tolerance) {
                 if (id !== session) return;
                 layoutVideo(false);
                 if (!ready || failed || userPaused) return;
-                videoClock.sync(position);
+                videoClock.sync(position, tolerance);
             };
 
             window.KotonohaVideoTime = function(id) {
@@ -1333,6 +1363,7 @@
                 }
                 if (lastMediaElement === state.element)
                     lastMediaElement = null;
+                state.clock.reset();
                 state.element.pause();
                 state.element.removeAttribute("src");
                 state.element.load();
@@ -1438,11 +1469,12 @@
                 const element = state ? state.element : id === session ? video : null;
                 if (element) element.volume = Math.max(0, Math.min(1, Number(gain) || 0));
             };
-            window.KotonohaMediaSync = function(id, position) {
+            window.KotonohaMediaSync = function(id, position, tolerance) {
                 const state = audioSessions.get(id);
-                if (!state) return window.KotonohaVideoSync(id, position);
+                if (!state)
+                    return window.KotonohaVideoSync(id, position, tolerance);
                 if (!state.ready || state.failed || state.userPaused) return;
-                state.clock.sync(position);
+                state.clock.sync(position, tolerance);
             };
             window.KotonohaMediaTime = function(id) {
                 const state = audioSessions.get(id);

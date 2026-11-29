@@ -111,7 +111,8 @@ public:
   double bufferSeconds() const { return bufferSeconds_; }
   // Timeline-driven: decodes up to `position` seconds (seeks on jumps).
   void update(RendererRef renderer, double position);
-  // Self-timed: the position is the wall clock since open(), minus pauses.
+  // Self-timed: use the browser playhead when active, or elapsed time minus
+  // engine pauses for local decoding.
   void update(RendererRef renderer);
   double elapsed() const;
   // Letterboxed into the UI space, or into `area`, keeping the display aspect
