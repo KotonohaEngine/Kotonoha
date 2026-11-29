@@ -58,6 +58,18 @@ std::string loadNssWithIncludes(N2ArchiveAssets *assets,
     try {
       text = assets->loadTextUtf8(lookup, "CP932");
     } catch (...) {
+      // Classic NPA indexes store script names flat (`function.nss`) while
+      // the authored #include uses `nss/function.nss`. Retry by leaf name.
+      const auto slash = lookup.find_last_of("\\/");
+      if (slash != std::string::npos) {
+        try {
+          text = assets->loadTextUtf8(lookup.substr(slash + 1), "CP932");
+        } catch (...) {
+          text.clear();
+        }
+      }
+    }
+    if (text.empty()) {
       SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
                   "N2System: include failed: %s", current.c_str());
       return;

@@ -216,6 +216,7 @@ ScriptIndex ScriptIndex::Parse(std::string_view source) {
       }
       Chapter chapter;
       chapter.name = name.text;
+      chapter.isFunction = isFunction;
       chapter.start = brace.end;
       result.chapters_.push_back(std::move(chapter));
       active = true;

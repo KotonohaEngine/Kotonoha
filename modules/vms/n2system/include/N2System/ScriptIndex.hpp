@@ -27,6 +27,7 @@ struct CaseInfo {
 };
 struct Chapter {
   std::string name;
+  bool isFunction = false; // authored `function NAME()` body, not `chapter`
   std::size_t start = 0; // just after opening brace
   std::size_t end = 0;   // matching closing brace
   std::vector<Label> labels;

@@ -232,6 +232,57 @@ private:
   std::string_view source_;
   std::size_t pos_, end_;
 };
+
+// Authored function bodies pass variables and expressions as arguments; the
+// strict literal parser is only meaningful for the chapter main call stream.
+// Keep their arguments as neutral strings so host handlers can evaluate them.
+std::vector<std::string> looseArguments(const Invocation &inv,
+                                        std::string_view source) {
+  std::vector<std::string> result;
+  auto pos = source.find('(', inv.offset);
+  if (pos == std::string_view::npos || pos > inv.offset + inv.function.size())
+    return result;
+  ++pos;
+  std::string current;
+  int depth = 0;
+  char quote = 0;
+  for (; pos < source.size(); ++pos) {
+    const char ch = source[pos];
+    if (quote) {
+      if (ch == quote)
+        quote = 0;
+      else
+        current.push_back(ch);
+      continue;
+    }
+    if (ch == '"' || ch == '\'') {
+      quote = ch;
+      continue;
+    }
+    if (ch == '(' || ch == '[')
+      ++depth;
+    else if (ch == ')' && depth == 0)
+      break;
+    else if ((ch == ')' || ch == ']') && depth > 0)
+      --depth;
+    if (ch == ',' && depth == 0) {
+      result.push_back(current);
+      current.clear();
+      continue;
+    }
+    current.push_back(ch);
+  }
+  if (!current.empty())
+    result.push_back(current);
+  for (auto &value : result) {
+    const auto first = value.find_first_not_of(" \t\r\n");
+    const auto last = value.find_last_not_of(" \t\r\n");
+    value = first == std::string::npos
+                ? std::string{}
+                : value.substr(first, last - first + 1);
+  }
+  return result;
+}
 } // namespace
 
 ScriptExecutor::ScriptExecutor(std::string source,
@@ -246,6 +297,11 @@ ScriptExecutor::ScriptExecutor(std::string source,
 
 void ScriptExecutor::validate() {
   for (const auto &chapter : index_.chapters()) {
+    if (chapter.isFunction) {
+      for (const auto &inv : chapter.invocations)
+        arguments_.emplace(inv.offset, looseArguments(inv, source_));
+      continue;
+    }
     LiteralParser reader(source_, chapter.start, chapter.end);
     std::size_t call = 0, label = 0;
     while (true) {
@@ -376,10 +432,10 @@ std::size_t ScriptExecutor::run(std::size_t budget) {
                                  action.target);
       // Validate the target before modifying any VM state. Allocate the
       // return frame first so an allocation failure preserves the cursor.
-      // The calling invocation has not been advanced yet; returning to the
-      // current position resumes exactly after the Call instruction.
+      // The calling invocation has not been consumed by the loop yet; store
+      // the following ordinal so the return resumes after this Call.
       callStack_.push_back(
-          {std::string(cursor_.chapterName()), cursor_.position()});
+          {std::string(cursor_.chapterName()), cursor_.position() + 1});
       if (local)
         cursor_.jumpToLabel(action.target);
       else
