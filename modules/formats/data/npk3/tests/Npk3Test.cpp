@@ -3,6 +3,7 @@
 
 #include <cstdint>
 #include <cstdlib>
+#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <iterator>
@@ -67,6 +68,29 @@ int main() {
               "local NPK3 must parse: " + error);
       std::cout << "local NPK3 entries=" << local.entryCount
                 << " table=" << local.tableSize << "\n";
+    }
+
+    if (const char *dirPath = std::getenv("NPK3_DIR")) {
+      std::size_t archives = 0, entries = 0;
+      for (const auto &file :
+           std::filesystem::directory_iterator(dirPath)) {
+        if (file.path().extension() != ".npk")
+          continue;
+        std::ifstream input(file.path(), std::ios::binary);
+        if (!input)
+          continue;
+        const std::vector<std::uint8_t> bytes(
+            (std::istreambuf_iterator<char>(input)),
+            std::istreambuf_iterator<char>());
+        NitroPak::Npk3Header header;
+        require(NitroPak::parseNpk3Header(bytes, &header, &error),
+                "local NPK3 header must parse: " + file.path().string() +
+                    " " + error);
+        ++archives;
+        entries += header.entryCount;
+      }
+      std::cout << "local NPK3 archives=" << archives
+                << " entries=" << entries << "\n";
     }
 
     std::cout << "NPK3 header regressions passed\n";

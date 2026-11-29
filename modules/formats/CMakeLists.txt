@@ -28,3 +28,4 @@ add_subdirectory("${CMAKE_CURRENT_LIST_DIR}/data/nps" "${CMAKE_CURRENT_BINARY_DI
 add_subdirectory("${CMAKE_CURRENT_LIST_DIR}/video/mpegps" "${CMAKE_CURRENT_BINARY_DIR}/video/mpegps")
 add_subdirectory("${CMAKE_CURRENT_LIST_DIR}/data/npk3" "${CMAKE_CURRENT_BINARY_DIR}/data/npk3")
 add_subdirectory("${CMAKE_CURRENT_LIST_DIR}/data/fontinfo" "${CMAKE_CURRENT_BINARY_DIR}/data/fontinfo")
+add_subdirectory("${CMAKE_CURRENT_LIST_DIR}/data/xp3" "${CMAKE_CURRENT_BINARY_DIR}/data/xp3")
