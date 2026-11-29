@@ -50,6 +50,28 @@ int main() {
                 !header.standardMagic,
             "altered XP3 magic must be reported but accepted");
 
+    {
+      std::vector<std::uint8_t> withIndex = build();
+      const std::uint8_t index[] = {
+          0x58, 0x50, 0x33, 0x03, 0x27, 0x00, 0x00, 0x00,
+          0x01, 0, 0, 0, 0, 0, 0, 0,          // one entry
+          0x00, 0x00, 0x00, 0x00,            // flags
+          0x10, 0, 0, 0, 0, 0, 0, 0,          // offset 16
+          0x04, 0, 0, 0, 0, 0, 0, 0,          // packed size 4
+          0x04, 0, 0, 0, 0, 0, 0, 0,          // logical size 4
+          0x01, 0x00, 'a'};
+      withIndex.insert(withIndex.end(), std::begin(index), std::end(index));
+      withIndex.insert(withIndex.end(), 4, 0x11);
+      Kirikiri::Xp3Directory directory;
+      require(Kirikiri::recoverXp3Directory(withIndex, &directory, &error),
+              "synthetic XP3 directory must recover: " + error);
+      require(directory.entries.size() == 1 &&
+                  directory.entries[0].offset == 16 &&
+                  directory.entries[0].packedSize == 4 &&
+                  directory.entries[0].name == "a",
+              "synthetic XP3 entry fields must round-trip");
+    }
+
     const char *sample = std::getenv("XP3_SAMPLE");
     if (sample) {
       std::ifstream file(sample, std::ios::binary);

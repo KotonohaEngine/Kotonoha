@@ -38,17 +38,24 @@ struct FetchAssetProvider::Slot {
 
 #ifdef __EMSCRIPTEN__
 namespace {
-// Suspends Asyncify once and resumes on the exact microtask when an in-flight
-// browser/IndexedDB/HTTP fetch completes, avoiding 15 ms timer-polling stalls.
+// Suspends Asyncify once and resumes when a fetch for THIS asset completes.
+// Waiters are bucketed by manifest path, so an unrelated background transfer
+// cannot wake a demand read (and cause needless Asyncify unwinds). The timer is
+// only a safety net for a completion that never arrives.
 // clang-format off
-EM_ASYNC_JS(void, waitBrowserFetchSignal, (int maxWaitMs), {
+EM_ASYNC_JS(void, waitBrowserFetchSignal, (const char *fileKey, int maxWaitMs), {
   await new Promise(function(resolve) {
+    const key = UTF8ToString($0);
+    let waiters = globalThis.__kotonohaFetchWaiters;
+    if (!waiters)
+      waiters = globalThis.__kotonohaFetchWaiters = new Map();
+    let bucket = waiters.get(key);
+    if (!bucket) { bucket = []; waiters.set(key, bucket); }
     let settled = false;
-    const waiters = globalThis.__kotonohaFetchWaiters ||
-                    (globalThis.__kotonohaFetchWaiters = []);
     const remove = function() {
-      const index = waiters.indexOf(finish);
-      if (index >= 0) waiters.splice(index, 1);
+      const index = bucket.indexOf(finish);
+      if (index >= 0) bucket.splice(index, 1);
+      if (!bucket.length) waiters.delete(key);
     };
     const done = function() {
       if (settled) return;
@@ -60,17 +67,28 @@ EM_ASYNC_JS(void, waitBrowserFetchSignal, (int maxWaitMs), {
       clearTimeout(timer);
       done();
     };
-    // Timed-out waiters must be unregistered too; stale entries wake on
-    // every unrelated fetch and cause repeated Asyncify unwinding.
     const timer = setTimeout(done, maxWaitMs);
-    waiters.push(finish);
+    bucket.push(finish);
+    if (!globalThis.__kotonohaWakeFetchFile) {
+      globalThis.__kotonohaWakeFetchFile = function(wakeKey) {
+        const pending = globalThis.__kotonohaFetchWaiters;
+        const list = pending && pending.get(wakeKey);
+        if (!list || !list.length) return;
+        const snapshot = list.slice(0);
+        list.length = 0;
+        pending.delete(wakeKey);
+        for (let i = 0; i < snapshot.length; ++i) snapshot[i]();
+      };
+    }
+    // Failure marks the whole file unusable, so every waiter for that file
+    // must recheck, not just the exact range that failed.
     if (!globalThis.__kotonohaWakeFetchWaiters) {
       globalThis.__kotonohaWakeFetchWaiters = function() {
         const pending = globalThis.__kotonohaFetchWaiters;
-        if (!pending || !pending.length) return;
-        const snapshot = pending.splice(0, pending.length);
-        for (let i = 0; i < snapshot.length; ++i)
-          snapshot[i]();
+        if (!pending) return;
+        const keys = Array.from(pending.keys());
+        for (let i = 0; i < keys.length; ++i)
+          globalThis.__kotonohaWakeFetchFile(keys[i]);
       };
     }
   });
@@ -431,7 +449,7 @@ FetchAssetProvider::open(std::string_view id) const {
             const double deadline = emscripten_get_now() + 31000;
             while (!data->failed && !cachedAt(cursor) &&
                    emscripten_get_now() < deadline)
-              waitBrowserFetchSignal(50);
+              waitBrowserFetchSignal(key.c_str(), 50);
           }
         }
 #endif
@@ -691,6 +709,9 @@ void FetchAssetProvider::pump() {
                       Module.ccall("KotonohaFreeRemoteFetchBuffer",
                                    null, ["number"], [pointer]);
                   }
+                  // Only readers of this asset need to recheck their cursor.
+                  if (typeof globalThis.__kotonohaWakeFetchFile == "function")
+                    globalThis.__kotonohaWakeFetchFile(path);
                 })
                 .catch(function(error) {
                   console.error("[Kotonoha] IndexedDB/HTTP asset request:",
@@ -702,10 +723,11 @@ void FetchAssetProvider::pump() {
                         [ "number", "number", "number", "number", "string" ],
                         [ ctx, 0, 0, 0, "" ]);
                   }
-                })
-                .finally(function() {
-                  if (typeof globalThis.__kotonohaWakeFetchWaiters ==
-                      "function")
+                  // A dispatch failure marks the whole file unusable.
+                  if (typeof globalThis.__kotonohaWakeFetchFile == "function")
+                    globalThis.__kotonohaWakeFetchFile(path);
+                  else if (typeof globalThis.__kotonohaWakeFetchWaiters ==
+                           "function")
                     globalThis.__kotonohaWakeFetchWaiters();
                 });
           },

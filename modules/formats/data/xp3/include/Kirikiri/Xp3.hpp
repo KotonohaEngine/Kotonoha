@@ -24,4 +24,21 @@ bool parseXp3Header(const std::vector<std::uint8_t> &bytes, Xp3Header *out,
 // protected archives return false without claiming the index is absent.
 bool hasReadableIndex(const std::vector<std::uint8_t> &bytes);
 
+struct Xp3Entry {
+  std::uint32_t flags = 0;
+  std::uint64_t offset = 0;
+  std::uint64_t packedSize = 0;
+  std::uint64_t logicalSize = 0;
+  std::string name;
+};
+struct Xp3Directory {
+  std::uint64_t entryCount = 0;
+  std::vector<Xp3Entry> entries;
+};
+// Recovers a readable XP3 index with strict bounds checks. Returns false for
+// protected archives whose index chunk is absent or malformed; a false result
+// is not evidence that the entries themselves do not exist.
+bool recoverXp3Directory(const std::vector<std::uint8_t> &bytes,
+                         Xp3Directory *out, std::string *error);
+
 } // namespace Kirikiri

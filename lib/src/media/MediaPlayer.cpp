@@ -1230,21 +1230,13 @@ void MediaPlayer::open(std::unique_ptr<Filesystem::FileHandle> source,
 #ifdef __EMSCRIPTEN__
     std::string mime = State::mimeForMediaPath(logicalName, audioOnly);
     const auto length = source->size();
+    // Materialise once: no rewind is required, and the same bytes are
+    // available to both browser playback and the FFmpeg WASM fallback.
+    std::vector<Uint8> mediaBytes;
     if (length > 0) {
-      std::vector<Uint8> probe(static_cast<std::size_t>(
-          std::min<std::uint64_t>(length, 64u * 1024u)));
-      const auto got = source->read(probe.data(), probe.size());
-      probe.resize(got);
-      source->seek(0, Filesystem::SeekOrigin::Begin);
-      if (auto detected = State::mimeForMediaBytes(probe, audioOnly);
-          !detected.empty())
-        mime = detected;
-    }
-    // Prefer the browser for every FileHandle whose container it can play.
-    // Only an unsupported MIME reaches the FFmpeg WASM fallback below.
-    if (!mime.empty() && State::canPlayWebMedia(mime) && length >= 0) {
-      std::vector<Uint8> mediaBytes(static_cast<std::size_t>(
-          std::min<std::uint64_t>(length, static_cast<std::uint64_t>(INT_MAX))));
+      mediaBytes.resize(static_cast<std::size_t>(
+          std::min<std::uint64_t>(length,
+                                  static_cast<std::uint64_t>(INT_MAX))));
       std::size_t got = 0;
       while (got < mediaBytes.size()) {
         const auto n = source->read(mediaBytes.data() + got,
@@ -1254,6 +1246,13 @@ void MediaPlayer::open(std::unique_ptr<Filesystem::FileHandle> source,
         got += static_cast<std::size_t>(n);
       }
       mediaBytes.resize(got);
+      if (auto detected = State::mimeForMediaBytes(mediaBytes, audioOnly);
+          !detected.empty())
+        mime = detected;
+    }
+    // Prefer the browser for every FileHandle whose container it can play.
+    // Only an unsupported MIME reaches the FFmpeg WASM fallback below.
+    if (!mime.empty() && State::canPlayWebMedia(mime) && !mediaBytes.empty()) {
       try {
         next->webVirtualBlob =
             std::make_unique<Filesystem::BrowserBlobAdapter>(mediaBytes, mime);
@@ -1276,6 +1275,14 @@ void MediaPlayer::open(std::unique_ptr<Filesystem::FileHandle> source,
         start(std::move(next), {}, audioOnly, false);
         return;
       }
+    }
+    if (!mediaBytes.empty()) {
+      // Browser could not play this container: FFmpeg consumes the same
+      // bytes, so no seekable source is required.
+      next->attachAssetStream(
+          std::make_unique<BytesAssetStream>(std::move(mediaBytes)));
+      start(std::move(next), {}, audioOnly, false);
+      return;
     }
 #else
     (void)logicalName;
