@@ -526,6 +526,84 @@
             return 1;
         };
         window.KotonohaReleaseImage = token => decodedImages.delete(token);
+
+        // Browser-first extraction of a single video frame at a given time.
+        // FFmpeg WASM is only used when the browser cannot decode the file.
+        const decodedVideoFrames = new Map();
+        let nextDecodedVideoFrame = 0;
+        function waitForVideoElement(element, event, timeoutMs) {
+            return new Promise(function(resolve, reject) {
+                const timer = setTimeout(function() {
+                    cleanup(); reject(new Error("timeout"));
+                }, timeoutMs);
+                const ok = function() { cleanup(); resolve(); };
+                const fail = function() { cleanup(); reject(new Error("decode")); };
+                const cleanup = function() {
+                    clearTimeout(timer);
+                    element.removeEventListener(event, ok);
+                    element.removeEventListener("error", fail);
+                };
+                element.addEventListener(event, ok, {once: true});
+                element.addEventListener("error", fail, {once: true});
+            });
+        }
+        window.KotonohaDecodeVideoFrame = async function(bytes, seconds) {
+            if (!bytes || !bytes.length) return 0;
+            let url = null;
+            let element = null;
+            try {
+                url = URL.createObjectURL(new Blob([bytes]));
+                element = document.createElement("video");
+                element.muted = true;
+                element.playsInline = true;
+                element.preload = "auto";
+                element.src = url;
+                await waitForVideoElement(element, "loadeddata", 8000);
+                const width = element.videoWidth, height = element.videoHeight;
+                if (!width || !height || width > 8192 || height > 8192)
+                    return 0;
+                const duration = Number.isFinite(element.duration)
+                    ? element.duration : 0;
+                const target = Math.max(0, Math.min(
+                    Number(seconds) || 0,
+                    duration > 0 ? duration - 0.001 : (Number(seconds) || 0)));
+                element.currentTime = target;
+                await waitForVideoElement(element, "seeked", 8000);
+                const canvas = document.createElement("canvas");
+                canvas.width = width;
+                canvas.height = height;
+                const context = canvas.getContext("2d", {willReadFrequently: true});
+                if (!context) return 0;
+                context.drawImage(element, 0, 0, width, height);
+                const pixels = context.getImageData(0, 0, width, height).data;
+                const token = ++nextDecodedVideoFrame;
+                decodedVideoFrames.set(token,
+                    {width: width, height: height, pixels: pixels});
+                return token;
+            } catch (error) {
+                return 0;
+            } finally {
+                if (element) element.removeAttribute("src");
+                if (url) URL.revokeObjectURL(url);
+            }
+        };
+        window.KotonohaVideoFrameWidth =
+            token => decodedVideoFrames.get(token)?.width || 0;
+        window.KotonohaVideoFrameHeight =
+            token => decodedVideoFrames.get(token)?.height || 0;
+        window.KotonohaCopyVideoFramePixels = function(token, pointer, pitch) {
+            const image = decodedVideoFrames.get(token);
+            if (!image || pitch < image.width * 4) return 0;
+            if (pitch === image.width * 4) {
+                Module.HEAPU8.set(image.pixels, pointer);
+                return 1;
+            }
+            for (let y = 0; y < image.height; ++y)
+                Module.HEAPU8.set(image.pixels.subarray(y * image.width * 4,
+                    (y + 1) * image.width * 4), pointer + y * pitch);
+            return 1;
+        };
+        window.KotonohaReleaseVideoFrame = token => decodedVideoFrames.delete(token);
         const decodedAudio = new Map();
         let nextDecodedAudio = 0;
         let sharedAudioDecoder = null;
@@ -622,8 +700,47 @@
             let lastVideoTime = 0;
             let videoLoadStarted = 0;
             let desiredRate = 1;
+            // Engine-authorised playhead. Out-of-band seeks are reverted so
+            // native browser/OS controls can never scrub the story clock.
+            let desiredVideoTime = 0;
+            let syncingVideoTime = false;
             let lastCopiedSession = 0;
             let lastCopiedTime = -1;
+            let presentedFrameSerial = 0;
+            let lastCopiedFrameSerial = -1;
+            // requestVideoFrameCallback reports *presented* frames. currentTime
+            // can advance without a new frame and would cause redundant
+            // drawImage + getImageData + 8 MiB uploads on every render tick.
+            if (typeof video.requestVideoFrameCallback === "function") {
+                const onPresentedFrame = function() {
+                    presentedFrameSerial++;
+                    video.requestVideoFrameCallback(onPresentedFrame);
+                };
+                video.requestVideoFrameCallback(onPresentedFrame);
+            }
+            // The browser decodes the media; the engine owns the timeline.
+            video.controls = false;
+            try { video.disablePictureInPicture = true; } catch (error) {}
+            try {
+                if (video.remote && video.remote.disableRemotePlayback)
+                    video.remote.disableRemotePlayback();
+            } catch (error) {}
+            video.addEventListener("playing", function() {
+                if (navigator.mediaSession)
+                    navigator.mediaSession.playbackState = "playing";
+            });
+            video.addEventListener("pause", function() {
+                if (navigator.mediaSession)
+                    navigator.mediaSession.playbackState = "paused";
+            });
+            video.addEventListener("seeking", function() {
+                if (syncingVideoTime || !Number.isFinite(desiredVideoTime))
+                    return;
+                if (Math.abs(video.currentTime - desiredVideoTime) > 0.3) {
+                    try { video.currentTime = desiredVideoTime; }
+                    catch (error) {}
+                }
+            });
             let lastCopiedWidth = 0;
             let lastCopiedHeight = 0;
             let layoutKey = "";
@@ -640,19 +757,23 @@
                 if (mode === "none")
                     return;
                 const now = performance.now();
+                const bufferWidth = canvas.width;
+                const bufferHeight = canvas.height;
+                // getBoundingClientRect() forces layout; check the cheap
+                // canvas buffer size and throttle before touching the DOM.
+                if (!force && bufferWidth === lastBufferWidth &&
+                    bufferHeight === lastBufferHeight &&
+                    now - lastLayoutCheck < 250)
+                    return;
                 const bounds = canvas.getBoundingClientRect();
-                const bufferWidth = canvas.width || bounds.width;
-                const bufferHeight = canvas.height || bounds.height;
-                const bufferChanged = bufferWidth !== lastBufferWidth ||
-                                      bufferHeight !== lastBufferHeight;
-                if (!force && !bufferChanged && now - lastLayoutCheck < 250)
-                    return;
+                const widthBuffer = canvas.width || bounds.width;
+                const heightBuffer = canvas.height || bounds.height;
                 lastLayoutCheck = now;
-                lastBufferWidth = bufferWidth;
-                lastBufferHeight = bufferHeight;
-                if (!bounds.width || !bounds.height || !bufferWidth || !bufferHeight)
+                lastBufferWidth = widthBuffer;
+                lastBufferHeight = heightBuffer;
+                if (!bounds.width || !bounds.height || !widthBuffer || !heightBuffer)
                     return;
-                const aspect = bufferWidth / bufferHeight;
+                const aspect = widthBuffer / heightBuffer;
                 let width = bounds.width;
                 let height = bounds.height;
                 if (width / height > aspect)
@@ -744,6 +865,8 @@
                 desiredRate = 1;
                 lastCopiedSession = 0;
                 lastCopiedTime = -1;
+                presentedFrameSerial = 0;
+                lastCopiedFrameSerial = -1;
                 lastCopiedWidth = 0;
                 lastCopiedHeight = 0;
             }
@@ -898,9 +1021,12 @@
                 const duration = video.duration;
                 if (!Number.isFinite(duration) || duration <= 0) return;
                 const target = Math.max(0, Math.min(position, duration));
+                desiredVideoTime = target;
+                syncingVideoTime = true;
                 if (Math.abs(video.currentTime - target) > 0.3) {
                     try { video.currentTime = target; } catch (error) {}
                 }
+                syncingVideoTime = false;
             };
 
             window.KotonohaVideoTime = function(id) {
@@ -934,7 +1060,10 @@
             // The browser/OS owns the media controls. Expose play and pause
             // only; unregistered seek actions should not appear in its UI.
             if (navigator.mediaSession) {
+                let lastMediaElement = null;
                 const currentMedia = function() {
+                    if (lastMediaElement && !lastMediaElement.ended)
+                        return lastMediaElement;
                     if (mode !== "none" && ready && !video.ended) return video;
                     const sessions = [...audioSessions.values()].reverse();
                     return (sessions.find(state => state.ready &&
@@ -950,23 +1079,35 @@
                 navigator.mediaSession.setActionHandler("pause", function() {
                     const element = currentMedia();
                     if (element) {
+                        lastMediaElement = element;
                         setUserPaused(element, true);
                         element.pause();
                         navigator.mediaSession.playbackState = "paused";
                     }
                 });
                 navigator.mediaSession.setActionHandler("play", function() {
-                    const element = currentMedia();
+                    // Resume exactly what the browser paused, never a
+                    // different voice/music session.
+                    const element = lastMediaElement || currentMedia();
                     if (element) {
+                        lastMediaElement = element;
                         setUserPaused(element, false);
                         element.play().catch(function() {});
                         navigator.mediaSession.playbackState = "playing";
                     }
                 });
+                // Only play/pause are exposed. Seeking, track skipping and
+                // stop are engine-owned; the browser must never move the
+                // playhead or switch media on the user's behalf.
+                // A null handler only removes ours; the browser may then
+                // apply its own default (scrub / skip track). Register
+                // explicit no-ops so those controls cannot change playback.
+                const noMediaAction = function() {};
                 for (const action of ["seekto", "seekbackward", "seekforward",
-                                      "previoustrack", "nexttrack", "skipad"])
+                                      "previoustrack", "nexttrack", "skipad",
+                                      "stop", "seektotrack"])
                     try { navigator.mediaSession.setActionHandler(action,
-                        null); } catch (error) {}
+                        noMediaAction); } catch (error) {}
                 if (window.MediaMetadata)
                     navigator.mediaSession.metadata =
                         new MediaMetadata({title: "@APP_TITLE@"});
@@ -980,7 +1121,19 @@
                                 paused: true, rate: 1, gain: 1, chunks: null,
                                 blobUrl: null, unlock: null, userPaused: false,
                                 lastProgress: performance.now(), lastTime: 0,
-                                loadStarted: 0 };
+                                loadStarted: 0, desiredTime: 0,
+                                syncingTime: false };
+                element.controls = false;
+                try { if (element.remote && element.remote.disableRemotePlayback)
+                    element.remote.disableRemotePlayback(); } catch (error) {}
+                element.addEventListener("seeking", function() {
+                    if (state.syncingTime || !Number.isFinite(state.desiredTime))
+                        return;
+                    if (Math.abs(element.currentTime - state.desiredTime) > 0.3) {
+                        try { element.currentTime = state.desiredTime; }
+                        catch (error) {}
+                    }
+                });
                 const tryPlay = function() {
                     if (state.paused || !state.ready || state.failed) return;
                     const promise = element.play();
@@ -1119,8 +1272,11 @@
                 const duration = state.element.duration;
                 if (!Number.isFinite(duration) || duration <= 0) return;
                 const target = Math.max(0, Math.min(position, duration));
+                state.desiredTime = target;
+                state.syncingTime = true;
                 if (Math.abs(state.element.currentTime - target) > 0.3)
                     state.element.currentTime = target;
+                state.syncingTime = false;
             };
             window.KotonohaMediaTime = function(id) {
                 const state = audioSessions.get(id);
@@ -1206,8 +1362,13 @@
                 const width = video.videoWidth, height = video.videoHeight;
                 if (!width || !height)
                     return 0;
-                return (id !== lastCopiedSession ||
-                        video.currentTime !== lastCopiedTime ||
+                const hasSerial =
+                    typeof video.requestVideoFrameCallback === "function" &&
+                    presentedFrameSerial > 0;
+                const frameChanged = hasSerial
+                    ? presentedFrameSerial !== lastCopiedFrameSerial
+                    : video.currentTime !== lastCopiedTime;
+                return (id !== lastCopiedSession || frameChanged ||
                         width !== lastCopiedWidth ||
                         height !== lastCopiedHeight) ? 1 : 0;
             };
@@ -1225,6 +1386,7 @@
                     output.set(frameContext.getImageData(0, 0, width, height).data);
                     lastCopiedSession = id;
                     lastCopiedTime = video.currentTime;
+                    lastCopiedFrameSerial = presentedFrameSerial;
                     lastCopiedWidth = width;
                     lastCopiedHeight = height;
                     return 1;
@@ -1405,12 +1567,12 @@
                                 throw new Error(window.KotonohaText("manifestInvalid"));
                             window.KotonohaAssetCache.configure(origin.href, manifest);
                             if (response) {
-                                try {
-                                    await window.KotonohaAssetCache.storeManifest(
-                                        origin.href, manifest);
-                                } catch (error) {
-                                    console.warn("[Kotonoha] Cannot persist manifest:", error);
-                                }
+                                // Offline fallback can use it later; persistence
+                                // is not part of the startup barrier.
+                                window.KotonohaAssetCache.storeManifest(
+                                    origin.href, manifest).catch(error =>
+                                    console.warn("[Kotonoha] Cannot persist manifest:",
+                                        error));
                             }
                             window.KotonohaRemoteManifestIndexed = true;
                             window.KotonohaFetchAsset = function(path) {
@@ -1418,23 +1580,41 @@
                                     "number", ["string"], [path],
                                     { async: true });
                             };
-                            // A mandatory preload, if present, is a snapshot
-                            // of downloaded byte ranges created by the console
-                            // command KotonohaDumpPreload(). Do not release the
-                            // Emscripten startup dependency until every range
-                            // exists in persistent IndexedDB.
+                            // Validate the optional guide, but never wait for
+                            // its byte ranges before starting. The game reads
+                            // what it needs on demand; guide and catalog
+                            // warming run after the first rendered frame so
+                            // time-to-first-frame stays short.
                             setStatus("checkingPreload");
-                            const preloaded = await window.KotonohaAssetCache.preloadIfPresent(
-                                (completed, total, path) => {
-                                    setStatus("preloadProgress", {
-                                        done: completed, total, path
-                                    });
-                                    if (barEl) barEl.style.width =
-                                        Math.round(completed / total * 100) + "%";
+                            let guideReady = false;
+                            try {
+                                const plan = await window.KotonohaAssetCache
+                                    .preparePreload();
+                                guideReady = !!plan;
+                            } catch (error) {
+                                console.warn("[Kotonoha] Boot guide skipped:", error);
+                            }
+                            window.KotonohaPreloadProgress = function(
+                                done, total, path) {
+                                setStatus("preloadProgress", {
+                                    done: done, total, path
                                 });
-                            window.KotonohaInitialPreloadReady = preloaded;
-                            setStatus(preloaded ? "preloadDone" : "indexedReady");
+                                if (barEl && total) barEl.style.width =
+                                    Math.round(done / total * 100) + "%";
+                            };
+                            window.KotonohaInitialPreloadReady = false;
+                            setStatus(guideReady ? "preloadDone" : "indexedReady");
                             finish();
+                            // Idle callback keeps background transfers off the
+                            // critical path even on engines without the first
+                            // frame notification hook.
+                            const warmWhenIdle = function() {
+                                window.KotonohaAssetCache.onFirstFrame();
+                            };
+                            if (typeof window.requestIdleCallback === "function")
+                                window.requestIdleCallback(warmWhenIdle,
+                                    {timeout: 2000});
+                            else setTimeout(warmWhenIdle, 0);
                         } catch (error) {
                             console.error("[Kotonoha] Fetch HTTP(S):", error);
                             // An out-of-bounds WebAssembly trap is fatal; do

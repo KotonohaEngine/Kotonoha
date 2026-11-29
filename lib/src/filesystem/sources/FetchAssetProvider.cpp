@@ -44,24 +44,31 @@ namespace {
 EM_ASYNC_JS(void, waitBrowserFetchSignal, (int maxWaitMs), {
   await new Promise(function(resolve) {
     let settled = false;
+    const waiters = globalThis.__kotonohaFetchWaiters ||
+                    (globalThis.__kotonohaFetchWaiters = []);
+    const remove = function() {
+      const index = waiters.indexOf(finish);
+      if (index >= 0) waiters.splice(index, 1);
+    };
     const done = function() {
       if (settled) return;
       settled = true;
+      remove();
       resolve();
     };
-    const timer = setTimeout(done, maxWaitMs);
     const finish = function() {
       clearTimeout(timer);
       done();
     };
-    if (!globalThis.__kotonohaFetchWaiters)
-      globalThis.__kotonohaFetchWaiters = [];
-    globalThis.__kotonohaFetchWaiters.push(finish);
+    // Timed-out waiters must be unregistered too; stale entries wake on
+    // every unrelated fetch and cause repeated Asyncify unwinding.
+    const timer = setTimeout(done, maxWaitMs);
+    waiters.push(finish);
     if (!globalThis.__kotonohaWakeFetchWaiters) {
       globalThis.__kotonohaWakeFetchWaiters = function() {
-        const waiters = globalThis.__kotonohaFetchWaiters;
-        if (!waiters || !waiters.length) return;
-        const snapshot = waiters.splice(0, waiters.length);
+        const pending = globalThis.__kotonohaFetchWaiters;
+        if (!pending || !pending.length) return;
+        const snapshot = pending.splice(0, pending.length);
         for (let i = 0; i < snapshot.length; ++i)
           snapshot[i]();
       };

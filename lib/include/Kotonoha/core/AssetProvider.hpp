@@ -125,6 +125,11 @@ public:
   // Default decoders: SDL first (BMP/PNG/JPG, WAV), then FFmpeg for every
   // other picture, video (first frame) or audio format it can probe.
   SurfacePtr loadSurface(const std::string &id) const;
+  // Browser-first decode of already-in-memory picture bytes. Used by icons,
+  // splash art and tools that do not go through a logical asset ID.
+  static SurfacePtr decodePictureBytes(const std::vector<Uint8> &bytes);
+  // Browser-first decode of already-in-memory audio bytes.
+  static AudioClip decodeAudioBytes(const std::vector<Uint8> &bytes);
 #ifndef __EMSCRIPTEN__
   // Decode on a worker and stage the surface for a later renderer-thread
   // stageTexture() call (native prefetch backend).

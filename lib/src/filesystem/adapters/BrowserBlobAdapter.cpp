@@ -30,8 +30,10 @@ BrowserBlobAdapter::BrowserBlobAdapter(std::unique_ptr<FileHandle> source,
                              next : 1,
                              urls : new Map()
                            });
-          const copy = HEAPU8.slice($0, $0 + $1);
-          const blob = new Blob([copy], {
+          // Blob() snapshots the bytes synchronously; a subarray view avoids
+          // a second full-size copy of the media payload.
+          const view = HEAPU8.subarray($0, $0 + $1);
+          const blob = new Blob([view], {
             type:
               UTF8ToString($2)
           });

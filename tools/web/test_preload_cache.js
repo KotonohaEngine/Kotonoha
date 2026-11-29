@@ -157,6 +157,7 @@ function createTransaction(names, mode = "readonly") {
                 if (aborted) return;
                 const row = filtered[position];
                 if (row) {
+                    let continued = false;
                     req.result = {
                         value: row.value,
                         key: row.value.key,
@@ -164,9 +165,15 @@ function createTransaction(names, mode = "readonly") {
                             return tx.enqueue(() =>
                                 tables.get(name).set(value.key, value));
                         },
-                        continue() {position++; fire();}
+                        continue() {continued = true; position++; fire();}
                     };
                     req.onsuccess?.({target: req});
+                    // Real IndexedDB keeps the transaction alive only while a
+                    // cursor is active; stop it when the consumer stops early.
+                    if (!continued) {
+                        pending--;
+                        tx.maybeFinish();
+                    }
                 } else {
                     req.result = null;
                     req.onsuccess?.({target: req});
@@ -413,6 +420,7 @@ const manager = browserWindow.KotonohaAssetCache;
         remotePath: "fresh.bin", fileSize: freshData.length,
         start: 0, length: freshData.length, full: false, discovery: false
     });
+    await manager.whenWritesSettled();
     let stats = await manager.getCacheStats();
     assert(stats.usageBytes <= 51, "cache cannot exceed its configured limit");
     assert.equal(await manager.readRange("opening.bin", 0, 17), null,
@@ -432,6 +440,7 @@ const manager = browserWindow.KotonohaAssetCache;
         remotePath: "quota.bin", fileSize: quotaData.length,
         start: 0, length: quotaData.length, full: false, discovery: false
     });
+    await manager.whenWritesSettled();
     stats = await manager.getCacheStats();
     assert(stats.usageBytes <= 48, "quota retry must free oldest chunks");
     assert.equal(Buffer.from(await manager.readRange(
@@ -479,6 +488,29 @@ const manager = browserWindow.KotonohaAssetCache;
     releaseParallel();
     assert.equal(await parallelBoot, true);
     withhold = null;
+
+    // Boot validation is separate from filling the cache: the game can start
+    // on demand reads while the background pass keeps the permanent store full.
+    assert.equal(typeof manager.preparePreload, "function");
+    assert.equal(typeof manager.startBackgroundPreload, "function");
+    assert.equal(typeof manager.onFirstFrame, "function");
+    delete browserWindow.KotonohaCacheMaxBytes;
+    quotaCap = Infinity;
+    manager.configure(base, manifest);
+    const warmBefore = networkFetches;
+    await manager.startBackgroundPreload();
+    await manager.whenWritesSettled();
+    assert(networkFetches > warmBefore,
+        "background warming must fetch chunks missing from IndexedDB");
+    for (const entry of JSON.parse(manifest).entries) {
+        if (!entry.size) continue;
+        const expected = Math.min(entry.size, 1024 * 1024);
+        const chunk = await manager.readRange(entry.path, 0, expected);
+        assert(chunk && chunk.byteLength === expected,
+            "background warming must persist " + entry.path);
+    }
+    assert.equal(await manager.requestPersistence(), false,
+        "persistence hint must be harmless without navigator.storage");
 
     console.log("Kotonoha persistent IndexedDB/preload/LRU runtime tests passed.");
 })().catch(error => {

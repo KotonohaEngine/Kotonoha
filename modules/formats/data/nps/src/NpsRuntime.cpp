@@ -93,12 +93,16 @@ NpsRuntime::Step NpsRuntime::advance() {
       step.parameter = attribute("time");
       return step;
     }
-    if (command.tag == "wipe" || command.tag == "bgm") {
+    if (command.tag == "bgm") {
+      Step step;
+      step.kind = StepKind::Bgm;
+      step.parameter = attribute("src");
+      return step;
+    }
+    if (command.tag == "wipe") {
       Step step;
       step.kind = StepKind::Transition;
       step.parameter = attribute("effect");
-      if (step.parameter.empty())
-        step.parameter = attribute("src");
       return step;
     }
     // Unknown tags are inert metadata; keep walking the command stream.

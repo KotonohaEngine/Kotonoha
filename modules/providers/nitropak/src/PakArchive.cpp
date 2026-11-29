@@ -231,7 +231,10 @@ std::vector<std::uint8_t> PakArchive::readEntry(const PakEntry &entry) const {
   }
 
   out.assign(src, src + static_cast<std::size_t>(entry.size));
-  for (std::size_t i = 0; i < out.size(); ++i)
+  // Nitro v3 PAK masks only the first 16 bytes of an uncompressed entry.
+  // XORing the whole payload corrupts every JPEG/PNG after the header.
+  const std::size_t masked = std::min<std::size_t>(out.size(), 16);
+  for (std::size_t i = 0; i < masked; ++i)
     out[i] = static_cast<std::uint8_t>(out[i] ^ entry.key[i & 3u]);
   return out;
 }

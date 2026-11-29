@@ -165,6 +165,31 @@ struct MediaPlayer::State {
     return {};
   }
 
+  // Extensionless archives and misleading extensions (raw AAC vs MP4, Ogg
+  // video vs audio) must still reach the browser decoder. Probe only a small
+  // prefix; the browser receives the full stream through AssetProvider.
+  static std::string mimeForMediaBytes(const std::vector<Uint8> &b,
+                                       bool audioOnly) {
+    const auto starts = [&](const char *magic, std::size_t n) {
+      return b.size() >= n && std::memcmp(b.data(), magic, n) == 0;
+    };
+    if (starts("OggS", 4))
+      return audioOnly ? "audio/ogg" : "video/ogg";
+    if (starts("fLaC", 4))
+      return "audio/flac";
+    if (starts("ID3", 3) ||
+        (b.size() >= 2 && b[0] == 0xff && (b[1] & 0xe0) == 0xe0))
+      return "audio/mpeg";
+    if (starts("RIFF", 4) && b.size() >= 12 &&
+        std::memcmp(b.data() + 8, "WAVE", 4) == 0)
+      return "audio/wav";
+    if (b.size() >= 12 && std::memcmp(b.data() + 4, "ftyp", 4) == 0)
+      return audioOnly ? "audio/mp4" : "video/mp4";
+    if (starts("\x1a\x45\xdf\xa3", 4))
+      return audioOnly ? "audio/webm" : "video/webm";
+    return {};
+  }
+
   static bool canPlayWebMedia(const std::string &mime) {
     return !mime.empty() &&
            EM_ASM_INT(
@@ -185,23 +210,51 @@ struct MediaPlayer::State {
     // A browser-compatible sidecar can replace a legacy cutscene without
     // changing the game's asset IDs or its native playback path.
     const std::string sidecar = id + ".webm";
-    if (!audioOnly && !canPlayWebMedia(mimeForMediaPath(id, false)) &&
-        canPlayWebMedia("video/webm") && assets.contains(sidecar))
+    const std::string originalMime = mimeForMediaPath(id, false);
+    if (!audioOnly && !originalMime.empty() &&
+        !canPlayWebMedia(originalMime) && canPlayWebMedia("video/webm") &&
+        assets.contains(sidecar))
       return configureWebVideo(assets, sidecar, false);
     // Never expose a game-assets URL/path to the HTMLVideoElement.
     // Browser media receives bytes read from AssetStream/FileHandle only.
-    const std::string mime = mimeForMediaPath(id, audioOnly);
-    if (!canPlayWebMedia(mime))
-      return false;
+    std::string mime = mimeForMediaPath(id, audioOnly);
     // Native browser playback takes precedence over FFmpeg. Keep the
     // AssetProvider stream as the single source of bytes (including archives
     // and IndexedDB-backed range fetches).
     auto source = assets.openStream(id);
     std::uint64_t size = source ? source->size() : 0;
+    const auto sniff = [&](const std::vector<Uint8> &prefix) {
+      if (!mime.empty() && mime != "audio/mp4")
+        return;
+      if (auto detected = mimeForMediaBytes(prefix, audioOnly);
+          !detected.empty())
+        mime = detected;
+    };
+    if (source && size) {
+      std::vector<Uint8> probe(static_cast<std::size_t>(
+          std::min<std::uint64_t>(size, 64u * 1024u)));
+      const auto got = probe.empty() ? 0u
+                                     : source->read(probe.data(), probe.size());
+      probe.resize(got);
+      source->seek(0);
+      sniff(probe);
+    }
+    if (!canPlayWebMedia(mime)) {
+      if (!source) {
+        // The extension may be missing but the bytes browser-playable.
+        bytes = assets.read(id);
+        sniff(bytes);
+        if (!canPlayWebMedia(mime))
+          return false;
+      } else {
+        return false;
+      }
+    }
     if (source && size) {
       assetStream = std::move(source);
     } else {
-      bytes = assets.read(id);
+      if (bytes.empty())
+        bytes = assets.read(id);
       size = bytes.size();
       offset = 0;
       if (size > 0)
@@ -210,7 +263,9 @@ struct MediaPlayer::State {
     if (!size)
       return false;
     webVideo = true;
-    webAudioOnly = mime.compare(0, 6, "audio/") == 0;
+    // Caller intent wins: a music asset stays audio-only even when its
+    // container also carries a video track.
+    webAudioOnly = audioOnly;
     webVideoId = id;
     webVideoMime = mime;
     webVideoSize = size;

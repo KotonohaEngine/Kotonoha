@@ -151,18 +151,21 @@ assert(html.includes('if (!indexed)') &&
        html.includes('throw new Error(window.KotonohaText("manifestInvalid"))'),
   'Invalid manifests must block startup instead of probing HTTP');
 assert(html.includes('window.KotonohaAssetCache.configure(origin.href, manifest)') &&
-       html.includes('await window.KotonohaAssetCache.preloadIfPresent(') &&
-       html.includes('window.KotonohaInitialPreloadReady = preloaded') &&
+       html.includes('.preparePreload()') &&
+       html.includes('window.KotonohaAssetCache.onFirstFrame()') &&
+       html.includes('window.KotonohaInitialPreloadReady = false') &&
        html.includes('<script src="KotonohaPreloadCache.js"></script>'),
-  'HTTP startup must finish mandatory preload before releasing the engine');
+  'HTTP startup must validate the guide without blocking on range downloads');
 assert(persistentCache.includes('window.KotonohaDumpPreload = dumpPreload') &&
        persistentCache.includes('link.download = "preload.json"') &&
        persistentCache.includes('entries: await listDownloaded()') &&
        persistentCache.includes('await storeRange(path, start, bytes)'),
   'Console dump must export actually downloaded ranges to the preload guide');
 assert(persistentCache.includes('await readRange(path, start, length)') &&
-       persistentCache.includes('await fetchRequiredRange(path, start, length)'),
-  'Mandatory preload must reuse IndexedDB and fetch missing ranges');
+       persistentCache.includes('await fetchRequiredRange(path, start, length, signal)') &&
+       persistentCache.includes('async function warmAll(signal)') &&
+       persistentCache.includes('startBackgroundPreload'),
+  'Background warming must reuse IndexedDB and fetch missing ranges off the boot path');
 assert(browserTransport.includes('KotonohaCompleteBrowserFetch') &&
        browserTransport.includes('window.KotonohaAssetCache.fetchJob') &&
        webBridge.includes('KotonohaAllocateRemoteFetchBuffer'),

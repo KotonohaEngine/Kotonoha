@@ -13,6 +13,7 @@ Executables, libraries and Save/SAVEDATA folders are deliberately excluded.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -26,6 +27,15 @@ EXCLUDED_DIRECTORIES = {".git", ".svn", "__pycache__"}
 # puts personal saves into a web cache, which the storage policy forbids.
 EXCLUDED_SUFFIXES = {".exe", ".dll", ".sav"}
 EXCLUDED_SAVE_DIRECTORIES = {"save", "savedata"}
+
+
+def content_hash(path: Path) -> str:
+    """Streaming SHA-256 so same-size replacements invalidate cached bytes."""
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for block in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
 
 
 def generate_manifest(directory: Path, filename: Path) -> Path:
@@ -56,6 +66,7 @@ def generate_manifest(directory: Path, filename: Path) -> Path:
             entries.append({
                 "path": file.relative_to(assets).as_posix(),
                 "size": file.stat().st_size,
+                "sha256": content_hash(file),
             })
     entries.sort(key=lambda item: item["path"])
     manifest = {"files": [item["path"] for item in entries], "entries": entries}

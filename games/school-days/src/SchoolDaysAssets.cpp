@@ -7,6 +7,7 @@
 #include <Kotonoha/routing/SchoolDaysLxhContent.hpp>
 #include <Kotonoha/Filesystem/Filesystem.hpp>
 #include <Kotonoha/Filesystem/RemoteAssets.hpp>
+#include <Kotonoha/core/AssetProvider.hpp>
 #include <Kotonoha/core/SDL.hpp>
 #include <Kotonoha/media/MediaDecoder.hpp>
 #include <algorithm>
@@ -205,7 +206,7 @@ std::string Assets::resolveOriginal(const std::string &logical) const {
 }
 
 Kotonoha::AudioClip Assets::loadAudioAsset(const std::string &id) const {
-  return Kotonoha::MediaDecoder::decodeAudio(readOriginalAsset(id));
+  return Kotonoha::AssetProvider::decodeAudioBytes(readOriginalAsset(id));
 }
 
 bool Assets::containsOriginalAsset(const std::string &id) const {

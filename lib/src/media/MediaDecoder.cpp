@@ -55,6 +55,8 @@ class Input {
     auto &self = *static_cast<Input *>(opaque);
     const auto count = std::min<std::size_t>(std::size_t(size),
                                              self.bytes.size() - self.offset);
+    if (self.offset >= self.bytes.size())
+      return AVERROR_EOF;
     if (count == 0)
       return AVERROR_EOF;
     std::memcpy(buffer, self.bytes.data() + self.offset, count);
@@ -112,8 +114,12 @@ public:
     format->flags |= AVFMT_FLAG_CUSTOM_IO;
     // NitroSystem .ngs movies are raw MPEG-2 program streams; naming the
     // demuxer avoids relying on FFmpeg's probe heuristics for these files.
+    const bool jpeg = bytes.size() >= 3 && bytes[0] == 0xff &&
+                      bytes[1] == 0xd8 && bytes[2] == 0xff;
     const AVInputFormat *forcedFormat =
-        MpegPs::isProgramStream(bytes) ? av_find_input_format("mpeg") : nullptr;
+        MpegPs::isProgramStream(bytes)
+            ? av_find_input_format("mpeg")
+            : (jpeg ? av_find_input_format("mjpeg") : nullptr);
     const int opened =
         avformat_open_input(&format, nullptr, forcedFormat, nullptr);
     if (opened < 0) {

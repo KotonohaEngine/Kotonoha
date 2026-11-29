@@ -1,6 +1,7 @@
 """Regression tests for the explicit [pasta] [arquivo] manifest generator."""
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import json
 import subprocess
@@ -34,8 +35,10 @@ class ManifestGeneratorTests(unittest.TestCase):
             self.assertEqual(completed.returncode, 0, completed.stderr)
             result = json.loads(output.read_text(encoding="utf-8"))
             self.assertEqual(result["entries"], [
-                {"path": "nss.npa", "size": 4},
-                {"path": "nss/0_boot.nsb", "size": 3},
+                {"path": "nss.npa", "size": 4,
+                 "sha256": hashlib.sha256(b"NPA!").hexdigest()},
+                {"path": "nss/0_boot.nsb", "size": 3,
+                 "sha256": hashlib.sha256(b"abc").hexdigest()},
             ])
             self.assertEqual(result["files"], ["nss.npa", "nss/0_boot.nsb"])
             self.assertEqual((assets / "manifest.json").read_text(), "{}")
@@ -59,10 +62,14 @@ class ManifestGeneratorTests(unittest.TestCase):
                 self.assertIn("with 4 assets", completed.stdout)
                 manifest = json.loads(output.read_text(encoding="utf-8"))
                 self.assertEqual(manifest["entries"], [
-                    {"path": "Droid Sans Fallback.ttf", "size": 4},
-                    {"path": "cg.npa", "size": 4},
-                    {"path": "dx/config.bin", "size": 2},
-                    {"path": "nss.npa", "size": 3},
+                    {"path": "Droid Sans Fallback.ttf", "size": 4,
+                     "sha256": hashlib.sha256(b"font").hexdigest()},
+                    {"path": "cg.npa", "size": 4,
+                     "sha256": hashlib.sha256(b"NPA!").hexdigest()},
+                    {"path": "dx/config.bin", "size": 2,
+                     "sha256": hashlib.sha256(b"xy").hexdigest()},
+                    {"path": "nss.npa", "size": 3,
+                     "sha256": hashlib.sha256(b"nss").hexdigest()},
                 ])
                 self.assertEqual(manifest["files"],
                                  [entry["path"] for entry in manifest["entries"]])

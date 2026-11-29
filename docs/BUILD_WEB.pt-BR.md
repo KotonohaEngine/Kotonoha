@@ -78,10 +78,12 @@ desenvolvimento) e use **Instalar aplicativo** no navegador ou **Adicionar à
 Tela de Início** no iOS. O Service Worker armazena o shell e, após a
 inicialização, os arquivos JS/WASM/data do runtime para uso offline posterior.
 Ele **não intercepta `game-assets/`**, requisições `HEAD` ou HTTP `Range`.
-Assets de jogos ficam no cache de blocos do IndexedDB, separado do PWA.
-Instalar o PWA não baixa todos os arquivos do jogo: jogar offline exige que os
-dados necessários já estejam no cache. Limites de armazenamento ainda se
-aplicam.
+Assets de jogos ficam no cache de blocos do IndexedDB, separado do PWA. Esse
+cache preserva os bytes gravados entre recarregamentos e só é preenchido em
+segundo plano após o primeiro quadro renderizado, para que downloads não
+atrasem a inicialização. Instalar o PWA não baixa todos os arquivos do jogo:
+jogar offline exige que os dados necessários já estejam no cache. Limites de
+armazenamento ainda se aplicam.
 
 ### Gerar preload.json pelo console
 
@@ -122,16 +124,17 @@ ser exercitado localmente com `PRELOAD_MANIFEST`, `PRELOAD_TRACE` e
 chama `configure`, `recordFetch`, `KotonohaSceneEntered` e `buildPreload` e
 valida o grafo `nodes`/`next` emitido, sem nenhum gerador em C++.
 
-O campo `entries`
-é **o conjunto obrigatório do boot**: todos esses bytes precisam estar em
-cache antes do jogo começar. Para bloquear o boot somente pelos menus e pela
-primeira cena, mantenha apenas esses intervalos em `entries`, preservando os
-demais em `nodes`. Quando um `preload.json` existir, o
-boot HTTP(S) aguarda que todos os trechos exigidos estejam no IndexedDB,
-baixando os que faltarem antes de iniciar o WASM. O dump identifica a versão
-do manifesto para não combinar caches incompatíveis. O guia e o índice
-também podem ser recuperados offline quando já salvos; se faltarem blocos
-obrigatórios, o boot permanece bloqueado. A origem local não faz preload HTTP.
+O campo `entries` é **alvo de aquecimento**, não uma barreira de boot. A página
+valida o guia antes de iniciar, mas não espera seus intervalos: leituras sob
+demanda servem o primeiro quadro e, em seguida,
+`startBackgroundPreload()` / `warmAll()` preenchem esses blocos e o restante do
+manifesto após o primeiro quadro. Mantenha apenas os menus e a primeira cena
+em `entries` se quiser priorizar esse conjunto; preserve as outras cenas e suas
+relações em `nodes`. O guia traz a impressão digital do manifesto e cada
+entrada de `manifest.json` traz um `sha256` calculado em fluxo, para que bytes
+de outra revisão dos assets nunca sejam misturados. O guia e o índice também
+podem ser recuperados offline; um intervalo ausente falha apenas aquele asset
+sob demanda, sem travar o jogo inteiro. A origem local não faz preload HTTP.
 
 ## Idioma no navegador e limite do cache de assets
 
@@ -141,17 +144,21 @@ salva no `localStorage`. A tradução cobre seleção de assets, progresso,
 montagem de pastas, mensagens de erro e rótulos de acessibilidade.
 O idioma dos scripts dentro dos jogos não é alterado por esse seletor.
 
-O cache de blocos no IndexedDB utiliza **LRU**: remove os blocos acessados há
-mais tempo primeiro, compartilhando o limite entre jogos da mesma origem web.
-O limite padrão é **2 GiB** de chunks binários, sem incluir saves nem o
-runtime armazenado pelo PWA. Leituras atualizam a data de último acesso.
-Antes de gravar um bloco, o gerenciador libera dados antigos se necessário,
-considerando o limite configurado e a estimativa de espaço do navegador.
-Em caso de `QuotaExceededError`, remove mais blocos antigos e tenta gravar
-novamente. Dados, metadados e contagem de bytes são alterados numa mesma
-transação IndexedDB. Os intervalos obrigatórios do `preload.json` permanecem
-protegidos contra a limpeza durante a sessão; se não couberem no cache, o
-preload falha em vez de iniciar incompleto.
+Os blocos ficam em um **cache IndexedDB persistente** compartilhado entre
+jogos da mesma origem web. O limite padrão acompanha a cota real de
+armazenamento da origem (com margem reservada para saves e para o runtime do
+PWA), em vez de uma janela LRU fixa de 2 GiB: bytes baixados uma vez permanecem
+disponíveis entre recarregamentos até o usuário limpar os dados do site.
+`navigator.storage.persist()` é solicitado na configuração como dica de
+resistência à remoção pelo navegador e nunca é aguardado na inicialização.
+Somente pressão real de cota recupera blocos antigos; remoções são
+transacionais, alterando juntos dados binários, metadados e contagem de bytes.
+`window.KotonohaCacheMaxBytes` ainda define um limite explícito para dispositivos
+com poucos recursos. Os intervalos do guia só são protegidos enquanto uma
+chamada explícita e bloqueante de `warmRanges()` está em andamento; o boot
+normal não bloqueia. `KotonohaAssetCache.whenWritesSettled()` aguarda gravações
+enfileiradas quando o chamador precisa do estado confirmado, e
+`requestPersistence()` informa o resultado da dica.
 
 Para definir um limite diferente **antes de iniciar o jogo via HTTP(S)**:
 

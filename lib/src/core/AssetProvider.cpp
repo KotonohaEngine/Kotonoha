@@ -49,13 +49,17 @@ bool browserImageFormat(const std::vector<Uint8> &bytes) {
   const auto starts = [&](const char *magic, std::size_t size) {
     return bytes.size() >= size && std::memcmp(bytes.data(), magic, size) == 0;
   };
-  return starts("\x89PNG", 4) || starts("\xff\xd8\xff", 3) ||
-         starts("GIF8", 4) || starts("BM", 2) ||
-         (starts("RIFF", 4) && bytes.size() >= 12 &&
-          std::memcmp(bytes.data() + 8, "WEBP", 4) == 0) ||
-         (bytes.size() >= 12 &&
-          (std::memcmp(bytes.data() + 4, "ftypavif", 8) == 0 ||
-           std::memcmp(bytes.data() + 4, "ftypavis", 8) == 0));
+  // Let the browser decide for every plausible image payload (ICO, AVIF,
+  // WebP, JPEG XL, ...), not just a short hard-coded magic list. Known audio
+  // containers skip the Asyncify round-trip and go straight to the fallback.
+  if (bytes.size() < 4 || bytes.size() > 256ull * 1024 * 1024)
+    return false;
+  if (starts("OggS", 4) || starts("fLaC", 4) || starts("ID3", 3) ||
+      starts("\x1a\x45\xdf\xa3", 4) ||
+      (starts("RIFF", 4) && bytes.size() >= 12 &&
+       std::memcmp(bytes.data() + 8, "WAVE", 4) == 0))
+    return false;
+  return true;
 }
 
 SurfacePtr browserPicture(const std::vector<Uint8> &bytes) {
@@ -77,6 +81,37 @@ SurfacePtr browserPicture(const std::vector<Uint8> &bytes) {
   return surface;
 }
 
+#ifdef __EMSCRIPTEN__
+// clang-format off
+EM_ASYNC_JS(int, browserDecodeVideoFrame,
+            (const Uint8 *data, int size, double seconds), {
+  if (typeof KotonohaDecodeVideoFrame != "function") return 0;
+  return await KotonohaDecodeVideoFrame(
+      HEAPU8.subarray(data, data + size), seconds);
+});
+// clang-format on
+
+SurfacePtr browserVideoFrame(const std::vector<Uint8> &bytes, double seconds) {
+  if (bytes.empty() || bytes.size() > INT_MAX)
+    return {};
+  const int token =
+      browserDecodeVideoFrame(bytes.data(), int(bytes.size()), seconds);
+  if (!token)
+    return {};
+  const int width = EM_ASM_INT({ return KotonohaVideoFrameWidth($0); }, token);
+  const int height = EM_ASM_INT({ return KotonohaVideoFrameHeight($0); }, token);
+  SurfacePtr surface;
+  if (width > 0 && height > 0 && width <= 16384 && height <= 16384)
+    surface.reset(SDL_CreateSurface(width, height, SDL_PIXELFORMAT_RGBA32));
+  if (surface &&
+      !EM_ASM_INT({ return KotonohaCopyVideoFramePixels($0, $1, $2); }, token,
+                  surface->pixels, surface->pitch))
+    surface.reset();
+  EM_ASM({ KotonohaReleaseVideoFrame($0); }, token);
+  return surface;
+}
+#endif
+
 // clang-format off
 EM_ASYNC_JS(int, browserDecodeAudio, (const Uint8 *data, int size), {
   if (typeof KotonohaDecodeAudio != "function") return 0;
@@ -90,13 +125,18 @@ bool browserAudioFormat(const std::vector<Uint8> &bytes) {
   const auto starts = [&](const char *magic, std::size_t size) {
     return std::memcmp(bytes.data(), magic, size) == 0;
   };
-  return starts("OggS", 4) || starts("fLaC", 4) || starts("ID3", 3) ||
-         starts("\x1a\x45\xdf\xa3", 4) ||
-         (starts("RIFF", 4) && bytes.size() >= 12 &&
-          std::memcmp(bytes.data() + 8, "WAVE", 4) == 0) ||
-         (bytes.size() >= 12 &&
-          std::memcmp(bytes.data() + 4, "ftyp", 4) == 0) ||
-         (bytes[0] == 0xff && (bytes[1] & 0xe0) == 0xe0);
+  // Prefer the browser for any bounded byte payload; Web Audio's
+  // decodeAudioData rejects formats it cannot handle and we fall back to
+  // FFmpeg/SDL then. Skip obvious image containers to avoid a wasted
+  // Asyncify unwind.
+  if (bytes.size() < 4 || bytes.size() > 256ull * 1024 * 1024)
+    return false;
+  if (starts("\x89PNG", 4) || starts("\xff\xd8\xff", 3) ||
+      starts("GIF8", 4) || starts("BM", 2) ||
+      (starts("RIFF", 4) && bytes.size() >= 12 &&
+       std::memcmp(bytes.data() + 8, "WEBP", 4) == 0))
+    return false;
+  return true;
 }
 
 AudioClip browserAudio(const std::vector<Uint8> &bytes) {
@@ -381,11 +421,37 @@ bool AssetProvider::takePrefetchedSurface(const std::string &id,
 #endif
 }
 
+SurfacePtr AssetProvider::decodePictureBytes(
+    const std::vector<Uint8> &bytes) {
+#ifdef __EMSCRIPTEN__
+  if (auto surface = browserPicture(bytes))
+    return surface;
+#endif
+  return MediaDecoder::decodePicture(bytes);
+}
+
+AudioClip AssetProvider::decodeAudioBytes(const std::vector<Uint8> &bytes) {
+#ifdef __EMSCRIPTEN__
+  if (auto clip = browserAudio(bytes); !clip.data.empty())
+    return clip;
+#endif
+  return MediaDecoder::decodeAudio(bytes);
+}
+
 SurfacePtr AssetProvider::loadFrame(const std::string &id,
                                     double seconds) const {
   if (!overlayPath(id).empty()) {
     try {
-      return MediaDecoder::decodePicture(read(id), seconds);
+      const auto bytes = read(id);
+#ifdef __EMSCRIPTEN__
+      if (seconds <= 0) {
+        if (auto surface = browserPicture(bytes))
+          return surface;
+      } else if (auto surface = browserVideoFrame(bytes, seconds)) {
+        return surface;
+      }
+#endif
+      return MediaDecoder::decodePicture(bytes, seconds);
     } catch (const std::exception &) {
     }
   }
@@ -542,8 +608,13 @@ SurfacePtr AssetProvider::loadFrameAsset(const std::string &id,
                                          double seconds) const {
   if (seconds <= 0)
     return loadSurfaceAsset(id);
+  const auto bytes = readAsset(id);
+#ifdef __EMSCRIPTEN__
+  if (auto surface = browserVideoFrame(bytes, seconds))
+    return surface;
+#endif
   try {
-    return MediaDecoder::decodePicture(readAsset(id), seconds);
+    return MediaDecoder::decodePicture(bytes, seconds);
   } catch (const std::exception &error) {
     throw std::runtime_error("Cannot decode frame of " + id + ": " +
                              error.what());

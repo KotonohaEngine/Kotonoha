@@ -120,7 +120,7 @@ void SplashScreen::load(RendererRef renderer) {
     SurfacePtr surface;
     if (!bytes.empty()) {
       try {
-        surface = MediaDecoder::decodePicture(bytes);
+        surface = AssetProvider::decodePictureBytes(bytes);
       } catch (const std::exception &error) {
         SDL_Log("Splash %s: %s", media[current].string().c_str(), error.what());
       }

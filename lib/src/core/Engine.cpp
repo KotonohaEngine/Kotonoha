@@ -362,7 +362,7 @@ SurfacePtr decodeIconFile(const std::filesystem::path &path) {
     if (!icon.empty())
       return MediaDecoder::decodePicture(icon);
   }
-  return MediaDecoder::decodePicture(bytes);
+  return AssetProvider::decodePictureBytes(bytes);
 }
 
 // SDL_SetWindowIcon picks an alternate representation for high-DPI displays;
@@ -1652,6 +1652,31 @@ SDL_AppResult Engine::dispatchEvent(EventPtr event) {
     return SDL_APP_CONTINUE;
   if (event->type == SDL_EVENT_QUIT)
     return SDL_APP_SUCCESS;
+  // A pause requested from the browser's native media controls freezes the
+  // story clock; gameplay input must not advance the VN while it is paused.
+  // Window/system events still flow so the player can resume or quit.
+  if (browserPlaybackBlockedCache_) {
+    switch (event->type) {
+    case SDL_EVENT_KEY_DOWN:
+    case SDL_EVENT_KEY_UP:
+    case SDL_EVENT_TEXT_INPUT:
+    case SDL_EVENT_TEXT_EDITING:
+    case SDL_EVENT_MOUSE_MOTION:
+    case SDL_EVENT_MOUSE_BUTTON_DOWN:
+    case SDL_EVENT_MOUSE_BUTTON_UP:
+    case SDL_EVENT_MOUSE_WHEEL:
+    case SDL_EVENT_FINGER_DOWN:
+    case SDL_EVENT_FINGER_UP:
+    case SDL_EVENT_FINGER_MOTION:
+    case SDL_EVENT_FINGER_CANCELED:
+    case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+    case SDL_EVENT_GAMEPAD_BUTTON_UP:
+    case SDL_EVENT_GAMEPAD_AXIS_MOTION:
+      return SDL_APP_CONTINUE;
+    default:
+      break;
+    }
+  }
   const bool synthesizeTouch =
       !runtime.continuousTouch() && !settingsMenu->isOpen();
 #if !defined(KOTONOHA_DISTRIBUTION_BUILD)
@@ -2055,6 +2080,19 @@ SDL_AppResult Engine::Iterate() {
     dubbing->render(*renderer);
 #endif
     SDL_RenderPresent(renderer.get());
+#ifdef __EMSCRIPTEN__
+    // First frame is reachable: only now start background cache warming, so
+    // large downloads never compete with WASM startup or the first render.
+    static bool firstFrameNotified = false;
+    if (!firstFrameNotified) {
+      firstFrameNotified = true;
+      EM_ASM({
+        if (window.KotonohaAssetCache &&
+            typeof window.KotonohaAssetCache.onFirstFrame == "function")
+          window.KotonohaAssetCache.onFirstFrame();
+      });
+    }
+#endif
     configureRenderSpace(RenderSpace::Novel);
     return SDL_APP_CONTINUE;
   } catch (const std::bad_alloc &) {

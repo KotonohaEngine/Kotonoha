@@ -14,7 +14,16 @@ namespace NitroPak {
 // decides how long a wait lasts and how a background or dialogue is presented.
 class NpsRuntime {
 public:
-  enum class StepKind { End, Background, Clear, Transition, Wait, Choice, Text };
+  enum class StepKind {
+    End,
+    Background,
+    Clear,
+    Transition,
+    Bgm,
+    Wait,
+    Choice,
+    Text
+  };
 
   struct Step {
     StepKind kind = StepKind::End;

@@ -5,6 +5,7 @@
 #include <Kotonoha/core/Runtime.hpp>
 #include <Kotonoha/core/SDL.hpp>
 #include <Kotonoha/core/UI.hpp>
+#include <Kotonoha/media/MediaPlayer.hpp>
 #include <NitroPak/NpsRuntime.hpp>
 #include <NitroPak/NpsScript.hpp>
 
@@ -35,6 +36,7 @@ public:
   void initGameplay(Kotonoha::Engine &engine) override {
     engine_ = &engine;
     texture_ = nullptr;
+    currentBgm_.clear();
     dialogue_.clear();
     choices_.clear();
     choosing_ = false;
@@ -102,6 +104,8 @@ public:
   }
 
   void renderGameplay(Kotonoha::RendererRef renderer, float) override {
+    if (bgm_.isOpen())
+      bgm_.update(renderer);
     if (texture_)
       SDL_RenderTexture(&renderer, texture_, nullptr, nullptr);
     if (!dialogue_.empty())
@@ -149,6 +153,8 @@ private:
         return;
       case NitroPak::NpsRuntime::StepKind::Background:
         texture_ = findBackground(step.parameter);
+        SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "NPS background %s: %s",
+                    step.parameter.c_str(), texture_ ? "loaded" : "missing");
         waitFor(0.4);
         return;
       case NitroPak::NpsRuntime::StepKind::Clear:
@@ -159,6 +165,23 @@ private:
       case NitroPak::NpsRuntime::StepKind::Transition:
         waitFor(0.1);
         return;
+      case NitroPak::NpsRuntime::StepKind::Bgm: {
+        const std::string id = "sound/" + step.parameter + ".ogg";
+        if (!step.parameter.empty() && id != currentBgm_ &&
+            engine_->GetAssets().contains(id)) {
+          try {
+            bgm_.open(engine_->GetAssets(), id, true, "bgm");
+            if (bgm_.isOpen()) {
+              currentBgm_ = id;
+              SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "NPS bgm: %s",
+                          id.c_str());
+            }
+          } catch (...) {
+          }
+        }
+        waitFor(0.1);
+        return;
+      }
       case NitroPak::NpsRuntime::StepKind::Wait:
         waitFor(frames(step.parameter, 0.2));
         return;
@@ -184,10 +207,18 @@ private:
   // here (the engine owns texture lifetime for every port).
   SDL_Texture *findBackground(const std::string &name) const {
     for (const auto &candidate :
-         {"cg/title/" + name, "cg/" + name, "cg/bg/" + name}) {
+         {"cg/" + name + ".jpg", "cg/" + name + ".png",
+          "cg/title/" + name + ".jpg", "cg/title/" + name + ".png",
+          "cg/title/" + name, "cg/" + name}) {
       try {
-        return &engine_->GetAssets().texture(engine_->GetRenderer(), candidate);
-      } catch (...) {
+        if (engine_->GetAssets().contains(candidate)) {
+          const auto bytes = engine_->GetAssets().read(candidate);
+          return &engine_->GetAssets().texture(engine_->GetRenderer(),
+                                               candidate);
+        }
+      } catch (const std::exception &error) {
+        SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "NPS texture %s: %s",
+                    candidate.c_str(), error.what());
       }
     }
     std::string lower = name;
@@ -213,5 +244,7 @@ private:
   std::uint64_t waitUntilNs_ = 0;
   std::uint64_t choiceUntilNs_ = 0;
   SDL_Texture *texture_ = nullptr;
+  Kotonoha::MediaPlayer bgm_;
+  std::string currentBgm_;
   std::string dialogue_;
 };

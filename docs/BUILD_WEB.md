@@ -80,10 +80,12 @@ Install from your browser's menu (or **Add to Home Screen** on iOS). The PWA
 worker caches the application shell and, after the runtime initializes, its
 JS/WASM/data for later offline use. It **never intercepts `game-assets/`**,
 `HEAD`, or HTTP `Range`: game assets and preloading are handled by the
-separate, persistent IndexedDB byte-range cache. Offline gameplay requires all
-assets the engine needs to have been cached previously; installing a PWA alone
-does not download an entire game's archives. Storage quotas and eviction still
-apply.
+separate, persistent IndexedDB byte-range cache. That cache keeps committed
+bytes across reloads and is filled in the background only after the first
+rendered frame, so downloads never delay startup. Offline gameplay requires
+all assets the engine needs to have been cached previously; installing a PWA
+alone does not download an entire game's archives. Storage quotas and eviction
+still apply.
 
 ### Console-driven initial preload
 
@@ -123,16 +125,18 @@ export path itself can be exercised locally with
 `recordFetch`, `KotonohaSceneEntered` and `buildPreload`, then validates the
 emitted `nodes`/`next` graph without any C++ generator.
 
-The exported `entries` remain the **mandatory boot set**: all listed byte
-ranges must finish before the engine starts. If you only want boot menus and
-the first scene to block startup, trim `entries` to those ranges while keeping
-the other scenes and their relations under `nodes`. If that preload
-file exists, the HTTP(S) startup waits until each required range is in
-IndexedDB, fetching any missing chunks before releasing the WASM startup
-dependency. The dump includes a manifest fingerprint to prevent mixing two
-asset versions. A cached guide and cached index can also be restored when
-offline; missing required chunks prevent the startup barrier from completing.
-No HTTP preload is attempted when choosing a local folder.
+The exported `entries` are **warming targets**, not a startup barrier. The
+shell validates the guide before boot but starts the engine without waiting
+for its ranges: demand reads serve the first frame, then
+`startBackgroundPreload()` / `warmAll()` fill those chunks and the rest of the
+manifest after the first frame. Trim `entries` to boot menus and the first
+scene if you want that subset prioritized; keep other scenes and their
+relations under `nodes`. The guide carries a manifest fingerprint and each
+`manifest.json` entry carries a streaming `sha256`, so cached bytes from a
+different asset revision are never mixed. A cached guide and cached index can
+also be restored when offline; a missing range fails that asset on demand
+instead of holding the whole game. No HTTP preload is attempted when choosing
+a local folder.
 
 ## Browser language and bounded asset cache
 
@@ -142,16 +146,19 @@ is remembered with `localStorage` and applies to the asset picker, progress,
 folder mounting, error messages, and accessibility labels. The choice does
 not change in-game script localization.
 
-Asset chunks use an **oldest-first (LRU)** IndexedDB cache shared by games
-hosted on the same web origin. The default upper bound is **2 GiB** of cached
-binary chunks (not game saves or the PWA runtime). A successful read refreshes
-its last-access time. Before adding a chunk, the manager attempts to free old
-chunks to remain under the cap and `navigator.storage.estimate()` headroom.
-If a browser returns `QuotaExceededError`, older chunks are evicted and the
-write retried. Deletions are transactional: the binary data, metadata, and
-stored byte count change together. The boot guide's required byte ranges are
-protected from eviction during the session; if those ranges cannot fit, the
-preload fails rather than launching with incomplete required assets.
+Asset chunks live in a **persistent IndexedDB cache** shared by games on the
+same web origin. The default cap follows the origin's real storage quota (with
+headroom reserved for saves and the PWA runtime) instead of a fixed 2 GiB LRU
+window, so bytes downloaded once stay available across reloads until the user
+clears site data. `navigator.storage.persist()` is requested on configure as a
+best-effort eviction-resistance hint and is never awaited by startup. Only
+genuine quota pressure reclaims old chunks; deletions are transactional, so
+binary data, metadata and byte accounting change together.
+`window.KotonohaCacheMaxBytes` still sets an explicit cap for constrained
+devices. Guide ranges are pinned only while an explicit blocking
+`warmRanges()` call is in progress; the normal boot path does not block.
+`KotonohaAssetCache.whenWritesSettled()` waits for queued writes when a caller
+needs committed state, and `requestPersistence()` reports the hint result.
 
 Optionally set a per-origin cache size **before starting an HTTP game**:
 
