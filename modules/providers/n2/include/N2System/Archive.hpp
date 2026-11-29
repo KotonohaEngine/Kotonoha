@@ -11,7 +11,16 @@ namespace N2System {
 enum class ArchiveFormat { AFS, NPA, SG_NPA };
 struct ArchiveEntry {
   std::string name;
+  // Physical start and logical (unpacked for compressed NPA) byte count.
   std::uint64_t offset = 0, size = 0;
+  // Physical byte count inside the archive. Zero for AFS/SG-NPA and for
+  // uncompressed NPA records where it equals size.
+  std::uint64_t packedSize = 0;
+  // Encrypted NPA: length of the substituted prefix (0x1000 + raw name
+  // length); zero when the entry is not encrypted.
+  std::uint32_t encryptedPrefix = 0;
+  // Encrypted NPA: per-entry key derived from NameKey, raw name and size.
+  std::uint8_t fileKey = 0;
 };
 
 // Abstract random-access byte source for streaming archive reads without
@@ -24,7 +33,8 @@ public:
                              std::size_t count) const = 0;
 };
 
-// Read-only streaming AFS, classic NPA\x01, and Steins;Gate SG-NPA reader.
+// Read-only streaming AFS, classic NPA\x01 (including encrypted/compressed
+// Nitroplus archives), and Steins;Gate SG-NPA reader.
 // Legacy filename bytes are preserved; lookup folds ASCII and slashes.
 class Archive {
 public:
@@ -42,7 +52,9 @@ public:
   void addAfsNames(std::string_view ini);
   std::vector<std::string> names() const;
   // Read a range directly from the archive without copying the whole asset.
-  // For SG-NPA entries, performs O(1) seekable XOR decryption in place.
+  // For SG-NPA entries, performs O(1) seekable XOR decryption in place; the
+  // same is true for uncompressed encrypted NPA entries. Compressed NPA
+  // entries must be inflated in full before a range can be served.
   std::size_t readAt(const ArchiveEntry &entry, std::uint64_t offset,
                      std::uint8_t *buffer, std::size_t capacity) const;
   static std::string normalize(std::string_view name);
@@ -52,6 +64,7 @@ private:
   void parseAfs();
   void parseNpa();
   void parseSgNpa();
+  std::vector<std::uint8_t> inflateNpa(const ArchiveEntry &entry) const;
   void check(std::uint64_t offset, std::uint64_t size) const;
   std::vector<std::uint8_t> readSource(std::uint64_t offset,
                                        std::size_t size) const;

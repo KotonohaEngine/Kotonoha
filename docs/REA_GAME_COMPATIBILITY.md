@@ -15,7 +15,7 @@ are kept outside the repository at
 
 Coverage is an estimate of the share of the target's runtime/data formats that
 Kotonoha already supports. It is **not** a claim of story parity or of a
-successful retail boot. All 21 targets were investigated individually; every value below comes from a
+successful retail boot. All 22 targets were investigated individually; every value below comes from a
 completed per-target REA report.
 
 | Target | Identified system | Est. coverage | Main blockers |
@@ -41,6 +41,7 @@ completed per-target REA report.
 | `[991126-160428]…` | Overflow 16-title pack (ISO/MDS/CCD/IMG, ZIP/RAR/LZH/MZP) | ~45–55% | MDS/MDF, CloneCD CCD/IMG/SUB and split `I00–I03` images; unported Shiny/Island/Strip Days, 3DS ROM, LHA/RAR layers |
 | `Kaigen's Ambition` | NitroSystem (2005), `Ambition.exe` stub + `system.dll`, 7 version-3 `.pak` (zlib TOC), 72 `.nps` XML-tag scripts | ~35% | `modules/providers/nitropak/` reads all 7 local PAKs (72 scripts in `script.pak`); NPS VM and game port still missing; `LoadIconA(0xc8)` icon; no Lua bytecode found |
 | `Hanachirasu` | NitroSystem v2 family, 6 classic `NPA\x01` archives, NSB scripts + `lua5.1.dll` (dynamically loaded) | ~55-65% | Encrypted/compressed NPA rejected by `modules/providers/n2/src/Archive.cpp:244-247`; title-specific `System.ini`/saves glue |
+| `Demonbane` | Nitro+ `db_usa.exe` + 5 encrypted `NPA\x01` archives + 11 MPEG-PS `.ngs` movies | ~40% | N2System provider/VM and root `system.ini`+`boot.nss` detection apply; Hanachirasu NPA table does not decrypt Demonbane; 807 `.nss` scripts and title paths unverified |
 
 ## Cross-cutting findings
 

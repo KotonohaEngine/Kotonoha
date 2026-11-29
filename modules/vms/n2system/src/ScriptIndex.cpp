@@ -161,6 +161,7 @@ ScriptIndex ScriptIndex::Parse(std::string_view source) {
   Scanner scanner(source);
   bool active = false;
   int depth = 0;
+  int controlParen = 0;
   Token previous;
   while (true) {
     const Token t = scanner.next();
@@ -190,12 +191,22 @@ ScriptIndex ScriptIndex::Parse(std::string_view source) {
     // NsScript commands use call syntax, e.g. WaitKey() and Show(...).
     // Index calls without interpreting arguments or running them. Exclude
     // control-flow keywords whose parenthesized expressions are not calls.
-    if (t.text == "(" && previous.kind == Kind::Identifier &&
-        previous.text != "if" && previous.text != "while" &&
-        previous.text != "for" && previous.text != "switch" &&
-        previous.text != "catch") {
-      result.chapters_.back().invocations.push_back(
-          {previous.text, previous.offset, previous.line});
+    // Calls nested inside `if(...)`, `while(...)` etc. are conditions, not
+    // standalone host invocations; skip them together with the control token.
+    if (t.text == "(") {
+      if (controlParen > 0) {
+        ++controlParen;
+      } else if (previous.kind == Kind::Identifier &&
+                 (previous.text == "if" || previous.text == "while" ||
+                  previous.text == "for" || previous.text == "switch" ||
+                  previous.text == "catch")) {
+        controlParen = 1;
+      } else if (previous.kind == Kind::Identifier) {
+        result.chapters_.back().invocations.push_back(
+            {previous.text, previous.offset, previous.line});
+      }
+    } else if (t.text == ")" && controlParen > 0) {
+      --controlParen;
     }
     if (t.text == "{") {
       ++depth;

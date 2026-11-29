@@ -1,9 +1,11 @@
 # N2System source-only AFS/NPA support. Tested independently of SDL.
+find_package(ZLIB REQUIRED)
 if(TARGET kotonoha_provider_n2)
     return()
 endif()
 add_library(kotonoha_n2_archive_formats STATIC src/Archive.cpp)
 target_include_directories(kotonoha_n2_archive_formats PUBLIC "${CMAKE_CURRENT_LIST_DIR}/include")
+target_link_libraries(kotonoha_n2_archive_formats PRIVATE ZLIB::ZLIB)
 target_compile_features(kotonoha_n2_archive_formats PUBLIC cxx_std_17)
 set_target_properties(kotonoha_n2_archive_formats PROPERTIES CXX_EXTENSIONS OFF)
 add_library(kotonoha_provider_n2 STATIC src/N2ArchiveAssets.cpp)
