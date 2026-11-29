@@ -1410,12 +1410,17 @@ void MediaPlayer::adoptPreparedInputUnchecked(
     next->decodeRate = playbackRate_;
     next->targetBuffer = bufferSeconds_ > 0.0 ? bufferSeconds_ : 0.5;
 #ifndef __EMSCRIPTEN__
-    next->startDecoder();
     if (!SDL_SetAudioStreamGetCallback(next->stream.get(), State::feed,
                                        next.get()))
       throw std::runtime_error(SDL_GetError());
 #endif
   }
+#ifndef __EMSCRIPTEN__
+  // Start demux/decoding immediately for video-only inputs too, so the
+  // initial buffering happens on the worker instead of the render thread.
+  if (next->format && !next->threaded)
+    next->startDecoder();
+#endif
   soundtrack.reset();
   state = std::move(next);
   clockStart = SDL_GetTicksNS();
@@ -1828,7 +1833,7 @@ void MediaPlayer::updateDecoder(RendererRef renderer, double position) {
     // buffer synchronously once, under the same mutex as the producer, rather
     // than briefly showing an empty frame or relying on scheduler timing.
     if (s.video && s.queuedEnd < 0 && !s.eof)
-      s.fill(position, std::min(4.0, 0.75 * playbackRate_));
+      s.fill(position, 0.05); // one small bootstrap buffer; the worker fills the rest
     s.wake.notify_one();
   } else {
     s.fill(position, lookAhead);

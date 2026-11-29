@@ -1443,6 +1443,12 @@
 		E8A000000000000000000025 /* KotonohaIOSLauncherHost.mm in Sources */ = {isa = PBXBuildFile; fileRef = E8A000000000000000000024 /* KotonohaIOSLauncherHost.mm */; };
 		E8A000000000000000000030 /* CzImage.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 196840683DC0B0DF058B04D6 /* CzImage.cpp */; };
 		E8A000000000000000000031 /* LucaSystemAssets.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 36AB3541375B3CA51CECE3A9 /* LucaSystemAssets.cpp */; };
+		AA5500000000000000000201 /* Container.cpp in Sources */ = {isa = PBXBuildFile; fileRef = AA5500000000000000000101 /* Container.cpp */; };
+		AA5500000000000000000202 /* Container.cpp in Sources */ = {isa = PBXBuildFile; fileRef = AA5500000000000000000101 /* Container.cpp */; };
+		AA5500000000000000000203 /* CzImage.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 196840683DC0B0DF058B04D6 /* CzImage.cpp */; };
+		AA5500000000000000000204 /* LucaSystemAssets.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 36AB3541375B3CA51CECE3A9 /* LucaSystemAssets.cpp */; };
+		AA5500000000000000000205 /* CzImage.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 196840683DC0B0DF058B04D6 /* CzImage.cpp */; };
+		AA5500000000000000000206 /* LucaSystemAssets.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 36AB3541375B3CA51CECE3A9 /* LucaSystemAssets.cpp */; };
 		E8A000000000000000000050 /* Scheduler.cpp in Sources */ = {isa = PBXBuildFile; fileRef = E8A000000000000000000040 /* Scheduler.cpp */; };
 		CE8E833430B618EA00322FE6 /* NativeBackend.cpp in Sources */ = {isa = PBXBuildFile; fileRef = E8A000000000000000000044 /* NativeBackend.cpp */; };
 		E8A000000000000000000051 /* WasmBackend.cpp in Sources */ = {isa = PBXBuildFile; fileRef = E8A000000000000000000041 /* WasmBackend.cpp */; };
@@ -2646,6 +2652,7 @@
 		BECA37F407A19BDF0265EBC3 /* PresentedFrame.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = PresentedFrame.cpp; path = ../../lib/src/core/PresentedFrame.cpp; sourceTree = SOURCE_ROOT; };
 		BED36997A7B983928570DB86 /* SnowRadish.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SnowRadish.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		BEE8A43B97669A7DAA56299B /* Images.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = Images.cpp; path = ../../modules/formats/image/g00/src/Images.cpp; sourceTree = SOURCE_ROOT; };
+		AA5500000000000000000101 /* Container.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = Container.cpp; path = ../../modules/formats/video/mpegps/src/Container.cpp; sourceTree = SOURCE_ROOT; };
 		BF521FED1C2856191DCAAAAD /* scenario.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = scenario.h; path = ../../games/reallive/vendor/libreallive/scenario.h; sourceTree = SOURCE_ROOT; };
 		BF76092AA05281FD2588DF35 /* ImoutoScript.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = ImoutoScript.cpp; path = "../../modules/vms/summer-radish/src/ImoutoScript.cpp"; sourceTree = SOURCE_ROOT; };
 		C0C000000000000000000001 /* SchoolDaysAtomicFile.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = SchoolDaysAtomicFile.cpp; path = "../../games/school-days/src/SchoolDaysAtomicFile.cpp"; sourceTree = SOURCE_ROOT; };
@@ -8342,6 +8349,8 @@
 				D38ABA9668D5BF7A7418619A /* System.cpp in Sources */,
 				67A5812A4EBC62F8AD47FFB7 /* main.cpp in Sources */,
 				80AE230BBE796C0E327CE506 /* RealLiveAssets.cpp in Sources */,
+				AA5500000000000000000203 /* CzImage.cpp in Sources */,
+				AA5500000000000000000204 /* LucaSystemAssets.cpp in Sources */,
 				E59AFE237FC5A3BB60E6B77F /* Session.cpp in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -8441,6 +8450,7 @@
 				EFD8FB164AAC8AAAE0885941 /* MetalFXUpscaler.mm in Sources */,
 				FEE8934A6345F9A1CB738149 /* Upscaler.cpp in Sources */,
 				118B7102398037AA88736C56 /* MediaDecoder.cpp in Sources */,
+				AA5500000000000000000201 /* Container.cpp in Sources */,
 				72361004DE90A3BF437FFB39 /* CriAudio.cpp in Sources */,
 				4B218F02D9F7C2261CDD3249 /* Ps2Tim2.cpp in Sources */,
 				E8A000000000000000000002 /* SaveImage.cpp in Sources */,
@@ -8866,6 +8876,7 @@
 				67BBFC01F189A0AE7FB05677 /* MetalFXUpscaler.mm in Sources */,
 				938B7AC1EE5913576E18E03B /* Upscaler.cpp in Sources */,
 				5987FE170632321330ED4B4A /* MediaDecoder.cpp in Sources */,
+				AA5500000000000000000202 /* Container.cpp in Sources */,
 				043E96E019801925709AFB80 /* CriAudio.cpp in Sources */,
 				5F4E576345FC5FE699AC9CD1 /* Ps2Tim2.cpp in Sources */,
 				E8A000000000000000000003 /* SaveImage.cpp in Sources */,
@@ -9609,6 +9620,8 @@
 				80963A86375811F0DABD8D4C /* System.cpp in Sources */,
 				65522530AE85704F80AB071A /* main.cpp in Sources */,
 				1D0DB40E9402407B1E316A4D /* RealLiveAssets.cpp in Sources */,
+				AA5500000000000000000205 /* CzImage.cpp in Sources */,
+				AA5500000000000000000206 /* LucaSystemAssets.cpp in Sources */,
 				CB0A970031BD2DF142F4C4DE /* Session.cpp in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

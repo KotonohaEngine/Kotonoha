@@ -132,7 +132,8 @@ bool convertEventCoordinates(const SDL_Event *source, int outputW, int outputH,
   }
   case SDL_EVENT_FINGER_DOWN:
   case SDL_EVENT_FINGER_UP:
-  case SDL_EVENT_FINGER_MOTION: {
+  case SDL_EVENT_FINGER_MOTION:
+  case SDL_EVENT_FINGER_CANCELED: {
     // Touch positions are normalized to the window, not the output pixels.
     float x = source->tfinger.x * windowW;
     float y = source->tfinger.y * windowH;
@@ -141,6 +142,12 @@ bool convertEventCoordinates(const SDL_Event *source, int outputW, int outputH,
                     logicalH, letterbox);
     target.tfinger.x = x / logicalW;
     target.tfinger.y = y / logicalH;
+    if (source->type == SDL_EVENT_FINGER_MOTION) {
+      // Deltas share the normalized basis of x/y and must use the same
+      // transform, otherwise drifts across a letterboxed Novel frame.
+      target.tfinger.dx = source->tfinger.dx * sx;
+      target.tfinger.dy = source->tfinger.dy * sy;
+    }
     break;
   }
   default:
@@ -231,12 +238,20 @@ private:
       EngineSettings value;
       {
         std::unique_lock<std::mutex> lock(mutex_);
-        cv_.wait(lock, [this] {
-          return stopping_ || (!pending_.empty() && Clock::now() >= deadline_);
-        });
+        // Wait for work first, then wait until the debounce deadline. An
+        // untimed predicate wait would sleep past the deadline forever
+        // because schedule() notifies only when it enqueues.
+        cv_.wait(lock, [this] { return stopping_ || !pending_.empty(); });
         if (stopping_ && pending_.empty())
           return;
+        const auto target = deadline_;
+        cv_.wait_until(lock, target, [this, target] {
+          return stopping_ || pending_.empty() || deadline_ != target;
+        });
         if (pending_.empty())
+          continue;
+        // A newer schedule moved the deadline: recompute it.
+        if (!stopping_ && deadline_ != target)
           continue;
         auto it = pending_.begin();
         path = it->first;

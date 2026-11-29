@@ -1024,13 +1024,25 @@ bool KotonohaMPVUpscalerUpscaleSDLTextureInto(SDL_Renderer *renderer,
   glGetIntegerv(GL_ARRAY_BUFFER_BINDING, &prevArrayBuffer);
   glGetIntegerv(GL_ACTIVE_TEXTURE, &prevActiveTexture);
 
+  // Save only what the active pass chain can actually touch. Querying all 16
+  // units and 4 attributes forced ~60 synchronous glGet* round-trips per
+  // upscaled frame (very expensive over WebGL/ANGLE IPC).
+  int usedUnits = 1;
+  int usedAttribs = 0;
+  for (const auto &pass : g_passes) {
+    usedUnits = std::max(usedUnits, static_cast<int>(pass.refs.size()) + 1);
+    usedAttribs = std::max(usedAttribs, std::max(pass.aPos, pass.aTex) + 1);
+  }
+  usedUnits = std::min(usedUnits, kMaxUnits);
+  usedAttribs = std::clamp(usedAttribs, 0, kSavedAttribs);
+
   GLint prevTextures[kMaxUnits] = {0};
-  for (int i = 0; i < kMaxUnits; i++) {
+  for (int i = 0; i < usedUnits; i++) {
     kotonoha_glActiveTexture(GL_TEXTURE0 + (GLenum)i);
     glGetIntegerv(GL_TEXTURE_BINDING_2D, &prevTextures[i]);
   }
   VertexAttributeState prevAttribs[kSavedAttribs];
-  for (int i = 0; i < kSavedAttribs; i++)
+  for (int i = 0; i < usedAttribs; i++)
     prevAttribs[i] = SaveVertexAttribute(i);
 
   const GLboolean prevBlend = glIsEnabled(GL_BLEND);
@@ -1053,7 +1065,9 @@ bool KotonohaMPVUpscalerUpscaleSDLTextureInto(SDL_Renderer *renderer,
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
 
-  while (glGetError() != GL_NO_ERROR) {
+  // Bound the drain: an unbounded glGetError() loop can spin on a lost WebGL
+  // context and stall the render thread.
+  for (int guard = 0; guard < 16 && glGetError() != GL_NO_ERROR; ++guard) {
   }
   const bool ok = RunChain(inTex, (int)inputWidth, (int)inputHeight, outTex,
                            (int)outputWidth, (int)outputHeight);
@@ -1062,12 +1076,12 @@ bool KotonohaMPVUpscalerUpscaleSDLTextureInto(SDL_Renderer *renderer,
   glBindTexture(GL_TEXTURE_2D, inTex);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, prevMinFilter);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, prevMagFilter);
-  for (int i = 0; i < kMaxUnits; i++) {
+  for (int i = 0; i < usedUnits; i++) {
     kotonoha_glActiveTexture(GL_TEXTURE0 + (GLenum)i);
     glBindTexture(GL_TEXTURE_2D, (GLuint)prevTextures[i]);
   }
   kotonoha_glActiveTexture((GLenum)prevActiveTexture);
-  for (int i = 0; i < kSavedAttribs; i++)
+  for (int i = 0; i < usedAttribs; i++)
     RestoreVertexAttribute(prevAttribs[i]);
   glBindBuffer(GL_ARRAY_BUFFER, (GLuint)prevArrayBuffer);
   glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)prevFBO);

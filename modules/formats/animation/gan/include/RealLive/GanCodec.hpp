@@ -111,4 +111,14 @@ GanCanvas composeGanFrame(const Image &image,
                           const std::vector<GanResolvedLayer> &layers,
                           std::uint32_t width, std::uint32_t height);
 
+// One scheduled animation frame. The header's duration/frameCount pair gives
+// the nominal time slice; actual parsed frames are looped in table order.
+struct GanFrameTime {
+  std::size_t frame = 0;
+  std::uint64_t startMs = 0;
+  std::uint64_t durationMs = 0;
+};
+std::vector<GanFrameTime>
+buildGanTimeline(const GanTiming &timing, std::size_t frameCount);
+
 } // namespace RealLive

@@ -279,6 +279,27 @@ GanCanvas composeGanFrame(const Image &image,
   return canvas;
 }
 
+std::vector<GanFrameTime>
+buildGanTimeline(const GanTiming &timing, std::size_t frameCount) {
+  std::vector<GanFrameTime> timeline;
+  if (!frameCount)
+    return timeline;
+  timeline.reserve(frameCount);
+  // The header's frameCount is the authored loop length; parsed frames may be
+  // fewer when identical poses are collapsed. Use the nominal count for the
+  // time slice so playback keeps the authored duration.
+  const std::uint64_t nominal = timing.frameCount ? timing.frameCount : frameCount;
+  const std::uint64_t perFrame =
+      timing.duration ? std::max<std::uint64_t>(1, timing.duration / nominal)
+                      : 1;
+  std::uint64_t cursor = 0;
+  for (std::size_t i = 0; i < frameCount; ++i) {
+    timeline.push_back({i, cursor, perFrame});
+    cursor += perFrame;
+  }
+  return timeline;
+}
+
 std::vector<GanFrame> groupGanFrames(const std::vector<GanBlock> &blocks) {
   std::vector<GanFrame> frames;
   for (const auto &block : blocks) {

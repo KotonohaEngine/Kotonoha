@@ -71,9 +71,18 @@ void RichPresence::run() noexcept {
   auto publishAfter = reconnect;
   auto checkAfter = reconnect;
   auto preferenceCheckAfter = reconnect;
+  auto lastPreferenceGeneration =
+      richPresencePreferenceGeneration().load(std::memory_order_acquire);
   std::unique_lock<std::mutex> lock(mutex_);
   while (!stopping_) {
     auto now = Clock::now();
+
+    const auto preferenceGeneration =
+        richPresencePreferenceGeneration().load(std::memory_order_acquire);
+    if (preferenceGeneration != lastPreferenceGeneration) {
+      lastPreferenceGeneration = preferenceGeneration;
+      preferenceCheckAfter = Clock::now();
+    }
 
     bool haveSampler = false;
     {
@@ -100,11 +109,17 @@ void RichPresence::run() noexcept {
       now = Clock::now();
     }
 
+    // No sampler installed (tools/tests) keeps the legacy consent behaviour.
+    // Once EnginePresence installs one, connect/publish are gated on its
+    // sampled decision so consent is checked even for an early connection.
+    const bool consent =
+        !haveSampler || preferenceAllowed_.load(std::memory_order_acquire);
+
     if (desired_.empty()) {
       changed_.wait(lock);
       continue;
     }
-    if (!richPresenceEnabled().load(std::memory_order_acquire)) {
+    if (!richPresenceEnabled().load(std::memory_order_acquire) || !consent) {
       if (connected) {
         lock.unlock();
         transport_->close();

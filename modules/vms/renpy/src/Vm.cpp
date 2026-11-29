@@ -7,6 +7,10 @@
 #include <SDL3/SDL_thread.h>
 #include <SDL3/SDL_timer.h>
 
+#ifdef __EMSCRIPTEN__
+#include <emscripten/emscripten.h>
+#endif
+
 #include <Kotonoha/Filesystem/Adapters/StreamAdapter.hpp>
 #include <algorithm>
 #include <cctype>
@@ -194,6 +198,13 @@ void Vm::start(const std::string &label) {
     vmTurn_ = true;
   }
   threadAlive_ = true;
+#ifdef __EMSCRIPTEN__
+  // pthreads/SharedArrayBuffer are unavailable: run the script cooperatively.
+  // pump() executes the first slice from Game::update(), not from init(), so
+  // Asyncify only ever unwinds the frame callback at interaction boundaries.
+  cooperativePending_ = true;
+  return;
+#endif
   SDL_PropertiesID props = SDL_CreateProperties();
   SDL_SetPointerProperty(props, SDL_PROP_THREAD_CREATE_ENTRY_FUNCTION_POINTER,
                          (void *)&threadEntry);
@@ -218,10 +229,26 @@ void Vm::resume(Value result) {
   if (!threadAlive_)
     return;
   result_ = std::move(result);
+#ifdef __EMSCRIPTEN__
+  // Wake the Asyncify-yielded interact() on the main thread; no CV wait and
+  // no blocking of the browser event loop.
+  std::lock_guard<std::mutex> lk(mu_);
+  vmTurn_ = true;
+#else
   std::unique_lock<std::mutex> lk(mu_);
   vmTurn_ = true;
   cv_.notify_all();
   cv_.wait(lk, [&] { return !vmTurn_; });
+#endif
+}
+
+void Vm::pump() {
+#ifdef __EMSCRIPTEN__
+  if (!cooperativePending_)
+    return;
+  cooperativePending_ = false;
+  threadMain(); // Runs until the next interaction yields via Asyncify.
+#endif
 }
 
 void Vm::stop() {
@@ -233,9 +260,13 @@ void Vm::stop() {
     vmTurn_ = true;
   }
   cv_.notify_all();
+#ifdef __EMSCRIPTEN__
+  cooperativePending_ = false;
+#else
   if (thread_->thread)
     SDL_WaitThread(thread_->thread, nullptr);
   thread_.reset();
+#endif
   threadAlive_ = false;
   abort_ = false;
   vmTurn_ = false;
@@ -278,12 +309,33 @@ Value Vm::interact(Interaction in) {
     inter_ = std::move(in);
     vmTurn_ = false;
     cv_.notify_all();
+#ifdef __EMSCRIPTEN__
+    // Yield the browser main thread at the interaction boundary only. The
+    // Asyncify stack keeps the script suspended; resume() flips vmTurn_ from
+    // the input callback and the loop below picks it up. No SDL thread is
+    // created and no condition-variable wait blocks the UI.
+    lk.unlock();
+    for (;;) {
+      bool ready = false;
+      {
+        std::lock_guard<std::mutex> check(mu_);
+        ready = vmTurn_ || abort_;
+      }
+      if (ready)
+        break;
+      emscripten_sleep(0);
+    }
+    lk.lock();
+    if (abort_)
+      throw AbortSignal{};
+#else
     {
       PythonThreadRelease release;
       cv_.wait(lk, [&] { return vmTurn_; });
     }
     if (abort_)
       throw AbortSignal{};
+#endif
   }
   collectHidden();
   committed = scene;

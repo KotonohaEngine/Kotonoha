@@ -52,7 +52,6 @@
   <PropertyGroup><LanguageStandard>stdcpp17</LanguageStandard></PropertyGroup>
   <ItemGroup>
     <ClCompile Include="$(RepoRoot)games\reallive\src\Config.cpp" />
-    <ClCompile Include="$(RepoRoot)modules\formats\image\g00\src\Images.cpp" />
     <ClCompile Include="$(RepoRoot)games\reallive\src\RealLiveRuntime.cpp" />
     <ClCompile Include="$(RepoRoot)games\reallive\src\Script.cpp" />
     <ClCompile Include="$(RepoRoot)games\reallive\src\System.cpp" />
@@ -63,6 +62,7 @@
     <ClCompile Include="$(RepoRoot)games\reallive\vendor\libreallive\expression.cc" />
     <ClCompile Include="$(RepoRoot)games\reallive\vendor\libreallive\filemap.cc" />
     <ClCompile Include="$(RepoRoot)games\reallive\vendor\libreallive\scenario.cc" />
+    <ClCompile Include="$(RepoRoot)modules\formats\image\g00\src\Images.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="KotonohaEngine.vcxproj">

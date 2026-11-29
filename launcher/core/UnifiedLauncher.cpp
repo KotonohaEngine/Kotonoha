@@ -224,15 +224,17 @@ void persistScanCache(const std::map<std::string, CachedProbe> &cache) {
   }
 }
 
-CachedProbe probeCached(const std::string &path) {
+CachedProbe probeCached(const std::string &path, bool bypassCache = false) {
   // O fingerprint faz IO (stat de varios arquivos): calcular fora do mutex
   // permite que os candidatos sejam sondados em paralelo de verdade.
   const auto fingerprint = sourceFingerprint(path);
   std::lock_guard<std::mutex> lock(scanCacheMutex());
   auto &cache = scanCache();
-  if (const auto found = cache.find(path);
-      found != cache.end() && found->second.fingerprint == fingerprint)
-    return found->second;
+  if (!bypassCache) {
+    if (const auto found = cache.find(path);
+        found != cache.end() && found->second.fingerprint == fingerprint)
+      return found->second;
+  }
   CachedProbe result;
   result.fingerprint = fingerprint;
   try {
@@ -264,7 +266,8 @@ struct LibraryScanState {
 };
 
 void collectGamesInLibraryFolder(const fs::path &folder, int depth,
-                                 LibraryScanState &state, int maxDepth) {
+                                 LibraryScanState &state, int maxDepth,
+                                 bool bypassCache = false) {
   if (state.visited >= kLibraryScanMaxCandidates)
     return;
 
@@ -299,7 +302,7 @@ void collectGamesInLibraryFolder(const fs::path &folder, int depth,
     for (std::size_t i = worker; i < candidates.size(); i += stride) {
       try {
         auto path = pathUtf8(candidates[i]);
-        auto probe = probeCached(path);
+        auto probe = probeCached(path, bypassCache);
         probes[i] = {std::move(path), std::move(probe)};
       } catch (const std::exception &) {
         // An unreadable candidate must not abort the rest of the library.
@@ -338,7 +341,8 @@ void collectGamesInLibraryFolder(const fs::path &folder, int depth,
     } else if (depth < maxDepth) {
       std::error_code statusError;
       if (fs::is_directory(candidates[i], statusError))
-        collectGamesInLibraryFolder(candidates[i], depth + 1, state, maxDepth);
+        collectGamesInLibraryFolder(candidates[i], depth + 1, state, maxDepth,
+                                    bypassCache);
     }
   }
 }
@@ -885,7 +889,7 @@ DiscoveredGameEntry buildDiscoveredGameEntry(const std::string &path,
 
 std::vector<DiscoveredGameEntry>
 scanGameLibrary(const std::string &libraryOrGamePath, int maxDepth,
-                GameFoundCallback callback) {
+                GameFoundCallback callback, bool bypassCache) {
   if (maxDepth < 0)
     maxDepth = kLibraryScanDefaultMaxDepth;
   std::vector<DiscoveredGameEntry> results;
@@ -916,7 +920,7 @@ scanGameLibrary(const std::string &libraryOrGamePath, int maxDepth,
   }
 
   LibraryScanState state;
-  collectGamesInLibraryFolder(rootPath, 0, state, maxDepth);
+  collectGamesInLibraryFolder(rootPath, 0, state, maxDepth, bypassCache);
   results = std::move(state.results);
   const std::string &vnxPatchPath = state.vnxPatchPath;
 
@@ -1160,6 +1164,16 @@ UnifiedLauncher::UnifiedLauncher(std::string settingsPath,
   }
   setLibraryPath(std::move(startPath));
 #endif
+#if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
+  sessionMonitor_ = std::thread(&UnifiedLauncher::monitorDetachedSessions, this);
+#endif
+}
+
+UnifiedLauncher::~UnifiedLauncher() {
+  sessionMonitorStop_.store(true, std::memory_order_release);
+  detachedCv_.notify_all();
+  if (sessionMonitor_.joinable())
+    sessionMonitor_.join();
 }
 
 void UnifiedLauncher::setLibraryPath(std::string path) {
@@ -1177,7 +1191,10 @@ void UnifiedLauncher::rescan() {
     if (!entry.saveProfileId.empty())
       savedGameParams[entry.saveProfileId] = entry.params;
   }
-  catalog = scanGameLibrary(currentLibraryPath);
+  // An explicit Rescan (and the initial catalog build) must re-probe even
+  // when the root/hour fingerprint is unchanged: newly added files inside an
+  // existing game folder would otherwise keep a stale negative result.
+  catalog = scanGameLibrary(currentLibraryPath, 0, {}, true);
   for (auto &entry : catalog) {
     auto it = savedGameParams.find(entry.saveProfileId);
     if (it != savedGameParams.end())
@@ -1385,24 +1402,37 @@ void UnifiedLauncher::drawGameOptions() {
     !(defined(__APPLE__) && defined(TARGET_OS_IPHONE) && TARGET_OS_IPHONE)
     {
       ImGui::Spacing();
-      auto &session = detachedSessions[current.path];
+      // The monitor thread owns session state; copy it under the lock so the
+      // UI never races with incremental log tailing.
+      std::string displayLog;
+      {
+        std::lock_guard<std::mutex> lock(detachedMutex_);
+        const auto it = detachedSessions.find(current.path);
+        if (it != detachedSessions.end())
+          displayLog = it->second.logText;
+      }
       ImGui::TextUnformatted("Game Log (Selected Game)");
       ImGui::SameLine();
       if (ImGui::SmallButton("Copy Log")) {
-        SDL_SetClipboardText(session.logText.c_str());
+        SDL_SetClipboardText(displayLog.c_str());
         setStatus("Game log copied to clipboard.", false);
       }
       ImGui::SameLine();
       if (ImGui::SmallButton("Clear Log")) {
-        session.logText.clear();
-        if (!session.logPath.empty()) {
-          if (std::FILE *fp = std::fopen(session.logPath.c_str(), "wb"))
-            std::fclose(fp);
-          session.logOffset = 0;
+        displayLog.clear();
+        std::lock_guard<std::mutex> lock(detachedMutex_);
+        const auto it = detachedSessions.find(current.path);
+        if (it != detachedSessions.end()) {
+          it->second.logText.clear();
+          if (!it->second.logPath.empty()) {
+            if (std::FILE *fp = std::fopen(it->second.logPath.c_str(), "wb"))
+              std::fclose(fp);
+            it->second.logOffset = 0;
+          }
         }
       }
-      std::string displayLog =
-          session.logText.empty() ? "No output yet." : session.logText;
+      if (displayLog.empty())
+        displayLog = "No output yet.";
       ImGui::InputTextMultiline("##selectedGameLog", &displayLog,
                                 ImVec2(-1.0f, 130.0f),
                                 ImGuiInputTextFlags_ReadOnly);
@@ -1567,12 +1597,15 @@ bool UnifiedLauncher::validate(std::string &error) {
 void UnifiedLauncher::registerDetachedLaunch(const DiscoveredGameEntry &entry,
                                              int pid,
                                              const std::string &logPath) {
-  auto &session = detachedSessions[entry.path];
-  session.pid = pid;
-  session.logPath = logPath;
-  session.logOffset = 0;
-  session.logText = "[Kotonoha] Launched " + entry.title + " (PID " +
-                    std::to_string(pid) + ")\n";
+  {
+    std::lock_guard<std::mutex> lock(detachedMutex_);
+    auto &session = detachedSessions[entry.path];
+    session.pid = pid;
+    session.logPath = logPath;
+    session.logOffset = 0;
+    session.logText = "[Kotonoha] Launched " + entry.title + " (PID " +
+                      std::to_string(pid) + ")\n";
+  }
   setStatus("Opened " + entry.title + " (PID " + std::to_string(pid) + ")",
             false);
   pollDetachedSessions(true);
@@ -1583,6 +1616,7 @@ bool UnifiedLauncher::isGameRunning(const std::string &gamePath) const {
 }
 
 bool UnifiedLauncher::hasRunningGames() const {
+  std::lock_guard<std::mutex> lock(detachedMutex_);
   for (const auto &[path, session] : detachedSessions) {
     (void)path;
     if (session.pid > 0)
@@ -1592,25 +1626,46 @@ bool UnifiedLauncher::hasRunningGames() const {
 }
 
 int UnifiedLauncher::runningPid(const std::string &gamePath) const {
+  std::lock_guard<std::mutex> lock(detachedMutex_);
   const auto it = detachedSessions.find(gamePath);
   return (it != detachedSessions.end() && it->second.pid > 0) ? it->second.pid
                                                               : 0;
 }
 
 bool UnifiedLauncher::terminateRunningGame(const std::string &gamePath) {
-  auto it = detachedSessions.find(gamePath);
-  if (it == detachedSessions.end() || it->second.pid <= 0)
-    return false;
-  const int pid = it->second.pid;
-  if (char *resp = KotonohaLauncherTerminateGame(pid))
-    KotonohaLauncherFreeString(resp);
-  tailSessionLog(it->second);
-  it->second.logText +=
-      "[Kotonoha] Close requested for PID " + std::to_string(pid) + "\n";
-  if (KotonohaLauncherIsGameRunning(pid) == 0) {
-    it->second.pid = 0;
-    setStatus("Closed game (PID " + std::to_string(pid) + ")", false);
+  int pid = 0;
+  {
+    std::lock_guard<std::mutex> lock(detachedMutex_);
+    const auto it = detachedSessions.find(gamePath);
+    if (it == detachedSessions.end() || it->second.pid <= 0)
+      return false;
+    pid = it->second.pid;
   }
+  bool terminateOk = true;
+  if (char *resp = KotonohaLauncherTerminateGame(pid)) {
+    terminateOk = std::string(resp).find("\"ok\":true") != std::string::npos;
+    KotonohaLauncherFreeString(resp);
+  }
+  bool stopped = false;
+  {
+    std::lock_guard<std::mutex> lock(detachedMutex_);
+    const auto it = detachedSessions.find(gamePath);
+    if (it != detachedSessions.end()) {
+      tailSessionLog(it->second);
+      it->second.logText +=
+          "[Kotonoha] Close requested for PID " + std::to_string(pid) + "\n";
+      if (KotonohaLauncherIsGameRunning(pid) == 0) {
+        it->second.pid = 0;
+        stopped = true;
+      }
+    }
+  }
+  if (!terminateOk && !stopped)
+    setStatus("Could not close game (PID " + std::to_string(pid) + ")", true);
+  else if (!stopped)
+    setStatus("Close requested for PID " + std::to_string(pid), false);
+  else
+    setStatus("Closed game (PID " + std::to_string(pid) + ")", false);
   return true;
 }
 
@@ -1647,18 +1702,57 @@ void UnifiedLauncher::tailSessionLog(DetachedGameSession &session) {
 }
 
 void UnifiedLauncher::pollDetachedSessions(bool force) {
+#if defined(__EMSCRIPTEN__) || defined(__ANDROID__)
+  // No monitor thread on these targets: keep the throttled inline path.
   const std::uint64_t now = SDL_GetTicks();
   if (!force && lastDetachedPollMs != 0 && (now - lastDetachedPollMs) < 250)
     return;
   lastDetachedPollMs = now;
+  std::lock_guard<std::mutex> lock(detachedMutex_);
   for (auto &[path, session] : detachedSessions) {
     tailSessionLog(session);
     if (session.pid > 0 && KotonohaLauncherIsGameRunning(session.pid) == 0) {
       const int exitedPid = session.pid;
       tailSessionLog(session);
-      session.logText +=
-          "[Kotonoha] Game process " + std::to_string(exitedPid) + " exited.\n";
+      session.logText += "[Kotonoha] Game process " +
+                         std::to_string(exitedPid) + " exited.\n";
       session.pid = 0;
+    }
+  }
+#else
+  // The UI only requests a poll; all disk and OS process work happens on the
+  // monitor thread. Callers must not read session state without detachedMutex_.
+  (void)force;
+  {
+    std::lock_guard<std::mutex> lock(detachedMutex_);
+    pollRequested_ = true;
+  }
+  detachedCv_.notify_all();
+#endif
+}
+
+void UnifiedLauncher::monitorDetachedSessions() {
+  using namespace std::chrono_literals;
+  for (;;) {
+    std::unique_lock<std::mutex> lock(detachedMutex_);
+    detachedCv_.wait_for(lock, 250ms, [this] {
+      return sessionMonitorStop_.load(std::memory_order_acquire) ||
+             pollRequested_;
+    });
+    if (sessionMonitorStop_.load(std::memory_order_acquire))
+      return;
+    pollRequested_ = false;
+    lastDetachedPollMs = SDL_GetTicks();
+    for (auto &[path, session] : detachedSessions) {
+      (void)path;
+      tailSessionLog(session);
+      if (session.pid > 0 && KotonohaLauncherIsGameRunning(session.pid) == 0) {
+        const int exitedPid = session.pid;
+        tailSessionLog(session);
+        session.logText += "[Kotonoha] Game process " +
+                           std::to_string(exitedPid) + " exited.\n";
+        session.pid = 0;
+      }
     }
   }
 }

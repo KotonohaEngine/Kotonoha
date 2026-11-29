@@ -168,7 +168,7 @@ ForcedSubtitleRenderer::ForcedSubtitleRenderer(
   // Indexing walks the whole forced_subtitles tree and canonicalizes every
   // file. Start it now, during Engine construction, instead of on the first
   // gameplay frame.
-  cacheThread_ = std::thread([this] { buildSubtitleCache(); });
+  cacheThread_ = std::thread([this] { indexSubtitlesSafely(); });
 #else
   buildSubtitleCache(); // No pthreads on WASM: keep the synchronous path.
 #endif
@@ -182,6 +182,9 @@ void ForcedSubtitleRenderer::setLocale(const std::string &locale) {
   auto normalized = normalizeLocale(locale);
   if (locale_ == normalized)
     return;
+  // The background indexer reads locale_; stop it before changing the value.
+  if (cacheThread_.joinable())
+    cacheThread_.join();
   locale_ = std::move(normalized);
   reload();
 }
@@ -196,6 +199,26 @@ std::string ForcedSubtitleRenderer::fileName(const std::string &nodeId) {
       },
       '-');
   return name + ".ass";
+}
+
+void ForcedSubtitleRenderer::indexSubtitlesSafely() {
+  try {
+    buildSubtitleCache();
+  } catch (const std::exception &error) {
+    SDL_LogWarn(LogMedia, "Cannot index forced subtitles: %s", error.what());
+  } catch (...) {
+    SDL_LogWarn(LogMedia, "Cannot index forced subtitles");
+  }
+  // Always publish a completed generation, even on failure, so the gameplay
+  // thread never waits forever and simply renders no forced subtitles.
+  {
+    std::lock_guard<std::mutex> lock(cacheMutex_);
+    subtitleCache.clear();
+    legacySubtitleCache.clear();
+  }
+  cacheReady_.store(true, std::memory_order_release);
+  cacheGeneration_.fetch_add(1, std::memory_order_release);
+  cacheCv_.notify_all();
 }
 
 void ForcedSubtitleRenderer::buildSubtitleCache() {

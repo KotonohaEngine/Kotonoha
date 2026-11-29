@@ -8,11 +8,15 @@
 #include <Kotonoha/core/Launcher.hpp>
 #include <Kotonoha/core/Runtime.hpp>
 
+#include <atomic>
+#include <condition_variable>
 #include <cstdint>
 #include <functional>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <string>
+#include <thread>
 #include <string_view>
 #include <vector>
 
@@ -154,7 +158,7 @@ using GameFoundCallback = std::function<void(const DiscoveredGameEntry &)>;
 // Candidates are probed in parallel; results are sorted by title.
 std::vector<DiscoveredGameEntry>
 scanGameLibrary(const std::string &libraryOrGamePath, int maxDepth = 0,
-                GameFoundCallback callback = {});
+                GameFoundCallback callback = {}, bool bypassCache = false);
 
 // Scans multiple roots (Documents/games, Documents, bookmarked folders/ISOs,
 // Android SAF URIs), deduplicating by canonical path and pairing overlays.
@@ -189,6 +193,7 @@ class UnifiedLauncher final : public Kotonoha::Launcher {
 public:
   UnifiedLauncher(std::string settingsPath, std::string initialLibraryPath = {},
                   Kotonoha::EngineSettings defaults = {});
+  ~UnifiedLauncher() override;
 
   const std::string &libraryPath() const { return currentLibraryPath; }
   void setLibraryPath(std::string path);
@@ -260,6 +265,15 @@ private:
   void saveGameParams() const;
   void pollDetachedSessions(bool force = false);
   void tailSessionLog(DetachedGameSession &session);
+
+  // Detached process polling and incremental log tailing run on a monitor
+  // thread so no std::ifstream/OpenProcess work happens on the UI thread.
+  mutable std::mutex detachedMutex_;
+  std::condition_variable detachedCv_;
+  std::thread sessionMonitor_;
+  std::atomic<bool> sessionMonitorStop_{false};
+  bool pollRequested_ = false;
+  void monitorDetachedSessions();
 };
 
 } // namespace KotonohaLauncher

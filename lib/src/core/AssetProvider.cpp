@@ -129,10 +129,14 @@ AssetProvider::AssetProvider() = default;
 AssetProvider::~AssetProvider() = default;
 void AssetProvider::setOverlay(const std::filesystem::path &directory) {
   AssetOverlay mounted(directory, !directory.empty());
-  overlay = std::move(mounted);
+  {
+    std::lock_guard<std::mutex> lock(overlayMutex_);
+    overlay = std::move(mounted);
+  }
   clearCache();
 }
 std::string AssetProvider::overlayPath(const std::string &id) const {
+  std::lock_guard<std::mutex> lock(overlayMutex_);
   return overlay.resolve(overlayId(id));
 }
 bool AssetProvider::hasOverlay(const std::string &id) const {
@@ -142,7 +146,11 @@ bool AssetProvider::discardOverlay(const std::string &id) {
   const auto resolved = overlayPath(id);
   if (resolved.empty())
     return false;
-  const auto root = overlay.root();
+  std::filesystem::path root;
+  {
+    std::lock_guard<std::mutex> lock(overlayMutex_);
+    root = overlay.root();
+  }
   if (root.empty())
     return false;
   std::error_code error;
@@ -300,7 +308,11 @@ std::string AssetProvider::localPath(const std::string &id,
 }
 std::vector<std::string> AssetProvider::list(const std::string &prefix) const {
   auto result = listAsset(prefix);
-  auto overrides = overlay.list(prefix);
+  std::vector<std::string> overrides;
+  {
+    std::lock_guard<std::mutex> lock(overlayMutex_);
+    overrides = overlay.list(prefix);
+  }
   result.reserve(result.size() + overrides.size());
   result.insert(result.end(), overrides.begin(), overrides.end());
   std::unordered_map<std::string, std::string> unique;
@@ -340,9 +352,13 @@ SurfacePtr AssetProvider::loadSurface(const std::string &id) const {
 void AssetProvider::prefetchSurface(const std::string &id) {
   if (id.empty())
     return;
+  const auto generation =
+      cacheGeneration_.load(std::memory_order_acquire);
   auto surface = loadSurface(id); // CPU decode runs on the prefetch worker.
   if (!surface)
     return;
+  if (cacheGeneration_.load(std::memory_order_acquire) != generation)
+    return; // Overlay/cache changed while decoding: discard stale pixels.
   std::lock_guard<std::mutex> lock(prefetchMutex_);
   prefetchedSurfaces_[id] = std::move(surface);
 }
@@ -663,6 +679,7 @@ std::size_t AssetProvider::cachedTextures() const { return textures.size(); }
 void AssetProvider::clearCache() {
   textures.clear();
   textureRenderer = nullptr;
+  cacheGeneration_.fetch_add(1, std::memory_order_release);
 #if !defined(__EMSCRIPTEN__)
   std::lock_guard<std::mutex> lock(prefetchMutex_);
   prefetchedSurfaces_.clear();

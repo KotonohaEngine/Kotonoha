@@ -122,6 +122,11 @@ class DebugOverlay {
   void applyUIFont(const std::string &fontPath);
   void drawForcedSubtitlesGenerator();
   std::string forcedSubsStatus;
+  // The ImGui context, backend bindings and (potentially very large) font
+  // atlas are created only when the debug UI is first shown. The HUD uses the
+  // engine's own UI, so startup never pays for CJK atlas construction.
+  bool imguiReady_ = false;
+  void ensureImGui();
 
 public:
   explicit DebugOverlay(Engine &engine);

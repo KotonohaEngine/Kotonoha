@@ -187,6 +187,9 @@ struct Application {
   long frames = -1;
   bool returnToHub = false;
   bool launchedFromNativeAndroidHub = false;
+  // One frame is spent rendering a "Launching..." status before the blocking
+  // registry.instantiate() + Engine construction (P1-2).
+  std::optional<KotonohaLauncher::DiscoveredGameEntry> pendingLaunch;
 
   std::unique_ptr<KotonohaLauncher::UnifiedLauncher> launcher;
 #if defined(__APPLE__) && defined(TARGET_OS_IPHONE) && TARGET_OS_IPHONE
@@ -609,8 +612,12 @@ SDL_AppResult KotonohaPortCallbacks::init(void **appstate, int argc,
                             "me.hirameki.kotonoha");
   try {
     // Let SDL throttle the main callback on idle native hubs instead of
-    // sleeping inside SDL_AppIterate (P3-1).
+    // sleeping inside SDL_AppIterate (P3-1). Other platforms keep SDL's
+    // default callback cadence.
+#if defined(KOTONOHA_MAC_NATIVE_LAUNCHER) ||                                   \
+    (defined(__APPLE__) && defined(TARGET_OS_IPHONE) && TARGET_OS_IPHONE)
     SDL_SetHint(SDL_HINT_MAIN_CALLBACK_RATE, "60");
+#endif
     auto app = std::make_unique<Application>();
     app->options.persistSettings = true;
 

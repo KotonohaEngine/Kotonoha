@@ -2799,6 +2799,9 @@ struct Game {
       startSplash();
     if (!vm)
       return;
+    // On WASM this advances the cooperative script slice up to the next
+    // interaction; it is a no-op when the script owns a native thread.
+    vm->pump();
     if (phase == Phase::Menu)
       return vm->collectHidden();
     checkSplashTransition();

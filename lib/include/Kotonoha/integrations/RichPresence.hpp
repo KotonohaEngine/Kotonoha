@@ -290,11 +290,13 @@ public:
   void update(const PresenceDescriptor &descriptor, std::string_view details,
               RichPresence::State state = RichPresence::State::Gameplay,
               const std::filesystem::path &fallbackSettingsPath = {}) {
-    if (!richPresenceEnabled().load(std::memory_order_acquire) ||
-        !isPreferenceAllowed(fallbackSettingsPath)) {
+    if (!richPresenceEnabled().load(std::memory_order_acquire)) {
       resetSession();
       return;
     }
+    // Consent is sampled by the worker. Do not destroy the session when a
+    // sample says "off": the worker must stay alive to notice an external
+    // opt-in later. It disconnects the transport until consent is granted.
 
     std::string appId = descriptor.applicationId;
     if (appId.empty())
@@ -372,21 +374,6 @@ private:
     largeImage_.clear();
     sentDetails_.clear();
     hasSentState_ = false;
-  }
-
-  bool isPreferenceAllowed(
-      const std::filesystem::path &fallbackSettingsPath) noexcept {
-    if (session_ && session_->hasPreferenceSample())
-      return session_->preferenceAllowed();
-    const auto shared = cachedRichPresencePreference();
-    if (shared == RichPresencePreferenceState::On)
-      return true;
-    // Nothing on disk is read here. When the shared preference is absent we
-    // optimistically allow a session so its worker can sample the fallback
-    // file; the worker disconnects it on the next heartbeat if it says "off".
-    return shared == RichPresencePreferenceState::Missing &&
-           !fallbackSettingsPath.empty() &&
-           richPresenceEnabled().load(std::memory_order_acquire);
   }
 
   std::unique_ptr<RichPresence> session_;

@@ -150,7 +150,12 @@ float UI::textSized(RendererRef renderer, const std::string &original, float x,
   }
 
   auto found = cache.find(key);
-  if (found == cache.end()) {
+  if (found != cache.end()) {
+    // Promote to the back so this is a real LRU, not a FIFO.
+    cacheOrder.erase(std::remove(cacheOrder.begin(), cacheOrder.end(), key),
+                     cacheOrder.end());
+    cacheOrder.push_back(key);
+  } else {
     // Evict just the oldest shaped line instead of wiping every TTF_Text in
     // the atlas (which produced a large frame-time spike at the 512 limit).
     if (cache.size() >= 512 && !cacheOrder.empty()) {

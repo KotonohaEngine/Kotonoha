@@ -3,6 +3,7 @@
 #include <Kotonoha/core/AssetOverlay.hpp>
 #include <Kotonoha/core/SDL.hpp>
 
+#include <atomic>
 #include <deque>
 #include <filesystem>
 #include <memory>
@@ -43,6 +44,10 @@ class AssetProvider {
   std::unordered_map<std::string, TexturePtr> textures;
   SDL_Renderer *textureRenderer = nullptr;
   AssetOverlay overlay;
+  mutable std::mutex overlayMutex_;
+  // Bumped whenever the overlay or caches are replaced; a decode that started
+  // before the bump is discarded instead of staging stale art.
+  std::atomic<std::uint64_t> cacheGeneration_{0};
   mutable std::deque<std::string> recentAudio_;
   mutable std::unordered_map<std::string, AudioClip> originalAudio_;
   mutable std::mutex debugAudioMutex_;

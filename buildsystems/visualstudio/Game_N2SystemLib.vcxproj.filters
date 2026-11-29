@@ -5,6 +5,10 @@
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="$(RepoRoot)games\n2system\src\N2Runtime.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)modules\providers\nitropak\src\NitroPakAssets.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)modules\providers\nitropak\src\PakArchive.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)modules\formats\data\nps\src\NpsRuntime.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)modules\formats\data\nps\src\NpsScript.cpp"><Filter>Sources</Filter></ClCompile>
     <ClCompile Include="$(RepoRoot)games\ponscripter\src\PonscripterRuntime.cpp"><Filter>Sources</Filter></ClCompile>
   </ItemGroup>
 </Project>

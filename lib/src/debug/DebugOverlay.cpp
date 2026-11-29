@@ -104,11 +104,18 @@ DebugOverlay::DebugOverlay(Engine &engine) : engine(engine) {
   shaderPicker = std::make_unique<ImGuiTheme::ShaderFilePicker>();
 #endif
   dubbingApplet = std::make_unique<VoiceDubbingApplet>(engine);
+  // The context itself is cheap; the font atlas and renderer bindings are
+  // created lazily in ensureImGui() when the debug UI is first shown.
   IMGUI_CHECKVERSION();
   ImGui::CreateContext();
   ImGui::GetIO().IniFilename = nullptr;
   ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
   ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;
+}
+
+void DebugOverlay::ensureImGui() {
+  if (imguiReady_)
+    return;
   ImGuiTheme::loadFonts();
   ImGuiTheme::apply(1);
   if (!ImGui_ImplSDL3_InitForSDLRenderer(&engine.GetWindow(),
@@ -123,24 +130,31 @@ DebugOverlay::DebugOverlay(Engine &engine) : engine(engine) {
     ImGui::DestroyContext();
     throw std::runtime_error("Cannot initialize ImGui debug renderer");
   }
+  imguiReady_ = true;
 }
 
 DebugOverlay::~DebugOverlay() {
   stopPreviewAudio();
-  ImGui_ImplSDLRenderer3_Shutdown();
-  ImGui_ImplSDL3_Shutdown();
+  if (imguiReady_) {
+    ImGui_ImplSDLRenderer3_Shutdown();
+    ImGui_ImplSDL3_Shutdown();
+  }
   ImGui::DestroyContext();
 }
 
 void DebugOverlay::reloadFonts(const std::string &fontPath) {
+  if (!imguiReady_)
+    return; // The lazy context will load fonts when it is first created.
   ImGui::SetCurrentContext(ImGui::GetCurrentContext());
   ImGuiTheme::loadFonts(fontPath);
 }
 
 bool DebugOverlay::handleEvent(EventRef event) {
-  ImGui_ImplSDL3_ProcessEvent(&event);
+  if (imguiReady_) {
+    ImGui_ImplSDL3_ProcessEvent(&event);
+  }
   SDL_Event pointer{};
-  if (touchPointer.translate(event, engine.GetWindow(), pointer)) {
+  if (imguiReady_ && touchPointer.translate(event, engine.GetWindow(), pointer)) {
     SDL_Event position{};
     position.type = SDL_EVENT_MOUSE_MOTION;
     position.motion.windowID = pointer.type == SDL_EVENT_MOUSE_MOTION
@@ -180,6 +194,8 @@ bool DebugOverlay::handleEvent(EventRef event) {
       return true;
     }
   }
+  if (!imguiReady_)
+    return false; // No ImGui context yet: never capture input.
   const bool wantCapture = ImGui::GetIO().WantCaptureMouse ||
                            ImGui::GetIO().WantCaptureKeyboard ||
                            ImGui::IsAnyItemActive() ||
@@ -1695,6 +1711,11 @@ float DebugOverlay::framePaddingX() const {
 }
 
 void DebugOverlay::renderMenu(RendererRef renderer) {
+  // Startup no longer builds the ImGui context or font atlas: the HUD uses
+  // the engine UI. Only an opened debug applet needs them.
+  if (!imguiReady_ && !isVisible())
+    return;
+  ensureImGui();
   if (!SDL_SetRenderLogicalPresentation(&renderer, 0, 0,
                                         SDL_LOGICAL_PRESENTATION_DISABLED))
     throw std::runtime_error(SDL_GetError());

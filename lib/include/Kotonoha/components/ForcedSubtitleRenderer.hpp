@@ -34,6 +34,9 @@ class ForcedSubtitleRenderer final : public SubtitleScene {
   std::atomic<std::uint64_t> cacheGeneration_{0};
   std::uint64_t appliedGeneration_ = 0;
   void buildSubtitleCache();
+  // Thread entry point: never let a filesystem/directory exception escape a
+  // std::thread (that would terminate the process).
+  void indexSubtitlesSafely();
   bool cacheIsReady() const noexcept {
     return cacheReady_.load(std::memory_order_acquire);
   }

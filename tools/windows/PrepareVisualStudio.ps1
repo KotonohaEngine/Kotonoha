@@ -322,6 +322,10 @@ function Invoke-Generate {
         'lib\src\integrations\DiscordUnix.cpp',
         'lib\src\integrations\NullPresence.cpp'
     )
+    # MediaDecoder.cpp calls MpegPs::isProgramStream; CMake links the
+    # kotonoha_format_mpegps module, so MSBuild must compile its single source
+    # into the engine DLL as well.
+    $engineSources += @((SourceItemXml 'modules\formats\video\mpegps\src\Container.cpp'))
     $engineGuid = New-Vcxproj -Name 'KotonohaEngine' -Type 'DynamicLibrary' -Group 'lib' -AutoExport -Sources $engineSources
     $manifestTargets.Add(@{ name = 'KotonohaEngine'; type = 'DynamicLibrary'; group = 'lib'; guid = $engineGuid; sources = $engineSources.Count })
 
@@ -358,6 +362,21 @@ function Invoke-Generate {
         }
         if ($entry.Slug -eq 'reallive') {
             foreach ($item in (Resolve-ExplicitSources -RelativeDir 'games\reallive\vendor\libreallive' -Extensions @('.cc'))) {
+                $sources.Add($item)
+            }
+            # CMake links kotonoha_format_g00 into RealLiveFormats.
+            $sources.Add((SourceItemXml 'modules\formats\image\g00\src\Images.cpp'))
+        }
+        if ($entry.Slug -eq 'school-days') {
+            # CMake links kotonoha_format_schooldayssave into school_days.
+            $sources.Add((SourceItemXml 'modules\formats\data\schooldayssave\src\SchoolDaysPersistenceCodec.cpp'))
+        }
+        if ($entry.Slug -eq 'n2system') {
+            # CMake links kotonoha_provider_nitropak and kotonoha_format_nps.
+            foreach ($item in (Resolve-ExplicitSources -RelativeDir 'modules\providers\nitropak\src')) {
+                $sources.Add($item)
+            }
+            foreach ($item in (Resolve-ExplicitSources -RelativeDir 'modules\formats\data\nps\src')) {
                 $sources.Add($item)
             }
         }

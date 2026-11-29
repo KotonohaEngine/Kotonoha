@@ -138,8 +138,8 @@
     <ClCompile Include="$(RepoRoot)lib\src\parsers\Ktrf.cpp" />
     <ClCompile Include="$(RepoRoot)lib\src\parsers\KtrfTyped.cpp" />
     <ClCompile Include="$(RepoRoot)lib\src\parsers\Ors.cpp" />
-    <ClCompile Include="$(RepoRoot)lib\src\prefetch\Scheduler.cpp" />
     <ClCompile Include="$(RepoRoot)lib\src\prefetch\NativeBackend.cpp" />
+    <ClCompile Include="$(RepoRoot)lib\src\prefetch\Scheduler.cpp" />
     <ClCompile Include="$(RepoRoot)lib\src\prefetch\WasmBackend.cpp" />
     <ClCompile Include="$(RepoRoot)lib\src\routing\KtrfAdapter.cpp" />
     <ClCompile Include="$(RepoRoot)lib\src\routing\KtrfRouter.cpp" />
@@ -151,6 +151,7 @@
     <ClCompile Include="$(RepoRoot)lib\src\workers\SubtitleFontRegistry.cpp" />
     <ClCompile Include="$(RepoRoot)lib\src\workers\SubtitleSourceDirector.cpp" />
     <ClCompile Include="$(RepoRoot)lib\src\workers\SubtitleWorker.cpp" />
+    <ClCompile Include="$(RepoRoot)modules\formats\video\mpegps\src\Container.cpp" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
 </Project>

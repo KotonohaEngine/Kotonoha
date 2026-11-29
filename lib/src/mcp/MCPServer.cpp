@@ -480,8 +480,11 @@ struct MCPServer::State {
                                  SDL_GetError());
       const int width = surface->w;
       const int height = surface->h;
-      Kotonoha::SaveImageAsync(std::move(surface), path,
-                               Kotonoha::ImageFormat::Png);
+      // The RPC contract requires the file to exist on return; keep this
+      // developer-tool path synchronous (DebugOverlay uses the async queue).
+      if (!Kotonoha::SaveImage(surface.get(), path.c_str(),
+                               Kotonoha::ImageFormat::Png))
+        throw std::runtime_error(std::string("Cannot save frame: ") + path);
       auto result = object();
       put(result.get(), "path", path);
       put(result.get(), "width", width);

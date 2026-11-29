@@ -82,8 +82,8 @@
     <ClCompile Include="$(RepoRoot)lib\src\parsers\Ktrf.cpp"><Filter>Sources</Filter></ClCompile>
     <ClCompile Include="$(RepoRoot)lib\src\parsers\KtrfTyped.cpp"><Filter>Sources</Filter></ClCompile>
     <ClCompile Include="$(RepoRoot)lib\src\parsers\Ors.cpp"><Filter>Sources</Filter></ClCompile>
-    <ClCompile Include="$(RepoRoot)lib\src\prefetch\Scheduler.cpp"><Filter>Sources</Filter></ClCompile>
     <ClCompile Include="$(RepoRoot)lib\src\prefetch\NativeBackend.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)lib\src\prefetch\Scheduler.cpp"><Filter>Sources</Filter></ClCompile>
     <ClCompile Include="$(RepoRoot)lib\src\prefetch\WasmBackend.cpp"><Filter>Sources</Filter></ClCompile>
     <ClCompile Include="$(RepoRoot)lib\src\routing\KtrfAdapter.cpp"><Filter>Sources</Filter></ClCompile>
     <ClCompile Include="$(RepoRoot)lib\src\routing\KtrfRouter.cpp"><Filter>Sources</Filter></ClCompile>
@@ -95,5 +95,6 @@
     <ClCompile Include="$(RepoRoot)lib\src\workers\SubtitleFontRegistry.cpp"><Filter>Sources</Filter></ClCompile>
     <ClCompile Include="$(RepoRoot)lib\src\workers\SubtitleSourceDirector.cpp"><Filter>Sources</Filter></ClCompile>
     <ClCompile Include="$(RepoRoot)lib\src\workers\SubtitleWorker.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)modules\formats\video\mpegps\src\Container.cpp"><Filter>Sources</Filter></ClCompile>
   </ItemGroup>
 </Project>

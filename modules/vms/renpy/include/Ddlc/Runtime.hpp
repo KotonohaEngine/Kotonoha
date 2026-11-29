@@ -334,6 +334,9 @@ public:
   // runs the script to the next one.
   void resume(Value result = {});
   void stop();
+  // On single-threaded WASM, runs one cooperative slice up to the next
+  // interaction. No-op on native builds (the script thread handles it).
+  void pump();
   const Interaction &interaction() const { return inter_; }
   bool running() const { return threadAlive_; }
   bool finished() const {
@@ -436,6 +439,9 @@ private:
   std::condition_variable cv_;
   bool vmTurn_ = false, abort_ = false;
   std::atomic<bool> threadAlive_{false};
+#ifdef __EMSCRIPTEN__
+  bool cooperativePending_ = false;
+#endif
   struct ThreadHolder;
   std::unique_ptr<ThreadHolder> thread_;
   std::string startLabel_;
