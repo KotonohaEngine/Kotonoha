@@ -91,8 +91,15 @@ void Runtime::publishPredictiveNode(std::string node) {
       },
       node.c_str());
 #endif
-  if (!recognizedPrefetchNodes_.count(node))
+  if (!recognizedPrefetchNodes_.count(node)) {
+    // Story labels are not manifest paths on a first run. Warm one bounded
+    // boot batch from the manifest seed, then wait for a real preload.json.
+    if (!manifestSeedDispatched_ && recognizedPrefetchNodes_.count("*")) {
+      manifestSeedDispatched_ = true;
+      prefetchScheduler_.observeAndPrefetch("*");
+    }
     return;
+  }
   ++predictiveTransitions_;
   prefetchScheduler_.observeAndPrefetch(std::move(node));
 }
@@ -112,13 +119,21 @@ void Runtime::init(Engine &engine) {
     var cache = window.KotonohaAssetCache;
     if (!cache || typeof cache.prefetchGraph != "function") return 0;
     var text = cache.prefetchGraph();
+    // A first run has no preload.json. Seed the Scheduler from the HTTP
+    // manifest so predictive range requests still happen; an authored graph
+    // always wins because the JS fallback only fires on an empty result.
+    if (!text && typeof cache.manifestPrefetchGraph == "function")
+      text = cache.manifestPrefetchGraph();
     return typeof text == "string" ? lengthBytesUTF8(text) : 0;
   });
   if (graphBytes > 0 && graphBytes <= 2 * 1024 * 1024) {
     graph.resize(static_cast<std::size_t>(graphBytes));
     EM_ASM({
       var cache = window.KotonohaAssetCache;
-      stringToUTF8(cache.prefetchGraph(), $0, $1 + 1);
+      var text = cache.prefetchGraph();
+      if (!text && typeof cache.manifestPrefetchGraph == "function")
+        text = cache.manifestPrefetchGraph();
+      stringToUTF8(text, $0, $1 + 1);
     }, graph.data(), graphBytes);
   }
   registerPrefetchGraph(graph);
@@ -245,6 +260,7 @@ void Runtime::initGameplay(Engine &engine) {}
 // Both passes matter: successors are resolved to their own asset lists before
 // hints are registered, so a hint target is always a valid manifest id.
 void Runtime::registerPrefetchGraph(std::string_view graph) {
+  manifestSeedDispatched_ = false;
   struct Record {
     std::string id;
     std::vector<std::string> assets;

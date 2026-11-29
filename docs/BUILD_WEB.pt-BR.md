@@ -100,7 +100,19 @@ visitados, quais assets foram baixados em cada nodo e as transições observadas
 O campo opcional `nodes` guarda esse grafo, usado pelo JavaScript para
 prever assets de nodos vizinhos a cada mudança de cena notificada pelo C++.
 O prefetch especulativo utiliza um limite inicial de 8 MiB, duas requisições
-paralelas e pode ser cancelado após uma mudança de cena. O campo `entries`
+paralelas e pode ser cancelado após uma mudança de cena.
+
+Na primeira execução não existe `preload.json`. Nesse caso
+`KotonohaPreloadCache.js` deriva um grafo inicial limitado a partir de
+`manifest.json`: um nodo `*` com os primeiros assets de script e um nodo para
+cada asset selecionado. `Runtime::init()` importa esse grafo para o
+`Prefetch::Scheduler` compartilhado da C++, então requisições HTTP `Range`
+preditivas acontecem mesmo antes de existir um dump de uma partida. A semente
+é despachada uma vez para rótulos de cena não reconhecidos; um `preload.json`
+autoral sempre tem precedência. Valide com
+`node tools/web/test_preload_graph.js`.
+
+O campo `entries`
 é **o conjunto obrigatório do boot**: todos esses bytes precisam estar em
 cache antes do jogo começar. Para bloquear o boot somente pelos menus e pela
 primeira cena, mantenha apenas esses intervalos em `entries`, preservando os

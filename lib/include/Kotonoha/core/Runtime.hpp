@@ -75,6 +75,8 @@ protected:
   Prefetch::WasmBackend wasmPrefetchBackend_;
   std::string lastPredictiveNode_;
   std::size_t predictiveTransitions_ = 0;
+  // First-run manifest seed ("*") is used once for unrecognized labels.
+  bool manifestSeedDispatched_ = false;
   // Keys of the `nodes` map published by KotonohaPreloadCache.js.
   std::unordered_set<std::string> recognizedPrefetchNodes_;
 
