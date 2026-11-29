@@ -7,6 +7,22 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		A11CE0000000000000000003 /* NitroPakAssets.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A11CE0000000000000000001 /* NitroPakAssets.cpp */; };
+		A11CE0000000000000000004 /* PakArchive.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A11CE0000000000000000002 /* PakArchive.cpp */; };
+		A11CE0000000000000000005 /* NitroPakAssets.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A11CE0000000000000000001 /* NitroPakAssets.cpp */; };
+		A11CE0000000000000000006 /* PakArchive.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A11CE0000000000000000002 /* PakArchive.cpp */; };
+		A11CE0000000000000000007 /* NitroPakAssets.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A11CE0000000000000000001 /* NitroPakAssets.cpp */; };
+		A11CE0000000000000000008 /* PakArchive.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A11CE0000000000000000002 /* PakArchive.cpp */; };
+		A11CE0000000000000000009 /* NitroPakAssets.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A11CE0000000000000000001 /* NitroPakAssets.cpp */; };
+		A11CE000000000000000000A /* PakArchive.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A11CE0000000000000000002 /* PakArchive.cpp */; };
+		A11CE000000000000000000C /* NpsScript.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A11CE000000000000000000B /* NpsScript.cpp */; };
+		A11CE000000000000000000D /* NpsScript.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A11CE000000000000000000B /* NpsScript.cpp */; };
+		A11CE000000000000000000E /* NpsScript.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A11CE000000000000000000B /* NpsScript.cpp */; };
+		A11CE000000000000000000F /* NpsScript.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A11CE000000000000000000B /* NpsScript.cpp */; };
+		A11CE0000000000000000011 /* NpsRuntime.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A11CE0000000000000000010 /* NpsRuntime.cpp */; };
+		A11CE0000000000000000012 /* NpsRuntime.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A11CE0000000000000000010 /* NpsRuntime.cpp */; };
+		A11CE0000000000000000013 /* NpsRuntime.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A11CE0000000000000000010 /* NpsRuntime.cpp */; };
+		A11CE0000000000000000014 /* NpsRuntime.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A11CE0000000000000000010 /* NpsRuntime.cpp */; };
 		001D06FD0DBB1EFC6A22EB48 /* LucaSystemScript.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 6CEE45A84649AE37A49032B7 /* LucaSystemScript.cpp */; };
 		003F4534DA3A1B2D0F0B3F0F /* main.cpp in Sources */ = {isa = PBXBuildFile; fileRef = D9932D19AEFC21BCAB4F7360 /* main.cpp */; };
 		006067031992234D2BCCB4A0 /* GameMenu.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 01543A93C8494078A7ED03BB /* GameMenu.cpp */; };
@@ -2332,6 +2348,10 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		A11CE0000000000000000001 /* NitroPakAssets.cpp */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.cpp; name = NitroPakAssets.cpp; path = ../../modules/providers/nitropak/src/NitroPakAssets.cpp; sourceTree = SOURCE_ROOT; };
+		A11CE0000000000000000002 /* PakArchive.cpp */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.cpp; name = PakArchive.cpp; path = ../../modules/providers/nitropak/src/PakArchive.cpp; sourceTree = SOURCE_ROOT; };
+		A11CE000000000000000000B /* NpsScript.cpp */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.cpp; name = NpsScript.cpp; path = ../../modules/formats/data/nps/src/NpsScript.cpp; sourceTree = SOURCE_ROOT; };
+		A11CE0000000000000000010 /* NpsRuntime.cpp */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.cpp; name = NpsRuntime.cpp; path = ../../modules/formats/data/nps/src/NpsRuntime.cpp; sourceTree = SOURCE_ROOT; };
 		0066FBB8946FB87584BBC8EB /* Pmail.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Pmail.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		01543A93C8494078A7ED03BB /* GameMenu.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = GameMenu.cpp; path = ../../lib/src/components/GameMenu.cpp; sourceTree = SOURCE_ROOT; };
 		02244B9FBB75E4DC31E5ECB0 /* PonscripterAssets.cpp */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.cpp; name = PonscripterAssets.cpp; path = ../../modules/providers/ponscripter/src/PonscripterAssets.cpp; sourceTree = SOURCE_ROOT; };
@@ -4707,6 +4727,10 @@
 			children = (
 				3E6AB84CE0219CD8D488E0F1 /* Archive.cpp */,
 				D3683F089CA573ACAEA3AE74 /* N2ArchiveAssets.cpp */,
+				A11CE0000000000000000001 /* NitroPakAssets.cpp */,
+				A11CE0000000000000000002 /* PakArchive.cpp */,
+				A11CE000000000000000000B /* NpsScript.cpp */,
+				A11CE0000000000000000010 /* NpsRuntime.cpp */,
 			);
 			name = src;
 			sourceTree = "<group>";
@@ -7959,6 +7983,10 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A11CE0000000000000000012 /* NpsRuntime.cpp in Sources */,
+				A11CE000000000000000000D /* NpsScript.cpp in Sources */,
+				A11CE0000000000000000005 /* NitroPakAssets.cpp in Sources */,
+				A11CE0000000000000000006 /* PakArchive.cpp in Sources */,
 				88ECDDC92B8B079D36C152EE /* NsbVm.cpp in Sources */,
 				C2C538F7A71931ECE020520A /* NsbScript.cpp in Sources */,
 				971815032ED8DE73169C1E61 /* N2Runtime.cpp in Sources */,
@@ -8115,6 +8143,10 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A11CE0000000000000000011 /* NpsRuntime.cpp in Sources */,
+				A11CE000000000000000000C /* NpsScript.cpp in Sources */,
+				A11CE0000000000000000003 /* NitroPakAssets.cpp in Sources */,
+				A11CE0000000000000000004 /* PakArchive.cpp in Sources */,
 				E9FC5224B0C9D34DAF6030AB /* NsbVm.cpp in Sources */,
 				C5E52E82C31A0E1BB554FAB3 /* NsbScript.cpp in Sources */,
 				22E688ECB053D46FA9DA3ED3 /* N2Runtime.cpp in Sources */,
@@ -8421,6 +8453,10 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A11CE0000000000000000014 /* NpsRuntime.cpp in Sources */,
+				A11CE000000000000000000F /* NpsScript.cpp in Sources */,
+				A11CE0000000000000000009 /* NitroPakAssets.cpp in Sources */,
+				A11CE000000000000000000A /* PakArchive.cpp in Sources */,
 				F2F000000000000000000102 /* SchoolDaysAssetMount.cpp in Sources */,
 				F2E000000000000000000002 /* SchoolDaysRuntimePresence.cpp in Sources */,
 				F2D000000000000000000102 /* RichPresence.cpp in Sources */,
@@ -9310,6 +9346,10 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A11CE0000000000000000013 /* NpsRuntime.cpp in Sources */,
+				A11CE000000000000000000E /* NpsScript.cpp in Sources */,
+				A11CE0000000000000000007 /* NitroPakAssets.cpp in Sources */,
+				A11CE0000000000000000008 /* PakArchive.cpp in Sources */,
 				F2F000000000000000000101 /* SchoolDaysAssetMount.cpp in Sources */,
 				F2E000000000000000000001 /* SchoolDaysRuntimePresence.cpp in Sources */,
 				F2D000000000000000000002 /* RichPresence.cpp in Sources */,

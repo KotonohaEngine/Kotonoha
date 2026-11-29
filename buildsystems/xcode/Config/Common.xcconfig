@@ -56,15 +56,25 @@ KOTONOHA_MODULE_HEADER_ROOTS = \
     "$(KOTONOHA_ROOT)/modules/formats/video/src" \
     "$(KOTONOHA_ROOT)/modules/formats/internal/include" \
     "$(KOTONOHA_ROOT)/modules/formats/animation/anm/include" \
+    "$(KOTONOHA_ROOT)/modules/formats/animation/gan/include" \
     "$(KOTONOHA_ROOT)/modules/formats/audio/adpcm/include" \
     "$(KOTONOHA_ROOT)/modules/formats/audio/cri/include" \
+    "$(KOTONOHA_ROOT)/modules/formats/audio/nwa/include" \
     "$(KOTONOHA_ROOT)/modules/formats/audio/pcm-block/include" \
     "$(KOTONOHA_ROOT)/modules/formats/audio/smfd/include" \
     "$(KOTONOHA_ROOT)/modules/formats/audio/spu/include" \
+    "$(KOTONOHA_ROOT)/modules/formats/data/artemissave/include" \
+    "$(KOTONOHA_ROOT)/modules/formats/data/nps/include" \
     "$(KOTONOHA_ROOT)/modules/formats/data/psb/include" \
+    "$(KOTONOHA_ROOT)/modules/formats/data/reallivepak/include" \
+    "$(KOTONOHA_ROOT)/modules/formats/data/reallivesave/include" \
+    "$(KOTONOHA_ROOT)/modules/formats/data/rlcompression/include" \
+    "$(KOTONOHA_ROOT)/modules/formats/data/schooldayssave/include" \
+    "$(KOTONOHA_ROOT)/modules/formats/data/tjs2100/include" \
     "$(KOTONOHA_ROOT)/modules/formats/image/crgb/include" \
     "$(KOTONOHA_ROOT)/modules/formats/image/cz/include" \
     "$(KOTONOHA_ROOT)/modules/formats/image/evd/include" \
+    "$(KOTONOHA_ROOT)/modules/formats/image/g00/include" \
     "$(KOTONOHA_ROOT)/modules/formats/image/tex/include" \
     "$(KOTONOHA_ROOT)/modules/formats/image/tim2/include" \
     "$(KOTONOHA_ROOT)/modules/formats/image/ui-atlas/include" \
@@ -79,6 +89,8 @@ KOTONOHA_MODULE_HEADER_ROOTS = \
     "$(KOTONOHA_ROOT)/modules/providers/gpk/src" \
     "$(KOTONOHA_ROOT)/modules/providers/n2/include" \
     "$(KOTONOHA_ROOT)/modules/providers/n2/src" \
+    "$(KOTONOHA_ROOT)/modules/providers/nitropak/include" \
+    "$(KOTONOHA_ROOT)/modules/providers/nitropak/src" \
     "$(KOTONOHA_ROOT)/modules/providers/pak/include" \
     "$(KOTONOHA_ROOT)/modules/providers/pak/src" \
     "$(KOTONOHA_ROOT)/modules/providers/pmail/include" \
