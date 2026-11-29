@@ -82,6 +82,14 @@ de tabelas OVK/NWK são interfaces puras C++ somente cabeçalho em
 `RealLive/VoiceCodec.hpp`. As listas de fontes de CMake, Xcode e Visual Studio
 continuam válidas. Animações GAN seguem em `games/reallive/src`.
 
+Um primeiro passo para o bloqueio PAK do AIR Steam é a sonda de cabeçalho pura
+em `modules/formats/data/reallivepak/`. Ela valida os 32 bytes iniciais e o
+marcador de versão em `0x20` sem adivinhar a tabela de entradas. Amostras locais
+analisam corretamente: `SCRIPT.PAK` (offset `0x394`, 35 entradas, id base 1),
+`PARAM.PAK` (`0xb8`, 5, 990), `MUSIC.PAK` (`0x800`, 28, 100001) e `SYSCG.PAK`
+(`0x800`, 51, 60001). A extração completa ainda exige um layout de diretório/LZW
+comprovado, então a estimativa do AIR permanece em ~60%.
+
 ### Validação com assets retail (arquivos locais, nunca versionados)
 
 Com as cópias locais do usuário em `Z:\data2\Games`:

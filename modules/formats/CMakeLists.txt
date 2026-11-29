@@ -17,3 +17,4 @@ add_subdirectory("${CMAKE_CURRENT_LIST_DIR}/audio/pcm-block" "${CMAKE_CURRENT_BI
 add_subdirectory("${CMAKE_CURRENT_LIST_DIR}/audio/smfd" "${CMAKE_CURRENT_BINARY_DIR}/audio/smfd")
 add_subdirectory("${CMAKE_CURRENT_LIST_DIR}/animation/anm" "${CMAKE_CURRENT_BINARY_DIR}/animation/anm")
 add_subdirectory("${CMAKE_CURRENT_LIST_DIR}/data/psb" "${CMAKE_CURRENT_BINARY_DIR}/data/psb")
+add_subdirectory("${CMAKE_CURRENT_LIST_DIR}/data/reallivepak" "${CMAKE_CURRENT_BINARY_DIR}/data/reallivepak")

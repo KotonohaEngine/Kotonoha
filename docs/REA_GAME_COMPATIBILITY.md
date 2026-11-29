@@ -81,6 +81,14 @@ the OVK/NWK slice-table parser are header-only pure-stdlib interfaces exposed
 through `RealLive/VoiceCodec.hpp`. CMake, Xcode and Visual Studio source lists
 remain valid. GAN animations are still game-local.
 
+A first step toward the AIR Steam PAK blocker is the pure-stdlib header probe
+in `modules/formats/data/reallivepak/`. It validates the 32-byte header and the
+version marker at `0x20` without guessing the entry table. Local samples parse
+correctly: `SCRIPT.PAK` (offset `0x394`, 35 entries, base id 1), `PARAM.PAK`
+(`0xb8`, 5, 990), `MUSIC.PAK` (`0x800`, 28, 100001) and `SYSCG.PAK` (`0x800`,
+51, 60001). Full extraction still requires a proven directory/LZW layout, so
+the AIR estimate stays at ~60%.
+
 ### Retail-asset validation (local files, never committed)
 
 With the user's local `Z:\data2\Games` copies:
