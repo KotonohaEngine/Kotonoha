@@ -1,4 +1,4 @@
-# Filesystem V2 migration matrix
+# FileSystem compatibility matrix
 
 **English (US)** | [Português (Brasil)](MIGRATION.pt-BR.md)
 
@@ -23,21 +23,21 @@ The shared `FileSystemAssetProvider` and `IndexedFileSystemAssetProvider` accept
 ## Check source migration
 
 ```sh
-python3 tools/checks/audit_filesystem_v2.py
-python3 tools/checks/audit_filesystem_v2.py --strict
+python3 tools/checks/audit_filesystem.py
+python3 tools/checks/audit_filesystem.py --strict
 ```
 
-The default command reports remaining direct standard/stdio runtime calls and checks V2 sources in Xcode/CMake. `--strict` fails if direct calls remain. Neither command compiles or plays a game. Do not treat a clean audit as proof that the virtual source index/overlay model works in all ports.
+The default command reports remaining direct standard/stdio runtime calls and checks FileSystem sources in Xcode/CMake. `--strict` fails if direct calls remain. Neither command compiles or plays a game. Do not treat a clean audit as proof that the virtual source index/overlay model works in all ports.
 
 ## Remaining architectural work
 
-- Add portable compile/CTest and per-game regression runs; Xcode/Android/web builds are not verified.
+- Extend existing native CTest and per-game regression coverage to Xcode/Android/web runtime validation.
 - Migrate each format-specific provider to `Filesystem::open(id)` for its **source packages**, including indexing before overlays are applied.
 - Full `FetchAssetProvider` web bootstrap, worker/Asyncify handoff and persistent caching as required, with browser/CORS/Range tests; the current implementation is a non-blocking prefetch backend.
 - Migrate all legacy browser media paths to the implemented `BrowserBlobAdapter`, verify FFmpeg lifecycle/seek, and add multi-BIN/CUE modes and remaining ISO behaviors.
-- Remove the temporary physical-path adapters only after all eleven ports have equivalent tested virtual-source behavior.
+- Remove the temporary physical-path adapters only after the affected ports have equivalent tested virtual-source behavior.
 
-The [specification](SPECIFICATION.md) (original Portuguese version: [SPECIFICATION.pt-BR.md](SPECIFICATION.pt-BR.md)) defines the final acceptance criteria. The draft PR remains unmerged.
+The [specification](SPECIFICATION.md) (original Portuguese version: [SPECIFICATION.pt-BR.md](SPECIFICATION.pt-BR.md)) defines the final acceptance criteria. FileSystem is the standard engine subsystem; this matrix tracks remaining provider and platform coverage.
 
 - **Web fallback:** local-first `FallbackMount`, asynchronous HTTP manifest bootstrap and Fetch registration are now implemented, with a bounded 128 MiB startup preload. Web browser tests and complete legacy-provider migrations remain pending.
 

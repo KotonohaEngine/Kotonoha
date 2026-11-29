@@ -1,10 +1,10 @@
-# Filesystem V2 — estado de implementação
+# FileSystem — sistema padrão do motor
 
 [English (US)](README.md) | **Português (Brasil)**
 
-A referência principal é a [especificação de arquitetura](SPECIFICATION.pt-BR.md) (versão em inglês: [SPECIFICATION.md](SPECIFICATION.md)). O módulo é um **filesystem virtual experimental somente para leitura**; a migração dos leitores antigos ainda não terminou.
+A referência principal é a [especificação de arquitetura](SPECIFICATION.pt-BR.md) (versão em inglês: [SPECIFICATION.md](SPECIFICATION.md)). **FileSystem é o sistema padrão de acesso a arquivos e assets do Kotonoha Engine.** Montagens virtuais de assets são somente para leitura por design; dados persistentes usam caminhos de armazenamento e APIs de escrita atômica compartilhadas.
 
-## Implementado nesta branch
+## Recursos principais
 
 - `Kotonoha::Filesystem::FileHandle` (read/seek/tell/size), `IMount`, `FileInfo` e erros tipados.
 - `SDLFileSource`: leitura de arquivos locais por SDL3 IOStream, sem `std::ifstream`.
@@ -13,21 +13,21 @@ A referência principal é a [especificação de arquitetura](SPECIFICATION.pt-B
 - `ISO9660Mount`: reutiliza `DiscImage` para ler ranges, sem extrair integralmente ISOs.
 - `Filesystem::mount(source)`: diretórios locais, layouts ISO/BIN reconhecidos e arquivos TAR (USTAR/PAX/GNU-longname); outras fontes geram erro explícito.
 
-Saves, configurações e documentos **permanecem fora** do VFS de leitura. A escrita experimental do antigo `UnifiedFileSystem` foi retirada.
+Saves, configurações e documentos permanecem fora das montagens de assets somente para leitura. Use `StoragePaths.hpp`, `AtomicFile.hpp` e adaptadores de stream para dados persistentes.
 
 ## Verificação
 
 ```sh
 cmake -S . -B build -DBUILD_TESTING=ON -DKOTONOHA_BUILD_EXAMPLE=ON
-cmake --build build --target KotonohaFilesystemV2Tests
-ctest --test-dir build -R '^Kotonoha\.FilesystemV2$' --output-on-failure
+cmake --build build --target KotonohaFileSystemTests
+ctest --test-dir build -R '^Kotonoha\.FileSystem$' --output-on-failure
 ```
 
-Os testes sintéticos cobrem leitura de diretórios/ISO, seek/EOF, overlays, nomes ambíguos, symlinks e cursores independentes. Compilações nativas, Android, WebAssembly e Apple **ainda não foram executadas**.
+Os testes sintéticos cobrem leitura de diretórios/ISO, seek/EOF, overlays, nomes ambíguos, symlinks e cursores independentes. A suíte sintética nativa passou no commit `e6c2e7b`; a cobertura de runtime de Android, WebAssembly e Apple ainda precisa ser verificada separadamente.
 
-## Migração pendente
+## Compatibilidade e trabalhos por plataforma
 
-O adaptador de paths físicos segue disponível para providers legados. Pacotes CMP de Summer e RPA de DDLC aceitam fontes virtuais; os outros indexadores ainda precisam dessa migração. Mídia nativa usa AVIO customizado do FFmpeg. O provider Fetch executa pré-carregamento assíncrono e Range limitado, mas ainda não foi testado em navegador. Blocos ausentes geram `WouldBlock` sem bloquear a main thread. O `BrowserBlobAdapter` está disponível para vídeo virtual; a ponte Worker/Asyncify e as rotas HTML legadas ainda estão pendentes.
+O adaptador de paths físicos segue disponível para providers legados. Vários providers de pacotes aceitam fontes virtuais; consulte a matriz de compatibilidade para os trabalhos restantes. Mídia nativa usa AVIO customizado do FFmpeg. O provider Fetch executa pré-carregamento assíncrono e Range limitado, mas ainda não foi testado em navegador. Blocos ausentes geram `WouldBlock` sem bloquear a main thread. O `BrowserBlobAdapter` está disponível para vídeo virtual; a ponte Worker/Asyncify e as rotas HTML legadas ainda estão pendentes.
 
 A política StoragePaths foi movida para `lib/src/filesystem/StoragePaths.cpp`; todos os includes internos usam `Kotonoha/Filesystem/StoragePaths.hpp` e o shim `core/FileSystem.hpp` foi eliminado. Os símbolos públicos e os diretórios de saves permanecem iguais.
 

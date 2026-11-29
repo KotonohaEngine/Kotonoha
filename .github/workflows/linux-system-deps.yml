@@ -20,7 +20,7 @@ on:
       - "lib/src/filesystem/**"
       - "lib/include/Kotonoha/Filesystem/**"
       - "launcher/**"
-      - "lib/tests/FilesystemV2Tests.cpp"
+      - "lib/tests/FileSystemTests.cpp"
       - "buildsystems/cmake/dependencies/**"
       - ".github/workflows/linux-system-deps.yml"
   pull_request:
@@ -41,7 +41,7 @@ on:
       - "lib/src/filesystem/**"
       - "lib/include/Kotonoha/Filesystem/**"
       - "launcher/**"
-      - "lib/tests/FilesystemV2Tests.cpp"
+      - "lib/tests/FileSystemTests.cpp"
       - "buildsystems/cmake/dependencies/**"
       - ".github/workflows/linux-system-deps.yml"
 
@@ -109,5 +109,5 @@ jobs:
           test -s /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf
           cp /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf \
             build-system/bin/assets/fonts/NotoSansJP-Regular.ttf
-          cmake --build build-system --target KotonohaFilesystemV2Tests KotonohaComponentHooksTests KotonohaVideoSkipGestureTests --parallel 2
-          ctest --test-dir build-system -R 'FilesystemV2|ComponentHooks|VideoSkipGesture' --output-on-failure
+          cmake --build build-system --target KotonohaFileSystemTests KotonohaComponentHooksTests KotonohaVideoSkipGestureTests --parallel 2
+          ctest --test-dir build-system -R 'FileSystem|ComponentHooks|VideoSkipGesture' --output-on-failure

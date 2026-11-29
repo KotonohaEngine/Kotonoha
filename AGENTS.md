@@ -43,8 +43,8 @@ Kotonoha is a modular **C++17 visual novel engine** built upon SDL3, Dear ImGui,
    - Format modules (`modules/formats/<type>/<format>/`) implement one file format per folder, are game- and engine-neutral, and return neutral RGBA pixels, interleaved PCM or indexed frames. They depend only on the C++ standard library; games and providers convert to SDL/engine types.
    - Asset providers (`modules/providers/`) handle archive/package containers and implement `Kotonoha::AssetProvider` with VFS mounting, overlays, and caching.
    - Avoid circular dependencies between VMs, formats, providers, and presentation layers.
-4. **Virtual Filesystem (Filesystem V2)**:
-   - The engine uses a read-only virtual filesystem (`FileHandle`, `IMount`, `SDLFileSource`, `DirectoryMount`, `LayeredMount`, `ISO9660Mount`, `Filesystem::mount`).
+4. **FileSystem (standard engine file access)**:
+   - The engine uses FileSystem by default, with read-only virtual mounts (`FileHandle`, `IMount`, `SDLFileSource`, `DirectoryMount`, `LayeredMount`, `ISO9660Mount`, `Filesystem::mount`).
    - Saves, preferences, and Documents directories remain strictly outside this read-only VFS.
    - Never use `std::ifstream` for virtual assets; use `SDLFileSource` and `FileHandle`.
 
@@ -193,7 +193,7 @@ python3 tools/checks/check_visual_studio_sources.py
 SDL_VIDEO_DRIVER=dummy SDL_AUDIO_DRIVER=dummy ctest --test-dir build --output-on-failure
 
 # Targeted test suites
-ctest --test-dir build -R '^Kotonoha\.FilesystemV2$' --output-on-failure
+ctest --test-dir build -R '^Kotonoha\.FileSystem$' --output-on-failure
 ctest --test-dir build -R 'Kotonoha\.(BuildVersion|Launcher)' --output-on-failure
 ```
 

@@ -49,5 +49,5 @@ Esses comandos são um roteiro de validação, **não uma comprovação de que
 todos os builds passaram**. Xcode exige SDK Apple e frameworks SDL preparados
 para o destino correto; Gradle exige SDK/NDK e dependências Android do vcpkg.
 A matriz de fontes não substitui compilar nem inspecionar os APKs. Os testes
-de regressão do scanner são `Kotonoha.FilesystemV2` e
+de regressão do scanner são `Kotonoha.FileSystem` e
 `Kotonoha.UnifiedLauncher`.

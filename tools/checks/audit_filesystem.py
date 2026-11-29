@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""Audit direct runtime file I/O and Filesystem V2 build wiring.
+"""Audit direct runtime file I/O and FileSystem build wiring.
 
-This is a source-only migration report, NOT a C++ build or browser test.
+This is a source-only contract audit, NOT a C++ build or browser test.
 Usage:
-    python3 tools/checks/audit_filesystem_v2.py
-    python3 tools/checks/audit_filesystem_v2.py --strict
+    python3 tools/checks/audit_filesystem.py
+    python3 tools/checks/audit_filesystem.py --strict
 
 No third-party dependencies. The --strict mode fails when the runtime still
 contains direct legacy file readers/writers. Metadata checks always fail if
-the V2 source list is not wired into Xcode.
+the FileSystem source list is not wired into Xcode.
 """
 from __future__ import annotations
 
@@ -56,7 +56,7 @@ def file_issues(path: Path) -> list[tuple[int, str]]:
         and not line.lstrip().startswith(("//", "/*", "* "))
         # The SDLFileSource backend itself needs an Android native-file
         # probe so SDL does not enter Java's asset manager without an Activity.
-        # This is the lowest-level Filesystem V2 adapter, not a legacy caller.
+        # This is the lowest-level FileSystem adapter, not a legacy caller.
         and not (relative == "lib/src/filesystem/sources/SDLFileSource.cpp"
                  and ("std::fopen(" in line or "std::fclose(" in line))
         # Writing diagnostics to stdout is console I/O, not file access.
@@ -71,7 +71,7 @@ def validate_build_metadata() -> list[str]:
     xcode = ROOT / "buildsystems/xcode/Kotonoha.xcodeproj/project.pbxproj"
     cmake = ROOT / "lib/CMakeLists.txt"
     if not sources:
-        return ["No Filesystem V2 C++ source files found"]
+        return ["No FileSystem C++ source files found"]
     if not xcode.is_file() or not cmake.is_file():
         return ["Missing Xcode project or lib/CMakeLists.txt"]
 
@@ -117,7 +117,7 @@ def main() -> int:
         if games_file.exists() else []
     )
     wiring = validate_build_metadata()
-    print(f"[Kotonoha] Filesystem V2 audit: {len(game_matrix)} registered games")
+    print(f"[Kotonoha] FileSystem audit: {len(game_matrix)} registered games")
     print(f"[Kotonoha] Runtime direct I/O occurrences: "
           f"{sum(len(entries) for _, entries in rows)} in {len(rows)} files")
     for path, hits in rows:

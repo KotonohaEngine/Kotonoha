@@ -36,9 +36,9 @@ Active guides are concise and maintained in **en-US** (`*.md`) and **pt-BR** (`*
 
 Files named `PORT_STATUS.md`, dated investigation notes in `games/*/docs/`, third-party license/source notices, and asset-folder instructions can contain historical evidence or legal requirements. They are **reference records**, not guaranteed current feature descriptions. Do not delete or silently rewrite forensic evidence when updating an overview; use the [port index](../games/README.md) for current high-level guidance.
 
-## Experimental virtual filesystem
+## FileSystem
 
-The experimental, read-only [Filesystem V2](filesystem/README.md) is present in the `dev` source tree, while migration from legacy readers remains incremental. See the [architecture specification](filesystem/SPECIFICATION.md) ([original Portuguese text](filesystem/SPECIFICATION.pt-BR.md)) for the design contract; do not assume every game port is fully migrated without verification.
+[FileSystem](filesystem/README.md) is the standard file and asset access subsystem of the engine. Virtual asset mounts are read-only; persistent writes use the shared storage APIs. See the [architecture specification](filesystem/SPECIFICATION.md) ([original Portuguese text](filesystem/SPECIFICATION.pt-BR.md)) for the design contract; do not assume every game port is fully migrated without verification.
 
 ## School Days HQ QA and data safety
 

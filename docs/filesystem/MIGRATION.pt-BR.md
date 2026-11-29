@@ -1,4 +1,4 @@
-# Matriz de migração do Filesystem V2
+# Matriz de compatibilidade do FileSystem
 
 [English (US)](MIGRATION.md) | **Português (Brasil)**
 
@@ -23,21 +23,21 @@ Os providers compartilhados `FileSystemAssetProvider` e `IndexedFileSystemAssetP
 ## Auditar os códigos
 
 ```sh
-python3 tools/checks/audit_filesystem_v2.py
-python3 tools/checks/audit_filesystem_v2.py --strict
+python3 tools/checks/audit_filesystem.py
+python3 tools/checks/audit_filesystem.py --strict
 ```
 
 O comando padrão encontra acessos diretos legados e confere CMake/Xcode; `--strict` falha se restarem chamadas diretas. A auditoria não substitui compilação, CTest, testes dos jogos nem navegador.
 
 ## Trabalhos ainda necessários
 
-- Compilar e executar testes por plataforma (Xcode/Android/WebAssembly não verificados).
+- Ampliar a cobertura existente de CTest nativo e regressões por jogo para validação de runtime em Xcode/Android/WebAssembly.
 - Migrar a indexação dos arquivos-fonte de cada provider por `Filesystem::open(id)`, com overlays montados antes de indexar.
 - Finalizar o bootstrap web do `FetchAssetProvider`, ponte Worker/Asyncify e testes de rede/CORS/Range. O backend atual faz pré-carregamento assíncrono sem bloquear.
 - Conectar o `BrowserBlobAdapter` a todas as rotas web legadas, validar ciclo de vida/seek do FFmpeg, CUE multi-BIN e modos de disco restantes.
-- Remover adaptadores de paths físicos somente após testes equivalentes nos onze jogos.
+- Remover adaptadores de paths físicos somente após testes equivalentes nos ports afetados.
 
-Os critérios finais estão na [especificação](SPECIFICATION.pt-BR.md) (versão em inglês: [SPECIFICATION.md](SPECIFICATION.md)). O PR permanece rascunho.
+Os critérios finais estão na [especificação](SPECIFICATION.pt-BR.md) (versão em inglês: [SPECIFICATION.md](SPECIFICATION.md)). FileSystem é o sistema padrão do motor; esta matriz acompanha a cobertura restante de providers e plataformas.
 
 - **Fallback web:** `FallbackMount` local-primeiro, bootstrap de manifesto HTTP e registro do Fetch foram implementados, com pré-carregamento máximo de 128 MiB. Faltam testes reais de navegador e migração integral dos providers legados.
 

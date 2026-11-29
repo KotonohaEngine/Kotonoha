@@ -213,7 +213,7 @@ A escolha local/remota é sempre manual. A antiga configuração
 `window.KotonohaAutoServerAssets` deixou de ser necessária.
 
 ```sh
-python3 tools/checks/audit_filesystem_v2.py
+python3 tools/checks/audit_filesystem.py
 python3 tools/checks/ValidateBuildMetadata.py
 node --check tools/web/web_selftest.js
 # Exige build Emscripten e Playwright configurados:

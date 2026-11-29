@@ -36,9 +36,9 @@ Guias ativos são concisos e mantidos em **en-US** (`*.md`) e **pt-BR** (`*.pt-B
 
 Arquivos `PORT_STATUS.md`, notas datadas em `games/*/docs/`, licenças/avisos de terceiros e instruções das pastas de assets podem conter evidências técnicas ou obrigações legais. São **registros de referência**, não garantias do estado atual. Ao atualizar um resumo, preserve investigações e utilize o [índice de ports](../games/README.pt-BR.md) como ponto de entrada.
 
-## Filesystem virtual experimental
+## FileSystem
 
-O [Filesystem V2](filesystem/README.pt-BR.md), experimental e somente para leitura, já está na árvore de código da `dev`, enquanto a migração dos leitores legados ocorre de forma incremental. Consulte a [especificação de arquitetura](filesystem/SPECIFICATION.pt-BR.md) como referência de projeto; nenhum port deve ser considerado inteiramente migrado sem verificação.
+O [FileSystem](filesystem/README.pt-BR.md) é o sistema padrão de acesso a arquivos e assets do motor. Montagens virtuais de assets são somente para leitura; escritas persistentes usam as APIs compartilhadas de armazenamento. Consulte a [especificação de arquitetura](filesystem/SPECIFICATION.pt-BR.md) como referência de projeto; nenhum port deve ser considerado inteiramente migrado sem verificação.
 
 ## QA do School Days HQ e segurança de dados
 

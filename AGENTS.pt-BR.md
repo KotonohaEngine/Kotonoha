@@ -43,7 +43,7 @@ O Kotonoha é um **motor de visual novel modular em C++17** construído sobre SD
    - Módulos de formato (`modules/formats/<type>/<format>/`) implementam um formato por pasta, são neutros quanto a jogos/engines e retornam pixels RGBA, PCM entrelaçado ou frames indexados. Dependem apenas da biblioteca padrão C++; jogos e providers convertem para tipos SDL/engine.
    - Provedores de assets (`modules/providers/`) gerenciam contêineres de pacotes/arquivos e implementam `Kotonoha::AssetProvider` com montagem VFS, overlays e cache.
    - Evite dependências circulares entre VMs, formatos, provedores e camadas de apresentação.
-4. **Sistema de Arquivos Virtual (Filesystem V2)**:
+4. **FileSystem (sistema padrão de acesso a arquivos)**:
    - O motor utiliza um sistema de arquivos virtual somente-leitura (`FileHandle`, `IMount`, `SDLFileSource`, `DirectoryMount`, `LayeredMount`, `ISO9660Mount`, `Filesystem::mount`).
    - Saves, preferências e diretórios Documents permanecem estritamente fora deste VFS somente-leitura.
    - Nunca use `std::ifstream` para assets virtuais; utilize `SDLFileSource` e `FileHandle`.
@@ -193,7 +193,7 @@ python3 tools/checks/check_visual_studio_sources.py
 SDL_VIDEO_DRIVER=dummy SDL_AUDIO_DRIVER=dummy ctest --test-dir build --output-on-failure
 
 # Suítes de teste específicas
-ctest --test-dir build -R '^Kotonoha\.FilesystemV2$' --output-on-failure
+ctest --test-dir build -R '^Kotonoha\.FileSystem$' --output-on-failure
 ctest --test-dir build -R 'Kotonoha\.(BuildVersion|Launcher)' --output-on-failure
 ```
 

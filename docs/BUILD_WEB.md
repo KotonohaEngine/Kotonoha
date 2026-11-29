@@ -214,7 +214,7 @@ Local/remote startup is always manual. The legacy
 `window.KotonohaAutoServerAssets` switch is no longer needed.
 
 ```sh
-python3 tools/checks/audit_filesystem_v2.py
+python3 tools/checks/audit_filesystem.py
 python3 tools/checks/ValidateBuildMetadata.py
 node --check tools/web/web_selftest.js
 # An actual Emscripten build and Playwright-enabled browser run are required:

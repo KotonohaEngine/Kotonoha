@@ -19,7 +19,7 @@ O Navigator do Xcode espelha essa divisão com um grupo `KotonohaLauncherCore` (
 ## Recursos Principais
 
 1. **Detecção Multi-Motor Kotonoha (`detectKotonohaEngine`)**:
-   - Inspeciona pastas, imagens `.iso` e discos PS2 Mode 1 / Mode 2 (`.bin`) via `Kotonoha::Filesystem` VFS V2.
+   - Inspeciona pastas, imagens `.iso` e discos PS2 Mode 1 / Mode 2 (`.bin`) via `Kotonoha::Filesystem` VFS.
    - Identifica todas as famílias de motores do Kotonoha (LucaSystem, RealLive / rlBabel, KiriKiri2/Z, Ren'Py + patches VNX, N2System, PONScripter/ONScripter, Amagami PS2 SCF, School Days HQ GPK, Pure Mail ADV, Snow Radish ADV, Summer Radish / MEO CMP, Zero no Tsukaima PS2 Squirrel/KAG).
    - Associa automaticamente patches/overlays de tradução (como `DDLC_PT-BR_Patch` -> `DDLC`).
 

@@ -50,4 +50,4 @@ build has passed**. Xcode still needs the matching prepared SDL frameworks and
 Apple SDK; Gradle requires its SDK/NDK and Android vcpkg dependencies.
 Source-level matrix validation cannot substitute for actual builds and APK
 inspection. The shared library-scan regression runs in
-`Kotonoha.FilesystemV2` and `Kotonoha.UnifiedLauncher`.
+`Kotonoha.FileSystem` and `Kotonoha.UnifiedLauncher`.

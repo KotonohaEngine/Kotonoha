@@ -19,7 +19,7 @@ The Xcode navigator mirrors this split with a `KotonohaLauncherCore` group (`cor
 ## Key Capabilities
 
 1. **Kotonoha Multi-Engine Detection (`detectKotonohaEngine`)**:
-   - Inspects directories, `.iso` images, and PS2 Mode 1 / Mode 2 (`.bin`) disc images through `Kotonoha::Filesystem` VFS V2.
+   - Inspects directories, `.iso` images, and PS2 Mode 1 / Mode 2 (`.bin`) disc images through `Kotonoha::Filesystem` VFS.
    - Identifies all Kotonoha port engine families (LucaSystem, RealLive / rlBabel, KiriKiri2/Z, Ren'Py + VNX patches, N2System, PONScripter/ONScripter, Amagami PS2 SCF, School Days HQ GPK, Pure Mail ADV, Snow Radish ADV, Summer Radish / MEO CMP, Zero no Tsukaima PS2 Squirrel/KAG).
    - Automatically pairs companion translation overlays (such as `DDLC_PT-BR_Patch` -> `DDLC`).
 

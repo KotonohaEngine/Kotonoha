@@ -15,7 +15,7 @@ endif()
 endif()
 
 # Preserve both Windows L4 MCP regression tests from the local dev branch.
-# The upstream test matrix adds Vm/FilesystemV2/BuildVersion, but does not
+# The upstream test matrix adds Vm/FileSystem/BuildVersion, but does not
 # register these existing source tests. Never reduce coverage during sync.
 add_executable(KotonohaMCPCommandLineTests MCPCommandLineTests.cpp)
 target_link_libraries(KotonohaMCPCommandLineTests PRIVATE KotonohaEngine)
@@ -77,9 +77,9 @@ add_executable(KotonohaAtomicFileTests AtomicFileTests.cpp)
 target_link_libraries(KotonohaAtomicFileTests PRIVATE KotonohaEngine)
 add_test(NAME Kotonoha.AtomicFile COMMAND KotonohaAtomicFileTests)
 
-add_executable(KotonohaFilesystemV2Tests FilesystemV2Tests.cpp)
-target_link_libraries(KotonohaFilesystemV2Tests PRIVATE KotonohaEngine)
-add_test(NAME Kotonoha.FilesystemV2 COMMAND KotonohaFilesystemV2Tests)
+add_executable(KotonohaFileSystemTests FileSystemTests.cpp)
+target_link_libraries(KotonohaFileSystemTests PRIVATE KotonohaEngine)
+add_test(NAME Kotonoha.FileSystem COMMAND KotonohaFileSystemTests)
 
 add_executable(KotonohaKtrfScriptTests KtrfScriptTests.cpp)
 target_link_libraries(KotonohaKtrfScriptTests PRIVATE KotonohaEngine)

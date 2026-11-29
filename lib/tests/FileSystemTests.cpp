@@ -512,9 +512,9 @@ int main() {
     testSDLAdapters();
     testDirectorySafety();
     testLazyDetectionMount();
-    std::cout << "Filesystem V2 tests passed\n";
+    std::cout << "FileSystem tests passed\n";
   } catch (const std::exception &error) {
-    std::cerr << "Filesystem V2 tests failed: " << error.what() << '\n';
+    std::cerr << "FileSystem tests failed: " << error.what() << '\n';
     return 1;
   }
   return 0;

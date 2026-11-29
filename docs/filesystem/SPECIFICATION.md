@@ -1,9 +1,9 @@
-# Kotonoha Engine — Filesystem V2
+# Kotonoha Engine — FileSystem
 
 > **Implementation document for AI agents / C++ engineers**
-> **Status:** architecture specification and migration plan; it **does not** mean the APIs proposed here already exist.
+> **Status:** architecture specification for FileSystem, the standard engine subsystem. Proposed extensions and acceptance criteria below do not imply that every feature is implemented.
 > **Repository:** https://github.com/Ruaneri-Portela/Kotonoha
-> **Recommended location inside the repository:** `docs/filesystem/README.md`
+> **Location inside the repository:** `docs/filesystem/SPECIFICATION.md`
 > **Goal:** consolidate engine resource reading into a virtual Filesystem, independent of the source, with two-level overlays, disk-file mounts, SDL3/Fetch reading and adapters for FFmpeg and the browser.
 
 ---
@@ -13,7 +13,7 @@
 This document is a **product and architecture specification**, not a ready-made patch. Before editing the project:
 
 1. **Inspect the real checkout tree**, current signatures and their callers. Do not invent paths or assume classes or functions in this document already exist.
-2. Read `README.md`, `docs/ASSET_OVERLAYS.md`, `docs/DIRECTORY_POLICY.md`, `lib/include/Kotonoha/core/FileSystem.hpp`, its implementation and related tests. Also check the WebAssembly documentation and the Xcode/Android projects.
+2. Read `README.md`, `docs/ASSET_OVERLAYS.md`, `docs/DIRECTORY_POLICY.md`, `lib/include/Kotonoha/Filesystem/StoragePaths.hpp`, its implementation and related tests. Also check the WebAssembly documentation and the Xcode/Android projects.
 3. Locate `AssetProvider`, `FileSystemAssetProvider`, `IndexedFileSystemAssetProvider`, `MediaPlayer`, ISO/PS2 readers, `SummerAssets`, `Pack` and game initializations using `rg`/structural search. Record the **effective** location of each one in the checkout.
 4. **Reuse existing code** for ISO reading, path resolution and overlays. Do not create another parallel implementation of the same behaviors.
 5. Work in small phases, each compilable/testable. Do not remove a public contract before migrating callers and adding equivalent tests.
@@ -28,8 +28,8 @@ This document is a **product and architecture specification**, not a ready-made 
 - [Main README](https://github.com/Ruaneri-Portela/Kotonoha/blob/main/README.md) — engine structure, platforms, game ports and current ISO policy.
 - [Overlay contract](https://github.com/Ruaneri-Portela/Kotonoha/blob/main/docs/ASSET_OVERLAYS.md) — override precedence, logical names, aliases, cache and security.
 - [Directory policy](https://github.com/Ruaneri-Portela/Kotonoha/blob/main/docs/DIRECTORY_POLICY.md) — per-platform roots and separation between assets and saves.
-- [Current paths/storage header](https://github.com/Ruaneri-Portela/Kotonoha/blob/main/lib/include/Kotonoha/core/FileSystem.hpp).
-- [Current paths/storage implementation](https://github.com/Ruaneri-Portela/Kotonoha/blob/main/lib/src/core/FileSystem.cpp).
+- [Current paths/storage header](https://github.com/Ruaneri-Portela/Kotonoha/blob/main/lib/include/Kotonoha/Filesystem/StoragePaths.hpp).
+- [Current paths/storage implementation](https://github.com/Ruaneri-Portela/Kotonoha/blob/main/lib/src/filesystem/StoragePaths.cpp).
 - [Official FFmpeg custom AVIO example](https://github.com/FFmpeg/FFmpeg/blob/master/doc/examples/avio_read_callback.c).
 
 **Scope note:** the repository's public documentation was consulted while preparing this plan, but not every provider/media `.cpp` was audited line by line. The agent must complete that local audit before choosing the exact change points.
@@ -74,7 +74,7 @@ flowchart TB
   Assets --> Logical{Logical override?}
   Logical -->|yes| Loose[Loose file in overlay]
   Logical -->|no| Parser[Provider / Pack / Decoder]
-  Parser --> FS[Filesystem V2]
+  Parser --> FS[FileSystem]
   Media --> FS
   FS --> Layered[LayeredMount: overlays > base]
   Layered --> Overlay[Overlay IMount]
@@ -164,7 +164,7 @@ lib/
 
 ### Naming rule for the legacy header
 
-Move **conceptually** `lib/include/Kotonoha/core/FileSystem.hpp` and `lib/src/core/FileSystem.cpp` to `Filesystem/StoragePaths.hpp/.cpp`.
+Move **conceptually** `lib/include/Kotonoha/Filesystem/StoragePaths.hpp` and `lib/src/filesystem/StoragePaths.cpp` to `Filesystem/StoragePaths.hpp/.cpp`.
 
 Among others, the current header publishes `StoragePlatform`, `StorageLocations`, `DirectoryLayout`, `directoryLayout`, `applicationDirectories`, `referenceCandidates`, `resourceDirectory`, `gameAssetDirectory`, `preferredDataDirectory`, `saveDirectory`, `documentsDirectory`, `FileResolver` and `writeTextFileAtomically`.
 
