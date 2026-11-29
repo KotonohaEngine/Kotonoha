@@ -577,6 +577,14 @@ std::u16string sanitizeUtf16(std::u16string_view text) {
 }
 } // namespace
 
+std::string Utf8ToCp932(std::string_view text) {
+  if (text.empty())
+    return {};
+  // CoreFoundation rejects malformed UTF-8; match the portable backend by
+  // replacing invalid sequences before encoding to Windows-31J.
+  return ConvertEncoding(sanitizeUtf8(text), "UTF-8", "CP932");
+}
+
 std::string Utf16ToUtf8(std::u16string_view text) {
   if (text.empty())
     return {};
