@@ -702,6 +702,7 @@
             let lastVideoTime = 0;
             let videoLoadStarted = 0;
             let desiredRate = 1;
+            let videoUnlock = null;
             // Engine-authorised playhead. Out-of-band seeks are reverted so
             // native browser/OS controls can never scrub the story clock.
             let desiredVideoTime = 0;
@@ -887,6 +888,11 @@
                 // Only drop a video target. A still-paused audio session's
                 // native resume target must survive an unrelated video stop.
                 if (lastMediaElement === video) lastMediaElement = null;
+                if (videoUnlock) {
+                    document.removeEventListener("pointerdown", videoUnlock);
+                    document.removeEventListener("keydown", videoUnlock);
+                    videoUnlock = null;
+                }
                 desiredVideoTime = 0;
                 syncingVideoTime = false;
                 lastCopiedWidth = 0;
@@ -895,9 +901,12 @@
 
             function tryPlay() {
                 if (desiredPaused || !ready || failed) return;
+                const attemptedSession = session;
                 const promise = video.play();
                 if (!promise || !promise.catch) return;
                 promise.catch(function(error) {
+                    if (attemptedSession !== session)
+                        return;
                     if (error && error.name === "NotSupportedError") {
                         failed = true;
                         return;
@@ -908,11 +917,15 @@
                         video.play().catch(function() {});
                     }
                     const unlock = function() {
+                        if (attemptedSession !== session)
+                            return;
                         video.muted = false;
                         if (!desiredPaused) video.play().catch(function() {});
                         document.removeEventListener("pointerdown", unlock);
                         document.removeEventListener("keydown", unlock);
+                        if (videoUnlock === unlock) videoUnlock = null;
                     };
+                    videoUnlock = unlock;
                     document.addEventListener("pointerdown", unlock);
                     document.addEventListener("keydown", unlock);
                 });
@@ -1166,11 +1179,26 @@
                                     state.lastProgress = performance.now();
                                 }
                         }
-                        element.play().catch(function() {});
-                        navigator.mediaSession.playbackState = "playing";
-                        // Forget the target after resuming: an engine pause
-                        // later must not be undone by a stale native Play.
-                        lastMediaElement = null;
+                        const resumed = function() {
+                            navigator.mediaSession.playbackState = "playing";
+                            // Forget the target only after a real success: an
+                            // engine pause later must not be undone by a stale
+                            // native Play.
+                            if (lastMediaElement === element)
+                                lastMediaElement = null;
+                        };
+                        const playPromise = element.play();
+                        if (playPromise && playPromise.then) {
+                            playPromise.then(resumed).catch(function() {
+                                // Keep the target so a second native Play can
+                                // retry after autoplay is unlocked.
+                                lastMediaElement = element;
+                                setUserPaused(element, true);
+                                navigator.mediaSession.playbackState = "paused";
+                            });
+                        } else {
+                            resumed();
+                        }
                     }
                 });
                 // Only play/pause are exposed. Seeking, track skipping and
