@@ -46,12 +46,20 @@ struct App {
 bool validate(const std::string &path, std::string &info) {
   try {
     auto source = Kotonoha::Filesystem::Filesystem::mount(path);
-    if (!Kotonoha::Filesystem::findRequiredFilesPrefix(
+    if (Kotonoha::Filesystem::findRequiredFilesPrefix(
             *source, {"Seen.txt", "Gameexe.ini"})) {
-      info = "REALLIVE source is missing Seen.txt or Gameexe.ini";
-      return false;
+      info = "REALLIVE virtual source validated";
+      return true;
     }
-    info = "REALLIVE virtual source validated";
+    // Steam editions keep the same data inside `files/*.PAK` instead of loose
+    // Seen.txt/Gameexe.ini; accept that layout without executing the EXE.
+    if (source->exists("files/SCRIPT.PAK") &&
+        source->exists("files/SYSSE.PAK")) {
+      info = "REALLIVE Steam PAK source validated";
+      return true;
+    }
+    info = "REALLIVE source is missing Seen.txt/Gameexe.ini or files/*.PAK";
+    return false;
     return true;
   } catch (const std::exception &error) {
     info = error.what();

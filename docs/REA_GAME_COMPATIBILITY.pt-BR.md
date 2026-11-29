@@ -64,6 +64,17 @@ versionado. `Kotonoha::Runtime::windowIcon()` e
 `SDL_SetWindowIcon` por porta. Veja
 [Ícone da janela](WINDOW_ICON.pt-BR.md).
 
+### Validação local de boot headless
+
+Boots com `SDL_VIDEO_DRIVER=dummy`, `--no-launcher --frames 200` contra dados
+locais de `Z:\data2\Games` passam para Example, `AIR_PT-BR`, `Clannad_PT-BR`,
+Snow Radish, Summer Radish, Pure Mail, Saya no Uta, Hanachirasu, Kaigen's
+Ambition e Demonbane. AIR Steam mantém os dados em `files/*.PAK`, enquanto o
+provider RealLive compartilhado ainda exige `Seen.txt`/`Gameexe.ini` soltos;
+DDLC inicia quando `PYTHONHOME`/`PYTHONPATH` apontam para uma biblioteca padrão
+Python 3.14; o MSI do MEO contém fluxos Setup Factory compactados, não dados de
+jogo prontos.
+
 ### Prefetch Web
 
 A pasta `WASM` contém 14 builds da Kotonoha com a ponte do navegador

@@ -63,6 +63,16 @@ N2System resolves per-title retail icons from untracked local `game-assets/`.
 `Kotonoha::Runtime::windowIcon()` plus `Kotonoha::Engine::applyWindowIcon()`
 replace per-port `SDL_SetWindowIcon` calls. See [Window icon](WINDOW_ICON.md).
 
+### Local headless boot validation
+
+Boot checks with `SDL_VIDEO_DRIVER=dummy`, `--no-launcher --frames 200` against
+local `Z:\data2\Games` data succeed for Example, `AIR_PT-BR`, `Clannad_PT-BR`,
+Snow Radish, Summer Radish, Pure Mail, Saya no Uta, Hanachirasu, Kaigen's
+Ambition and Demonbane. AIR Steam keeps its data in `files/*.PAK`, while the
+shared RealLive provider still requires loose `Seen.txt`/`Gameexe.ini`; DDLC
+boots when `PYTHONHOME`/`PYTHONPATH` point at a Python 3.14 standard library;
+MEO's MSI holds compressed Setup Factory streams rather than ready game data.
+
 ### Web prefetch
 
 The `WASM` folder contains 14 Kotonoha builds with the browser bridge

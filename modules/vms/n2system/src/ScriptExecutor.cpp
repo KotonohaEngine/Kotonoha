@@ -283,6 +283,24 @@ std::vector<std::string> looseArguments(const Invocation &inv,
   }
   return result;
 }
+bool containsWord(std::string_view text, std::string_view word) {
+  std::size_t at = 0;
+  while ((at = text.find(word, at)) != std::string_view::npos) {
+    const bool left =
+        at && (std::isalnum(static_cast<unsigned char>(text[at - 1])) ||
+               text[at - 1] == '_');
+    const std::size_t after = at + word.size();
+    const bool right =
+        after < text.size() &&
+        (std::isalnum(static_cast<unsigned char>(text[after])) ||
+         text[after] == '_');
+    if (!left && !right)
+      return true;
+    at = after;
+  }
+  return false;
+}
+
 } // namespace
 
 ScriptExecutor::ScriptExecutor(std::string source,
@@ -308,6 +326,13 @@ void ScriptExecutor::validate() {
     return;
   }
   for (const auto &chapter : index_.chapters()) {
+    const auto body = source_.substr(
+        chapter.start, chapter.end > chapter.start ? chapter.end - chapter.start
+                                                   : 0);
+    if (containsWord(body, "if") || containsWord(body, "while") ||
+        containsWord(body, "for") || containsWord(body, "var"))
+      throw std::runtime_error("NsScript: unsupported control flow in chapter " +
+                               chapter.name);
     if (chapter.isFunction) {
       for (const auto &inv : chapter.invocations)
         arguments_.emplace(inv.offset, looseArguments(inv, source_));
