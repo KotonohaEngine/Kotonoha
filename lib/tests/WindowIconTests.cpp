@@ -2,12 +2,15 @@
 #include <Kotonoha/core/AssetProvider.hpp>
 #include <Kotonoha/core/Engine.hpp>
 #include <Kotonoha/core/Runtime.hpp>
+#include <Kotonoha/Filesystem/StoragePaths.hpp>
 #include <SDL3/SDL.h>
 
 #ifdef NDEBUG
 #undef NDEBUG
 #endif
 #include <cassert>
+#include <filesystem>
+#include <iostream>
 #include <string>
 #include <vector>
 
@@ -77,9 +80,24 @@ void testSetWindowIconUsesAssetProviderAndRejectsMissingId() {
   assert(assets->iconLoads == before + 1);
 }
 
+// Optional local check: retail icons copied into the untracked `game-assets/`
+// directory are discovered by the shared FileResolver. CI without those files
+// still passes because this is a diagnostic, not a requirement.
+void reportLocalRetailIcons() {
+  for (const char *name : {"Air.ico", "CLANNAD_FV.ICO", "snowrad.ico",
+                           "pmail.ico", "nekopara_vol0.ico"}) {
+    const auto found = Kotonoha::FileResolver::findGameAsset(
+        "me.hirameki.kotonoha.reallive", name);
+    if (found)
+      std::cout << "local retail icon " << name << " -> " << found->string()
+                << "\n";
+  }
+}
+
 } // namespace
 
 int main() {
+  reportLocalRetailIcons();
   testRuntimeIconDescriptorIsAppliedOnceAtStartup();
   testSetWindowIconUsesAssetProviderAndRejectsMissingId();
   return 0;

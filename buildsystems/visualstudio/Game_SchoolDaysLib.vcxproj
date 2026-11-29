@@ -83,7 +83,7 @@
     <ClCompile Include="$(RepoRoot)games\school-days\src\SchoolDaysMenuBarLayout.cpp" />
     <ClCompile Include="$(RepoRoot)games\school-days\src\SchoolDaysMenuBarPresenter.cpp" />
     <ClCompile Include="$(RepoRoot)games\school-days\src\SchoolDaysPersistence.cpp" />
-    <ClCompile Include="$(RepoRoot)games\school-days\src\SchoolDaysPersistenceCodec.cpp" />
+    <ClCompile Include="$(RepoRoot)modules\formats\data\schooldayssave\src\SchoolDaysPersistenceCodec.cpp" />
     <ClCompile Include="$(RepoRoot)games\school-days\src\SchoolDaysPlayDataSession.cpp" />
     <ClCompile Include="$(RepoRoot)games\school-days\src\SchoolDaysPresencePolicy.cpp" />
     <ClCompile Include="$(RepoRoot)games\school-days\src\SchoolDaysPresencePreference.cpp" />

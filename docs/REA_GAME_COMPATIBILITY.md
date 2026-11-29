@@ -101,6 +101,12 @@ decoder is now a shared pure-stdlib codec in
 Synthetic vectors and local retail samples pass. The AIR estimate stays below
 100%.
 
+The School Days `FlgH`/`SLog` retail save codec is now shared in
+`modules/formats/data/schooldayssave/` with the same
+`Kotonoha/routing/SchoolDaysPersistenceCodec.hpp` interface; the game target
+links the module and its existing save tests still pass. `BOWG/BOWX` and
+`AVG_*` saves remain unimplemented.
+
 ### Retail-asset validation (local files, never committed)
 
 With the user's local `Z:\data2\Games` copies:

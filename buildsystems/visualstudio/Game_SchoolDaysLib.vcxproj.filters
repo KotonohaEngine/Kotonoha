@@ -36,7 +36,7 @@
     <ClCompile Include="$(RepoRoot)games\school-days\src\SchoolDaysMenuBarLayout.cpp"><Filter>Sources</Filter></ClCompile>
     <ClCompile Include="$(RepoRoot)games\school-days\src\SchoolDaysMenuBarPresenter.cpp"><Filter>Sources</Filter></ClCompile>
     <ClCompile Include="$(RepoRoot)games\school-days\src\SchoolDaysPersistence.cpp"><Filter>Sources</Filter></ClCompile>
-    <ClCompile Include="$(RepoRoot)games\school-days\src\SchoolDaysPersistenceCodec.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)modules\formats\data\schooldayssave\src\SchoolDaysPersistenceCodec.cpp"><Filter>Sources</Filter></ClCompile>
     <ClCompile Include="$(RepoRoot)games\school-days\src\SchoolDaysPlayDataSession.cpp"><Filter>Sources</Filter></ClCompile>
     <ClCompile Include="$(RepoRoot)games\school-days\src\SchoolDaysPresencePolicy.cpp"><Filter>Sources</Filter></ClCompile>
     <ClCompile Include="$(RepoRoot)games\school-days\src\SchoolDaysPresencePreference.cpp"><Filter>Sources</Filter></ClCompile>

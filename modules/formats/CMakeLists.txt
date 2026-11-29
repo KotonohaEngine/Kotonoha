@@ -19,3 +19,4 @@ add_subdirectory("${CMAKE_CURRENT_LIST_DIR}/animation/anm" "${CMAKE_CURRENT_BINA
 add_subdirectory("${CMAKE_CURRENT_LIST_DIR}/data/psb" "${CMAKE_CURRENT_BINARY_DIR}/data/psb")
 add_subdirectory("${CMAKE_CURRENT_LIST_DIR}/data/reallivepak" "${CMAKE_CURRENT_BINARY_DIR}/data/reallivepak")
 add_subdirectory("${CMAKE_CURRENT_LIST_DIR}/data/rlcompression" "${CMAKE_CURRENT_BINARY_DIR}/data/rlcompression")
+add_subdirectory("${CMAKE_CURRENT_LIST_DIR}/data/schooldayssave" "${CMAKE_CURRENT_BINARY_DIR}/data/schooldayssave")

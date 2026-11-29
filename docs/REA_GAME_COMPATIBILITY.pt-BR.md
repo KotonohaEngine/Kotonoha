@@ -101,6 +101,12 @@ O decodificador XOR/LZSS agora é um codec compartilhado e puro em
 executa para payloads que declaram seção comprimida. Vetores sintéticos e
 amostras retail locais passam. A estimativa do AIR permanece abaixo de 100%.
 
+O codec de save retail `FlgH`/`SLog` do School Days agora é compartilhado em
+`modules/formats/data/schooldayssave/` com a mesma interface
+`Kotonoha/routing/SchoolDaysPersistenceCodec.hpp`; o alvo do jogo linka o módulo
+e seus testes de save existentes continuam passando. Saves `BOWG/BOWX` e `AVG_*`
+seguem não implementados.
+
 ### Validação com assets retail (arquivos locais, nunca versionados)
 
 Com as cópias locais do usuário em `Z:\data2\Games`:

@@ -26,7 +26,6 @@ add_library(school_days STATIC
     src/KtrfAssetResolver.cpp
     src/KtrfStateStore.cpp
     src/SchoolDaysHistory.cpp
-    src/SchoolDaysPersistenceCodec.cpp
     src/SchoolDaysPersistence.cpp
     src/SchoolDaysBackRules.cpp
     src/SchoolDaysKtrfProfile.cpp
@@ -88,6 +87,7 @@ add_library(school_days STATIC
 )
 target_include_directories(school_days PUBLIC include src)
 target_link_libraries(school_days PUBLIC KotonohaEngine kotonoha_provider_gpk
+    kotonoha_format_schooldayssave
     PRIVATE ZLIB::ZLIB kotonoha_rich_presence)
 target_compile_features(school_days PUBLIC cxx_std_17)
 if(KOTONOHA_SCHOOL_DAYS_RETAIL_ONLY)
