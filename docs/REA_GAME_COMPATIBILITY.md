@@ -83,6 +83,13 @@ remain valid. GAN animation containers now have a shared pure-stdlib header pars
 `modules/formats/animation/gan/` (version fields, label, `0x4e20` marker and
 control records); frame/pixel decoding is still pending.
 
+REA of `nekopara_vol0.exe` (SHA `8f2d864e…`) recovered the compiled script
+container: the `TJS2100` magic at `0x72abc8` is written by `FUN_004d4360`
+together with a u32 size and `DATA`/`OBJS` chunks. A pure-stdlib parser now
+lives in `modules/formats/data/tjs2100/` with synthetic regressions. The
+PackinOne XP3 flag (`0x80000000`) still requires proprietary keys, so the
+NEKOPARA estimate stays at ~30%.
+
 A first step toward the AIR Steam PAK blocker is the pure-stdlib header probe
 in `modules/formats/data/reallivepak/`. It validates the 32-byte header and the
 version marker at `0x20` without guessing the entry table. Local samples parse

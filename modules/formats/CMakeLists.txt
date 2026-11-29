@@ -23,3 +23,4 @@ add_subdirectory("${CMAKE_CURRENT_LIST_DIR}/data/schooldayssave" "${CMAKE_CURREN
 add_subdirectory("${CMAKE_CURRENT_LIST_DIR}/data/artemissave" "${CMAKE_CURRENT_BINARY_DIR}/data/artemissave")
 add_subdirectory("${CMAKE_CURRENT_LIST_DIR}/data/reallivesave" "${CMAKE_CURRENT_BINARY_DIR}/data/reallivesave")
 add_subdirectory("${CMAKE_CURRENT_LIST_DIR}/animation/gan" "${CMAKE_CURRENT_BINARY_DIR}/animation/gan")
+add_subdirectory("${CMAKE_CURRENT_LIST_DIR}/data/tjs2100" "${CMAKE_CURRENT_BINARY_DIR}/data/tjs2100")

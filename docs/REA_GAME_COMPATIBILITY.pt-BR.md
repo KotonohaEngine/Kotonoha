@@ -85,6 +85,13 @@ compartilhado e puro em `modules/formats/animation/gan/` (campos de versão,
 rótulo, marcador `0x4e20` e registros de controle); a decodificação de quadros
 ainda está pendente.
 
+A REA em `nekopara_vol0.exe` (SHA `8f2d864e…`) recuperou o contêiner de script
+compilado: o magic `TJS2100` em `0x72abc8` é escrito por `FUN_004d4360` junto
+com um u32 de tamanho e chunks `DATA`/`OBJS`. Um parser puro existe agora em
+`modules/formats/data/tjs2100/` com testes sintéticos. A flag PackinOne do XP3
+(`0x80000000`) ainda exige chaves proprietárias, então a estimativa do NEKOPARA
+permanece em ~30%.
+
 Um primeiro passo para o bloqueio PAK do AIR Steam é a sonda de cabeçalho pura
 em `modules/formats/data/reallivepak/`. Ela valida os 32 bytes iniciais e o
 marcador de versão em `0x20` sem adivinhar a tabela de entradas. Amostras locais
