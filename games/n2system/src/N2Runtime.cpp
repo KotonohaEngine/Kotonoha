@@ -545,12 +545,18 @@ void N2Runtime::init(Kotonoha::Engine &engine) {
   // Check for Steins;Gate / compiled .nsb bytecode layout first.
   impl_->nsbMode = false;
   impl_->nsbVm.reset();
+  // Hanachirasu keeps both files at the archive root, unlike Steins;Gate.
+  const bool hanachirasuLayout =
+      assets_ && assets_->contains("system.ini") && assets_->contains("boot.nss");
   if (assets_ && (assets_->contains("system/system.ini") ||
-                  assets_->contains("nss/0_boot.nsb"))) {
+                  assets_->contains("nss/0_boot.nsb") || hanachirasuLayout)) {
     SystemIniConfig cfg;
-    if (assets_->contains("system/system.ini")) {
+    const char *systemIni = hanachirasuLayout
+                                ? "system.ini"
+                                : "system/system.ini";
+    if (assets_->contains(systemIni)) {
       try {
-        cfg = SystemIniConfig::parseUtf16Le(assets_->read("system/system.ini"));
+        cfg = SystemIniConfig::parseUtf16Le(assets_->read(systemIni));
         if (!cfg.windowTitle.empty()) {
           impl_->discoveredTitle = cfg.windowTitle;
           engine.setGameTitle(impl_->discoveredTitle);
@@ -647,7 +653,7 @@ void N2Runtime::init(Kotonoha::Engine &engine) {
   impl_->nativeScript.clear();
 
   for (const char *path : {"scenario.nss", "n2system.nss", "start.nss",
-                           "nss/0_boot.nss", "nss/main.nss"}) {
+                           "nss/0_boot.nss", "nss/main.nss", "boot.nss"}) {
     if (assets_ && assets_->contains(path)) {
       scriptSource = assets_->loadTextUtf8(path, "CP932");
       impl_->nativeScriptId = path;

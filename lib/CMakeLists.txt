@@ -291,6 +291,7 @@ endif ()
 # providers so providers can link the kotonoha_format_* libraries.
 add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../modules/formats" "${CMAKE_CURRENT_BINARY_DIR}/formats")
 add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../modules/providers/n2" "${CMAKE_CURRENT_BINARY_DIR}/n2archive")
+add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../modules/providers/nitropak" "${CMAKE_CURRENT_BINARY_DIR}/nitropak")
 # C++17 N2System/NsScript index (independent of the other game VMs).
 add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../modules/vms/n2system" "${CMAKE_CURRENT_BINARY_DIR}/n2system")
 add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../modules/vms/meo" "${CMAKE_CURRENT_BINARY_DIR}/meo" EXCLUDE_FROM_ALL)

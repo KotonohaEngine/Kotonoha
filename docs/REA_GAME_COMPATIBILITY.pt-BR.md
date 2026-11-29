@@ -40,7 +40,7 @@ individualmente e todos os valores abaixo vêm de um relatório REA concluído.
 | `SummerRadishVacation2` | CMP/XML SRV2 (`SummerRadish2.exe`, CMP XOR SRV2, máscaras `.ALP`) | ~85–90% | Validação de dados retail (65 rotas, 6.955 vozes), saves nativos, identidade visual |
 | `WASM` | 14 builds web Emscripten da Kotonoha (não é jogo nativo) | n/a | Nenhum traz `preload.json`, então o grafo preditivo está vazio; manifests indexam EXEs/saves |
 | `[991126-160428]…` | Pack Overflow de 16 títulos (ISO/MDS/CCD/IMG, ZIP/RAR/LZH/MZP) | ~45–55% | MDS/MDF, CloneCD CCD/IMG/SUB e imagens divididas `I00–I03`; Shiny/Island/Strip Days sem port, ROM 3DS, camadas LHA/RAR |
-| `Kaigen's Ambition` | NitroSystem (2005), `Ambition.exe` stub + `system.dll`, 7 `.pak` v3 (TOC zlib), 72 scripts `.nps` com tags XML | ~20-25% | Sem VM NPS nem provider Nitro PAK; ícone via `LoadIconA(0xc8)`; nenhum bytecode Lua encontrado |
+| `Kaigen's Ambition` | NitroSystem (2005), `Ambition.exe` stub + `system.dll`, 7 `.pak` v3 (TOC zlib), 72 scripts `.nps` com tags XML | ~35% | `modules/providers/nitropak/` lê os 7 PAKs locais (72 scripts em `script.pak`); faltam VM NPS e porta do jogo; ícone via `LoadIconA(0xc8)`; nenhum bytecode Lua encontrado |
 | `Hanachirasu` | Família NitroSystem v2, 6 arquivos `NPA\x01` clássicos, scripts NSB + `lua5.1.dll` (carregado dinamicamente) | ~55-65% | NPA criptografado/comprimido rejeitado por `modules/providers/n2/src/Archive.cpp:244-247`; glue de `System.ini`/saves do título |
 
 ## Achados transversais
