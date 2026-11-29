@@ -112,8 +112,18 @@ void localSample(const char *path) {
         for (const auto &layer : layers)
           if (layer.valid)
             ++decodedSprites;
+      const auto canvas = RealLive::composeGanFrame(
+          image, decoded.front(), image.sourceWidth ? image.sourceWidth
+                                                    : image.width,
+          image.sourceHeight ? image.sourceHeight : image.height);
+      std::size_t painted = 0;
+      for (std::size_t p = 3; p < canvas.rgba.size(); p += 4)
+        if (canvas.rgba[p])
+          ++painted;
+      require(painted > 0, "composed GAN frame must contain visible pixels");
       std::cout << "GAN G00 regions=" << image.regions.size()
-                << " resolved=" << decodedSprites << "\n";
+                << " resolved=" << decodedSprites << " painted=" << painted
+                << " canvas=" << canvas.width << "x" << canvas.height << "\n";
     }
   }
   std::cout << "local GAN timing frames=" << timing.frameCount
@@ -191,6 +201,26 @@ int main() {
                 syntheticResolved[0][0].pattern == 1 &&
                 !syntheticResolved[0][1].valid,
             "GAN sprite patterns must resolve within G00 region count");
+
+    RealLive::Image tiny;
+    tiny.width = tiny.height = 2;
+    tiny.rgba = {255, 0, 0, 255, 0, 255, 0, 255,
+                 0, 0, 255, 255, 255, 255, 255, 255};
+    RealLive::ImageRegion region;
+    region.x1 = region.y1 = 0;
+    region.x2 = region.y2 = 1;
+    region.atlasX = region.atlasY = 0;
+    region.originX = region.originY = 0;
+    tiny.regions.push_back(region);
+    RealLive::GanResolvedLayer sprite;
+    sprite.id = 30100;
+    sprite.region = 0;
+    sprite.valid = true;
+    const auto tinyCanvas =
+        RealLive::composeGanFrame(tiny, {sprite}, 2, 2);
+    require(tinyCanvas.rgba.size() == 16 && tinyCanvas.rgba[0] == 255 &&
+                tinyCanvas.rgba[1] == 0 && tinyCanvas.rgba[3] == 255,
+            "synthetic GAN frame must compose RGBA pixels");
 
     auto bad = build();
     bad[0] = 0;

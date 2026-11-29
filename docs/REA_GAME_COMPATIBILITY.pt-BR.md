@@ -98,10 +98,12 @@ quadro. A amostra local `sccec00.gan` produz 42 quadros com 463 registros
 normalizados e tempo `frames=51 duration=400 opacity=255`. A entrada `30000`
 do cabeçalho dá a quantidade de camadas de imagem (30100, 30101, ...);
 `resolveGanLayers()` mapeia os índices de padrão dessas camadas para regiões
-G00/PDT decodificadas por `modules/formats/image/g00/`. O par local
-`sccec00.gan` + `SCCEC00.g00` resolve 126 referências de sprite em 42 quadros
-sobre 50 regiões. Esses contêineres GAN não contêm magic de pixel, então a
-paridade 1:1 de paleta/reprodução ainda não foi verificada.
+G00/PDT decodificadas por `modules/formats/image/g00/`, e
+`composeGanFrame()` mescla essas regiões com alpha em um canvas RGBA neutro. O
+par local `sccec00.gan` + `SCCEC00.g00` resolve 126 referências de sprite em 42
+quadros sobre 50 regiões; o quadro 0 pinta 399 pixels em um canvas 480x1500.
+Esses contêineres GAN não contêm magic de pixel, então a paridade 1:1 de
+paleta/reprodução ainda não foi verificada.
 
 A REA em `nekopara_vol0.exe` (SHA `8f2d864e…`) recuperou o contêiner de script
 compilado: o magic `TJS2100` em `0x72abc8` é escrito por `FUN_004d4360` junto

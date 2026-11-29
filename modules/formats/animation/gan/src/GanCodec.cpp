@@ -224,6 +224,61 @@ resolveGanLayers(const std::vector<GanFrame> &frames,
   return resolved;
 }
 
+GanCanvas composeGanFrame(const Image &image,
+                          const std::vector<GanResolvedLayer> &layers,
+                          std::uint32_t width, std::uint32_t height) {
+  GanCanvas canvas;
+  canvas.width = width;
+  canvas.height = height;
+  canvas.rgba.assign(std::size_t(width) * height * 4, 0);
+  if (!width || !height || image.rgba.empty())
+    return canvas;
+  for (const auto &layer : layers) {
+    if (!layer.valid || layer.region >= image.regions.size())
+      continue;
+    const auto &region = image.regions[layer.region];
+    if (region.x2 < region.x1 || region.y2 < region.y1)
+      continue;
+    const std::int64_t sourceWidth =
+        std::int64_t(region.x2) - region.x1 + 1;
+    const std::int64_t sourceHeight =
+        std::int64_t(region.y2) - region.y1 + 1;
+    for (std::int64_t y = 0; y < sourceHeight; ++y) {
+      const std::int64_t sourceY = std::int64_t(region.atlasY) + y;
+      const std::int64_t destY = std::int64_t(region.originY) + y;
+      if (sourceY < 0 || sourceY >= std::int64_t(image.height) || destY < 0 ||
+          destY >= std::int64_t(height))
+        continue;
+      for (std::int64_t x = 0; x < sourceWidth; ++x) {
+        const std::int64_t sourceX = std::int64_t(region.atlasX) + x;
+        const std::int64_t destX = std::int64_t(region.originX) + x;
+        if (sourceX < 0 || sourceX >= std::int64_t(image.width) || destX < 0 ||
+            destX >= std::int64_t(width))
+          continue;
+        const std::size_t source =
+            (std::size_t(sourceY) * image.width + std::size_t(sourceX)) * 4;
+        const std::size_t dest =
+            (std::size_t(destY) * width + std::size_t(destX)) * 4;
+        if (source + 4 > image.rgba.size() || dest + 4 > canvas.rgba.size())
+          continue;
+        const unsigned alpha = image.rgba[source + 3];
+        if (!alpha)
+          continue;
+        for (int channel = 0; channel < 3; ++channel) {
+          const unsigned blended =
+              (unsigned(image.rgba[source + channel]) * alpha +
+               unsigned(canvas.rgba[dest + channel]) * (255u - alpha)) /
+              255u;
+          canvas.rgba[dest + channel] = static_cast<std::uint8_t>(blended);
+        }
+        canvas.rgba[dest + 3] = static_cast<std::uint8_t>(
+            alpha + unsigned(canvas.rgba[dest + 3]) * (255u - alpha) / 255u);
+      }
+    }
+  }
+  return canvas;
+}
+
 std::vector<GanFrame> groupGanFrames(const std::vector<GanBlock> &blocks) {
   std::vector<GanFrame> frames;
   for (const auto &block : blocks) {

@@ -1,5 +1,7 @@
 #pragma once
 
+#include <RealLive/Images.hpp>
+
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -96,5 +98,17 @@ std::vector<std::vector<GanResolvedLayer>>
 resolveGanLayers(const std::vector<GanFrame> &frames,
                  const std::vector<std::uint32_t> &imageIds,
                  std::size_t regionCount);
+
+// Composes one animation frame into neutral RGBA pixels using the resolved
+// G00/PDT regions. Regions are alpha-blended in layer order at their stored
+// origins; invalid or out-of-bounds regions are skipped.
+struct GanCanvas {
+  std::uint32_t width = 0;
+  std::uint32_t height = 0;
+  std::vector<std::uint8_t> rgba;
+};
+GanCanvas composeGanFrame(const Image &image,
+                          const std::vector<GanResolvedLayer> &layers,
+                          std::uint32_t width, std::uint32_t height);
 
 } // namespace RealLive

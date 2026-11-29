@@ -87,18 +87,20 @@ the OVK/NWK slice-table parser are header-only pure-stdlib interfaces exposed
 through `RealLive/VoiceCodec.hpp`. CMake, Xcode and Visual Studio source lists
 remain valid. GAN animation containers now have a shared pure-stdlib header parser in
 `modules/formats/animation/gan/` (version fields, label, `0x4e20` marker and
-control records). `parseGanFrames()` now groups the alternating `(id,value)`
-and `(value,id)` tables terminated by the two `999999` sentinels into complete
-frames, normalizing every record to `(id,value)`. The local `sccec00.gan`
-`projectGanTiming()` exposes the header's frame count, loop point, duration and
-opacity, and `ganFrameLayers()` merges both tables per frame. The local
-`sccec00.gan` sample yields 42 frames with 463 normalized records and timing
+control records). `parseGanFrames()` groups the alternating `(id,value)` and
+`(value,id)` tables terminated by the two `999999` sentinels into complete
+frames, normalizing every record to `(id,value)`. `projectGanTiming()` exposes
+the header's frame count, loop point, duration and opacity, and
+`ganFrameLayers()` merges both tables per frame. The local `sccec00.gan` sample
+yields 42 frames with 463 normalized records and timing
 `frames=51 duration=400 opacity=255`. Header entry `30000` gives the image
 layer count (30100, 30101, ...); `resolveGanLayers()` maps their pattern
-indices into G00/PDT regions decoded by `modules/formats/image/g00/`. The local
-`sccec00.gan` + `SCCEC00.g00` pair resolves 126 sprite references across 42
-frames over 50 regions. GAN containers carry no embedded pixel magic, so 1:1
-palette/playback parity is still unverified.
+indices into G00/PDT regions decoded by `modules/formats/image/g00/`, and
+`composeGanFrame()` alpha-blends those regions into a neutral RGBA canvas. The
+local `sccec00.gan` + `SCCEC00.g00` pair resolves 126 sprite references across
+42 frames over 50 regions; frame 0 paints 399 pixels on a 480x1500 canvas.
+GAN containers carry no embedded pixel magic, so 1:1 palette/playback parity
+is still unverified.
 
 REA of `nekopara_vol0.exe` (SHA `8f2d864e…`) recovered the compiled script
 container: the `TJS2100` magic at `0x72abc8` is written by `FUN_004d4360`
