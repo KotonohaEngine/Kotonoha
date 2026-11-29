@@ -74,9 +74,10 @@ ferramentas compartilhadas (`tools/web/generate_manifest.py`). Nenhum binário d
 dados de jogo e nenhuma cópia por jogo do carregador de ícone foram adicionados
 ao repositório.
 
-Permanece uma lacuna arquitetural: os codecs G00/GAN/OVK/NWA e CMP `MZP\0`
-ainda estão em `games/reallive/src` e `games/meo/src` em vez de
-`modules/formats/<type>/<format>/`. Movê-los para interfaces neutras RGBA/PCM
-permitiria que AIR, AIR_PT-BR, Clannad_PT-BR e MEO compartilhassem uma única
-implementação de decodificador. Isso fica como acompanhamento porque altera as
-listas de fontes de CMake, Xcode e Visual Studio.
+O decodificador de imagens G00/PDT (e as regiões de sprite ANM) e os codecs de
+bytes CMP `MZP\0` agora são compartilhados em `modules/formats/image/g00/` e
+`modules/formats/image/tex/`. O G00 saiu de `games/reallive/src` com a mesma
+interface RGBA neutra; as listas de fontes de CMake, Xcode e Visual Studio foram
+atualizadas e validadas. A extração de voz NWA/OVK e as animações GAN continuam
+em `games/reallive/src`, portanto AIR_PT-BR, Clannad_PT-BR e MEO ainda não
+compartilham uma única implementação de decodificador.

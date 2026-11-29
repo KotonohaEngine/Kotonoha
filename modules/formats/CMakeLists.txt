@@ -2,6 +2,7 @@
 # type. Every codec returns neutral RGBA/PCM data (std-library only).
 
 add_subdirectory("${CMAKE_CURRENT_LIST_DIR}/image/cz" "${CMAKE_CURRENT_BINARY_DIR}/image/cz")
+add_subdirectory("${CMAKE_CURRENT_LIST_DIR}/image/g00" "${CMAKE_CURRENT_BINARY_DIR}/image/g00")
 add_subdirectory("${CMAKE_CURRENT_LIST_DIR}/image/tlg" "${CMAKE_CURRENT_BINARY_DIR}/image/tlg")
 add_subdirectory("${CMAKE_CURRENT_LIST_DIR}/image/tim2" "${CMAKE_CURRENT_BINARY_DIR}/image/tim2")
 add_subdirectory("${CMAKE_CURRENT_LIST_DIR}/image/tex" "${CMAKE_CURRENT_BINARY_DIR}/image/tex")

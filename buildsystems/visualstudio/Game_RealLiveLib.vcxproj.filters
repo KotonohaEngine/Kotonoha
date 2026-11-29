@@ -5,7 +5,7 @@
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="$(RepoRoot)games\reallive\src\Config.cpp"><Filter>Sources</Filter></ClCompile>
-    <ClCompile Include="$(RepoRoot)games\reallive\src\Images.cpp"><Filter>Sources</Filter></ClCompile>
+    <ClCompile Include="$(RepoRoot)modules\formats\image\g00\src\Images.cpp"><Filter>Sources</Filter></ClCompile>
     <ClCompile Include="$(RepoRoot)games\reallive\src\RealLiveRuntime.cpp"><Filter>Sources</Filter></ClCompile>
     <ClCompile Include="$(RepoRoot)games\reallive\src\Script.cpp"><Filter>Sources</Filter></ClCompile>
     <ClCompile Include="$(RepoRoot)games\reallive\src\System.cpp"><Filter>Sources</Filter></ClCompile>

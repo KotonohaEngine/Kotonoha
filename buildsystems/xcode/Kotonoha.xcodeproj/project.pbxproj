@@ -2623,7 +2623,7 @@
 		BEB4A5936E2DA9ED50D85D1C /* ZeroLauncher.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = ZeroLauncher.cpp; path = "../../games/zero-no-tsukaima/src/ZeroLauncher.cpp"; sourceTree = SOURCE_ROOT; };
 		BECA37F407A19BDF0265EBC3 /* PresentedFrame.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = PresentedFrame.cpp; path = ../../lib/src/core/PresentedFrame.cpp; sourceTree = SOURCE_ROOT; };
 		BED36997A7B983928570DB86 /* SnowRadish.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SnowRadish.app; sourceTree = BUILT_PRODUCTS_DIR; };
-		BEE8A43B97669A7DAA56299B /* Images.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = Images.cpp; path = ../../games/reallive/src/Images.cpp; sourceTree = SOURCE_ROOT; };
+		BEE8A43B97669A7DAA56299B /* Images.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = Images.cpp; path = ../../modules/formats/image/g00/src/Images.cpp; sourceTree = SOURCE_ROOT; };
 		BF521FED1C2856191DCAAAAD /* scenario.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = scenario.h; path = ../../games/reallive/vendor/libreallive/scenario.h; sourceTree = SOURCE_ROOT; };
 		BF76092AA05281FD2588DF35 /* ImoutoScript.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = ImoutoScript.cpp; path = "../../modules/vms/summer-radish/src/ImoutoScript.cpp"; sourceTree = SOURCE_ROOT; };
 		C0C000000000000000000001 /* SchoolDaysAtomicFile.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = SchoolDaysAtomicFile.cpp; path = "../../games/school-days/src/SchoolDaysAtomicFile.cpp"; sourceTree = SOURCE_ROOT; };

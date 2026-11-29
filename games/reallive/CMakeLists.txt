@@ -19,7 +19,6 @@ set(CLANNAD_TEST_DATA "" CACHE PATH
 
 add_library(RealLiveFormats STATIC
     src/Config.cpp
-    src/Images.cpp
     src/Voice.cpp
     src/Script.cpp
     src/System.cpp
@@ -30,6 +29,7 @@ add_library(RealLiveFormats STATIC
     vendor/libreallive/filemap.cc
     vendor/libreallive/scenario.cc
 )
+target_link_libraries(RealLiveFormats PUBLIC kotonoha_format_g00)
 target_include_directories(RealLiveFormats PUBLIC include vendor)
 target_compile_features(RealLiveFormats PUBLIC cxx_std_17)
 set_target_properties(RealLiveFormats PROPERTIES CXX_EXTENSIONS OFF)
