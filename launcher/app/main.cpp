@@ -588,10 +588,11 @@ struct Application {
 #else
     launcher = std::make_unique<KotonohaLauncher::UnifiedLauncher>(
         options.persistSettings ? options.settingsPath : std::string{},
-        libraryPath, options.settings);
+        libraryPath, options.settings, true);
     launcher->setSplitSavesByGame(splitSavesByGame);
     launcher->setCustomSaveRoot(customSaveRoot);
     launcher->open();
+    launcher->startDeferredScan();
 #endif
   }
 };
@@ -898,11 +899,29 @@ SDL_AppResult KotonohaPortCallbacks::iterate(void *state) {
     }
 #endif
     if (app.launcher) {
+      app.launcher->pollDeferredScan();
       const auto result = app.launcher->iterate();
       if (app.launcher->state() == Kotonoha::Launcher::State::Quit)
         return SDL_APP_SUCCESS;
       if (app.launcher->state() == Kotonoha::Launcher::State::Launch) {
-        const auto choice = app.launcher->selectedEntry();
+        // Render one frame with a visible status before doing the expensive
+        // mount/script/Engine construction inside this iterate() callback.
+        if (!app.pendingLaunch) {
+          app.pendingLaunch = app.launcher->selectedEntry();
+          if (app.pendingLaunch->path.empty() &&
+              app.launcher->entries().empty()) {
+            app.pendingLaunch.reset();
+            app.launcher->reportLaunchFailure(
+                "Library scan is still in progress; try again shortly");
+            app.launcher->resetLaunchState();
+            return SDL_APP_CONTINUE;
+          }
+          app.launcher->setHubStatus("Launching " + app.pendingLaunch->title +
+                                     "...");
+          return SDL_APP_CONTINUE;
+        }
+        const auto choice = *app.pendingLaunch;
+        app.pendingLaunch.reset();
         app.libraryPath = app.launcher->libraryPath();
         app.options.settings = app.launcher->settings();
         app.splitSavesByGame = app.launcher->splitSavesByGame();

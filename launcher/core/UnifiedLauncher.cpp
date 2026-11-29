@@ -1115,7 +1115,8 @@ formatDiscoveredGamesReport(const std::vector<DiscoveredGameEntry> &entries,
 
 UnifiedLauncher::UnifiedLauncher(std::string settingsPath,
                                  std::string initialLibraryPath,
-                                 Kotonoha::EngineSettings defaults)
+                                 Kotonoha::EngineSettings defaults,
+                                 bool deferInitialScan)
     : Launcher("Kotonoha", settingsPath,
                std::move(defaults)) {
   // Translation is chosen per game in the unified hub, not globally.
@@ -1162,7 +1163,13 @@ UnifiedLauncher::UnifiedLauncher(std::string settingsPath,
       }
     }
   }
-  setLibraryPath(std::move(startPath));
+  if (deferInitialScan) {
+    currentLibraryPath = std::move(startPath);
+    deferredScanPath_ = currentLibraryPath;
+    deferredScanPending_ = true;
+  } else {
+    setLibraryPath(std::move(startPath));
+  }
 #endif
 #if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
   sessionMonitor_ = std::thread(&UnifiedLauncher::monitorDetachedSessions, this);
@@ -1170,10 +1177,59 @@ UnifiedLauncher::UnifiedLauncher(std::string settingsPath,
 }
 
 UnifiedLauncher::~UnifiedLauncher() {
+#if !defined(__EMSCRIPTEN__)
+  if (deferredScan_.valid())
+    deferredScan_.wait();
+#endif
   sessionMonitorStop_.store(true, std::memory_order_release);
   detachedCv_.notify_all();
   if (sessionMonitor_.joinable())
     sessionMonitor_.join();
+}
+
+void UnifiedLauncher::startDeferredScan() {
+  if (!deferredScanPending_)
+    return;
+#if defined(__EMSCRIPTEN__)
+  // No worker threads on WASM; defer the walk to pollDeferredScan() so the
+  // hub still gets one painted frame before the scan begins.
+  return;
+#else
+  if (deferredScan_.valid())
+    return;
+  deferredScan_ = std::async(std::launch::async, [this] {
+    return scanGameLibrary(deferredScanPath_, 0, {}, true);
+  });
+#endif
+}
+
+void UnifiedLauncher::applyScannedCatalog(
+    std::vector<DiscoveredGameEntry> scanned) {
+  catalog = std::move(scanned);
+  for (auto &entry : catalog) {
+    auto it = savedGameParams.find(entry.saveProfileId);
+    if (it != savedGameParams.end())
+      entry.params = it->second;
+  }
+  if (selected < 0 || selected >= static_cast<int>(catalog.size()))
+    selected = 0;
+  deferredScanPending_ = false;
+  setStatus("Library scan complete", false);
+}
+
+void UnifiedLauncher::pollDeferredScan() {
+  if (!deferredScanPending_)
+    return;
+#if defined(__EMSCRIPTEN__)
+  applyScannedCatalog(scanGameLibrary(deferredScanPath_, 0, {}, true));
+#else
+  if (!deferredScan_.valid())
+    return;
+  if (deferredScan_.wait_for(std::chrono::milliseconds(0)) !=
+      std::future_status::ready)
+    return;
+  applyScannedCatalog(deferredScan_.get());
+#endif
 }
 
 void UnifiedLauncher::setLibraryPath(std::string path) {

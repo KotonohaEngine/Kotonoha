@@ -1445,10 +1445,6 @@
 		E8A000000000000000000031 /* LucaSystemAssets.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 36AB3541375B3CA51CECE3A9 /* LucaSystemAssets.cpp */; };
 		AA5500000000000000000201 /* Container.cpp in Sources */ = {isa = PBXBuildFile; fileRef = AA5500000000000000000101 /* Container.cpp */; };
 		AA5500000000000000000202 /* Container.cpp in Sources */ = {isa = PBXBuildFile; fileRef = AA5500000000000000000101 /* Container.cpp */; };
-		AA5500000000000000000203 /* CzImage.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 196840683DC0B0DF058B04D6 /* CzImage.cpp */; };
-		AA5500000000000000000204 /* LucaSystemAssets.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 36AB3541375B3CA51CECE3A9 /* LucaSystemAssets.cpp */; };
-		AA5500000000000000000205 /* CzImage.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 196840683DC0B0DF058B04D6 /* CzImage.cpp */; };
-		AA5500000000000000000206 /* LucaSystemAssets.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 36AB3541375B3CA51CECE3A9 /* LucaSystemAssets.cpp */; };
 		E8A000000000000000000050 /* Scheduler.cpp in Sources */ = {isa = PBXBuildFile; fileRef = E8A000000000000000000040 /* Scheduler.cpp */; };
 		CE8E833430B618EA00322FE6 /* NativeBackend.cpp in Sources */ = {isa = PBXBuildFile; fileRef = E8A000000000000000000044 /* NativeBackend.cpp */; };
 		E8A000000000000000000051 /* WasmBackend.cpp in Sources */ = {isa = PBXBuildFile; fileRef = E8A000000000000000000041 /* WasmBackend.cpp */; };
@@ -4265,8 +4261,33 @@
 				C0FFEE000000000000000057 /* audio */,
 				C0FFEE000000000000000058 /* data */,
 				C0FFEE000000000000000059 /* image */,
+				AA5500000000000000000111 /* video */,
 			);
 			name = formats;
+			sourceTree = "<group>";
+		};
+		AA5500000000000000000111 /* video */ = {
+			isa = PBXGroup;
+			children = (
+				AA5500000000000000000112 /* mpegps */,
+			);
+			name = video;
+			sourceTree = "<group>";
+		};
+		AA5500000000000000000112 /* mpegps */ = {
+			isa = PBXGroup;
+			children = (
+				AA5500000000000000000113 /* src */,
+			);
+			name = mpegps;
+			sourceTree = "<group>";
+		};
+		AA5500000000000000000113 /* src */ = {
+			isa = PBXGroup;
+			children = (
+				AA5500000000000000000101 /* Container.cpp */,
+			);
+			name = src;
 			sourceTree = "<group>";
 		};
 		C0FFEE000000000000000054 /* providers */ = {
@@ -8349,8 +8370,6 @@
 				D38ABA9668D5BF7A7418619A /* System.cpp in Sources */,
 				67A5812A4EBC62F8AD47FFB7 /* main.cpp in Sources */,
 				80AE230BBE796C0E327CE506 /* RealLiveAssets.cpp in Sources */,
-				AA5500000000000000000203 /* CzImage.cpp in Sources */,
-				AA5500000000000000000204 /* LucaSystemAssets.cpp in Sources */,
 				E59AFE237FC5A3BB60E6B77F /* Session.cpp in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -9620,8 +9639,6 @@
 				80963A86375811F0DABD8D4C /* System.cpp in Sources */,
 				65522530AE85704F80AB071A /* main.cpp in Sources */,
 				1D0DB40E9402407B1E316A4D /* RealLiveAssets.cpp in Sources */,
-				AA5500000000000000000205 /* CzImage.cpp in Sources */,
-				AA5500000000000000000206 /* LucaSystemAssets.cpp in Sources */,
 				CB0A970031BD2DF142F4C4DE /* Session.cpp in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

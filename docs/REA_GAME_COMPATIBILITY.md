@@ -20,7 +20,7 @@ completed per-target REA report.
 
 | Target | Identified system | Est. coverage | Main blockers |
 |---|---|---:|---|
-| `AIR` | LucaSystem (Steam, `files/*.PAK`; not RealLive) | ~80% | Headless boot verified through the shared LucaSystem port (`mounted 31 PAK archives`, `Engine started`); shared Key-PAK provider and `AVG_*` projection exist, FONT/FONTZC atlas and full dialogue parity remain |
+| `AIR` | LucaSystem (Steam, `files/*.PAK`; not RealLive) | ~85% | Headless boot verified (`mounted 31 PAK archives`); shared `RealLive::parseFontInfo()` reads FONT__INFO (13 sizes, 7193 slots, U+3042→slot 437); CZ2 atlas crop/baseline and full dialogue parity remain |
 | `AIR_PT-BR` | Classic RealLive (`RealLive.exe`, `.g00`/`.nwa`/`.ogg`, rlBabel) | ~85–90% | `#SAVE_FORMAT=3` native saves, visual/timing parity, WebM sync; Steam `.PAK` AIR is a separate engine |
 | `Clannad_PT-BR` | RealLive (`REALLIVE.EXE`, `.g00`, `.nwa`/`.ovk`, external `CLANNAD_FV.ICO`) | ~85–90% | External icon now wired centrally; 3,482 G00/38 GAN asset breadth; `#SAVE_FORMAT=3` native saves |
 | `DDLC` | Ren'Py 6.99 / CPython 2.7 (`RPA-3.0`, `.pyo`, `python27.dll`) | ~85–90% | PE `RT_GROUP_ICON` icon covered centrally; Windows now configures a bundled `python/lib/python3.14` stdlib (local boot verified); exact runtime pinning and `%APPDATA%/RenPy` fidelity pending |
@@ -119,7 +119,10 @@ container: the `TJS2100` magic at `0x72abc8` is written by `FUN_004d4360`
 together with a u32 size and `DATA`/`OBJS` chunks. A pure-stdlib parser now
 lives in `modules/formats/data/tjs2100/` with synthetic regressions. The
 PackinOne XP3 flag (`0x80000000`) still requires proprietary keys, so the
-NEKOPARA estimate stays at ~30%.
+NEKOPARA estimate stays at ~30%. A static feasibility review
+(`game-reports/DrmKeyDerivationPlan.md`) concludes that directory recovery may
+be feasible, but payload-key recovery is not established for NEKOPARA,
+Pack Collection or Muramasa NPK3 without additional evidence.
 
 A first step toward the AIR Steam PAK blocker is the pure-stdlib header probe
 in `modules/formats/data/reallivepak/`. It validates the 32-byte header and the

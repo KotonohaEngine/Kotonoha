@@ -12,6 +12,7 @@
 #include <condition_variable>
 #include <cstdint>
 #include <functional>
+#include <future>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -192,8 +193,15 @@ std::string formatDiscoveredGamesReport(
 class UnifiedLauncher final : public Kotonoha::Launcher {
 public:
   UnifiedLauncher(std::string settingsPath, std::string initialLibraryPath = {},
-                  Kotonoha::EngineSettings defaults = {});
+                  Kotonoha::EngineSettings defaults = {},
+                  bool deferInitialScan = false);
   ~UnifiedLauncher() override;
+
+  // P1-2: open the hub window first, then scan on a worker and stream the
+  // catalog into the UI instead of blocking SDL_AppInit on a library walk.
+  void startDeferredScan();
+  void pollDeferredScan();
+  void setHubStatus(std::string message) { setStatus(std::move(message), false); }
 
   const std::string &libraryPath() const { return currentLibraryPath; }
   void setLibraryPath(std::string path);
@@ -274,6 +282,13 @@ private:
   std::atomic<bool> sessionMonitorStop_{false};
   bool pollRequested_ = false;
   void monitorDetachedSessions();
+
+  bool deferredScanPending_ = false;
+  std::string deferredScanPath_;
+#if !defined(__EMSCRIPTEN__)
+  std::future<std::vector<DiscoveredGameEntry>> deferredScan_;
+#endif
+  void applyScannedCatalog(std::vector<DiscoveredGameEntry> scanned);
 };
 
 } // namespace KotonohaLauncher

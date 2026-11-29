@@ -132,6 +132,13 @@ def main() -> int:
         if source not in ios:
             errors.append(f"Engine iOS missing: {source.relative_to(ROOT)}")
 
+    # MediaDecoder.cpp calls MpegPs::isProgramStream; CMake links
+    # kotonoha_format_mpegps, so both Apple engine targets must compile it too.
+    mpegps = (ROOT / "modules/formats/video/mpegps/src/Container.cpp").resolve()
+    for platform, sources in (("macOS", mac), ("iOS", ios)):
+        if mpegps not in sources:
+            errors.append(f"KotonohaEngine-{platform} missing MPEG-PS Container.cpp")
+
     for name, game in (
         ("DokiDoki", "doki-doki-literature-club"),
         ("KatawaShoujo", "katawa-shoujo"),

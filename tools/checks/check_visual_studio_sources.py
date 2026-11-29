@@ -180,6 +180,27 @@ def validate() -> dict:
             continue
         require(src.resolve() in engine_sources, f"Engine source missing: {src.relative_to(ROOT)}")
 
+    # CMake links these module implementations into their consumers. The VS
+    # generator mirrors those edges with explicit ClCompile entries; assert
+    # them here because they live outside the usual lib/src and game/src scans.
+    extra_sources = {
+        "KotonohaEngine": ["modules/formats/video/mpegps/src/Container.cpp"],
+        "Game_RealLiveLib": ["modules/formats/image/g00/src/Images.cpp"],
+        "Game_SchoolDaysLib": [
+            "modules/formats/data/schooldayssave/src/SchoolDaysPersistenceCodec.cpp"
+        ],
+    }
+    for project, relatives in extra_sources.items():
+        sources, _ = project_sources(project)
+        for relative in relatives:
+            require((ROOT / relative).resolve() in sources,
+                    f"{project} missing linked module source: {relative}")
+    n2_sources, _ = project_sources("Game_N2SystemLib")
+    for folder in ("modules/providers/nitropak/src", "modules/formats/data/nps/src"):
+        for src in (ROOT / folder).glob("*.cpp"):
+            require(src.resolve() in n2_sources,
+                    f"Game_N2SystemLib missing linked module source: {src.relative_to(ROOT)}")
+
     for group, tnames in manifest["modules"].items():
         for name in tnames:
             target = next(t for t in targets if t["name"] == name)
