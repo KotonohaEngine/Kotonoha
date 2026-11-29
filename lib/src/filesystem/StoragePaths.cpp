@@ -785,38 +785,6 @@ std::filesystem::path FileResolver::font(const std::string &file) {
   return engineAsset(std::filesystem::path("fonts") / filename);
 }
 
-const std::vector<std::string> &FileResolver::getFontNames() {
-  static std::vector<std::string> names;
-  static std::once_flag flag;
-  std::call_once(flag, []() {
-    std::unordered_map<std::string, bool> seen;
-    std::error_code ec;
-    for (const auto &directory : applicationDirectories().engineAssets) {
-      const auto dir = directory / "fonts";
-      if (!std::filesystem::exists(dir, ec) ||
-          !std::filesystem::is_directory(dir, ec))
-        continue;
-      for (const auto &entry : std::filesystem::directory_iterator(dir, ec)) {
-        if (!isFontFile(entry.path()))
-          continue;
-        std::string filename = entry.path().filename().string();
-        if (seen.emplace(filename, true).second)
-          names.push_back(std::move(filename));
-      }
-    }
-    if (seen.find(defaultFontName()) == seen.end()) {
-      try {
-        const auto defPath = font(defaultFontName());
-        if (isFontFile(defPath))
-          names.push_back(defaultFontName());
-      } catch (const std::exception &) {
-      }
-    }
-    std::sort(names.begin(), names.end());
-  });
-  return names;
-}
-
 const std::unordered_map<std::string, std::vector<uint8_t>> &
 FileResolver::getFontMap() {
   static std::unordered_map<std::string, std::vector<uint8_t>> cache;
@@ -860,29 +828,16 @@ FileResolver::getFontMap() {
 
 const std::vector<uint8_t> *
 FileResolver::getFontBytes(const std::string &name) {
-  static std::mutex lazyMutex;
-  static std::unordered_map<std::string, std::vector<uint8_t>> lazyCache;
-  auto loadLazy = [&](const std::string &requested) -> const std::vector<uint8_t> * {
-    const std::string target = requested.empty() ? defaultFontName() : requested;
-    try {
-      const auto path = font(target);
-      if (isFontFile(path)) {
-        std::lock_guard<std::mutex> lock(lazyMutex);
-        const auto key = path.string();
-        if (auto cached = lazyCache.find(key); cached != lazyCache.end())
-          return &cached->second;
-        auto bytes = Filesystem::readLocalFile(path, 256u << 20);
-        if (!bytes.empty())
-          return &lazyCache.emplace(key, std::move(bytes)).first->second;
-      }
-    } catch (const std::exception &) {
-    }
-    return nullptr;
-  };
-
-  if (const auto *direct = loadLazy(name))
-    return direct;
+  const auto &map = getFontMap();
   if (!name.empty()) {
+    std::filesystem::path p(name);
+    std::string filename = p.filename().string();
+    auto found = map.find(filename);
+    if (found != map.end())
+      return &found->second;
+    found = map.find(name);
+    if (found != map.end())
+      return &found->second;
     // Catalog keys are exact filenames. Ports may pass an extensionless key
     // ("NotoSansJP-Regular") or a different case; match those against the
     // registered fonts before accepting the default as a substitute.
@@ -897,13 +852,30 @@ FileResolver::getFontBytes(const std::string &name) {
       return value;
     };
     const auto wanted = normalized(name);
-    for (const auto &[key, bytes] : getFontMap())
+    for (const auto &[key, bytes] : map)
       if (normalized(key) == wanted)
         return &bytes;
-    if (const auto *fallback = loadLazy(defaultFontName()))
-      return fallback;
+    // User-selected fonts can be outside the bundled font catalog. Resolve
+    // their portable name again, then cache only supported font data.
+    try {
+      const auto path = font(name);
+      if (isFontFile(path)) {
+        static std::mutex mutex;
+        static std::unordered_map<std::string, std::vector<uint8_t>> selected;
+        std::lock_guard<std::mutex> lock(mutex);
+        const auto key = path.string();
+        if (auto cached = selected.find(key); cached != selected.end())
+          return &cached->second;
+        auto bytes = Filesystem::readLocalFile(path, 256u << 20);
+        if (!bytes.empty())
+          return &selected.emplace(key, std::move(bytes)).first->second;
+      }
+    } catch (const std::exception &) {
+    }
   }
-  const auto &map = getFontMap();
+  auto found = map.find(defaultFontName());
+  if (found != map.end())
+    return &found->second;
   if (!map.empty())
     return &map.begin()->second;
   return nullptr;
