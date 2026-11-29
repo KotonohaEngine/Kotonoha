@@ -1,5 +1,6 @@
 // Synthetic FONT__INFO vectors plus optional local Clannad/AIR samples.
 #include <RealLive/FontInfo.hpp>
+#include <LucaSystem/CzImage.hpp>
 
 #include <cstdint>
 #include <cstdlib>
@@ -51,6 +52,31 @@ int main() {
                 info.sizes[0].glyphSlots[0x3042] == 1,
             "synthetic glyph table must round-trip");
 
+    std::vector<std::uint8_t> directory(2048 * 2, 0);
+    put32(directory, 0, 2048);
+    put32(directory, 4, 1);
+    put32(directory, 0x24, 0x36);
+    put32(directory, 0x28, 0x34);
+    put32(directory, 0x2c, 1);
+    put32(directory, 0x30, 4);
+    directory[0x34] = 'a';
+    RealLive::FontDirectory dir;
+    require(RealLive::parseFontDirectory(directory, &dir, &error),
+            "synthetic font directory must parse: " + error);
+    require(dir.entries.size() == 1 && dir.entries[0].offset == 2048 &&
+                dir.entries[0].byteLength == 4 && dir.entries[0].name == "a",
+            "synthetic font directory fields must round-trip");
+
+    std::vector<std::uint8_t> atlas(1304 * 937 * 4, 0);
+    atlas[(0 * 1304 + 33 * 13) * 4 + 3] = 255;
+    RealLive::GlyphBitmap glyph;
+    require(RealLive::composeCz2Glyph(atlas, 1304, 937, 33, 12, 100, 0, 0,
+                                      &glyph, &error),
+            "synthetic glyph crop must succeed: " + error);
+    require(glyph.width == 12 && glyph.height == 12 &&
+                glyph.rgba[3] == 255,
+            "synthetic glyph pixels must come from the atlas slot");
+
     auto bad = build();
     bad[4] = 0;
     require(!RealLive::parseFontInfo(bad, &info, &error),
@@ -74,6 +100,33 @@ int main() {
       std::cout << "local FONT__INFO sizes=" << local.sizes.size()
                 << " slots=" << local.sizes[0].slotCount
                 << " U+3042=" << local.sizes[0].glyphSlots[0x3042] << "\n";
+
+      if (const char *facePath = std::getenv("FONT_FACE_SAMPLE")) {
+        std::ifstream faceFile(facePath, std::ios::binary);
+        require(faceFile.good(), "FONT_FACE_SAMPLE must be readable");
+        const std::vector<std::uint8_t> faceBytes(
+            (std::istreambuf_iterator<char>(faceFile)),
+            std::istreambuf_iterator<char>());
+        RealLive::FontDirectory faceDir;
+        require(RealLive::parseFontDirectory(faceBytes, &faceDir, &error),
+                "local font face directory must parse: " + error);
+        require(!faceDir.entries.empty(), "font face must have a strike");
+        const auto &strike = faceDir.entries[0];
+        const auto begin = faceBytes.begin() +
+                           static_cast<std::ptrdiff_t>(strike.offset);
+        const auto image = LucaSystem::DecodeCzImage(std::vector<std::uint8_t>(
+            begin, begin + static_cast<std::ptrdiff_t>(strike.byteLength)));
+        const auto slot = local.sizes[0].glyphSlots[0x3042];
+        RealLive::GlyphBitmap composed;
+        require(RealLive::composeCz2Glyph(
+                    image.rgba, static_cast<std::uint32_t>(image.width),
+                    static_cast<std::uint32_t>(image.height), slot,
+                    local.sizes[0].fontSize, 100, 0, 0, &composed, &error),
+                "local CZ2 glyph crop must succeed: " + error);
+        std::cout << "local CZ2 atlas=" << image.width << "x" << image.height
+                  << " glyph=" << composed.width << "x" << composed.height
+                  << "\n";
+      }
     }
 
     std::cout << "FONT__INFO regressions passed\n";

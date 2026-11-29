@@ -51,6 +51,7 @@ bool parseFontInfo(const std::vector<std::uint8_t> &bytes, FontInfo *out,
     info.sector = sector;
     info.byteLength = length;
     info.offset = static_cast<std::size_t>(offset);
+    info.fontSize = u16(bytes, info.offset);
     info.slotCount = u16(bytes, info.offset + 6);
     const std::size_t tableOffset = 8 + std::size_t(3) * info.slotCount;
     if (!info.slotCount ||
@@ -61,6 +62,81 @@ bool parseFontInfo(const std::vector<std::uint8_t> &bytes, FontInfo *out,
     for (std::size_t cp = 0; cp < 65536; ++cp)
       info.glyphSlots[cp] = u16(bytes, base + cp * 2);
     out->sizes.push_back(std::move(info));
+  }
+  return true;
+}
+
+bool parseFontDirectory(const std::vector<std::uint8_t> &bytes,
+                        FontDirectory *out, std::string *error) {
+  if (!out)
+    return fail(error, "FontInfo: missing directory output");
+  if (bytes.size() < 0x2c)
+    return fail(error, "FontInfo: truncated directory header");
+  const std::uint32_t unit = u32(bytes, 0);
+  const std::uint32_t count = u32(bytes, 4);
+  if (unit != 2048 || !count || count > 256)
+    return fail(error, "FontInfo: unsupported directory layout");
+  const std::uint32_t namesEnd = u32(bytes, 0x24);
+  const std::uint32_t namesStart = u32(bytes, 0x28);
+  if (namesStart != 0x2c + count * 8 || namesEnd < namesStart ||
+      namesEnd > bytes.size())
+    return fail(error, "FontInfo: invalid directory names range");
+
+  out->discriminator = u32(bytes, 8);
+  out->count = count;
+  out->entries.clear();
+  out->entries.reserve(count);
+  std::uint64_t previousEnd = 0;
+  for (std::uint32_t i = 0; i < count; ++i) {
+    const std::size_t record = 0x2c + std::size_t(i) * 8;
+    const std::uint32_t sector = u32(bytes, record);
+    const std::uint32_t length = u32(bytes, record + 4);
+    const std::uint64_t offset = std::uint64_t(sector) * unit;
+    if (!sector || !length || offset < previousEnd ||
+        offset + length > bytes.size())
+      return fail(error, "FontInfo: invalid directory entry range");
+    previousEnd = offset + length;
+    out->entries.push_back({offset, length, {}});
+  }
+  std::size_t cursor = namesStart;
+  for (std::uint32_t i = 0; i < count; ++i) {
+    const auto end = std::find(bytes.begin() + static_cast<std::ptrdiff_t>(cursor),
+                               bytes.begin() + static_cast<std::ptrdiff_t>(namesEnd),
+                               0);
+    if (end == bytes.begin() + static_cast<std::ptrdiff_t>(namesEnd))
+      return fail(error, "FontInfo: missing strike name");
+    out->entries[i].name.assign(
+        bytes.begin() + static_cast<std::ptrdiff_t>(cursor), end);
+    cursor = static_cast<std::size_t>(end - bytes.begin()) + 1;
+  }
+  return true;
+}
+
+bool composeCz2Glyph(const std::vector<std::uint8_t> &atlasRgba,
+                     std::uint32_t atlasWidth, std::uint32_t atlasHeight,
+                     std::uint16_t slot, std::uint16_t fontSize,
+                     std::uint16_t columns, std::uint32_t originX,
+                     std::uint32_t originY, GlyphBitmap *out,
+                     std::string *error) {
+  if (!out)
+    return fail(error, "FontInfo: missing glyph output");
+  if (!fontSize || !columns || slot >= columns * 1024u)
+    return fail(error, "FontInfo: invalid glyph geometry");
+  const std::uint32_t pitch = std::uint32_t(fontSize) + 1;
+  const std::uint64_t x = std::uint64_t(slot % columns) * pitch + originX;
+  const std::uint64_t y = std::uint64_t(slot / columns) * pitch + originY;
+  if (x + fontSize > atlasWidth || y + fontSize > atlasHeight)
+    return fail(error, "FontInfo: glyph outside atlas");
+  out->width = fontSize;
+  out->height = fontSize;
+  out->rgba.resize(std::size_t(fontSize) * fontSize * 4);
+  for (std::uint32_t row = 0; row < fontSize; ++row) {
+    const std::size_t source =
+        (static_cast<std::size_t>(y + row) * atlasWidth + x) * 4;
+    const std::size_t destination = std::size_t(row) * fontSize * 4;
+    std::copy_n(atlasRgba.begin() + static_cast<std::ptrdiff_t>(source),
+                std::size_t(fontSize) * 4,
+                out->rgba.begin() + static_cast<std::ptrdiff_t>(destination));
   }
   return true;
 }

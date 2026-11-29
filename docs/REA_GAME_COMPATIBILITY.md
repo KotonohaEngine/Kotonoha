@@ -20,7 +20,7 @@ completed per-target REA report.
 
 | Target | Identified system | Est. coverage | Main blockers |
 |---|---|---:|---|
-| `AIR` | LucaSystem (Steam, `files/*.PAK`; not RealLive) | ~85% | Headless boot verified (`mounted 31 PAK archives`); shared `RealLive::parseFontInfo()` reads FONT__INFO (13 sizes, 7193 slots, U+3042→slot 437); CZ2 atlas crop/baseline and full dialogue parity remain |
+| `AIR` | LucaSystem (Steam, `files/*.PAK`; not RealLive) | ~87% | Headless boot verified (`mounted 31 PAK archives`); shared FONT__INFO directory/slot table (13 sizes, 7193 slots, U+3042→437) and CZ2 glyph crop verified (`1304x937` atlas → `12x12` glyph); exact origin/baseline and full dialogue parity remain |
 | `AIR_PT-BR` | Classic RealLive (`RealLive.exe`, `.g00`/`.nwa`/`.ogg`, rlBabel) | ~85–90% | `#SAVE_FORMAT=3` native saves, visual/timing parity, WebM sync; Steam `.PAK` AIR is a separate engine |
 | `Clannad_PT-BR` | RealLive (`REALLIVE.EXE`, `.g00`, `.nwa`/`.ovk`, external `CLANNAD_FV.ICO`) | ~85–90% | External icon now wired centrally; 3,482 G00/38 GAN asset breadth; `#SAVE_FORMAT=3` native saves |
 | `DDLC` | Ren'Py 6.99 / CPython 2.7 (`RPA-3.0`, `.pyo`, `python27.dll`) | ~85–90% | PE `RT_GROUP_ICON` icon covered centrally; Windows now configures a bundled `python/lib/python3.14` stdlib (local boot verified); exact runtime pinning and `%APPDATA%/RenPy` fidelity pending |

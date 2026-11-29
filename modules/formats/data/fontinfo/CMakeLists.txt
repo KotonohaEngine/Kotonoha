@@ -12,7 +12,7 @@ set_target_properties(kotonoha_format_fontinfo PROPERTIES CXX_EXTENSIONS OFF)
 
 if(BUILD_TESTING AND NOT ANDROID AND NOT EMSCRIPTEN)
     add_executable(KotonohaFontInfoTests tests/FontInfoTest.cpp)
-    target_link_libraries(KotonohaFontInfoTests PRIVATE kotonoha_format_fontinfo)
+    target_link_libraries(KotonohaFontInfoTests PRIVATE kotonoha_format_fontinfo kotonoha_format_cz)
     add_test(NAME Kotonoha.FontInfo COMMAND KotonohaFontInfoTests)
     set_tests_properties(Kotonoha.FontInfo PROPERTIES LABELS "synthetic;fast")
 endif()
