@@ -16,12 +16,12 @@ completos ficam fora do repositório em
 
 A cobertura é uma estimativa da parcela do runtime/formatos de dados do alvo
 que a Kotonoha já suporta. **Não** é uma afirmação de paridade de história nem
-de inicialização retail bem-sucedida. Todos os 22 alvos foram investigados
+de inicialização retail bem-sucedida. Todos os 23 alvos foram investigados
 individualmente e todos os valores abaixo vêm de um relatório REA concluído.
 
 | Alvo | Sistema identificado | Cobertura est. | Principais bloqueios |
 |---|---|---:|---|
-| `AIR` | RealLive (Steam x64, PAK/WebM) | ~75% | Projeção neutra de estado `AVG_*` em `modules/formats/data/reallivesave`; FONT/FONTZC + ATRAC/Ogg em PAKs e paridade total da VM permanecem |
+| `AIR` | LucaSystem (Steam, `files/*.PAK`; não RealLive) | ~80% | Boot headless verificado pelo port LucaSystem compartilhado (`mounted 31 PAK archives`, `Engine started`); provider Key-PAK e projeção `AVG_*` existem, atlas FONT/FONTZC e paridade total de diálogo permanecem |
 | `AIR_PT-BR` | RealLive clássico (`RealLive.exe`, `.g00`/`.nwa`/`.ogg`, rlBabel) | ~85–90% | Saves nativos `#SAVE_FORMAT=3`, paridade visual/temporal, sincronia WebM; o AIR Steam `.PAK` é outro motor |
 | `Clannad_PT-BR` | RealLive (`REALLIVE.EXE`, `.g00`, `.nwa`/`.ovk`, `CLANNAD_FV.ICO` externo) | ~85–90% | Ícone externo agora centralizado; amplitude de 3.482 G00/38 GAN; saves nativos `#SAVE_FORMAT=3` |
 | `DDLC` | Ren'Py 6.99 / CPython 2.7 (`RPA-3.0`, `.pyo`, `python27.dll`) | ~85–90% | Ícone retail `RT_GROUP_ICON` coberto centralmente; Windows agora configura `python/lib/python3.14` empacotado (boot local verificado); fixação exata do runtime e fidelidade de `%APPDATA%/RenPy` pendentes |
@@ -69,11 +69,11 @@ versionado. `Kotonoha::Runtime::windowIcon()` e
 Boots com `SDL_VIDEO_DRIVER=dummy`, `--no-launcher --frames 200` contra dados
 locais de `Z:\data2\Games` passam para Example, `AIR_PT-BR`, `Clannad_PT-BR`,
 Snow Radish, Summer Radish, Pure Mail, Saya no Uta, Hanachirasu, Kaigen's
-Ambition e Demonbane. AIR Steam mantém os dados em `files/*.PAK`, enquanto o
-provider RealLive compartilhado ainda exige `Seen.txt`/`Gameexe.ini` soltos;
+Ambition, Demonbane e AIR Steam (pelo port LucaSystem, `files/*.PAK`); o
+provider RealLive compartilhado ainda exige `Seen.txt`/`Gameexe.ini` soltos.
 DDLC inicia quando `PYTHONHOME`/`PYTHONPATH` apontam para uma biblioteca padrão
-Python 3.14; o MSI do MEO contém fluxos Setup Factory compactados, não dados de
-jogo prontos.
+Python 3.14; o MEO inicia quando apontado para `MEO/Personal/MISSEACHOTHER`,
+que contém uma árvore `PACKS/` pronta (o MSI também traz fluxos Setup Factory).
 
 ### Prefetch Web
 

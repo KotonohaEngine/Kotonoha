@@ -265,9 +265,9 @@ GanCanvas composeGanFrame(const Image &image,
         if (!alpha)
           continue;
         for (int channel = 0; channel < 3; ++channel) {
-          const unsigned blended =
-              (unsigned(image.rgba[source + channel]) * alpha +
-               unsigned(canvas.rgba[dest + channel]) * (255u - alpha)) /
+          const std::uint32_t blended =
+              (std::uint32_t(image.rgba[source + channel]) * alpha +
+               std::uint32_t(canvas.rgba[dest + channel]) * (255u - alpha)) /
               255u;
           canvas.rgba[dest + channel] = static_cast<std::uint8_t>(blended);
         }

@@ -180,6 +180,8 @@ private:
     }
   }
 
+  // Borrowed from the shared AssetProvider cache; never owned or destroyed
+  // here (the engine owns texture lifetime for every port).
   SDL_Texture *findBackground(const std::string &name) const {
     for (const auto &candidate :
          {"cg/title/" + name, "cg/" + name, "cg/bg/" + name}) {
