@@ -341,6 +341,11 @@ SurfacePtr decodeIconFile(const std::filesystem::path &path) {
                                  std::istreambuf_iterator<char>());
   if (bytes.empty())
     return {};
+  if (bytes.size() > 2 && bytes[0] == 'M' && bytes[1] == 'Z') {
+    const auto icon = extractPeIcon(bytes);
+    if (!icon.empty())
+      return MediaDecoder::decodePicture(icon);
+  }
   return MediaDecoder::decodePicture(bytes);
 }
 
@@ -385,6 +390,205 @@ std::string composeWindowTitle(const std::string &base,
   return base + " \xE2\x80\x94 " + subtitle;
 }
 } // namespace
+
+std::vector<Uint8> extractPeIcon(const std::vector<Uint8> &bytes) {
+  const auto u16 = [&](std::size_t p) -> std::uint16_t {
+    return std::uint16_t(bytes[p] | (std::uint16_t(bytes[p + 1]) << 8));
+  };
+  const auto u32 = [&](std::size_t p) -> std::uint32_t {
+    return std::uint32_t(bytes[p]) | (std::uint32_t(bytes[p + 1]) << 8) |
+           (std::uint32_t(bytes[p + 2]) << 16) |
+           (std::uint32_t(bytes[p + 3]) << 24);
+  };
+  if (bytes.size() < 0x40 || bytes[0] != 'M' || bytes[1] != 'Z')
+    return {};
+  const std::size_t pe = u32(0x3c);
+  if (pe + 24 > bytes.size() || std::memcmp(bytes.data() + pe, "PE\0\0", 4))
+    return {};
+  const int sectionCount = u16(pe + 6);
+  const std::size_t optionalSize = u16(pe + 20);
+  const std::size_t optional = pe + 24;
+  const std::uint16_t magic = u16(optional);
+  const std::size_t directories =
+      magic == 0x20bu ? 112u : (magic == 0x10bu ? 96u : 0u);
+  if (!directories || optional + directories + 24 > bytes.size())
+    return {};
+  const std::uint32_t resourceRva = u32(optional + directories + 16);
+  const std::uint32_t resourceSize = u32(optional + directories + 20);
+  if (!resourceRva || !resourceSize || sectionCount <= 0 ||
+      sectionCount > 96)
+    return {};
+
+  const std::size_t sections = optional + optionalSize;
+  if (sections + std::size_t(sectionCount) * 40 > bytes.size())
+    return {};
+  const auto rvaToOffset = [&](std::uint32_t rva) -> std::size_t {
+    for (int i = 0; i < sectionCount; ++i) {
+      const std::size_t header = sections + std::size_t(i) * 40;
+      const std::uint32_t virtualSize = u32(header + 8);
+      const std::uint32_t virtualAddress = u32(header + 12);
+      const std::uint32_t rawSize = u32(header + 16);
+      const std::uint32_t rawPointer = u32(header + 20);
+      const std::uint64_t span = std::max(virtualSize, rawSize);
+      if (rva >= virtualAddress && std::uint64_t(rva - virtualAddress) < span) {
+        const std::uint64_t at =
+            std::uint64_t(rawPointer) + (rva - virtualAddress);
+        if (at + 16 <= bytes.size())
+          return static_cast<std::size_t>(at);
+      }
+    }
+    return 0;
+  };
+
+  const std::size_t root = rvaToOffset(resourceRva);
+  if (!root || root + 16 > bytes.size())
+    return {};
+  const auto findEntry = [&](std::size_t directory,
+                             std::uint32_t wanted) -> std::size_t {
+    const std::size_t count = u16(directory + 12) + u16(directory + 14);
+    if (directory + 16 + count * 16 > bytes.size())
+      return 0;
+    for (std::size_t i = 0; i < count; ++i) {
+      const std::size_t entry = directory + 16 + i * 16;
+      if (u32(entry) & 0x80000000u)
+        continue; // string-named resource, not an RT id
+      if (u32(entry) == wanted)
+        return entry;
+    }
+    return 0;
+  };
+  const auto firstData = [&](std::size_t directory)
+      -> std::pair<std::uint32_t, std::uint32_t> {
+    if (u16(directory + 12) + u16(directory + 14) == 0 ||
+        directory + 32 > bytes.size())
+      return {};
+    // OffsetToData points to an IMAGE_RESOURCE_DATA_ENTRY relative to the
+    // resource section, not to the data itself.
+    const std::size_t dataEntry =
+        root + (u32(directory + 20) & 0x7fffffffu);
+    if (dataEntry + 8 > bytes.size())
+      return {};
+    return {u32(dataEntry), u32(dataEntry + 4)};
+  };
+
+  const std::size_t groupId = findEntry(root, 14); // RT_GROUP_ICON
+  if (!groupId) {
+    // Some installers keep RT_ICON images but drop RT_GROUP_ICON. Recover the
+    // first image directly from its DIB header.
+    const std::size_t iconIdEntry = findEntry(root, 3);
+    if (!iconIdEntry)
+      return {};
+    const std::size_t iconDir = root + (u32(iconIdEntry + 4) & 0x7fffffffu);
+    const std::size_t count = u16(iconDir + 12) + u16(iconDir + 14);
+    for (std::size_t i = 0; i < count; ++i) {
+      const std::size_t entry = iconDir + 16 + i * 16;
+      if (u32(entry) & 0x80000000u || !u32(entry))
+        continue;
+      const std::size_t language =
+          root + (u32(entry + 4) & 0x7fffffffu);
+      const auto data = firstData(language);
+      const std::size_t offset = rvaToOffset(data.first);
+      if (!offset || data.second < 40 ||
+          offset + data.second > bytes.size())
+        continue;
+      const std::uint32_t width = u32(offset + 4);
+      const std::uint32_t height = u32(offset + 8) / 2;
+      const std::uint16_t planes = u16(offset + 12);
+      const std::uint16_t bitCount = u16(offset + 14);
+      if (!width || !height || width > 256 || height > 256)
+        continue;
+      std::vector<Uint8> ico(22, 0);
+      ico[2] = 1;
+      ico[4] = 1;
+      ico[6] = static_cast<Uint8>(width);
+      ico[7] = static_cast<Uint8>(height);
+      ico[10] = static_cast<Uint8>(planes & 0xffu);
+      ico[11] = static_cast<Uint8>(planes >> 8);
+      ico[12] = static_cast<Uint8>(bitCount & 0xffu);
+      ico[13] = static_cast<Uint8>(bitCount >> 8);
+      for (int shift = 0; shift < 32; shift += 8)
+        ico[14 + shift / 8] = static_cast<Uint8>(data.second >> shift);
+      ico[18] = 22;
+      ico.insert(ico.end(), bytes.begin() + static_cast<std::ptrdiff_t>(offset),
+                 bytes.begin() +
+                     static_cast<std::ptrdiff_t>(offset + data.second));
+      return ico;
+    }
+    return {};
+  }
+  const std::size_t groupDir = root + (u32(groupId + 4) & 0x7fffffffu);
+  if (groupDir + 32 > bytes.size())
+    return {};
+  // The group id entry points at a language directory, not directly at data.
+  std::size_t groupLanguage = groupDir;
+  if (groupDir + 32 <= bytes.size() &&
+      (u32(groupDir + 20) & 0x80000000u))
+    groupLanguage = root + (u32(groupDir + 20) & 0x7fffffffu);
+  const auto groupData = firstData(groupLanguage);
+  const std::size_t groupOffset = rvaToOffset(groupData.first);
+  if (!groupOffset || groupData.second < 6 ||
+      groupOffset + groupData.second > bytes.size() ||
+      u16(groupOffset + 2) != 1)
+    return {};
+  const std::size_t imageCount = u16(groupOffset + 4);
+  if (!imageCount || imageCount > 64 ||
+      groupOffset + 6 + imageCount * 14 > bytes.size())
+    return {};
+
+  std::size_t bestEntry = groupOffset + 6;
+  unsigned bestWidth = 0;
+  for (std::size_t i = 0; i < imageCount; ++i) {
+    const std::size_t entry = groupOffset + 6 + i * 14;
+    const unsigned width = bytes[entry] ? bytes[entry] : 256u;
+    if (width > bestWidth) {
+      bestWidth = width;
+      bestEntry = entry;
+    }
+  }
+  const std::uint16_t iconId = u16(bestEntry + 12);
+  const std::size_t iconIdEntry = findEntry(root, 3); // RT_ICON
+  if (!iconIdEntry)
+    return {};
+  const std::size_t iconDir = root + (u32(iconIdEntry + 4) & 0x7fffffffu);
+  const std::size_t iconIdResource = findEntry(iconDir, iconId);
+  if (!iconIdResource)
+    return {};
+  const std::size_t iconLanguage =
+      root + (u32(iconIdResource + 4) & 0x7fffffffu);
+  const auto iconData = firstData(iconLanguage);
+  const std::size_t iconOffset = rvaToOffset(iconData.first);
+  if (!iconOffset || !iconData.second ||
+      iconOffset + iconData.second > bytes.size())
+    return {};
+
+  std::vector<Uint8> ico;
+  ico.reserve(std::size_t(6 + 16) + iconData.second);
+  ico.push_back(0);
+  ico.push_back(0);
+  ico.push_back(1);
+  ico.push_back(0);
+  ico.push_back(static_cast<Uint8>(imageCount));
+  ico.push_back(0);
+  ico.push_back(bytes[bestEntry]);
+  ico.push_back(bytes[bestEntry + 1]);
+  ico.push_back(bytes[bestEntry + 2]);
+  ico.push_back(0);
+  const std::uint16_t planes = u16(bestEntry + 4);
+  const std::uint16_t bitCount = u16(bestEntry + 6);
+  ico.push_back(static_cast<Uint8>(planes & 0xffu));
+  ico.push_back(static_cast<Uint8>(planes >> 8));
+  ico.push_back(static_cast<Uint8>(bitCount & 0xffu));
+  ico.push_back(static_cast<Uint8>(bitCount >> 8));
+  for (int shift = 0; shift < 32; shift += 8)
+    ico.push_back(static_cast<Uint8>(iconData.second >> shift));
+  const std::uint32_t directoryOffset = 22;
+  for (int shift = 0; shift < 32; shift += 8)
+    ico.push_back(static_cast<Uint8>(directoryOffset >> shift));
+  ico.insert(ico.end(), bytes.begin() + static_cast<std::ptrdiff_t>(iconOffset),
+             bytes.begin() +
+                 static_cast<std::ptrdiff_t>(iconOffset + iconData.second));
+  return ico;
+}
 
 std::string gameTitleFromPath(std::string_view path) {
   if (path.empty() || path.find("://") != std::string_view::npos)

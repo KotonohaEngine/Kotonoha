@@ -26,6 +26,12 @@
 
 namespace Kotonoha {
 
+// Extracts the first RT_GROUP_ICON image from a Windows PE executable into a
+// standalone ICO byte stream. Returns an empty vector for non-PE files or
+// executables without icon resources. The result goes through the shared
+// MediaDecoder, so no port ever decodes an EXE itself.
+std::vector<Uint8> extractPeIcon(const std::vector<Uint8> &bytes);
+
 class UI;
 class TimelinePlayer;
 class DebugOverlay;

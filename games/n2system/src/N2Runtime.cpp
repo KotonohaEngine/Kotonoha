@@ -562,6 +562,22 @@ std::string N2Runtime::gameTitle() const {
   return impl_->discoveredTitle;
 }
 
+Kotonoha::WindowIcon N2Runtime::windowIcon() const {
+  // REA-identified icons are resolved from the untracked local game-assets
+  // directory; the engine owns loading and SDL_SetWindowIcon.
+  std::string title = gameTitle();
+  std::transform(title.begin(), title.end(), title.begin(), [](unsigned char c) {
+    return static_cast<char>(std::tolower(c));
+  });
+  if (title.find("hanachirasu") != std::string::npos)
+    return windowIconFor("hanachirasu.ico");
+  if (title.find("kaigen") != std::string::npos)
+    return windowIconFor("kaigen.ico");
+  if (title.find("demonbane") != std::string::npos)
+    return windowIconFor("demonbane.ico");
+  return Kotonoha::Runtime::windowIcon();
+}
+
 bool N2Runtime::isNsbActive() const {
   return impl_->nsbMode && impl_->nsbVm != nullptr;
 }

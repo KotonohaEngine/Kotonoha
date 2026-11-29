@@ -55,8 +55,12 @@ tratadas centralmente pela engine:
 - Arquivo `.ico` externo ao lado do lançador (`icon.ico` de Summer Radish).
 - Recurso `1 ICON` compilado no PE (School Days e marca genérica da Kotonoha).
 
-`Kotonoha::Runtime::windowIcon()` e `Kotonoha::Engine::applyWindowIcon()`
-substituem chamadas de `SDL_SetWindowIcon` por porta. Veja
+`Kotonoha::extractPeIcon()` converte recursos `RT_GROUP_ICON`/`RT_ICON` de PE
+locais em bytes ICO, decodificados pelo `MediaDecoder` compartilhado; o
+N2System resolve ícones retail por título a partir de `game-assets/` local não
+versionado. `Kotonoha::Runtime::windowIcon()` e
+`Kotonoha::Engine::applyWindowIcon()` substituem chamadas de
+`SDL_SetWindowIcon` por porta. Veja
 [Ícone da janela](WINDOW_ICON.pt-BR.md).
 
 ### Prefetch Web

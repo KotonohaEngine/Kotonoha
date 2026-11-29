@@ -56,6 +56,9 @@ handled centrally by the engine:
 - Embedded `1 ICON` resources compiled into the PE (School Days, generic Kotonoha
   brand).
 
+`Kotonoha::extractPeIcon()` converts local PE `RT_GROUP_ICON`/`RT_ICON`
+resources into standalone ICO bytes, decoded by the shared `MediaDecoder`;
+N2System resolves per-title retail icons from untracked local `game-assets/`.
 `Kotonoha::Runtime::windowIcon()` plus `Kotonoha::Engine::applyWindowIcon()`
 replace per-port `SDL_SetWindowIcon` calls. See [Window icon](WINDOW_ICON.md).
 

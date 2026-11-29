@@ -9,7 +9,10 @@
 #undef NDEBUG
 #endif
 #include <cassert>
+#include <cstdlib>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <iostream>
 #include <string>
 #include <vector>
@@ -83,6 +86,29 @@ void testSetWindowIconUsesAssetProviderAndRejectsMissingId() {
 // Optional local check: retail icons copied into the untracked `game-assets/`
 // directory are discovered by the shared FileResolver. CI without those files
 // still passes because this is a diagnostic, not a requirement.
+// Optional local diagnostic: extract the real icon from a retail PE without
+// versioning the executable or its bytes.
+void reportPeIconExtraction() {
+  const char *path = std::getenv("PE_ICON_SAMPLE");
+  if (!path)
+    return;
+  std::ifstream file(path, std::ios::binary);
+  if (!file) {
+    std::cerr << "[SKIP] PE_ICON_SAMPLE cannot be opened\n";
+    return;
+  }
+  const std::vector<Uint8> bytes((std::istreambuf_iterator<char>(file)),
+                                 std::istreambuf_iterator<char>());
+  const auto icon = Kotonoha::extractPeIcon(bytes);
+  if (icon.empty()) {
+    std::cout << "[SKIP] no PE icon resource in " << path << "\n";
+    return;
+  }
+  assert(icon.size() > 22 && icon[0] == 0 && icon[1] == 0 &&
+         icon[2] == 1 && icon[3] == 0);
+  std::cout << "PE icon extracted: " << icon.size() << " ICO bytes\n";
+}
+
 void reportLocalRetailIcons() {
   for (const char *name : {"Air.ico", "CLANNAD_FV.ICO", "snowrad.ico",
                            "pmail.ico", "nekopara_vol0.ico"}) {
@@ -97,6 +123,7 @@ void reportLocalRetailIcons() {
 } // namespace
 
 int main() {
+  reportPeIconExtraction();
   reportLocalRetailIcons();
   testRuntimeIconDescriptorIsAppliedOnceAtStartup();
   testSetWindowIconUsesAssetProviderAndRejectsMissingId();
