@@ -23,7 +23,7 @@ completed per-target REA report.
 | `AIR` | RealLive (Steam x64, PAK/WebM) | ~75% | Neutral `AVG_*` state projection exists (`modules/formats/data/reallivesave`); FONT/FONTZC + ATRAC/Ogg inside PAKs and full VM parity remain |
 | `AIR_PT-BR` | Classic RealLive (`RealLive.exe`, `.g00`/`.nwa`/`.ogg`, rlBabel) | ~85–90% | `#SAVE_FORMAT=3` native saves, visual/timing parity, WebM sync; Steam `.PAK` AIR is a separate engine |
 | `Clannad_PT-BR` | RealLive (`REALLIVE.EXE`, `.g00`, `.nwa`/`.ovk`, external `CLANNAD_FV.ICO`) | ~85–90% | External icon now wired centrally; 3,482 G00/38 GAN asset breadth; `#SAVE_FORMAT=3` native saves |
-| `DDLC` | Ren'Py 6.99 / CPython 2.7 (`RPA-3.0`, `.pyo`, `python27.dll`) | ~85–90% | PE `RT_GROUP_ICON` retail icon (now covered centrally); exact runtime pinning; `%APPDATA%/RenPy` and `firstrun` fidelity |
+| `DDLC` | Ren'Py 6.99 / CPython 2.7 (`RPA-3.0`, `.pyo`, `python27.dll`) | ~85–90% | PE `RT_GROUP_ICON` icon covered centrally; Windows now configures a bundled `python/lib/python3.14` stdlib (local boot verified); exact runtime pinning and `%APPDATA%/RenPy` fidelity pending |
 | `DDLC_PT-BR_Patch` | VNX pt-BR patch (`RPE-1.0` `.rpa`, `.rpx`, `.rpyc`) | ~90% | Language selector for translated `.rpyc`, font fallback for pt-BR accents, read-only `mountOverlay` instead of self-copy |
 | `MEO` | MEO/FILMEngine (`MZP\0` CMP, `.gem`/`.gesl`, `RT_GROUP_ICON` ID 1) | ~65% | Retail `Save*.DAT` codec, `.MAP` hit regions and `FONTDATA.DAT`, x86 plugin/AV parity |
 | `NEKOPARA_VOL0_PT-BR` | Kirikiri2/Z (`XP3`, KAG3 `.ks`/`.scn`, VNX overlay) | ~30% | PackinOne DRM on 1,186/1,187 XP3 entries, compiled `TJS2100` bootstrap, 30 native plugins/TLG6 modes |

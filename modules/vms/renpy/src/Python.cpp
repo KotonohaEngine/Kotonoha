@@ -182,7 +182,7 @@ _sys.meta_path.insert(_insert_at, _finder)
 #endif
 
 void configureBundledPython(PyConfig &config) {
-#if defined(__APPLE__) || defined(__ANDROID__)
+#if defined(__APPLE__) || defined(__ANDROID__) || defined(_WIN32)
 #ifdef __ANDROID__
   const auto resources = Kotonoha::resourceDirectory();
 #else
@@ -194,6 +194,7 @@ void configureBundledPython(PyConfig &config) {
   const auto pythonVersion = "python" + std::to_string(PY_MAJOR_VERSION) + "." +
                              std::to_string(PY_MINOR_VERSION);
   auto home = resources / "python";
+  bool macBundle = false;
 #if defined(__ANDROID__) && defined(KOTONOHA_ANDROID_ABI)
   const auto architectureHome = home / KOTONOHA_ANDROID_ABI;
   if (std::filesystem::is_directory(architectureHome))
@@ -204,7 +205,6 @@ void configureBundledPython(PyConfig &config) {
   if (baseDirectory.filename().empty())
     baseDirectory = baseDirectory.parent_path();
   std::filesystem::path contents;
-  bool macBundle = false;
   for (std::filesystem::path probe = baseDirectory; !probe.empty();) {
     if (probe.filename() == "Contents" &&
         probe.parent_path().extension() == ".app") {
@@ -292,9 +292,18 @@ void configureBundledPython(PyConfig &config) {
           PY_MAJOR_VERSION, PY_MINOR_VERSION, home.string().c_str(),
           stdlib.string().c_str());
 
+#ifdef _WIN32
+  checkPythonStatus(PyConfig_SetString(&config, &config.home, home.c_str()));
+#else
   checkPythonStatus(
       PyConfig_SetBytesString(&config, &config.home, home.c_str()));
+#endif
   for (const auto &path : {stdlib, stdlib / "lib-dynload", resources / "app"}) {
+#ifdef _WIN32
+    const PyStatus status =
+        PyWideStringList_Append(&config.module_search_paths, path.c_str());
+    checkPythonStatus(status);
+#else
     wchar_t *wide = Py_DecodeLocale(path.c_str(), nullptr);
     if (!wide)
       throw std::runtime_error("Cannot decode Python resource path: " +
@@ -303,6 +312,7 @@ void configureBundledPython(PyConfig &config) {
         PyWideStringList_Append(&config.module_search_paths, wide);
     PyMem_RawFree(wide);
     checkPythonStatus(status);
+#endif
   }
   config.module_search_paths_set = 1;
   config.use_environment = 0;
