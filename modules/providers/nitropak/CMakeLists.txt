@@ -13,12 +13,18 @@ endif()
 
 find_package(ZLIB REQUIRED)
 
-add_library(kotonoha_provider_nitropak STATIC src/PakArchive.cpp)
+add_library(kotonoha_provider_nitropak STATIC
+    src/PakArchive.cpp
+    src/NitroPakAssets.cpp
+)
 
 target_include_directories(kotonoha_provider_nitropak PUBLIC
     "${CMAKE_CURRENT_LIST_DIR}/include"
 )
 target_link_libraries(kotonoha_provider_nitropak PUBLIC ZLIB::ZLIB)
+if(TARGET KotonohaEngine)
+    target_link_libraries(kotonoha_provider_nitropak PUBLIC KotonohaEngine)
+endif()
 target_compile_features(kotonoha_provider_nitropak PUBLIC cxx_std_17)
 set_target_properties(kotonoha_provider_nitropak PROPERTIES CXX_EXTENSIONS OFF)
 

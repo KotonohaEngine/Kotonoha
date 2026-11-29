@@ -7,6 +7,10 @@
 #include <Kotonoha/core/GameLauncher.hpp>
 #include <Kotonoha/core/SDLCallbackApp.hpp>
 #include <N2System/N2Runtime.hpp>
+#include <NitroPak/NitroPakAssets.hpp>
+
+#include "NitroTitleRuntime.hpp"
+
 #include <SDL3/SDL.h>
 
 #include <algorithm>
@@ -22,7 +26,7 @@ namespace {
 
 Kotonoha::EngineOptions
 withAssets(Kotonoha::EngineOptions options,
-           std::shared_ptr<N2System::N2ArchiveAssets> assets) {
+           std::shared_ptr<Kotonoha::AssetProvider> assets) {
   options.assets = std::move(assets);
   return options;
 }
@@ -43,7 +47,8 @@ bool validate(const std::string &path, std::string &info) {
            lower.compare(lower.size() - 4, 4, ".afs") == 0 ||
            lower.compare(lower.size() - 4, 4, ".utf") == 0 ||
            lower.compare(lower.size() - 4, 4, ".nsa") == 0 ||
-           lower.compare(lower.size() - 4, 4, ".sar") == 0)) {
+           lower.compare(lower.size() - 4, 4, ".sar") == 0 ||
+           lower.compare(lower.size() - 4, 4, ".pak") == 0)) {
         info = "N2System / PONscripter archives or scripts found in virtual "
                "source";
         return true;
@@ -70,11 +75,38 @@ struct App {
          Kotonoha::EngineOptions o)
         : runtime(a), engine(runtime, withAssets(std::move(o), std::move(a))) {}
   };
+  struct NitroGame {
+    NitroTitleRuntime runtime;
+    Kotonoha::Engine engine;
+    NitroGame(std::shared_ptr<NitroPak::NitroPakAssets> a,
+              Kotonoha::EngineOptions o)
+        : runtime(), engine(runtime, withAssets(std::move(o), std::move(a))) {}
+  };
   std::unique_ptr<Game> game;
+  std::unique_ptr<NitroGame> nitroGame;
+
+  Kotonoha::Engine &activeEngine() {
+    return nitroGame ? nitroGame->engine : game->engine;
+  }
 
   void start(const std::string &directory) {
     if (options.gameTitle.empty())
       options.gameTitle = Kotonoha::gameTitleFromPath(directory);
+    bool nitro = false;
+    std::error_code ec;
+    for (const auto &entry :
+         std::filesystem::directory_iterator(directory, ec)) {
+      if (!ec && entry.is_regular_file() &&
+          entry.path().extension() == ".pak") {
+        nitro = true;
+        break;
+      }
+    }
+    if (nitro) {
+      auto assets = std::make_shared<NitroPak::NitroPakAssets>(directory);
+      nitroGame = std::make_unique<NitroGame>(std::move(assets), options);
+      return;
+    }
     auto assets = std::make_shared<N2System::N2ArchiveAssets>(
         directory, options.assetOverlayDirectory());
     game = std::make_unique<Game>(std::move(assets), options);
@@ -151,7 +183,7 @@ SDL_AppResult KotonohaPortCallbacks::event(void *appstate, SDL_Event *event) {
   try {
     auto &app = *static_cast<App *>(appstate);
     return app.launcher ? app.launcher->event(*event)
-                        : app.game->engine.Event(event);
+                        : app.activeEngine().Event(event);
   } catch (const std::exception &error) {
     SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "N2System event failed: %s",
                  error.what());
@@ -173,7 +205,7 @@ SDL_AppResult KotonohaPortCallbacks::iterate(void *appstate) {
       app.launcher.reset();
       app.start(directory);
     }
-    const auto result = app.game->engine.Iterate();
+    const auto result = app.activeEngine().Iterate();
     return app.frames > 0 && --app.frames == 0 ? SDL_APP_SUCCESS : result;
   } catch (const std::exception &error) {
     SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "N2System frame failed: %s",
