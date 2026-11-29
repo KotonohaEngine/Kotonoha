@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <initializer_list>
 #include <limits>
+#include <utility>
 
 namespace RealLive {
 namespace {
@@ -37,6 +38,35 @@ parsePakHeader(const std::vector<std::uint8_t> &bytes,
       out.entryCount == 0 || out.entryCount > 1000000)
     return std::nullopt;
   return out;
+}
+
+std::vector<PakNamedEntry>
+parsePakNamedDirectory(const std::vector<std::uint8_t> &bytes,
+                       std::size_t tableOffset, std::size_t maxEntries) {
+  std::vector<PakNamedEntry> result;
+  for (std::size_t i = 0; i < maxEntries; ++i) {
+    const auto p = tableOffset + i * 18;
+    if (p + 18 > bytes.size() || u32(bytes, p) != 0x01000011u ||
+        bytes[p + 8] != 0xFA || bytes[p + 9] != 0xFF)
+      break;
+    PakNamedEntry entry;
+    entry.sequence = static_cast<std::uint16_t>(bytes[p + 4] |
+                                                (bytes[p + 5] << 8));
+    entry.resourceId = static_cast<std::uint16_t>(bytes[p + 6] |
+                                                  (bytes[p + 7] << 8));
+    std::string name;
+    for (std::size_t c = 0; c < 8 && bytes[p + 10 + c] != 0; ++c) {
+      const auto ch = bytes[p + 10 + c];
+      if (ch < 0x20 || ch > 0x7E)
+        break;
+      name.push_back(static_cast<char>(ch));
+    }
+    if (name.empty())
+      break;
+    entry.name = std::move(name);
+    result.push_back(std::move(entry));
+  }
+  return result;
 }
 
 } // namespace RealLive

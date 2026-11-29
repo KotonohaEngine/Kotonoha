@@ -3,6 +3,7 @@
 #include <array>
 #include <cstdint>
 #include <optional>
+#include <string>
 #include <vector>
 
 namespace RealLive {
@@ -25,5 +26,19 @@ struct PakHeader {
 // only the first 32 bytes need to be materialized. Zero means bytes.size().
 std::optional<PakHeader> parsePakHeader(const std::vector<std::uint8_t> &bytes,
                                         std::uint64_t totalSize = 0);
+
+// One 18-byte named-directory record of the `flags=4 / marker 01 06 0b 08`
+// PAK layout observed in AIR's SCRIPT.PAK.
+struct PakNamedEntry {
+  std::uint16_t sequence = 0;   // [+4] increments with the resource id
+  std::uint16_t resourceId = 0; // [+6] 1-based id
+  std::string name;             // [+10] 8-byte NUL-padded ASCII name
+};
+
+// Scans consecutive 18-byte records from `tableOffset` until an invalid
+// record is found or `maxEntries` is reached. Pure stdlib.
+std::vector<PakNamedEntry>
+parsePakNamedDirectory(const std::vector<std::uint8_t> &bytes,
+                       std::size_t tableOffset, std::size_t maxEntries);
 
 } // namespace RealLive

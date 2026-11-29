@@ -87,8 +87,11 @@ em `modules/formats/data/reallivepak/`. Ela valida os 32 bytes iniciais e o
 marcador de versão em `0x20` sem adivinhar a tabela de entradas. Amostras locais
 analisam corretamente: `SCRIPT.PAK` (offset `0x394`, 35 entradas, id base 1),
 `PARAM.PAK` (`0xb8`, 5, 990), `MUSIC.PAK` (`0x800`, 28, 100001) e `SYSCG.PAK`
-(`0x800`, 51, 60001). A extração completa ainda exige um layout de diretório/LZW
-comprovado, então a estimativa do AIR permanece em ~60%.
+(`0x800`, 51, 60001). Um segundo passo analisa os registros nomeados de 18 bytes
+em `dataOffset + 0x20` (assinatura `0x01000011`, `-6`, nome ASCII de 8 bytes):
+`SCRIPT.PAK` recupera todas as 35 entradas `#12001`–`#12035`. A extração completa
+e o decodificador LZW ainda exigem uma tabela offset/tamanho comprovada, então a
+estimativa do AIR permanece em ~60%.
 
 ### Validação com assets retail (arquivos locais, nunca versionados)
 

@@ -86,8 +86,11 @@ in `modules/formats/data/reallivepak/`. It validates the 32-byte header and the
 version marker at `0x20` without guessing the entry table. Local samples parse
 correctly: `SCRIPT.PAK` (offset `0x394`, 35 entries, base id 1), `PARAM.PAK`
 (`0xb8`, 5, 990), `MUSIC.PAK` (`0x800`, 28, 100001) and `SYSCG.PAK` (`0x800`,
-51, 60001). Full extraction still requires a proven directory/LZW layout, so
-the AIR estimate stays at ~60%.
+51, 60001). A second step parses the named 18-byte directory records at
+`dataOffset + 0x20` (signature `0x01000011`, `-6`, 8-byte ASCII name):
+`SCRIPT.PAK` recovers all 35 entries `#12001`–`#12035`. Full payload extraction
+and the LZW decoder still require a proven offset/size table, so the AIR
+estimate stays at ~60%.
 
 ### Retail-asset validation (local files, never committed)
 

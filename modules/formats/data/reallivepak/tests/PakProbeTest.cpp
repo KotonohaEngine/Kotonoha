@@ -17,10 +17,9 @@ void check(bool value, const char *message) {
 }
 
 std::vector<std::uint8_t> head(std::ifstream &file) {
-  std::vector<std::uint8_t> bytes(36);
+  std::vector<std::uint8_t> bytes(0x1000);
   file.read(reinterpret_cast<char *>(bytes.data()), bytes.size());
-  if (file.gcount() != static_cast<std::streamsize>(bytes.size()))
-    return {};
+  bytes.resize(static_cast<std::size_t>(file.gcount()));
   return bytes;
 }
 
@@ -74,6 +73,14 @@ void localSample(const std::string &path) {
   std::cout << "PAK " << path << " dataOffset=0x" << std::hex
             << header->dataOffset << " count=" << std::dec
             << header->entryCount << " baseId=" << header->baseId << "\n";
+  const auto names = RealLive::parsePakNamedDirectory(
+      bytes, header->dataOffset + 0x20, header->entryCount);
+  if (!names.empty()) {
+    check(names.front().resourceId == 1 && !names.front().name.empty(),
+          "first named PAK entry must have resource id 1 and a name");
+    std::cout << "  named entries=" << names.size() << " first="
+              << names.front().name << " last=" << names.back().name << "\n";
+  }
 }
 
 } // namespace
