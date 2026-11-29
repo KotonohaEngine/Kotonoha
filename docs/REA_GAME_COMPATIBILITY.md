@@ -15,8 +15,10 @@ are kept outside the repository at
 
 Coverage is an estimate of the share of the target's runtime/data formats that
 Kotonoha already supports. It is **not** a claim of story parity or of a
-successful retail boot. All 19 targets were investigated individually and all
-values below come from a completed per-target REA report.
+successful retail boot. The original 19 targets were investigated individually;
+the two newly added targets (`Kaigen's Ambition`, `Hanachirasu`) are marked
+`pending` until their REA reports finish. Completed values come from a
+per-target REA report.
 
 | Target | Identified system | Est. coverage | Main blockers |
 |---|---|---:|---|
@@ -39,6 +41,8 @@ values below come from a completed per-target REA report.
 | `SummerRadishVacation2` | CMP/XML SRV2 (`SummerRadish2.exe`, SRV2 XOR CMP, `.ALP` masks) | ~85–90% | Retail-data validation (65 routes, 6,955 voices), native saves, icon branding |
 | `WASM` | 14 Emscripten Kotonoha web builds (not a native game) | n/a | No `preload.json` in any build, so the predictive graph is empty; manifests index EXEs/saves |
 | `[991126-160428]…` | Overflow 16-title pack (ISO/MDS/CCD/IMG, ZIP/RAR/LZH/MZP) | ~45–55% | MDS/MDF, CloneCD CCD/IMG/SUB and split `I00–I03` images; unported Shiny/Island/Strip Days, 3DS ROM, LHA/RAR layers |
+| `Kaigen's Ambition` | `Ambition.exe` + `system.dll` + 7 `.pak` archives | pending | REA in progress; Lua runtime status unknown |
+| `Hanachirasu` | `hanachirasu.exe` + `lua5.1.dll` + 6 `.npa` archives | pending | REA in progress; Lua 5.1 vendoring and N2System NPA parity to confirm |
 
 ## Cross-cutting findings
 
