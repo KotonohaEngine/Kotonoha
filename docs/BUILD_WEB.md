@@ -103,11 +103,15 @@ each node, and observed transitions. These are exported in the optional
 browser when the node changes; the JavaScript scheduler prefetches current and
 neighboring node assets, limited to an 8 MiB budget and two concurrent
 requests. Speculative prefetching can be cancelled on another scene change.
+`Engine` samples `Runtime::publishCurrentPredictiveNode()` every frame and
+installs the graph with `Runtime::installPrefetch()` after `Runtime::init()`,
+so ports with custom `update()`/`init()` loops also feed the prefetch system.
 
 On a first run there is no `preload.json`. `KotonohaPreloadCache.js` then
 derives a bounded seed graph from `manifest.json`: a `*` node with the first
-script-like assets, plus one node per selected asset. `Runtime::init()` imports
-it into the shared C++ `Prefetch::Scheduler`, so predictive HTTP `Range`
+script-like assets, plus one node per selected asset. `Runtime::installPrefetch()`
+(called by `Engine` after `Runtime::init()`) imports it into the shared C++
+`Prefetch::Scheduler`, so predictive HTTP `Range`
 requests happen even before a playthrough dump exists. The seed is dispatched
 once for unrecognized story labels; an authored `preload.json` always wins.
 Validate the seed with `node tools/web/test_preload_graph.js`.

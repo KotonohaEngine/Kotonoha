@@ -566,6 +566,9 @@ Engine::Engine(Runtime &run, EngineOptions options)
 #endif
   configureRenderSpace(RenderSpace::Novel);
   runtime.init(*this);
+  // Ports may override init() and skip Runtime::init(); install the shared
+  // prefetch graph at the engine level so every game gets the same routes.
+  runtime.installPrefetch();
   refreshGameTitle();
 #if !defined(KOTONOHA_DISTRIBUTION_BUILD)
   if (!options.dumpTranslationPath.empty()) {
@@ -1430,6 +1433,9 @@ SDL_AppResult Engine::Iterate() {
       runtime.update();
 #endif
     }
+    // Ports with custom update() loops may never call Runtime::update().
+    // Sampling here keeps the predictive browser cache fed for every game.
+    runtime.publishCurrentPredictiveNode();
     stage = "frame preparation";
     synchronizeNodeClock(0);
     forcedSubtitles->updateForActiveNode();

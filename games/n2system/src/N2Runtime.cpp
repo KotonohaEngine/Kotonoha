@@ -56,6 +56,8 @@ std::string loadNssWithIncludes(N2ArchiveAssets *assets,
     try {
       text = assets->loadTextUtf8(current, "CP932");
     } catch (...) {
+      SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
+                  "N2System: include failed: %s", current.c_str());
       return;
     }
     std::size_t cursor = 0;
@@ -749,10 +751,13 @@ void N2Runtime::init(Kotonoha::Engine &engine) {
   impl_->nativeIndex = ScriptIndex::Parse(impl_->nativeScript);
   vm_.loadScript(scriptSource, initialChapter);
   SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
-              "N2System: native script=%s chapter=%s",
+              "N2System: native script=%s chapter=%s chapters=%zu mainCalls=%zu",
               impl_->nativeScriptId.empty() ? "<fallback>"
                                             : impl_->nativeScriptId.c_str(),
-              std::string(initialChapter).c_str());
+              std::string(initialChapter).c_str(), impl_->nativeIndex.chapters().size(),
+              impl_->nativeIndex.findChapter(initialChapter)
+                  ? impl_->nativeIndex.findChapter(initialChapter)->invocations.size()
+                  : 0);
   SetState(Kotonoha::GameState::Gameplay);
 }
 

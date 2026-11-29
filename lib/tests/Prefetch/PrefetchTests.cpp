@@ -224,6 +224,42 @@ void testPortIntegrationExample() {
           "port integration dispatches the ordered, data-driven plan");
 }
 
+// A port may own its whole update loop. The engine-level sampler must still
+// publish a node, otherwise prefetch never sees that scene change.
+class CustomLoopProbe final : public Kotonoha::Runtime {
+public:
+  using Kotonoha::Runtime::Runtime;
+  using Kotonoha::Runtime::publishCurrentPredictiveNode;
+  using Kotonoha::Runtime::registerPrefetchGraph;
+
+  void attach(Backend *backend) { prefetchScheduler_.setBackend(backend); }
+  std::size_t transitions() const noexcept { return predictiveTransitions_; }
+  bool hasCurrent() const noexcept { return prefetchScheduler_.hasCurrent(); }
+  std::string debugNode() const override { return node_; }
+  void setNode(std::string node) { node_ = std::move(node); }
+  void update() override { ++customUpdates_; } // never calls Runtime::update()
+  int customUpdates() const noexcept { return customUpdates_; }
+
+private:
+  std::string node_;
+  int customUpdates_ = 0;
+};
+
+void testEngineSamplerPublishesForCustomPortLoops() {
+  CustomLoopProbe runtime("custom-loop", "1", "custom-loop");
+  RecordingBackend recorder;
+  runtime.attach(&recorder);
+  runtime.registerPrefetchGraph("N\tnode-A\nA\tassets/a.bin\n");
+  runtime.SetState(Kotonoha::GameState::Gameplay);
+  runtime.setNode("node-A");
+  runtime.update();
+  Require(runtime.customUpdates() == 1 && runtime.transitions() == 0,
+          "custom port loop must not depend on the base update");
+  runtime.publishCurrentPredictiveNode();
+  Require(runtime.transitions() == 1 && runtime.hasCurrent(),
+          "engine sampler publishes the node for custom loops");
+}
+
 // An authored preload.json graph is dispatched by the JavaScript scene loader
 // (which owns the recorded byte ranges). The C++ recorder still observes the
 // transition but must not issue a duplicate HTTP burst.
@@ -254,6 +290,7 @@ int main() {
   testSequentialHeuristic();
   testNativeBehaviorIsNoOp();
   testRuntimeObserveAndPrefetchOnNodeChange();
+  testEngineSamplerPublishesForCustomPortLoops();
   testAuthoredGraphLeavesDispatchToJs();
   testPortIntegrationExample();
 

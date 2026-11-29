@@ -111,14 +111,11 @@ void Runtime::publishPredictiveNode(std::string node) {
   }
 }
 
-void Runtime::init(Engine &engine) {
-  splashEngine = &engine;
+void Runtime::installPrefetch() {
 #ifdef __EMSCRIPTEN__
-  // Rebind after the browser has indexed the remote manifest: WasmBackend
-  // captures remoteGameAssets() in its constructor, while Runtime objects may
-  // be created before the asynchronous bootstrap finishes. Then import the
-  // `nodes` graph exported by KotonohaPreloadCache.js so the Scheduler only
-  // ever predicts real asset paths from the very same map the JS cache uses.
+  // Engine-owned: called after runtime.init() regardless of whether the port
+  // overrides init(). Rebind after the browser has indexed the remote manifest
+  // and import the graph exported by KotonohaPreloadCache.js.
   wasmPrefetchBackend_ = Prefetch::WasmBackend();
   prefetchScheduler_.clear();
   prefetchScheduler_.setBackend(&wasmPrefetchBackend_);
@@ -167,6 +164,10 @@ void Runtime::init(Engine &engine) {
   const bool cppDispatch = !authoredPrefetchGraph_ && !graph.empty();
   EM_ASM({ window.KotonohaCppPrefetchActive = $0 ? true : false; }, cppDispatch);
 #endif
+}
+
+void Runtime::init(Engine &engine) {
+  splashEngine = &engine;
   engine.GetTimeline().stop();
   if (SDL_TextInputActive(&engine.GetWindow()) &&
       !SDL_StopTextInput(&engine.GetWindow()))
@@ -418,11 +419,21 @@ void Runtime::update() {
   const bool publishNode =
       currentState == GameState::Gameplay && !recognizedPrefetchNodes_.empty();
 #endif
-  if (publishNode) {
-    const auto stable = nodeClockKey();
-    const auto node = stable.empty() ? debugNode() : stable;
-    publishPredictiveNode(node);
-  }
+  if (publishNode)
+    publishCurrentPredictiveNode();
+}
+
+void Runtime::publishCurrentPredictiveNode() {
+#ifdef __EMSCRIPTEN__
+  if (currentState != GameState::Gameplay)
+    return;
+#else
+  if (currentState != GameState::Gameplay || recognizedPrefetchNodes_.empty())
+    return;
+#endif
+  const auto stable = nodeClockKey();
+  const auto node = stable.empty() ? debugNode() : stable;
+  publishPredictiveNode(node);
 }
 
 bool Runtime::onEvent(EventRef event) {

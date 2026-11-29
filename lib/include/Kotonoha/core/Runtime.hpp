@@ -73,6 +73,9 @@ protected:
   // FetchAssetProvider asset path, never a debugNode()/"8005:1505" label.
   Prefetch::Scheduler prefetchScheduler_;
   Prefetch::WasmBackend wasmPrefetchBackend_;
+#if !defined(__EMSCRIPTEN__)
+  Prefetch::NativeBackend nativePrefetchBackend_;
+#endif
   std::string lastPredictiveNode_;
   std::size_t predictiveTransitions_ = 0;
   // First-run manifest seed ("*") is used once for unrecognized labels.
@@ -112,6 +115,11 @@ public:
   // then engine assets, generic candidates and the shared brand fallback.
   // Ports may call this from windowIcon() without duplicating any loading.
   WindowIcon windowIconFor(const std::string &name) const;
+  // Engine-owned prefetch wiring. Called by Engine after runtime.init() and
+  // once per frame, so ports with custom init/update loops still publish a
+  // stable node and install the authored/preload graph before play starts.
+  void installPrefetch();
+  void publishCurrentPredictiveNode();
   // Native script menus may poll pointer-down and pointer-up on different
   // frames.
   virtual bool continuousTouch() const { return false; }
