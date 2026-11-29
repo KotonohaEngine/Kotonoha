@@ -137,6 +137,11 @@ def main() -> int:
         env = dict(os.environ)
         env["EMSCRIPTEN_ROOT"] = str(em_root)
         env["PATH"] = f"{em_root}{os.pathsep}{env.get('PATH', '')}"
+        # Homebrew's Emscripten entry points honour EMSDK_PYTHON. Without it,
+        # emcc may pick the Xcode Command Line Tools Python 3.9 from PATH,
+        # which Emscripten 7+ rejects (it requires Python 3.10 or newer).
+        if not env.get("EMSDK_PYTHON") and sys.version_info >= (3, 10):
+            env["EMSDK_PYTHON"] = sys.executable
 
         emcmake = shutil.which("emcmake", path=env["PATH"])
         if not emcmake:
