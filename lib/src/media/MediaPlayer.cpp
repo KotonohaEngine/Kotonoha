@@ -177,6 +177,10 @@ struct MediaPlayer::State {
       return audioOnly ? "audio/ogg" : "video/ogg";
     if (starts("fLaC", 4))
       return "audio/flac";
+    // ADTS AAC has a 12-bit syncword; test it before the 11-bit MPEG audio
+    // sync so a raw .aac stream is not mislabeled audio/mpeg.
+    if (b.size() >= 2 && b[0] == 0xff && (b[1] & 0xf0) == 0xf0)
+      return "audio/aac";
     if (starts("ID3", 3) ||
         (b.size() >= 2 && b[0] == 0xff && (b[1] & 0xe0) == 0xe0))
       return "audio/mpeg";
@@ -224,8 +228,8 @@ struct MediaPlayer::State {
     auto source = assets.openStream(id);
     std::uint64_t size = source ? source->size() : 0;
     const auto sniff = [&](const std::vector<Uint8> &prefix) {
-      if (!mime.empty() && mime != "audio/mp4")
-        return;
+      // A recognised container signature wins over the extension, so a
+      // mislabeled but browser-playable file still reaches the browser first.
       if (auto detected = mimeForMediaBytes(prefix, audioOnly);
           !detected.empty())
         mime = detected;

@@ -447,9 +447,11 @@ SurfacePtr AssetProvider::loadFrame(const std::string &id,
       if (seconds <= 0) {
         if (auto surface = browserPicture(bytes))
           return surface;
-      } else if (auto surface = browserVideoFrame(bytes, seconds)) {
-        return surface;
       }
+      // A compressed video's first frame is still browser work; FFmpeg is the
+      // last resort for formats the browser cannot decode.
+      if (auto surface = browserVideoFrame(bytes, seconds))
+        return surface;
 #endif
       return MediaDecoder::decodePicture(bytes, seconds);
     } catch (const std::exception &) {
@@ -606,13 +608,19 @@ SurfacePtr AssetProvider::loadSurfaceAsset(const std::string &id) const {
 
 SurfacePtr AssetProvider::loadFrameAsset(const std::string &id,
                                          double seconds) const {
-  if (seconds <= 0)
-    return loadSurfaceAsset(id);
   const auto bytes = readAsset(id);
 #ifdef __EMSCRIPTEN__
+  if (seconds <= 0) {
+    if (auto surface = browserPicture(bytes))
+      return surface;
+  }
   if (auto surface = browserVideoFrame(bytes, seconds))
     return surface;
+  if (seconds <= 0)
+    return decodePictureBytes(bytes);
 #endif
+  if (seconds <= 0)
+    return loadSurfaceAsset(id);
   try {
     return MediaDecoder::decodePicture(bytes, seconds);
   } catch (const std::exception &error) {
