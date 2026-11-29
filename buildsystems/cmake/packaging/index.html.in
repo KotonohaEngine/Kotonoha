@@ -1071,12 +1071,12 @@
                 if (Math.abs(video.currentTime - target) > 0.01) {
                     syncingVideoTime = true;
                     try { video.currentTime = target; } catch (error) {}
+                    // An authorised seek must not look like a stall.
+                    lastVideoTime = video.currentTime;
+                    lastVideoProgress = performance.now();
                 } else {
                     syncingVideoTime = false;
                 }
-                // An authorised backward seek must not look like a stall.
-                lastVideoTime = video.currentTime;
-                lastVideoProgress = performance.now();
             };
 
             window.KotonohaVideoTime = function(id) {
@@ -1386,11 +1386,11 @@
                 if (Math.abs(state.element.currentTime - target) > 0.01) {
                     state.syncingTime = true;
                     state.element.currentTime = target;
+                    state.lastTime = state.element.currentTime;
+                    state.lastProgress = performance.now();
                 } else {
                     state.syncingTime = false;
                 }
-                state.lastTime = state.element.currentTime;
-                state.lastProgress = performance.now();
             };
             window.KotonohaMediaTime = function(id) {
                 const state = audioSessions.get(id);
