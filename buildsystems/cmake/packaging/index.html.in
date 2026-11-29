@@ -1002,8 +1002,13 @@
                     return false;
                 // Blob() snapshots the WASM bytes immediately; keeping the
                 // immutable parts avoids a second full copy at Finish().
-                chunks.push(new Blob([bytes]));
-                return true;
+                try {
+                    chunks.push(new Blob([bytes]));
+                    return true;
+                } catch (error) {
+                    failed = true;
+                    return false; // C++ falls back to FFmpeg WASM.
+                }
             };
 
             window.KotonohaVideoFinish = function(id) {
@@ -1300,8 +1305,13 @@
                 const state = audioSessions.get(id);
                 if (!state) return window.KotonohaVideoAppend(id, bytes);
                 if (!state.chunks || !bytes) return false;
-                state.chunks.push(new Blob([bytes]));
-                return true;
+                try {
+                    state.chunks.push(new Blob([bytes]));
+                    return true;
+                } catch (error) {
+                    state.failed = true;
+                    return false; // C++ falls back to FFmpeg WASM.
+                }
             };
             window.KotonohaMediaFinish = function(id) {
                 const state = audioSessions.get(id);
