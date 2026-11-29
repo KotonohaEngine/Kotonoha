@@ -1,3 +1,4 @@
+#include <Kotonoha/core/AssetProvider.hpp>
 #include <Kotonoha/core/DiscImage.hpp>
 #include <Kotonoha/media/MediaDecoder.hpp>
 #include <RealLive/Images.hpp>
@@ -207,7 +208,8 @@ RealLiveAssets::loadAudioAsset(const std::string &id) const {
     if (ext == ".NWA") {
       // loadAudioAsset is also the force-original path; never route it through
       // public read(), which intentionally prefers the mounted overlay.
-      return Kotonoha::MediaDecoder::decodeAudio(nwaToWav(readAsset(id)));
+      return Kotonoha::AssetProvider::decodeAudioBytes(
+          nwaToWav(readAsset(id)));
     }
     if (ext == ".OGG" || ext == ".WAV" || ext == ".FLAC" || ext == ".MP3") {
       return AssetProvider::loadAudioAsset(id);

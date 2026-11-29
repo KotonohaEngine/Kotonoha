@@ -739,9 +739,11 @@
             video.addEventListener("timeupdate", function() {
                 // Normal playback advances the approved clock; a seek is
                 // handled by the `seeking` listener before this fires.
-                if (Number.isFinite(desiredVideoTime) &&
-                    video.currentTime > desiredVideoTime)
-                    desiredVideoTime = video.currentTime;
+                if (syncingVideoTime ||
+                    !Number.isFinite(desiredVideoTime) ||
+                    video.currentTime <= desiredVideoTime)
+                    return;
+                desiredVideoTime = video.currentTime;
             });
             video.addEventListener("seeking", function() {
                 if (!Number.isFinite(desiredVideoTime))
@@ -1116,6 +1118,9 @@
                         setUserPaused(element, false);
                         element.play().catch(function() {});
                         navigator.mediaSession.playbackState = "playing";
+                        // Forget the target after resuming: an engine pause
+                        // later must not be undone by a stale native Play.
+                        lastMediaElement = null;
                     }
                 });
                 // Only play/pause are exposed. Seeking, track skipping and
@@ -1151,9 +1156,11 @@
                     state.syncingTime = false;
                 });
                 element.addEventListener("timeupdate", function() {
-                    if (Number.isFinite(state.desiredTime) &&
-                        element.currentTime > state.desiredTime)
-                        state.desiredTime = element.currentTime;
+                    if (state.syncingTime ||
+                        !Number.isFinite(state.desiredTime) ||
+                        element.currentTime <= state.desiredTime)
+                        return;
+                    state.desiredTime = element.currentTime;
                 });
                 element.addEventListener("seeking", function() {
                     if (!Number.isFinite(state.desiredTime))
