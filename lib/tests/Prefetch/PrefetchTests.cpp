@@ -224,6 +224,29 @@ void testPortIntegrationExample() {
           "port integration dispatches the ordered, data-driven plan");
 }
 
+// Ports whose debug output is empty/static can supply a dedicated identity.
+class PredictiveNodeProbe final : public Kotonoha::Runtime {
+public:
+  using Kotonoha::Runtime::Runtime;
+  using Kotonoha::Runtime::publishCurrentPredictiveNode;
+  using Kotonoha::Runtime::registerPrefetchGraph;
+
+  void attach(Backend *backend) { prefetchScheduler_.setBackend(backend); }
+  bool hasCurrent() const noexcept { return prefetchScheduler_.hasCurrent(); }
+  std::string debugNode() const override { return {}; }
+  std::string predictiveNode() const override { return "node-A"; }
+};
+
+void testPredictiveNodeOverride() {
+  PredictiveNodeProbe runtime("predictive-node", "1", "predictive-node");
+  RecordingBackend recorder;
+  runtime.attach(&recorder);
+  runtime.registerPrefetchGraph("N\tnode-A\nA\tassets/a.bin\n");
+  runtime.SetState(Kotonoha::GameState::Gameplay);
+  runtime.publishCurrentPredictiveNode();
+  Require(runtime.hasCurrent(), "predictiveNode override reaches Scheduler");
+}
+
 // A port may own its whole update loop. The engine-level sampler must still
 // publish a node, otherwise prefetch never sees that scene change.
 class CustomLoopProbe final : public Kotonoha::Runtime {
@@ -290,6 +313,7 @@ int main() {
   testSequentialHeuristic();
   testNativeBehaviorIsNoOp();
   testRuntimeObserveAndPrefetchOnNodeChange();
+  testPredictiveNodeOverride();
   testEngineSamplerPublishesForCustomPortLoops();
   testAuthoredGraphLeavesDispatchToJs();
   testPortIntegrationExample();

@@ -104,6 +104,8 @@ paralelas e pode ser cancelado após uma mudança de cena. `Engine` amostra
 `Runtime::publishCurrentPredictiveNode()` a cada quadro e instala o grafo com
 `Runtime::installPrefetch()` após `Runtime::init()`, de modo que ports com
 `update()`/`init()` customizados também alimentam o sistema de prefetch.
+Ports sem nó de depuração utilizável sobrescrevem `Runtime::predictiveNode()`;
+Example publica o id do nó VN e School Days a chave completa da cena.
 
 Na primeira execução não existe `preload.json`. Nesse caso
 `KotonohaPreloadCache.js` deriva um grafo inicial limitado a partir de

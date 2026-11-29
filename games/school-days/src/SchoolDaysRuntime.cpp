@@ -7456,6 +7456,8 @@ void Runtime::debugOverlayAssetChanged(const std::string &) {
 
 // Share the scene clock between positions of the same authored scene. Position-
 // specific media and node events retain independent event clocks.
+std::string Runtime::predictiveNode() const { return debugNode(); }
+
 std::string Runtime::nodeClockKey() const {
   const std::string key = debugNode();
   const auto dash = key.rfind('-');

@@ -246,6 +246,10 @@ public:
   // can keep one clock across multiple instruction positions in a node; an
   // empty key uses debugNode() as the clock identity.
   virtual std::string nodeClockKey() const { return {}; }
+  // Stable identity published to the prefetch system. Defaults to the node
+  // clock key, then debugNode(); ports with no debug node can override this
+  // with their own story position without touching browser code.
+  virtual std::string predictiveNode() const;
   // Timed native scripts expose their own node clock. Standard interpreters
   // use the engine clock, keyed by debugNode() or nodeClockKey().
   virtual bool usesTimedNodeClock() const { return false; }

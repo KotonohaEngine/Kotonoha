@@ -476,9 +476,12 @@ void Runtime::publishCurrentPredictiveNode() {
   if (currentState != GameState::Gameplay || recognizedPrefetchNodes_.empty())
     return;
 #endif
+  publishPredictiveNode(predictiveNode());
+}
+
+std::string Runtime::predictiveNode() const {
   const auto stable = nodeClockKey();
-  const auto node = stable.empty() ? debugNode() : stable;
-  publishPredictiveNode(node);
+  return stable.empty() ? debugNode() : stable;
 }
 
 bool Runtime::onEvent(EventRef event) {

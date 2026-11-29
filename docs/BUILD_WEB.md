@@ -106,6 +106,8 @@ requests. Speculative prefetching can be cancelled on another scene change.
 `Engine` samples `Runtime::publishCurrentPredictiveNode()` every frame and
 installs the graph with `Runtime::installPrefetch()` after `Runtime::init()`,
 so ports with custom `update()`/`init()` loops also feed the prefetch system.
+Ports without a usable debug node override `Runtime::predictiveNode()`;
+Example publishes its VN node id and School Days its full scene key.
 
 On a first run there is no `preload.json`. `KotonohaPreloadCache.js` then
 derives a bounded seed graph from `manifest.json`: a `*` node with the first

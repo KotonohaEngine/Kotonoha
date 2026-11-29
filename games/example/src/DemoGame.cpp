@@ -199,6 +199,13 @@ bool DemoGame::onEvent(Kotonoha::EventRef event) {
   return Runtime::onEvent(mapped);
 }
 
+std::string DemoGame::predictiveNode() const {
+  if (!engine || GetState() != Kotonoha::GameState::Gameplay)
+    return {};
+  const int node = Kotonoha::GetVNManagerRuntime(*engine).getCurrentNodeId();
+  return "example | node " + std::to_string(node);
+}
+
 void DemoGame::update() {
   Runtime::update();
   if (GetState() == Kotonoha::GameState::Gameplay && !engine->isStoryPaused() &&
