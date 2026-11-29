@@ -63,11 +63,22 @@ bool browserMediaPlaybackBlocked() {
 // configureRenderSpace() twice per event and mutating renderer state 60-144
 // times a second. Reproduce SDL's mapping mathematically instead, leaving the
 // renderer in whatever space the frame loop established.
+// Mirror SDL_RenderCoordinatesFromWindow() without mutating the renderer:
+// events arrive in window (point) coordinates, SDL first scales them into
+// output pixels (dpi_scale = output/window), then applies the logical
+// presentation transform. Omitting the DPI step shifted every pointer by 2x on
+// Retina macOS and on browsers with devicePixelRatio > 1, which made hotspots
+// look completely unresponsive.
 void mapLogicalPoint(float &x, float &y, float &scaleX, float &scaleY,
-                     int outputW, int outputH, int logicalW, int logicalH,
-                     bool letterbox) noexcept {
-  if (outputW <= 0 || outputH <= 0 || logicalW <= 0 || logicalH <= 0)
+                     int outputW, int outputH, int windowW, int windowH,
+                     int logicalW, int logicalH, bool letterbox) noexcept {
+  if (outputW <= 0 || outputH <= 0 || windowW <= 0 || windowH <= 0 ||
+      logicalW <= 0 || logicalH <= 0)
     return;
+  const float dpiX = static_cast<float>(outputW) / windowW;
+  const float dpiY = static_cast<float>(outputH) / windowH;
+  x *= dpiX;
+  y *= dpiY;
   if (letterbox) {
     const float scale = std::min(static_cast<float>(outputW) / logicalW,
                                  static_cast<float>(outputH) / logicalH);
@@ -77,18 +88,19 @@ void mapLogicalPoint(float &x, float &y, float &scaleX, float &scaleY,
     const float offsetY = (outputH - logicalH * scale) * 0.5f;
     x = (x - offsetX) / scale;
     y = (y - offsetY) / scale;
-    scaleX = 1.0f / scale;
-    scaleY = 1.0f / scale;
+    scaleX = dpiX / scale;
+    scaleY = dpiY / scale;
   } else {
-    scaleX = static_cast<float>(logicalW) / outputW;
-    scaleY = static_cast<float>(logicalH) / outputH;
-    x *= scaleX;
-    y *= scaleY;
+    scaleX = dpiX * logicalW / static_cast<float>(outputW);
+    scaleY = dpiY * logicalH / static_cast<float>(outputH);
+    x *= logicalW / static_cast<float>(outputW);
+    y *= logicalH / static_cast<float>(outputH);
   }
 }
 
 bool convertEventCoordinates(const SDL_Event *source, int outputW, int outputH,
-                             int logicalW, int logicalH, bool letterbox,
+                             int windowW, int windowH, int logicalW,
+                             int logicalH, bool letterbox,
                              SDL_Event &target) noexcept {
   target = *source;
   if (outputW <= 0 || outputH <= 0 || logicalW <= 0 || logicalH <= 0)
@@ -97,7 +109,7 @@ bool convertEventCoordinates(const SDL_Event *source, int outputW, int outputH,
   case SDL_EVENT_MOUSE_MOTION: {
     float sx = 1.0f, sy = 1.0f;
     mapLogicalPoint(target.motion.x, target.motion.y, sx, sy, outputW, outputH,
-                    logicalW, logicalH, letterbox);
+                    windowW, windowH, logicalW, logicalH, letterbox);
     target.motion.xrel *= sx;
     target.motion.yrel *= sy;
     break;
@@ -106,23 +118,26 @@ bool convertEventCoordinates(const SDL_Event *source, int outputW, int outputH,
   case SDL_EVENT_MOUSE_BUTTON_UP: {
     float sx = 1.0f, sy = 1.0f;
     mapLogicalPoint(target.button.x, target.button.y, sx, sy, outputW, outputH,
-                    logicalW, logicalH, letterbox);
+                    windowW, windowH, logicalW, logicalH, letterbox);
     break;
   }
   case SDL_EVENT_MOUSE_WHEEL: {
+    // wheel.x/y are scroll deltas; the pointer lives in mouse_x/mouse_y, as
+    // SDL_ConvertEventToRenderCoordinates() does.
     float sx = 1.0f, sy = 1.0f;
-    mapLogicalPoint(target.wheel.x, target.wheel.y, sx, sy, outputW, outputH,
-                    logicalW, logicalH, letterbox);
+    mapLogicalPoint(target.wheel.mouse_x, target.wheel.mouse_y, sx, sy, outputW,
+                    outputH, windowW, windowH, logicalW, logicalH, letterbox);
     break;
   }
   case SDL_EVENT_FINGER_DOWN:
   case SDL_EVENT_FINGER_UP:
   case SDL_EVENT_FINGER_MOTION: {
-    float x = source->tfinger.x * outputW;
-    float y = source->tfinger.y * outputH;
+    // Touch positions are normalized to the window, not the output pixels.
+    float x = source->tfinger.x * windowW;
+    float y = source->tfinger.y * windowH;
     float sx = 1.0f, sy = 1.0f;
-    mapLogicalPoint(x, y, sx, sy, outputW, outputH, logicalW, logicalH,
-                    letterbox);
+    mapLogicalPoint(x, y, sx, sy, outputW, outputH, windowW, windowH, logicalW,
+                    logicalH, letterbox);
     target.tfinger.x = x / logicalW;
     target.tfinger.y = y / logicalH;
     break;
@@ -1442,8 +1457,8 @@ SDL_AppResult Engine::dispatchEvent(EventPtr event) {
   const int screenW = std::max(1, static_cast<int>(screenSizePoint.x));
   const int screenH = std::max(1, static_cast<int>(screenSizePoint.y));
   SDL_Event screenEvent{};
-  convertEventCoordinates(event, outputW, outputH, screenW, screenH, false,
-                          screenEvent);
+  convertEventCoordinates(event, outputW, outputH, screenW, screenH, screenW,
+                          screenH, false, screenEvent);
   bool consumed =
       !settingsMenu->isOpen() && runtime.onScreenEvent(screenEvent);
   if (event->type == SDL_EVENT_MOUSE_BUTTON_DOWN ||
@@ -1474,8 +1489,8 @@ SDL_AppResult Engine::dispatchEvent(EventPtr event) {
   }
   const SDL_Point view = runtime.viewport();
   SDL_Event logical{};
-  convertEventCoordinates(event, outputW, outputH, view.x, view.y, true,
-                          logical);
+  convertEventCoordinates(event, outputW, outputH, screenW, screenH, view.x,
+                          view.y, true, logical);
   // A game can letterbox/compress only its authored Novel frame without
   // changing the native Screen controls or the engine-wide SettingsMenu.
   // Invert that transform for story/title input so hotspots still align with
