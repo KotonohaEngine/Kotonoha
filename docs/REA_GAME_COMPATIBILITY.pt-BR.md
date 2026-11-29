@@ -28,8 +28,8 @@ individualmente e todos os valores abaixo vêm de um relatório REA concluído.
 | `DDLC_PT-BR_Patch` | Patch VNX pt-BR (`.rpa` `RPE-1.0`, `.rpx`, `.rpyc`) | ~90% | Seletor de idioma para `.rpyc` traduzidos, fallback de fonte para acentos pt-BR, `mountOverlay` somente leitura em vez de autocópia |
 | `MEO` | MEO/FILMEngine (`MZP\0` CMP, `.gem`/`.gesl`, `RT_GROUP_ICON` ID 1) | ~65% | Codec de `Save*.DAT` retail, regiões `.MAP` e `FONTDATA.DAT`, paridade de plugins/AV x86 |
 | `NEKOPARA_VOL0_PT-BR` | Kirikiri2/Z (`XP3`, KAG3 `.ks`/`.scn`, overlay VNX) | ~30% | DRM PackinOne em 1.186/1.187 entradas XP3, bootstrap `TJS2100` compilado, 30 plugins nativos/modos TLG6 |
-| `NUKITASHI` | Artemis Engine (`pf8` PFS, `iarsys64.dll`, filmes ASF/WMV) | ~80% | Validação real de PFS/SHA-1 XOR, codec de save `BOWG`/`BOWX`, demux WMV |
-| `NUKITASHI 2` | Artemis Engine Rev.3139 (`pf8`/`pf6` PFS, Lua, Theora) | ~80–85% | Codec de save `BOWG`/`BOWX` v1003, 81 scripts Lua do sistema, assets `.rft3`/`.asb`/shaders |
+| `NUKITASHI` | Artemis Engine (`pf8` PFS, `iarsys64.dll`, filmes ASF/WMV) | ~85% | Validação real de PFS/SHA-1 XOR, demux WMV; `BOWG`/`BOWX` decodificados por `modules/formats/data/artemissave/` |
+| `NUKITASHI 2` | Artemis Engine Rev.3139 (`pf8`/`pf6` PFS, Lua, Theora) | ~85-90% | 81 scripts Lua do sistema, assets `.rft3`/`.asb`/shaders; `BOWG`/`BOWX` agora decodificados por `modules/formats/data/artemissave/` |
 | `PureMail` | Pure Mail DVD (`pmail.exe`, `pack/*.dat` indexados, `pmail.ico`) | ~85–90% | Payload incorporado de 311 KB do launcher, seleção de AVI dependente de CPU; ícone centralizado |
 | `SayaNoUta_PT-BR` | Overlay PONScripter solto (`ponscr.exe`, `.utf`, `.ogg`/`.jpg`, `icon.ico`) | ~85–90% | Cues RIFF SFPL `.sfl`; fidelidade de bytes dos saves; ícone agora centralizado |
 | `SchoolDays` | School Days HQ (29 GPK/overlay PE, KTRF/ORS, DLLs de rota) | ~85–90% | Prova completa de 55 rotas/22 finais, transições exatas, import do ícone retail não resolvido (REA contendido) |
@@ -104,8 +104,9 @@ amostras retail locais passam. A estimativa do AIR permanece abaixo de 100%.
 O codec de save retail `FlgH`/`SLog` do School Days agora é compartilhado em
 `modules/formats/data/schooldayssave/` com a mesma interface
 `Kotonoha/routing/SchoolDaysPersistenceCodec.hpp`; o alvo do jogo linka o módulo
-e seus testes de save existentes continuam passando. Saves `BOWG/BOWX` e `AVG_*`
-seguem não implementados.
+e seus testes de save existentes continuam passando. `BOWG/BOWX` agora é
+decodificado por `modules/formats/data/artemissave/`; saves `AVG_*` seguem não
+implementados.
 
 ### Validação com assets retail (arquivos locais, nunca versionados)
 
