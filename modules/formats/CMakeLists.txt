@@ -21,3 +21,4 @@ add_subdirectory("${CMAKE_CURRENT_LIST_DIR}/data/reallivepak" "${CMAKE_CURRENT_B
 add_subdirectory("${CMAKE_CURRENT_LIST_DIR}/data/rlcompression" "${CMAKE_CURRENT_BINARY_DIR}/data/rlcompression")
 add_subdirectory("${CMAKE_CURRENT_LIST_DIR}/data/schooldayssave" "${CMAKE_CURRENT_BINARY_DIR}/data/schooldayssave")
 add_subdirectory("${CMAKE_CURRENT_LIST_DIR}/data/artemissave" "${CMAKE_CURRENT_BINARY_DIR}/data/artemissave")
+add_subdirectory("${CMAKE_CURRENT_LIST_DIR}/data/reallivesave" "${CMAKE_CURRENT_BINARY_DIR}/data/reallivesave")

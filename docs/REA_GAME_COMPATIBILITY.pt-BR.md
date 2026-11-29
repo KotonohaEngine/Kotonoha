@@ -105,8 +105,10 @@ O codec de save retail `FlgH`/`SLog` do School Days agora é compartilhado em
 `modules/formats/data/schooldayssave/` com a mesma interface
 `Kotonoha/routing/SchoolDaysPersistenceCodec.hpp`; o alvo do jogo linka o módulo
 e seus testes de save existentes continuam passando. `BOWG/BOWX` agora é
-decodificado por `modules/formats/data/artemissave/`; saves `AVG_*` seguem não
-implementados.
+decodificado por `modules/formats/data/artemissave/`; cabeçalhos de saves
+`AVG_*` agora são analisados por `modules/formats/data/reallivesave/` (marcador
+`0x2712`, versão, rótulo de 32 bytes e intervalo do payload). A projeção do
+estado do jogo permanece no runtime.
 
 ### Validação com assets retail (arquivos locais, nunca versionados)
 

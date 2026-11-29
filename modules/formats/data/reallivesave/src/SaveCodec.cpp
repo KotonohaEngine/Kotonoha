@@ -1,0 +1,61 @@
+#include <RealLive/SaveCodec.hpp>
+
+#include <algorithm>
+#include <cstddef>
+
+namespace RealLive {
+namespace {
+
+std::uint32_t u32(const std::vector<std::uint8_t> &b, std::size_t p) {
+  return std::uint32_t(b[p]) | (std::uint32_t(b[p + 1]) << 8) |
+         (std::uint32_t(b[p + 2]) << 16) | (std::uint32_t(b[p + 3]) << 24);
+}
+
+std::uint16_t u16(const std::vector<std::uint8_t> &b, std::size_t p) {
+  return std::uint16_t(b[p] | (b[p + 1] << 8));
+}
+
+bool fail(std::string *error, const char *message) {
+  if (error)
+    *error = message;
+  return false;
+}
+
+} // namespace
+
+bool parseAvgSaveHeader(const std::vector<std::uint8_t> &bytes,
+                        AvgSaveHeader *out, std::string *error) {
+  if (!out)
+    return fail(error, "RealLive save: missing output");
+  if (bytes.size() < 0x38)
+    return fail(error, "RealLive save: truncated header");
+  out->sectionBytes = u32(bytes, 0);
+  out->marker = u32(bytes, 4);
+  if (out->marker != 0x2712u)
+    return fail(error, "RealLive save: unexpected marker");
+  out->version = u16(bytes, 8);
+  for (std::size_t i = 0; i < out->fields.size(); ++i)
+    out->fields[i] = u16(bytes, 0x0a + 2 * i);
+  std::string name;
+  for (std::size_t i = 0; i < 32; ++i) {
+    const auto ch = bytes[0x18 + i];
+    if (ch == 0)
+      break;
+    if (ch < 0x20 || ch > 0x7e)
+      return fail(error, "RealLive save: invalid label byte");
+    name.push_back(static_cast<char>(ch));
+  }
+  if (name.empty())
+    return fail(error, "RealLive save: empty label");
+  out->name = name;
+  out->payloadOffset = 0x38;
+  out->payloadBytes = out->sectionBytes > out->payloadOffset
+                          ? std::min<std::size_t>(out->sectionBytes -
+                                                      out->payloadOffset,
+                                                  bytes.size() -
+                                                      out->payloadOffset)
+                          : 0;
+  return true;
+}
+
+} // namespace RealLive
