@@ -109,9 +109,10 @@ layer count (30100, 30101, ...); `resolveGanLayers()` maps their pattern
 indices into G00/PDT regions decoded by `modules/formats/image/g00/`, and
 `composeGanFrame()` alpha-blends those regions into a neutral RGBA canvas. The
 local `sccec00.gan` + `SCCEC00.g00` pair resolves 126 sprite references across
-42 frames over 50 regions; frame 0 paints 399 pixels on a 480x1500 canvas.
-GAN containers carry no embedded pixel magic, so 1:1 palette/playback parity
-is still unverified.
+42 frames over 50 regions; frame 0 paints 399 pixels on a 480x1500 canvas, and
+`buildGanTimeline()` schedules 42 frames at 7 ms per step from the header's
+`duration=400`/`frameCount=51`. GAN containers carry no embedded pixel magic,
+so 1:1 palette/playback parity is still unverified.
 
 REA of `nekopara_vol0.exe` (SHA `8f2d864e…`) recovered the compiled script
 container: the `TJS2100` magic at `0x72abc8` is written by `FUN_004d4360`

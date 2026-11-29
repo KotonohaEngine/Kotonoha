@@ -126,6 +126,13 @@ void localSample(const char *path) {
                 << " canvas=" << canvas.width << "x" << canvas.height << "\n";
     }
   }
+  const auto timeline = RealLive::buildGanTimeline(timing, parsedFrames.size());
+  require(timeline.size() == parsedFrames.size() &&
+              timeline.front().startMs == 0 &&
+              timeline.back().startMs < timing.duration + timeline.back().durationMs,
+          "GAN timeline must cover every parsed frame");
+  std::cout << "local GAN timeline frames=" << timeline.size()
+            << " stepMs=" << timeline.front().durationMs << "\n";
   std::cout << "local GAN timing frames=" << timing.frameCount
             << " duration=" << timing.duration << " opacity="
             << timing.opacity << "\n";
@@ -221,6 +228,13 @@ int main() {
     require(tinyCanvas.rgba.size() == 16 && tinyCanvas.rgba[0] == 255 &&
                 tinyCanvas.rgba[1] == 0 && tinyCanvas.rgba[3] == 255,
             "synthetic GAN frame must compose RGBA pixels");
+
+    const auto syntheticTimeline = RealLive::buildGanTimeline(
+        RealLive::projectGanTiming(header), syntheticFrames.size());
+    require(syntheticTimeline.size() == 1 &&
+                syntheticTimeline[0].startMs == 0 &&
+                syntheticTimeline[0].durationMs == 1,
+            "synthetic GAN timeline must schedule a frame");
 
     auto bad = build();
     bad[0] = 0;
