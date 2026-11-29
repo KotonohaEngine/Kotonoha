@@ -1211,8 +1211,10 @@ void MediaPlayer::open(std::unique_ptr<Filesystem::FileHandle> source,
     // Prefer the browser for every FileHandle whose container it can play.
     // Only an unsupported MIME reaches the FFmpeg WASM fallback below.
     if (!mime.empty() && State::canPlayWebMedia(mime) && length >= 0) {
+      // Browser playback is preferred for every playable size; the adapter
+      // clamps to INT_MAX itself, so do not apply the old 64 MiB limit here.
       next->webVirtualBlob = std::make_unique<Filesystem::BrowserBlobAdapter>(
-          std::move(source), mime);
+          std::move(source), mime, static_cast<std::size_t>(INT_MAX));
       next->webVideo = true;
       next->webAudioOnly = audioOnly;
       next->webVideoUrlMode = true;
