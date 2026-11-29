@@ -1733,21 +1733,14 @@ void DebugOverlay::renderMenu(RendererRef renderer) {
     contentScale = scale;
   }
   ImGuiFrameScope frame;
-  SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "DBG render drawAppletHub();");
   drawAppletHub();
-  SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "DBG render drawOptionsWindow();");
   drawOptionsWindow();
-  SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "DBG render drawTranslationWindow();");
   drawTranslationWindow();
-  SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "DBG render drawDubbingWindow();");
   drawDubbingWindow();
-  SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "DBG render drawInfoWindow();");
   drawInfoWindow();
-  SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "DBG render drawAssetTextViewer();");
   drawAssetTextViewer();
   if (!isVisible())
     stopPreviewAudio();
-  SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "DBG render frame.render();");
   frame.render();
   // SDLRenderer3 expects vertex scaling through SDL, not just FramebufferScale.
   // Disable logical presentation so the density is applied exactly once.

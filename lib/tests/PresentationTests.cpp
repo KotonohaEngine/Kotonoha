@@ -370,7 +370,6 @@ void pauseSources(Engine &engine, TestRuntime &runtime) {
   require(!runtime.hasPausingScene(),
           "Debug pause reaches native runtimes without a modal scene");
   checkPaused();
-  std::cerr << "DBG controls open" << std::endl;
   menu.open();
   debug.setVisible(false);
   checkPaused();
@@ -1328,7 +1327,6 @@ void controls(Engine &engine, TestRuntime &runtime) {
           "High DPI rendering preserves font metrics used by layout");
   SDL_SetRenderScale(&engine.GetRenderer(), 1, 1);
   engine.GetUI().setPixelDensity(previousDensity);
-  std::cerr << "DBG controls menu" << std::endl;
   SettingsMenu menu(engine);
   const auto press = [&](SDL_Keycode key) {
     SDL_Event event{};
@@ -1367,7 +1365,6 @@ void controls(Engine &engine, TestRuntime &runtime) {
           "Non-MPV settings expose scale while preserving the hidden shader "
           "selection");
   engine.applySettings(settings, false);
-  std::cerr << "DBG controls debug" << std::endl;
   engine.GetDebug().renderMenu(engine.GetRenderer());
   const float padding = ImGui::GetStyle().FramePadding.x;
   engine.GetDebug().renderMenu(engine.GetRenderer());
@@ -1630,25 +1627,15 @@ int main() {
                 loaded.text(7, "GLOBAL UI") == "X" &&
                 loaded.getSections().at("nodo").count("Unseen UI"),
             "Export separates global interface strings from scene routes");
-    std::cerr << "DBG before subtitles(engine);" << std::endl;
     subtitles(engine);
-    std::cerr << "DBG before subtitleRasterization(engine);" << std::endl;
     subtitleRasterization(engine);
-    std::cerr << "DBG before subtitleWorker(engine);" << std::endl;
     subtitleWorker(engine);
-    std::cerr << "DBG before subtitleSources(engine);" << std::endl;
     subtitleSources(engine);
-    std::cerr << "DBG before controls(engine, runtime);" << std::endl;
     controls(engine, runtime);
-    std::cerr << "DBG before pauseSources(engine, runtime);" << std::endl;
     pauseSources(engine, runtime);
-    std::cerr << "DBG before forcedSubtitles(engine, runtime);" << std::endl;
     forcedSubtitles(engine, runtime);
-    std::cerr << "DBG before forcedSubtitleLocales(engine, runtime);" << std::endl;
     forcedSubtitleLocales(engine, runtime);
-    std::cerr << "DBG before fades(engine);" << std::endl;
     fades(engine);
-    std::cerr << "DBG before splashUpscaling(engine);" << std::endl;
     splashUpscaling(engine);
     // Regression: VisualTransition::compose/copy disables logical presentation
     // while snapshotting owned Novel targets. renderNarrativeOverlay (BackLog,
