@@ -22,6 +22,29 @@ BrowserBlobAdapter::BrowserBlobAdapter(std::unique_ptr<FileHandle> source,
   if (maxBytes > static_cast<std::size_t>(INT_MAX))
     maxBytes = static_cast<std::size_t>(INT_MAX);
   bytes_ = readAll(*source, maxBytes);
+  createBlobUrl(mime);
+#else
+  (void)mime;
+  (void)maxBytes;
+  throw FilesystemError(ErrorCode::UnsupportedMount,
+                        "Browser Blob URLs are available only on Emscripten");
+#endif
+}
+
+BrowserBlobAdapter::BrowserBlobAdapter(std::vector<std::uint8_t> bytes,
+                                       std::string mime)
+    : bytes_(std::move(bytes)) {
+#ifdef __EMSCRIPTEN__
+  createBlobUrl(mime);
+#else
+  (void)mime;
+  throw FilesystemError(ErrorCode::UnsupportedMount,
+                        "Browser Blob URLs are available only on Emscripten");
+#endif
+}
+
+void BrowserBlobAdapter::createBlobUrl(const std::string &mime) {
+#ifdef __EMSCRIPTEN__
   resourceId_ = EM_ASM_INT(
       {
         try {
@@ -72,9 +95,6 @@ BrowserBlobAdapter::BrowserBlobAdapter(std::unique_ptr<FileHandle> source,
   url_.resize(static_cast<std::size_t>(count - 1));
 #else
   (void)mime;
-  (void)maxBytes;
-  throw FilesystemError(ErrorCode::UnsupportedMount,
-                        "Browser Blob URLs are available only on Emscripten");
 #endif
 }
 

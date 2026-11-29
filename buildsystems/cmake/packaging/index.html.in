@@ -884,7 +884,9 @@
                 lastCopiedFrameSerial = -1;
                 // A new session must not inherit the previous playhead or a
                 // stale native Pause/Play target.
-                lastMediaElement = null;
+                // Only drop a video target. A still-paused audio session's
+                // native resume target must survive an unrelated video stop.
+                if (lastMediaElement === video) lastMediaElement = null;
                 desiredVideoTime = 0;
                 syncingVideoTime = false;
                 lastCopiedWidth = 0;
@@ -1119,6 +1121,14 @@
                     const element = (lastMediaElement && !lastMediaElement.ended)
                         ? lastMediaElement : null;
                     if (element) {
+                        // Never override an engine pause that happened after
+                        // the browser's native Pause.
+                        const enginePaused = element === video
+                            ? desiredPaused
+                            : [...audioSessions.values()].some(
+                                state => state.element === element &&
+                                         state.paused);
+                        if (enginePaused) return;
                         lastMediaElement = element;
                         setUserPaused(element, false);
                         element.play().catch(function() {});

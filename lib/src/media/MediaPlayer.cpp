@@ -90,6 +90,31 @@ public:
            static_cast<std::int64_t>(offset);
   }
 };
+
+// Keeps the same bytes available to the FFmpeg WASM fallback when browser
+// Blob setup fails; avoids re-reading a possibly one-shot FileHandle.
+class BytesAssetStream final : public AssetStream {
+  std::vector<Uint8> bytes_;
+  std::size_t cursor_ = 0;
+
+public:
+  explicit BytesAssetStream(std::vector<Uint8> bytes)
+      : bytes_(std::move(bytes)) {}
+  std::uint64_t size() const override { return bytes_.size(); }
+  std::uint64_t tell() const override { return cursor_; }
+  std::size_t read(Uint8 *destination, std::size_t count) override {
+    const auto amount = std::min(count, bytes_.size() - cursor_);
+    std::memcpy(destination, bytes_.data() + cursor_, amount);
+    cursor_ += amount;
+    return amount;
+  }
+  bool seek(std::uint64_t offset) override {
+    if (offset > bytes_.size())
+      return false;
+    cursor_ = static_cast<std::size_t>(offset);
+    return true;
+  }
+};
 } // namespace
 
 struct MediaPlayer::State {
@@ -1211,19 +1236,39 @@ void MediaPlayer::open(std::unique_ptr<Filesystem::FileHandle> source,
     // Prefer the browser for every FileHandle whose container it can play.
     // Only an unsupported MIME reaches the FFmpeg WASM fallback below.
     if (!mime.empty() && State::canPlayWebMedia(mime) && length >= 0) {
-      // Browser playback is preferred for every playable size; the adapter
-      // clamps to INT_MAX itself, so do not apply the old 64 MiB limit here.
-      next->webVirtualBlob = std::make_unique<Filesystem::BrowserBlobAdapter>(
-          std::move(source), mime, static_cast<std::size_t>(INT_MAX));
-      next->webVideo = true;
-      next->webAudioOnly = audioOnly;
-      next->webVideoUrlMode = true;
-      next->webVideoId = logicalName;
-      next->webVideoMime = mime;
-      next->webVideoUrl = next->webVirtualBlob->url();
-      next->webVideoSize = static_cast<std::uint64_t>(length);
-      start(std::move(next), {}, audioOnly, false);
-      return;
+      std::vector<Uint8> mediaBytes(static_cast<std::size_t>(
+          std::min<std::uint64_t>(length, static_cast<std::uint64_t>(INT_MAX))));
+      std::size_t got = 0;
+      while (got < mediaBytes.size()) {
+        const auto n = source->read(mediaBytes.data() + got,
+                                    mediaBytes.size() - got);
+        if (n <= 0)
+          break;
+        got += static_cast<std::size_t>(n);
+      }
+      mediaBytes.resize(got);
+      try {
+        next->webVirtualBlob =
+            std::make_unique<Filesystem::BrowserBlobAdapter>(mediaBytes, mime);
+        next->webVideo = true;
+        next->webAudioOnly = audioOnly;
+        next->webVideoUrlMode = true;
+        next->webVideoId = logicalName;
+        next->webVideoMime = mime;
+        next->webVideoUrl = next->webVirtualBlob->url();
+        next->webVideoSize = mediaBytes.size();
+        start(std::move(next), {}, audioOnly, false);
+        return;
+      } catch (const std::exception &error) {
+        // Blob setup failed: keep the already-read bytes for FFmpeg WASM.
+        SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
+                    "[Kotonoha] Browser media Blob failed (%s); using FFmpeg fallback",
+                    error.what());
+        next->attachAssetStream(
+            std::make_unique<BytesAssetStream>(std::move(mediaBytes)));
+        start(std::move(next), {}, audioOnly, false);
+        return;
+      }
     }
 #else
     (void)logicalName;
