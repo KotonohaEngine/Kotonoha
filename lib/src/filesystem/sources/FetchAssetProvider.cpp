@@ -45,7 +45,7 @@ namespace {
 // clang-format off
 EM_ASYNC_JS(void, waitBrowserFetchSignal, (const char *fileKey, int maxWaitMs), {
   await new Promise(function(resolve) {
-    const key = UTF8ToString($0);
+    const key = UTF8ToString(fileKey);
     let waiters = globalThis.__kotonohaFetchWaiters;
     if (!waiters)
       waiters = globalThis.__kotonohaFetchWaiters = new Map();
