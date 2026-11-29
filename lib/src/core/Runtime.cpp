@@ -101,7 +101,14 @@ void Runtime::publishPredictiveNode(std::string node) {
     return;
   }
   ++predictiveTransitions_;
-  prefetchScheduler_.observeAndPrefetch(std::move(node));
+  if (authoredPrefetchGraph_) {
+    // The JS scene loader already prefetches this node and its highest-weight
+    // successors with the exact recorded ranges. Keep learning transitions
+    // here, but never issue a second, duplicate HTTP burst from C++.
+    prefetchScheduler_.observe(std::move(node));
+  } else {
+    prefetchScheduler_.observeAndPrefetch(std::move(node));
+  }
 }
 
 void Runtime::init(Engine &engine) {
@@ -113,34 +120,52 @@ void Runtime::init(Engine &engine) {
   // `nodes` graph exported by KotonohaPreloadCache.js so the Scheduler only
   // ever predicts real asset paths from the very same map the JS cache uses.
   wasmPrefetchBackend_ = Prefetch::WasmBackend();
+  prefetchScheduler_.clear();
   prefetchScheduler_.setBackend(&wasmPrefetchBackend_);
+  recognizedPrefetchNodes_.clear();
+  manifestSeedDispatched_ = false;
+  lastPredictiveNode_.clear();
   std::string graph;
-  const int graphBytes = EM_ASM_INT({
+  // Two independent systems: preload.json's `entries` are the mandatory boot
+  // set handled by KotonohaPreloadCache.js, while `nodes` describe the
+  // speculative routes used by the prefetch system. An authored graph is
+  // dispatched by the JS scene loader (it owns the exact byte ranges); only
+  // the first-run manifest seed is dispatched by the C++ Scheduler.
+  const int authoredBytes = EM_ASM_INT({
     var cache = window.KotonohaAssetCache;
     if (!cache || typeof cache.prefetchGraph != "function") return 0;
     var text = cache.prefetchGraph();
-    // A first run has no preload.json. Seed the Scheduler from the HTTP
-    // manifest so predictive range requests still happen; an authored graph
-    // always wins because the JS fallback only fires on an empty result.
-    if (!text && typeof cache.manifestPrefetchGraph == "function")
-      text = cache.manifestPrefetchGraph();
     return typeof text == "string" ? lengthBytesUTF8(text) : 0;
   });
-  if (graphBytes > 0 && graphBytes <= 2 * 1024 * 1024) {
-    graph.resize(static_cast<std::size_t>(graphBytes));
+  authoredPrefetchGraph_ =
+      authoredBytes > 0 && authoredBytes <= 2 * 1024 * 1024;
+  if (authoredPrefetchGraph_) {
+    graph.resize(static_cast<std::size_t>(authoredBytes));
     EM_ASM({
+      stringToUTF8(window.KotonohaAssetCache.prefetchGraph(), $0, $1 + 1);
+    }, graph.data(), authoredBytes);
+  } else {
+    // No playthrough guide yet: derive a bounded, manifest-only seed so the
+    // prefetch system still warms boot assets on the very first run.
+    const int seedBytes = EM_ASM_INT({
       var cache = window.KotonohaAssetCache;
-      var text = cache.prefetchGraph();
-      if (!text && typeof cache.manifestPrefetchGraph == "function")
-        text = cache.manifestPrefetchGraph();
-      stringToUTF8(text, $0, $1 + 1);
-    }, graph.data(), graphBytes);
+      if (!cache || typeof cache.manifestPrefetchGraph != "function") return 0;
+      var text = cache.manifestPrefetchGraph();
+      return typeof text == "string" ? lengthBytesUTF8(text) : 0;
+    });
+    if (seedBytes > 0 && seedBytes <= 2 * 1024 * 1024) {
+      graph.resize(static_cast<std::size_t>(seedBytes));
+      EM_ASM({
+        stringToUTF8(window.KotonohaAssetCache.manifestPrefetchGraph(), $0,
+                     $1 + 1);
+      }, graph.data(), seedBytes);
+    }
   }
-  registerPrefetchGraph(graph);
-  // One predictive pathway: C++ predicts and dispatches through WasmBackend;
-  // the JS sceneEntered() keeps recording transitions but stops issuing its
-  // own speculative range requests while this flag is set.
-  EM_ASM({ window.KotonohaCppPrefetchActive = true; });
+  registerPrefetchGraph(graph, authoredPrefetchGraph_);
+  // Let JS handle authored routes; enable the C++ dispatch path only for the
+  // manifest seed. The JS cache always records transitions either way.
+  const bool cppDispatch = !authoredPrefetchGraph_ && !graph.empty();
+  EM_ASM({ window.KotonohaCppPrefetchActive = $0 ? true : false; }, cppDispatch);
 #endif
   engine.GetTimeline().stop();
   if (SDL_TextInputActive(&engine.GetWindow()) &&
@@ -259,7 +284,8 @@ void Runtime::initGameplay(Engine &engine) {}
 //   X\t<node id>\t<weight> weighted successor from the `next` array
 // Both passes matter: successors are resolved to their own asset lists before
 // hints are registered, so a hint target is always a valid manifest id.
-void Runtime::registerPrefetchGraph(std::string_view graph) {
+void Runtime::registerPrefetchGraph(std::string_view graph, bool authored) {
+  authoredPrefetchGraph_ = authored;
   manifestSeedDispatched_ = false;
   struct Record {
     std::string id;

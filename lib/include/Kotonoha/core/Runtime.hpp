@@ -77,6 +77,11 @@ protected:
   std::size_t predictiveTransitions_ = 0;
   // First-run manifest seed ("*") is used once for unrecognized labels.
   bool manifestSeedDispatched_ = false;
+  // An authored preload.json owns predictive scene loading in JavaScript:
+  // it knows the recorded byte ranges and the weighted `next` edges. The
+  // C++ Scheduler then only keeps transition state (no duplicate HTTP burst).
+  // Without a guide, the manifest seed is dispatched by the Scheduler.
+  bool authoredPrefetchGraph_ = false;
   // Keys of the `nodes` map published by KotonohaPreloadCache.js.
   std::unordered_set<std::string> recognizedPrefetchNodes_;
 
@@ -86,7 +91,9 @@ protected:
   void publishPredictiveNode(std::string node);
   // Parses the compact graph exported by the JS preload cache and registers
   // node -> asset hints. Pure C++ so native tests can exercise the integration.
-  void registerPrefetchGraph(std::string_view graph);
+  // `authored` marks a preload.json graph (JS owns dispatch); the default seed
+  // graph keeps the existing C++ dispatch behaviour.
+  void registerPrefetchGraph(std::string_view graph, bool authored = false);
 
 private:
   std::unique_ptr<SplashChainloader> splash;

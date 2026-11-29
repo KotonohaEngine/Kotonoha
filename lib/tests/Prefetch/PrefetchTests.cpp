@@ -224,6 +224,27 @@ void testPortIntegrationExample() {
           "port integration dispatches the ordered, data-driven plan");
 }
 
+// An authored preload.json graph is dispatched by the JavaScript scene loader
+// (which owns the recorded byte ranges). The C++ recorder still observes the
+// transition but must not issue a duplicate HTTP burst.
+void testAuthoredGraphLeavesDispatchToJs() {
+  RuntimePrefetchProbe runtime("prefetch-authored", "1", "prefetch-authored");
+  RecordingBackend recorder;
+  runtime.attach(&recorder);
+  runtime.registerPrefetchGraph("N\tnode-A\nA\tassets/a.bin\n"
+                                "X\tnode-B\t1\n"
+                                "N\tnode-B\nA\tassets/b.bin\n",
+                                true);
+  runtime.SetState(Kotonoha::GameState::Gameplay);
+  runtime.setNode("node-A");
+  runtime.update();
+  Require(runtime.transitions() == 1 && runtime.hasCurrent() &&
+               runtime.current() == "node-A",
+          "authored graph records the node transition and observation");
+  Require(recorder.ids.empty(),
+          "authored graph never duplicates the JavaScript prefetch burst");
+}
+
 } // namespace
 
 int main() {
@@ -233,6 +254,7 @@ int main() {
   testSequentialHeuristic();
   testNativeBehaviorIsNoOp();
   testRuntimeObserveAndPrefetchOnNodeChange();
+  testAuthoredGraphLeavesDispatchToJs();
   testPortIntegrationExample();
 
   std::cout << "PrefetchTests PASS\n";

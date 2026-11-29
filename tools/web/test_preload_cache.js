@@ -222,6 +222,11 @@ const files = new Map([
     ["opening.bin", new TextEncoder().encode("Kotonoha opening!")],
     ["later.bin", new TextEncoder().encode("Next story scene")],
     ["future.bin", new TextEncoder().encode("Future scene asset")],
+    ["own.bin", new TextEncoder().encode("Own scene asset!")],
+    ["n1.bin", new TextEncoder().encode("one")],
+    ["n2.bin", new TextEncoder().encode("two")],
+    ["n3.bin", new TextEncoder().encode("tre")],
+    ["n4.bin", new TextEncoder().encode("for")],
     ["oversized.bin", new Uint8Array(10 * 1024 * 1024)]
 ]);
 async function fetchNetwork(url, options = {}) {
@@ -265,6 +270,11 @@ const manager = browserWindow.KotonohaAssetCache;
         {path: "opening.bin", size: 17},
         {path: "later.bin", size: 16},
         {path: "future.bin", size: 18},
+        {path: "own.bin", size: 16},
+        {path: "n1.bin", size: 3},
+        {path: "n2.bin", size: 3},
+        {path: "n3.bin", size: 3},
+        {path: "n4.bin", size: 3},
         {path: "oversized.bin", size: 10 * 1024 * 1024},
         {path: "fresh.bin", size: new TextEncoder().encode("Fresh cache item of 24b!").length},
         {path: "quota.bin", size: new TextEncoder().encode("Quota fallback payload...").length}
@@ -307,9 +317,19 @@ const manager = browserWindow.KotonohaAssetCache;
     guide = JSON.stringify({...dump, entries: [
         ...dump.entries, {path: "later.bin", ranges: [[0, 16]]}
     ], nodes: {
-        "node-A": {assets: [{path: "opening.bin"}],
-            next: [{id: "node-B", weight: 0.8}]},
-        "node-B": {assets: [{path: "future.bin"}], next: []}
+        "node-A": {assets: [{path: "opening.bin"},
+                {path: "own.bin", ranges: [[4, 8]]}],
+            next: [{id: "node-B", weight: 10},
+                {id: "cand1", weight: 99}, // dangling edge must be ignored
+                {id: "cand2", weight: 5},
+                {id: "cand3", weight: 4},
+                {id: "cand4", weight: 3},
+                {id: "node-B", weight: -1}]},
+        "node-B": {assets: [{path: "future.bin"}], next: []},
+        "cand2": {assets: [{path: "n1.bin"}], next: []},
+        "cand3": {assets: [{path: "n2.bin"}], next: []},
+        "cand4": {assets: [{path: "n3.bin"}], next: []},
+        "cand5": {assets: [{path: "n4.bin"}], next: []}
     }});
     let resolveHold;
     withhold = new Promise(resolve => {resolveHold = resolve;});
@@ -326,12 +346,24 @@ const manager = browserWindow.KotonohaAssetCache;
     assert.equal(networkFetches, 2,
         "preload should fetch only missing chunks");
 
-    // Starting node-A should predict node-B's assets, but not block gameplay.
+    // Starting node-A prefetches its own recorded range plus the three
+    // highest-weight valid successors. Dangling edges, non-positive weights
+    // and the remaining successors must never consume the prediction budget.
     await manager.sceneEntered("node-A");
     assert.equal(Buffer.from(await manager.readRange(
+        "own.bin", 4, 8)).toString(), "scene as");
+    assert.equal(Buffer.from(await manager.readRange(
         "future.bin", 0, 18)).toString(), "Future scene asset");
-    assert.equal(networkFetches, 3,
-        "predictive scheduler must fetch neighboring node assets");
+    assert.equal(Buffer.from(await manager.readRange(
+        "n1.bin", 0, 3)).toString(), "one");
+    assert.equal(Buffer.from(await manager.readRange(
+        "n2.bin", 0, 3)).toString(), "two");
+    assert.equal(await manager.readRange("n3.bin", 0, 3), null,
+        "fourth successor must not be prefetched");
+    assert.equal(await manager.readRange("n4.bin", 0, 3), null,
+        "unlinked successor must not be prefetched");
+    assert.equal(networkFetches, 6,
+        "predictive scheduler must fetch current range and top three nodes");
     await manager.sceneEntered("node-B");
     const graphDump = await manager.buildPreload();
     assert(graphDump.nodes["node-A"].next.includes("node-B"),
@@ -341,7 +373,7 @@ const manager = browserWindow.KotonohaAssetCache;
     manager.configure(base, manifest);
     assert.equal(await manager.preloadIfPresent(), true,
         "offline boot must reuse the cached guide and all chunks");
-    assert.equal(networkFetches, 3,
+    assert.equal(networkFetches, 6,
         "offline restore must not fetch any asset again");
 
     // If the cache has no guide/manifest and there is no network,
