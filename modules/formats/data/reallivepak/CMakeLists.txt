@@ -4,6 +4,8 @@ if(TARGET kotonoha_format_reallivepak)
 endif()
 
 add_library(kotonoha_format_reallivepak STATIC src/Probe.cpp)
+target_link_libraries(kotonoha_format_reallivepak PUBLIC
+    kotonoha_format_rlcompression)
 target_include_directories(kotonoha_format_reallivepak PUBLIC
     "${CMAKE_CURRENT_LIST_DIR}/include"
 )

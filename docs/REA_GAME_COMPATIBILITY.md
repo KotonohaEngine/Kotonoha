@@ -93,9 +93,13 @@ named-record count). The offset/size table is now found data-driven as the longe
 `u32` pairs between `0x20` and `0x200`: `SCRIPT.PAK` has 35 entries (first
 offset `0xe5`, size 338074), `PARAM.PAK` 5, `MUSIC.PAK` 27 and `SYSCG.PAK` 48.
 `extractPakEntry()` copies a payload from that table; the retail `SCRIPT.PAK`
-entry 1 yields 289,674 bytes containing its original scene text. LZW-style
-payloads still need the RealLive XOR/back-reference decoder, so the AIR
-estimate rises only modestly and remains below 100%.
+entry 1 yields 289,674 bytes containing its original scene text. The XOR/LZSS
+decoder is now a shared pure-stdlib codec in
+`modules/formats/data/rlcompression/`; the legacy
+`libreallive::compression::Decompress` delegates to it and
+`decodePakEntry()` runs it for payloads declaring a compressed section.
+Synthetic vectors and local retail samples pass. The AIR estimate stays below
+100%.
 
 ### Retail-asset validation (local files, never committed)
 

@@ -30,7 +30,8 @@ add_library(RealLiveFormats STATIC
     vendor/libreallive/scenario.cc
 )
 target_link_libraries(RealLiveFormats PUBLIC kotonoha_format_g00
-                                           kotonoha_format_nwa)
+                                           kotonoha_format_nwa
+                                           kotonoha_format_rlcompression)
 target_include_directories(RealLiveFormats PUBLIC include vendor)
 target_compile_features(RealLiveFormats PUBLIC cxx_std_17)
 set_target_properties(RealLiveFormats PROPERTIES CXX_EXTENSIONS OFF)

@@ -1,4 +1,5 @@
 #include <RealLive/PakProbe.hpp>
+#include <RealLive/Compression.hpp>
 
 #include <cstddef>
 #include <initializer_list>
@@ -47,6 +48,24 @@ extractPakEntry(const std::vector<std::uint8_t> &bytes, const PakEntry &entry) {
   const auto begin = bytes.begin() + static_cast<std::ptrdiff_t>(entry.offset);
   return std::vector<std::uint8_t>(
       begin, begin + static_cast<std::ptrdiff_t>(entry.size));
+}
+
+std::optional<std::vector<std::uint8_t>>
+decodePakEntry(const std::vector<std::uint8_t> &bytes, const PakEntry &entry) {
+  auto payload = extractPakEntry(bytes, entry);
+  if (payload.size() < 0x2C)
+    return payload;
+  const auto decoded = u32(payload, 0x24);
+  const auto compressed = u32(payload, 0x28);
+  constexpr std::uint32_t kMaxDecoded = 256u * 1024u * 1024u;
+  if (decoded == 0 || decoded > kMaxDecoded || compressed == 0 ||
+      compressed > payload.size())
+    return payload; // uncompressed scene bytecode
+  try {
+    return RealLive::decompressRl(payload, decoded);
+  } catch (const std::runtime_error &) {
+    return std::nullopt;
+  }
 }
 
 std::vector<PakEntry>

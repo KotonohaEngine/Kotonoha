@@ -33,6 +33,12 @@
 
 #include "libreallive/compression.h"
 
+#include <RealLive/Compression.hpp>
+
+#include <cstdint>
+#include <stdexcept>
+#include <vector>
+
 #include <string>
 
 namespace libreallive {
@@ -120,67 +126,30 @@ void Decompress(const char* src,
                 char* dst,
                 size_t dst_len,
                 const XorKey* per_game_xor_key) {
-  if (src_len < 9)
-    throw Error("Truncated RealLive compressed script header");
-  int bit = 1;
-  const char* srcend = src + src_len;
-  char* dststart = dst;
-  char* dstend = dst + dst_len;
-  src += 8;
-  unsigned char mask = 8;
-  unsigned char flag = static_cast<unsigned char>(*src++) ^
-                       static_cast<unsigned char>(xor_mask[mask++]);
-  // The archive header declares the exact decoded size. Exhausting the input
-  // before producing that many bytes is corruption, not a successful decode.
-  while (dst < dstend) {
-    if (bit == 256) {
-      bit = 1;
-      if (src >= srcend)
-        throw Error("Truncated RealLive compressed script flags");
-      flag = static_cast<unsigned char>(*src++) ^
-             static_cast<unsigned char>(xor_mask[mask++]);
-    }
-    if (flag & bit) {
-      if (src >= srcend)
-        throw Error("Truncated RealLive compressed script literal");
-      *dst++ = *src++ ^ xor_mask[mask++];
-    } else {
-      if (srcend - src < 2)
-        throw Error("Truncated RealLive compressed script back-reference");
-      char* repeat;
-      const unsigned int low = static_cast<unsigned char>(*src++) ^
-                               static_cast<unsigned char>(xor_mask[mask++]);
-      const unsigned int high = static_cast<unsigned char>(*src++) ^
-                                static_cast<unsigned char>(xor_mask[mask++]);
-      const unsigned int code = low | (high << 8);
-      const size_t distance = code >> 4;
-      const size_t produced = static_cast<size_t>(dst - dststart);
-      // Validate offsets as integers first: forming a pointer before the
-      // beginning of the output allocation is undefined behavior in C++.
-      if (distance == 0 || distance > produced)
-        throw Error("Invalid RealLive compressed script back-reference");
-      repeat = dst - distance;
-      const int count = (code & 0x0f) + 2;
-      if (dstend - dst < count)
-        throw Error("RealLive compressed script exceeds declared size");
-      for (int i = 0; i < count; i++)
-        *dst++ = *repeat++;
-    }
-    bit <<= 1;
-  }
-
+  // The decoder itself lives in the shared, pure-stdlib modules/formats codec.
+  // Convert this header's game-specific key table to its neutral layout.
+  std::vector<RealLive::XorKey> keys;
   if (per_game_xor_key) {
-    for (; per_game_xor_key->xor_offset != -1; per_game_xor_key++) {
-      // Small or empty synthetic scripts may have no bytes at this key's
-      // offset; never form a pointer outside the decoded allocation.
-      if (per_game_xor_key->xor_offset < 0 ||
-          static_cast<size_t>(per_game_xor_key->xor_offset) >= dst_len)
-        continue;
-      dst = dststart + per_game_xor_key->xor_offset;
-      for (int i = 0; i < per_game_xor_key->xor_length && dst < dstend; ++i) {
-        *dst++ ^= per_game_xor_key->xor_key[i % 16];
-      }
+    for (const XorKey* key = per_game_xor_key; key->xor_offset != -1; ++key) {
+      RealLive::XorKey converted;
+      for (size_t i = 0; i < converted.key.size(); ++i)
+        converted.key[i] = static_cast<std::uint8_t>(key->xor_key[i]);
+      converted.offset = key->xor_offset;
+      converted.length = static_cast<size_t>(key->xor_length);
+      keys.push_back(converted);
     }
+    RealLive::XorKey sentinel;
+    sentinel.offset = -1;
+    keys.push_back(sentinel);
+  }
+  // Preserve this legacy API's exception type for existing callers.
+  try {
+    RealLive::decompressRlInto(
+        reinterpret_cast<const std::uint8_t*>(src), src_len,
+        reinterpret_cast<std::uint8_t*>(dst), dst_len,
+        keys.empty() ? nullptr : keys.data());
+  } catch (const std::runtime_error& error) {
+    throw Error(error.what());
   }
 }
 

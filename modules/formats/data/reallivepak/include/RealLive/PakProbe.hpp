@@ -46,6 +46,13 @@ std::vector<PakEntry> findPakEntries(const std::vector<std::uint8_t> &bytes,
 std::vector<std::uint8_t>
 extractPakEntry(const std::vector<std::uint8_t> &bytes, const PakEntry &entry);
 
+// Extracts one payload and, when its RealLive script header declares a
+// compressed section, runs the shared XOR/LZSS decoder. Returns nullopt only
+// when a compressed payload is corrupt; uncompressed payloads are returned
+// verbatim.
+std::optional<std::vector<std::uint8_t>>
+decodePakEntry(const std::vector<std::uint8_t> &bytes, const PakEntry &entry);
+
 struct PakNamedEntry {
   std::uint16_t sequence = 0;   // [+4] increments with the resource id
   std::uint16_t resourceId = 0; // [+6] 1-based id

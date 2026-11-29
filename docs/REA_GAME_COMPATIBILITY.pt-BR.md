@@ -95,8 +95,11 @@ sequência monotônica de pares `u32` entre `0x20` e `0x200`: `SCRIPT.PAK` tem 3
 entradas (primeiro offset `0xe5`, tamanho 338074), `PARAM.PAK` 5, `MUSIC.PAK` 27
 e `SYSCG.PAK` 48. `extractPakEntry()` copia um payload dessa tabela; a entrada 1
 do `SCRIPT.PAK` retail produz 289.674 bytes contendo o texto original da cena.
-Payloads com compressão LZW/XOR ainda exigem o decodificador do RealLive, então
-a estimativa do AIR sobe apenas modestamente e permanece abaixo de 100%.
+O decodificador XOR/LZSS agora é um codec compartilhado e puro em
+`modules/formats/data/rlcompression/`; o legado
+`libreallive::compression::Decompress` delega a ele e `decodePakEntry()` o
+executa para payloads que declaram seção comprimida. Vetores sintéticos e
+amostras retail locais passam. A estimativa do AIR permanece abaixo de 100%.
 
 ### Validação com assets retail (arquivos locais, nunca versionados)
 
