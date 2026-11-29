@@ -141,6 +141,47 @@ bool parseGanFrames(const std::vector<std::uint8_t> &bytes,
   return true;
 }
 
+GanTiming projectGanTiming(const GanHeader &header) {
+  GanTiming timing;
+  for (const auto &entry : header.entries) {
+    switch (entry.resourceId) {
+    case 30100u:
+      if (entry.value < (1u << 20))
+        timing.frameCount = entry.value;
+      break;
+    case 30101u:
+      timing.hasLoopStart = entry.value != 0xffffffffu;
+      timing.loopStart = entry.value;
+      break;
+    case 30104u:
+      timing.duration = entry.value;
+      break;
+    case 30105u:
+      timing.opacity = entry.value;
+      break;
+    default:
+      break;
+    }
+  }
+  return timing;
+}
+
+std::vector<std::vector<std::pair<std::uint32_t, std::uint32_t>>>
+ganFrameLayers(const std::vector<GanFrame> &frames) {
+  std::vector<std::vector<std::pair<std::uint32_t, std::uint32_t>>> layers;
+  layers.reserve(frames.size());
+  for (const auto &frame : frames) {
+    std::vector<std::pair<std::uint32_t, std::uint32_t>> merged;
+    merged.reserve(frame.assignments.size() + frame.layers.size());
+    for (const auto &record : frame.assignments)
+      merged.push_back(record);
+    for (const auto &record : frame.layers)
+      merged.push_back(record);
+    layers.push_back(std::move(merged));
+  }
+  return layers;
+}
+
 std::vector<GanFrame> groupGanFrames(const std::vector<GanBlock> &blocks) {
   std::vector<GanFrame> frames;
   for (const auto &block : blocks) {

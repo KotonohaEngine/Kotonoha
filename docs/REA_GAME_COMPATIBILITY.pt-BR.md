@@ -92,11 +92,13 @@ compartilhado e puro em `modules/formats/animation/gan/` (campos de versão,
 rótulo, marcador `0x4e20` e registros de controle). `parseGanFrames()` agora
 agrupa as tabelas alternadas `(id,value)` e `(value,id)`, terminadas pelos dois
 sentinelas `999999`, em quadros completos, normalizando cada registro para
-`(id,value)`. A amostra local `sccec00.gan` produz 42 quadros com 463 registros
-normalizados; os ids referenciam sprites G00 (decodificados por
-`modules/formats/image/g00/`). Esses contêineres GAN não contêm magic de pixel
-nas amostras, então a paridade 1:1 de tempo/paleta da animação ainda não foi
-verificada.
+`(id,value)`. `projectGanTiming()` expõe contagem de quadros, ponto de loop,
+duração e opacidade do cabeçalho, e `ganFrameLayers()` mescla as duas tabelas por
+quadro. A amostra local `sccec00.gan` produz 42 quadros com 463 registros
+normalizados e tempo `frames=51 duration=400 opacity=255`; os ids referenciam
+sprites G00 (decodificados por `modules/formats/image/g00/`). Esses contêineres
+GAN não contêm magic de pixel nas amostras, então a paridade 1:1 de
+paleta/reprodução ainda não foi verificada.
 
 A REA em `nekopara_vol0.exe` (SHA `8f2d864e…`) recuperou o contêiner de script
 compilado: o magic `TJS2100` em `0x72abc8` é escrito por `FUN_004d4360` junto

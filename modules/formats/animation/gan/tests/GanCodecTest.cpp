@@ -79,6 +79,13 @@ void localSample(const char *path) {
   }
   require(!parsedFrames.empty() && parsedRecords > 0,
           "local GAN must carry normalized animation frames");
+  const auto timing = RealLive::projectGanTiming(header);
+  const auto layers = RealLive::ganFrameLayers(parsedFrames);
+  require(layers.size() == parsedFrames.size() && !layers.front().empty(),
+          "GAN layer projection must cover every frame");
+  std::cout << "local GAN timing frames=" << timing.frameCount
+            << " duration=" << timing.duration << " opacity="
+            << timing.opacity << "\n";
   std::cout << "local GAN " << header.label << " entries="
             << header.entries.size() << " frames=" << parsedFrames.size()
             << " records=" << parsedRecords << "\n";
@@ -97,6 +104,11 @@ int main() {
                 header.entries[0].resourceId == 30000 &&
                 header.entries[1].resourceId == 30100,
             "synthetic GAN fields must round-trip");
+    const auto syntheticTiming = RealLive::projectGanTiming(header);
+    require(syntheticTiming.frameCount == 51 &&
+                syntheticTiming.opacity == 255 &&
+                !syntheticTiming.hasLoopStart,
+            "synthetic GAN timing must project header entries");
     std::vector<std::uint8_t> blockBytes(24, 0);
     const std::uint32_t blockValues[] = {1u, 30000u, 0u, 999999u};
     for (std::size_t i = 0; i < 4; ++i)

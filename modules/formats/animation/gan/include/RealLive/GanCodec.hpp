@@ -62,4 +62,20 @@ bool parseGanFrames(const std::vector<std::uint8_t> &bytes,
                     std::size_t startOffset, std::vector<GanFrame> *out,
                     std::string *error);
 
+// Neutral timing projection from the header's numeric entries. Values are
+// kept verbatim; the engine decides how to schedule the frames. 0xffffffff on
+// the loop entry means "no explicit loop point".
+struct GanTiming {
+  std::uint32_t frameCount = 0;
+  std::uint32_t loopStart = 0;
+  std::uint32_t duration = 0;
+  std::uint32_t opacity = 255;
+  bool hasLoopStart = false;
+};
+GanTiming projectGanTiming(const GanHeader &header);
+
+// Merged (id,value) layer list for each frame, in table order.
+std::vector<std::vector<std::pair<std::uint32_t, std::uint32_t>>>
+ganFrameLayers(const std::vector<GanFrame> &frames);
+
 } // namespace RealLive

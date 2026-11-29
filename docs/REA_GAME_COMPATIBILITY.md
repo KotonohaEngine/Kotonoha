@@ -90,10 +90,13 @@ remain valid. GAN animation containers now have a shared pure-stdlib header pars
 control records). `parseGanFrames()` now groups the alternating `(id,value)`
 and `(value,id)` tables terminated by the two `999999` sentinels into complete
 frames, normalizing every record to `(id,value)`. The local `sccec00.gan`
-sample yields 42 frames with 463 normalized records; ids reference G00 sprite
-resources (decoded by `modules/formats/image/g00/`). GAN containers carry no
-embedded pixel magic in these samples, so 1:1 animation timing/palette parity
-is still unverified.
+`projectGanTiming()` exposes the header's frame count, loop point, duration and
+opacity, and `ganFrameLayers()` merges both tables per frame. The local
+`sccec00.gan` sample yields 42 frames with 463 normalized records and timing
+`frames=51 duration=400 opacity=255`; ids reference G00 sprite resources
+(decoded by `modules/formats/image/g00/`). GAN containers carry no embedded
+pixel magic in these samples, so 1:1 palette/playback parity is still
+unverified.
 
 REA of `nekopara_vol0.exe` (SHA `8f2d864e…`) recovered the compiled script
 container: the `TJS2100` magic at `0x72abc8` is written by `FUN_004d4360`
