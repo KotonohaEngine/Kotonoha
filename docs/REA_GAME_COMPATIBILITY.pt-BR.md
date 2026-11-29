@@ -16,10 +16,8 @@ completos ficam fora do repositório em
 
 A cobertura é uma estimativa da parcela do runtime/formatos de dados do alvo
 que a Kotonoha já suporta. **Não** é uma afirmação de paridade de história nem
-de inicialização retail bem-sucedida. Os 19 alvos originais foram investigados
-individualmente; os dois alvos recém-adicionados (`Kaigen's Ambition`,
-`Hanachirasu`) estão marcados como `pending` até seus relatórios REA
-terminarem. Os valores concluídos vêm de um relatório REA por alvo.
+de inicialização retail bem-sucedida. Todos os 21 alvos foram investigados
+individualmente e todos os valores abaixo vêm de um relatório REA concluído.
 
 | Alvo | Sistema identificado | Cobertura est. | Principais bloqueios |
 |---|---|---:|---|
@@ -42,8 +40,8 @@ terminarem. Os valores concluídos vêm de um relatório REA por alvo.
 | `SummerRadishVacation2` | CMP/XML SRV2 (`SummerRadish2.exe`, CMP XOR SRV2, máscaras `.ALP`) | ~85–90% | Validação de dados retail (65 rotas, 6.955 vozes), saves nativos, identidade visual |
 | `WASM` | 14 builds web Emscripten da Kotonoha (não é jogo nativo) | n/a | Nenhum traz `preload.json`, então o grafo preditivo está vazio; manifests indexam EXEs/saves |
 | `[991126-160428]…` | Pack Overflow de 16 títulos (ISO/MDS/CCD/IMG, ZIP/RAR/LZH/MZP) | ~45–55% | MDS/MDF, CloneCD CCD/IMG/SUB e imagens divididas `I00–I03`; Shiny/Island/Strip Days sem port, ROM 3DS, camadas LHA/RAR |
-| `Kaigen's Ambition` | `Ambition.exe` + `system.dll` + 7 arquivos `.pak` | pending | REA em andamento; status do runtime Lua desconhecido |
-| `Hanachirasu` | `hanachirasu.exe` + `lua5.1.dll` + 6 arquivos `.npa` | pending | REA em andamento; confirmar vendorização do Lua 5.1 e paridade NPA do N2System |
+| `Kaigen's Ambition` | NitroSystem (2005), `Ambition.exe` stub + `system.dll`, 7 `.pak` v3 (TOC zlib), 72 scripts `.nps` com tags XML | ~20-25% | Sem VM NPS nem provider Nitro PAK; ícone via `LoadIconA(0xc8)`; nenhum bytecode Lua encontrado |
+| `Hanachirasu` | Família NitroSystem v2, 6 arquivos `NPA\x01` clássicos, scripts NSB + `lua5.1.dll` (carregado dinamicamente) | ~55-65% | NPA criptografado/comprimido rejeitado por `modules/providers/n2/src/Archive.cpp:244-247`; glue de `System.ini`/saves do título |
 
 ## Achados transversais
 
