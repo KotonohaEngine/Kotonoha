@@ -89,9 +89,11 @@ analisam corretamente: `SCRIPT.PAK` (offset `0x394`, 35 entradas, id base 1),
 `PARAM.PAK` (`0xb8`, 5, 990), `MUSIC.PAK` (`0x800`, 28, 100001) e `SYSCG.PAK`
 (`0x800`, 51, 60001). Um segundo passo analisa os registros nomeados de 18 bytes
 em `dataOffset + 0x20` (assinatura `0x01000011`, `-6`, nome ASCII de 8 bytes):
-`SCRIPT.PAK` recupera todas as 35 entradas `#12001`–`#12035`. A extração completa
-e o decodificador LZW ainda exigem uma tabela offset/tamanho comprovada, então a
-estimativa do AIR permanece em ~60%.
+`SCRIPT.PAK` recupera 69 entradas `#12001`–`#12069` (o `35` do cabeçalho não é a
+contagem de registros nomeados). Os registros seguintes usam prefixo de tamanho
+`u16`, mas o mapeamento para offsets de payload ainda não foi provado. A extração
+completa e o decodificador LZW continuam exigindo essa tabela offset/tamanho,
+então a estimativa do AIR permanece em ~60%.
 
 ### Validação com assets retail (arquivos locais, nunca versionados)
 

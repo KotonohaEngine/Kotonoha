@@ -73,8 +73,9 @@ void localSample(const std::string &path) {
   std::cout << "PAK " << path << " dataOffset=0x" << std::hex
             << header->dataOffset << " count=" << std::dec
             << header->entryCount << " baseId=" << header->baseId << "\n";
+  // The header count is not the named-record count; scan the full table.
   const auto names = RealLive::parsePakNamedDirectory(
-      bytes, header->dataOffset + 0x20, header->entryCount);
+      bytes, header->dataOffset + 0x20, 1024);
   if (!names.empty()) {
     check(names.front().resourceId == 1 && !names.front().name.empty(),
           "first named PAK entry must have resource id 1 and a name");
