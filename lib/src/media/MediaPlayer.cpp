@@ -265,7 +265,10 @@ struct MediaPlayer::State {
       const auto got = probe.empty() ? 0u
                                      : source->read(probe.data(), probe.size());
       probe.resize(got);
-      source->seek(0);
+      // Streaming browser playback requires a rewindable source; otherwise
+      // FFmpeg must own the stream from the very beginning.
+      if (!source->seek(0))
+        return false;
       sniff(probe);
     }
     if (!canPlayWebMedia(mime)) {
@@ -1790,8 +1793,20 @@ void MediaPlayer::updateDecoder(RendererRef renderer, double position) {
           s.channel ? s.channel->getName() : "video";
       if (s.assetStream && s.assetStream->seek(0))
         next->attachAssetStream(std::move(s.assetStream));
-      else if (!s.bytes.empty())
+      else if (!s.bytes.empty()) {
+        // The stream cannot rewind: read the unread tail into the retained
+        // buffer so FFmpeg receives the complete asset, not a prefix.
+        if (s.assetStream) {
+          Uint8 buffer[64 * 1024];
+          for (;;) {
+            const auto n = s.assetStream->read(buffer, sizeof(buffer));
+            if (n <= 0)
+              break;
+            s.bytes.insert(s.bytes.end(), buffer, buffer + n);
+          }
+        }
         next->attachMemory(std::move(s.bytes));
+      }
       else if (s.webVirtualBlob && !s.webVirtualBlob->bytes().empty())
         next->attachMemory(s.webVirtualBlob->bytes());
       else if (!s.webFallbackPath.empty() &&
