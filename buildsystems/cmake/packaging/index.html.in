@@ -925,6 +925,8 @@
                         document.removeEventListener("keydown", unlock);
                         if (videoUnlock === unlock) videoUnlock = null;
                     };
+                    if (videoUnlock)
+                        return; // an older unlock is still pending
                     videoUnlock = unlock;
                     document.addEventListener("pointerdown", unlock);
                     document.addEventListener("keydown", unlock);
@@ -1179,7 +1181,16 @@
                                     state.lastProgress = performance.now();
                                 }
                         }
+                        const attemptedSession = session;
+                        const stillTracked = function() {
+                            return element === video
+                                ? attemptedSession === session
+                                : [...audioSessions.values()].some(
+                                    state => state.element === element);
+                        };
                         const resumed = function() {
+                            if (!stillTracked())
+                                return; // settled after teardown
                             navigator.mediaSession.playbackState = "playing";
                             // Forget the target only after a real success: an
                             // engine pause later must not be undone by a stale
@@ -1190,6 +1201,8 @@
                         const playPromise = element.play();
                         if (playPromise && playPromise.then) {
                             playPromise.then(resumed).catch(function() {
+                                if (!stillTracked())
+                                    return;
                                 // Keep the target so a second native Play can
                                 // retry after autoplay is unlocked.
                                 lastMediaElement = element;
@@ -1253,12 +1266,16 @@
                     if (state.paused || !state.ready || state.failed) return;
                     const promise = element.play();
                     if (promise && promise.catch) promise.catch(function(error) {
+                        if (!audioSessions.has(id))
+                            return; // session was torn down meanwhile
                         if (error && error.name === "NotSupportedError") {
                             state.failed = true;
                             return;
                         }
                         if (state.unlock) return;
                         state.unlock = function() {
+                            if (!audioSessions.has(id))
+                                return;
                             document.removeEventListener("pointerdown", state.unlock);
                             document.removeEventListener("keydown", state.unlock);
                             state.unlock = null;
