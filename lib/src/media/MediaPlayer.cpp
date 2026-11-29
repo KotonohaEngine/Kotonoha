@@ -1208,10 +1208,9 @@ void MediaPlayer::open(std::unique_ptr<Filesystem::FileHandle> source,
           !detected.empty())
         mime = detected;
     }
-    // A bounded Blob is required for browser playback; larger handles go
-    // through the FFmpeg WASM fallback below, which streams the FileHandle.
-    if (!mime.empty() && State::canPlayWebMedia(mime) && length >= 0 &&
-        length <= (64ll << 20)) {
+    // Prefer the browser for every FileHandle whose container it can play.
+    // Only an unsupported MIME reaches the FFmpeg WASM fallback below.
+    if (!mime.empty() && State::canPlayWebMedia(mime) && length >= 0) {
       next->webVirtualBlob = std::make_unique<Filesystem::BrowserBlobAdapter>(
           std::move(source), mime);
       next->webVideo = true;
