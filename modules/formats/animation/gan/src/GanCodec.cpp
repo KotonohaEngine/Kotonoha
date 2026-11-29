@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <utility>
 
 namespace RealLive {
 namespace {
@@ -71,6 +72,34 @@ bool parseGanHeader(const std::vector<std::uint8_t> &bytes, GanHeader *out,
     out->entries.push_back(
         {u32(bytes, table + 8 * i), u32(bytes, table + 8 * i + 4)});
   out->payloadOffset = table + 8 * std::size_t(out->entryCount);
+  return true;
+}
+
+bool parseGanBlocks(const std::vector<std::uint8_t> &bytes,
+                    std::size_t startOffset, std::vector<GanBlock> *out,
+                    std::string *error) {
+  if (!out)
+    return fail(error, "GAN blocks: missing output");
+  out->clear();
+  if (startOffset >= bytes.size())
+    return fail(error, "GAN blocks: offset out of range");
+  GanBlock current;
+  for (std::size_t at = startOffset; at + 8 <= bytes.size(); at += 8) {
+    const auto first = u32(bytes, at);
+    const auto second = u32(bytes, at + 4);
+    if (second == 999999u) {
+      if (current.records.empty())
+        return fail(error, "GAN blocks: empty block");
+      out->push_back(std::move(current));
+      current = {};
+      if (out->size() >= 1024)
+        break;
+      continue;
+    }
+    current.records.emplace_back(first, second);
+  }
+  if (current.records.empty() && out->empty())
+    return fail(error, "GAN blocks: no complete block");
   return true;
 }
 

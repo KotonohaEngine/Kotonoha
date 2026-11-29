@@ -82,8 +82,10 @@ de tabelas OVK/NWK são interfaces puras C++ somente cabeçalho em
 `RealLive/VoiceCodec.hpp`. As listas de fontes de CMake, Xcode e Visual Studio
 continuam válidas. Contêineres de animação GAN agora têm um parser de cabeçalho
 compartilhado e puro em `modules/formats/animation/gan/` (campos de versão,
-rótulo, marcador `0x4e20` e registros de controle); a decodificação de quadros
-ainda está pendente.
+rótulo, marcador `0x4e20` e registros de controle). Os blocos de quadros de pares
+`u32` terminados por `999999` também são analisados: amostras locais do Clannad
+produzem 12/42/18 blocos. A reconstrução de pixels/sprites a partir desses
+blocos ainda está pendente.
 
 A REA em `nekopara_vol0.exe` (SHA `8f2d864e…`) recuperou o contêiner de script
 compilado: o magic `TJS2100` em `0x72abc8` é escrito por `FUN_004d4360` junto

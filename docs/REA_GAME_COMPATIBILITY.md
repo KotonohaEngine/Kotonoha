@@ -81,7 +81,9 @@ the OVK/NWK slice-table parser are header-only pure-stdlib interfaces exposed
 through `RealLive/VoiceCodec.hpp`. CMake, Xcode and Visual Studio source lists
 remain valid. GAN animation containers now have a shared pure-stdlib header parser in
 `modules/formats/animation/gan/` (version fields, label, `0x4e20` marker and
-control records); frame/pixel decoding is still pending.
+control records). The `999999`-terminated u32-pair frame blocks are now parsed
+too: local Clannad samples yield 12/42/18 blocks. Pixel/sprite reconstruction
+from those blocks is still pending.
 
 REA of `nekopara_vol0.exe` (SHA `8f2d864e…`) recovered the compiled script
 container: the `TJS2100` magic at `0x72abc8` is written by `FUN_004d4360`

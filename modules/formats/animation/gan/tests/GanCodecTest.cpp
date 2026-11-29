@@ -51,9 +51,14 @@ void localSample(const char *path) {
           "local GAN must parse: " + error);
   require(header.entries.size() == header.entryCount,
           "local GAN entry count must match the header");
+  std::vector<RealLive::GanBlock> blocks;
+  require(RealLive::parseGanBlocks(bytes, header.payloadOffset, &blocks,
+                                   &error),
+          "local GAN frame blocks must parse: " + error);
+  require(!blocks.empty(), "local GAN must contain at least one frame block");
   std::cout << "local GAN " << header.label << " entries="
-            << header.entries.size() << " first id="
-            << header.entries.front().resourceId << "\n";
+            << header.entries.size() << " blocks=" << blocks.size()
+            << " first=" << header.entries.front().resourceId << "\n";
 }
 
 } // namespace
@@ -69,6 +74,19 @@ int main() {
                 header.entries[0].resourceId == 30000 &&
                 header.entries[1].resourceId == 30100,
             "synthetic GAN fields must round-trip");
+    std::vector<std::uint8_t> blockBytes(24, 0);
+    const std::uint32_t blockValues[] = {1u, 30000u, 0u, 999999u};
+    for (std::size_t i = 0; i < 4; ++i)
+      for (std::size_t b = 0; b < 4; ++b)
+        blockBytes[4 * i + b] =
+            static_cast<std::uint8_t>(blockValues[i] >> (8 * b));
+    std::vector<RealLive::GanBlock> blocks;
+    require(RealLive::parseGanBlocks(blockBytes, 0, &blocks, &error),
+            "synthetic GAN block must parse: " + error);
+    require(blocks.size() == 1 && blocks[0].records.size() == 1 &&
+                blocks[0].records[0].second == 30000,
+            "synthetic GAN block must round-trip");
+
     auto bad = build();
     bad[0] = 0;
     require(!RealLive::parseGanHeader(bad, &header, &error),
