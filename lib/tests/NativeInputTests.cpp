@@ -52,6 +52,24 @@ class TestRuntime : public Runtime {
 public:
   TestRuntime() : Runtime("Native input", "1", "native-input-test") {}
 };
+class RecordingScene : public Scene {
+public:
+  int clicks = 0;
+  float lastX = -1, lastY = -1;
+  float wheelY = 0;
+  explicit RecordingScene(Engine &engine) : Scene(engine) {}
+  bool handleEvent(EventRef event) override {
+    if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
+      ++clicks;
+      lastX = event.button.x;
+      lastY = event.button.y;
+    } else if (event.type == SDL_EVENT_MOUSE_WHEEL) {
+      wheelY += event.wheel.y;
+    }
+    return true;
+  }
+  bool capturesInput() const override { return true; }
+};
 class TextBox : public VNTextBox {
 public:
   int menus = 0, logs = 0;
@@ -194,6 +212,33 @@ void dialogs(Engine &engine) {
   require(box.menus == 1 && box.logs == 1,
           "Both textbox event APIs use native controller navigation");
 }
+void mouseThroughEngine(Engine &engine, TestRuntime &runtime) {
+  RecordingScene scene(engine);
+  runtime.SetState(GameState::Gameplay);
+  runtime.AddScene(&scene);
+  // Half-size output forces a non-identity letterbox transform: a click at
+  // (300, 200) in window space must reach the 1280x720 Novel scene at
+  // (600, 400), while wheel deltas stay untouched.
+  SDL_SetWindowSize(&engine.GetWindow(), 640, 360);
+  engine.Iterate();
+  SDL_Event click{};
+  click.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+  click.button.button = SDL_BUTTON_LEFT;
+  click.button.down = true;
+  click.button.x = 300;
+  click.button.y = 200;
+  engine.Event(&click);
+  require(scene.clicks == 1 && scene.lastX == 600 && scene.lastY == 400,
+          "A physical mouse click reaches the scene with logical coordinates");
+  SDL_Event wheel{};
+  wheel.type = SDL_EVENT_MOUSE_WHEEL;
+  wheel.wheel.y = 2;
+  wheel.wheel.mouse_x = 300;
+  wheel.wheel.mouse_y = 200;
+  engine.Event(&wheel);
+  require(scene.wheelY == 2, "Wheel scroll deltas survive coordinate mapping");
+  runtime.RemoveScene(&scene);
+}
 } // namespace
 int main() {
   try {
@@ -206,6 +251,7 @@ int main() {
     settings(engine);
     dialogs(engine);
     story(engine);
+    mouseThroughEngine(engine, runtime);
     std::cout << "Native controller and touch input passed\n";
     return 0;
   } catch (const std::exception &error) {
