@@ -74,10 +74,23 @@ ferramentas compartilhadas (`tools/web/generate_manifest.py`). Nenhum binário d
 dados de jogo e nenhuma cópia por jogo do carregador de ícone foram adicionados
 ao repositório.
 
-O decodificador de imagens G00/PDT (e as regiões de sprite ANM) e os codecs de
-bytes CMP `MZP\0` agora são compartilhados em `modules/formats/image/g00/` e
-`modules/formats/image/tex/`. O G00 saiu de `games/reallive/src` com a mesma
-interface RGBA neutra; as listas de fontes de CMake, Xcode e Visual Studio foram
-atualizadas e validadas. A extração de voz NWA/OVK e as animações GAN continuam
-em `games/reallive/src`, portanto AIR_PT-BR, Clannad_PT-BR e MEO ainda não
-compartilham uma única implementação de decodificador.
+O decodificador de imagens G00/PDT (e as regiões de sprite ANM), os codecs de
+bytes CMP `MZP\0` e o codec de voz NWA/OVK agora são compartilhados em
+`modules/formats/image/g00/`, `modules/formats/image/tex/` e
+`modules/formats/audio/nwa/`. O G00 saiu de `games/reallive/src`; NWA e o parser
+de tabelas OVK/NWK são interfaces puras C++ somente cabeçalho em
+`RealLive/VoiceCodec.hpp`. As listas de fontes de CMake, Xcode e Visual Studio
+continuam válidas. Animações GAN seguem em `games/reallive/src`.
+
+### Validação com assets retail (arquivos locais, nunca versionados)
+
+Com as cópias locais do usuário em `Z:\data2\Games`:
+
+- `RealLiveG00RetailArtTests.exe Z:\data2\Games\AIR_PT-BR` → `REALLIVE BG008
+  retail art decode PASS`.
+- `RealLiveVoiceTests.exe Z:\data2\Games\Clannad_PT-BR` → `0 loose Ogg voices;
+  191 packed voice archives (42729 indexed); 51 NWA PCM tracks; 51 track
+  mappings verified`.
+
+Essas execuções confirmam que os decodificadores centralizados consomem os
+assets originais exatamente; nenhum byte comercial foi copiado ao repositório.

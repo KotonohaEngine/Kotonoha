@@ -1,4 +1,5 @@
 #pragma once
+#include <RealLive/VoiceCodec.hpp>
 #include <cstdint>
 #include <filesystem>
 #include <functional>
@@ -39,10 +40,9 @@ private:
   Reader reader_;
   StreamOpener openStream_;
 };
-// Converts uncompressed NWA PCM (-1 compression) to a standard RIFF WAV.
-// Throws for invalid data or compressed NWA, which this REALLIVE edition does
-// not use.
-std::vector<std::uint8_t> nwaToWav(const std::vector<std::uint8_t> &bytes);
+// nwaToWav() and parseVoiceSlices() now come from the shared, pure-stdlib
+// modules/formats/audio/nwa codec included above; both uncompressed and
+// compressed NWA data are supported.
 struct AudioTrack {
   std::string name, file;
   std::int64_t from = 0, to = 0, loop = 0; // PCM frame positions
