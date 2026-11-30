@@ -11,7 +11,7 @@
 namespace NitroPak {
 
 // Read-only asset adapter mounting every version-3 .pak in a NitroSystem game
-// folder. Archive bytes stay on disk; only decoded entries are materialized.
+// folder. The current parser owns archive bytes in memory and decodes entries on demand.
 class NitroPakAssets final : public Kotonoha::AssetProvider {
 public:
   explicit NitroPakAssets(const std::string &directory);

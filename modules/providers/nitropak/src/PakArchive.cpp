@@ -1,11 +1,10 @@
 // Copyright 2026 Kotonoha contributors. SPDX-License-Identifier: MIT
 #include <NitroPak/PakArchive.hpp>
+#include <Kotonoha/Filesystem/Sources/SDLFileSource.hpp>
 
 #include <zlib.h>
 
 #include <algorithm>
-#include <fstream>
-#include <iterator>
 #include <limits>
 #include <stdexcept>
 #include <utility>
@@ -100,18 +99,20 @@ PakArchive::PakArchive(const std::uint8_t *data, std::size_t size)
 }
 
 PakArchive PakArchive::openFile(const std::filesystem::path &path) {
-  std::ifstream input(path, std::ios::binary | std::ios::ate);
-  if (!input)
-    throw std::runtime_error("NitroPak: cannot open " + path.string());
-  const auto end = input.tellg();
-  if (end < 0)
-    throw std::runtime_error("NitroPak: cannot size " + path.string());
-  const auto size = static_cast<std::size_t>(end);
-  input.seekg(0, std::ios::beg);
-  std::vector<std::uint8_t> bytes(size);
-  if (size && !input.read(reinterpret_cast<char *>(bytes.data()),
-                          static_cast<std::streamsize>(size)))
-    throw std::runtime_error("NitroPak: short read from " + path.string());
+  Kotonoha::Filesystem::SDLFileSource input(path);
+  const auto end = input.size();
+  std::vector<std::uint8_t> bytes;
+  if (end < 0 || static_cast<std::uint64_t>(end) > bytes.max_size())
+    throw std::runtime_error("NitroPak: invalid archive size " + path.string());
+  bytes.resize(static_cast<std::size_t>(end));
+  std::size_t offset = 0;
+  while (offset < bytes.size()) {
+    const auto count = std::min(kIoChunk, bytes.size() - offset);
+    const auto got = input.read(bytes.data() + offset, count);
+    if (got <= 0 || static_cast<std::uint64_t>(got) > count)
+      throw std::runtime_error("NitroPak: short read from " + path.string());
+    offset += static_cast<std::size_t>(got);
+  }
   return PakArchive(std::move(bytes));
 }
 

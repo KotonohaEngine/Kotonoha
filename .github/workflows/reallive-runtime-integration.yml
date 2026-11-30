@@ -26,12 +26,14 @@ on:
       - 'games/reallive/src/RealLiveTransition.hpp'
       - 'modules/vms/reallive/**'
       - 'modules/providers/reallive/**'
+      - 'modules/formats/**'
       - '.github/workflows/reallive-runtime-integration.yml'
   pull_request:
     paths:
       - 'games/reallive/src/**'
       - 'modules/vms/reallive/**'
       - 'modules/providers/reallive/**'
+      - 'modules/formats/**'
       - '.github/workflows/reallive-runtime-integration.yml'
   workflow_dispatch:
 
@@ -57,6 +59,13 @@ jobs:
             -Igames/reallive/src -Igames/reallive/vendor \
             -Imodules/vms/reallive/include \
             -Imodules/providers/reallive/include \
+            -Imodules/formats/image/g00/include \
+            -Imodules/formats/audio/nwa/include \
+            -Imodules/formats/data/rlcompression/include \
+            -Imodules/formats/data/reallivepak/include \
+            -Imodules/formats/data/reallivesave/include \
+            -Imodules/formats/animation/gan/include \
+            -Imodules/formats/data/fontinfo/include \
             -I/usr/include/imgui \
             $(pkg-config --cflags sdl3 SDL3_ttf) \
             -fsyntax-only games/reallive/src/RealLiveRuntime.cpp

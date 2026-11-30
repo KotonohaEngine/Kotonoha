@@ -10,6 +10,7 @@ on:
       - 'buildsystems/cmake/**'
       - 'tools/checks/check_cmake_target_identity.py'
       - 'tools/checks/test_msvc_dependency_isolation.py'
+      - 'tools/checks/test_cmake_target_info.cmake'
       - '.github/workflows/cmake-target-identity.yml'
   push:
     branches: [main, dev]
@@ -21,6 +22,7 @@ on:
       - 'buildsystems/cmake/**'
       - 'tools/checks/check_cmake_target_identity.py'
       - 'tools/checks/test_msvc_dependency_isolation.py'
+      - 'tools/checks/test_cmake_target_info.cmake'
       - '.github/workflows/cmake-target-identity.yml'
   workflow_dispatch:
 
@@ -33,3 +35,4 @@ jobs:
         run: |
           python3 tools/checks/check_cmake_target_identity.py --self-test
           python3 tools/checks/test_msvc_dependency_isolation.py
+          cmake -P tools/checks/test_cmake_target_info.cmake

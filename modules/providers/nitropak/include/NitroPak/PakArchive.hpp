@@ -23,8 +23,8 @@ struct PakEntry {
   std::uint8_t key[4] = {};     // Repeating XOR key used by stored entries.
 };
 
-// Read-only version-3 PAK reader. Depends only on the C++ standard library
-// and zlib, so it can be built and tested without SDL or the engine.
+// Read-only version-3 PAK reader. The in-memory parser uses C++17 and zlib;
+// openFile uses the shared SDL-backed FileSystem source, also in standalone tests.
 class PakArchive {
 public:
   static constexpr std::uint32_t kVersion3 = 3;
