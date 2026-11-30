@@ -156,6 +156,7 @@ private:
   bool browserPlaybackBlockedCache_ = false;
   std::string appliedIconKey;
   Clock frameClock;
+  double storyFrameDeltaSeconds_ = 0.0;
   Translation translation;
   std::unordered_map<std::type_index, std::unique_ptr<Scene>> sharedScenes;
   float edgeSwipeStartX = -1;
@@ -215,6 +216,8 @@ public:
   UI &GetUI() { return *ui; }
   UI &GetVNUI() { return *vnUI; }
   TimelinePlayer &GetTimeline() { return *timeline; }
+  // Measured time for the current engine update, excluding paused story frames.
+  double storyFrameDeltaSeconds() const { return storyFrameDeltaSeconds_; }
   ForcedSubtitleRenderer &GetForcedSubtitles() { return *forcedSubtitles; }
   std::string activeNode();
   bool usesTimedNodeClock();

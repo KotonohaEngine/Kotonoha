@@ -185,6 +185,7 @@ public:
     return strongest;
   }
   bool active() const { return !pressures_.empty(); }
+  void reset() { pressures_.clear(); }
 
   bool process(EventRef event) {
     if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST) {
@@ -215,6 +216,37 @@ public:
       pressures_.erase(axis);
     }
     return true;
+  }
+};
+
+// Stateful hold-to-skip input for runtimes that use a boolean skip mode.
+// Keyboard Ctrl and every controller trigger retain independent ownership.
+// Modal transitions can reset the hold without changing the global mapping.
+class HeldSkipInput {
+  bool leftCtrl_ = false, rightCtrl_ = false;
+  ControllerTriggerSkip triggers_;
+
+public:
+  bool active() const {
+    return leftCtrl_ || rightCtrl_ || triggers_.active();
+  }
+  void reset() {
+    leftCtrl_ = rightCtrl_ = false;
+    triggers_.reset();
+  }
+  bool process(EventRef event) {
+    if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST) {
+      reset();
+      return false;
+    }
+    if (event.type == SDL_EVENT_KEY_DOWN || event.type == SDL_EVENT_KEY_UP) {
+      if (event.key.key == SDLK_LCTRL || event.key.key == SDLK_RCTRL) {
+        auto &held = event.key.key == SDLK_LCTRL ? leftCtrl_ : rightCtrl_;
+        held = event.type == SDL_EVENT_KEY_DOWN;
+        return true;
+      }
+    }
+    return triggers_.process(event);
   }
 };
 

@@ -222,6 +222,23 @@ int main() {
     triggers.process(lost);
     check(!triggers.active() && triggers.pressure() == 0.0f,
           "Focus loss clears all active trigger pressure");
+    HeldSkipInput held;
+    keyboard.key.key = SDLK_LCTRL;
+    keyboard.type = SDL_EVENT_KEY_DOWN;
+    check(held.process(keyboard) && held.active(), "Ctrl owns skip hold");
+    trigger.gaxis.which = 7;
+    trigger.gaxis.value = 20000;
+    held.process(trigger);
+    keyboard.type = SDL_EVENT_KEY_UP;
+    held.process(keyboard);
+    check(held.active(), "Releasing Ctrl retains the held trigger");
+    trigger.gaxis.which = 8;
+    held.process(trigger);
+    removed.gdevice.which = 7;
+    held.process(removed);
+    check(held.active(), "Removing one controller retains another hold");
+    held.process(lost);
+    check(!held.active(), "Focus loss clears keyboard and controller hold");
     std::cout << "Input action tests passed\n";
   } catch (std::exception &e) {
     std::cerr << e.what() << '\n';

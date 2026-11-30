@@ -1716,6 +1716,7 @@ struct LucaSystemRuntime::Impl {
   bool storyHighlight = false;
   int storySelection = 0;
   Kotonoha::TouchActivation titleTouch;
+  Kotonoha::HeldSkipInput heldSkip;
 
   float titleOffset() const {
     const float target = titlePage * 1280.0f;
@@ -2107,6 +2108,7 @@ struct LucaSystemRuntime::Impl {
     running = false;
     waiting = false;
     skipMode = autoMode = false;
+    heldSkip.reset();
     autoAdvanceAt = 0;
     choiceActive = false;
     dialogueVisible = false;
@@ -4241,10 +4243,23 @@ bool LucaSystemRuntime::handleAdvanceAction() {
 bool LucaSystemRuntime::onEvent(Kotonoha::EventRef event) {
   auto mapped = Kotonoha::MapControllerEvent(event);
   auto &impl = *impl_;
-  if (mapped.type == SDL_EVENT_KEY_UP && mapped.key.key == SDLK_LCTRL)
+  const bool wasHeld = impl.heldSkip.active();
+  const bool holdEvent = impl.heldSkip.process(event);
+  const bool held = impl.heldSkip.active();
+  if (wasHeld && !held)
     impl.skipMode = false;
+  const auto cancelHold = [&] {
+    if (impl.heldSkip.active()) {
+      impl.heldSkip.reset();
+      impl.skipMode = false;
+    }
+  };
+  if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST)
+    impl.videoSkip.reset();
+  const bool validTouch = impl.titleTouch.accept(event);
 
   if (impl.showingSplash) {
+    cancelHold();
     if (mapped.type == SDL_EVENT_KEY_DOWN && !mapped.key.repeat) {
       if (mapped.key.key == SDLK_ESCAPE || mapped.key.key == SDLK_AC_BACK ||
           mapped.key.key == SDLK_X)
@@ -4259,6 +4274,7 @@ bool LucaSystemRuntime::onEvent(Kotonoha::EventRef event) {
 
   for (const auto *scene : GetActiveScenes()) {
     if (scene && scene->capturesInput()) {
+      cancelHold();
       if (!impl.originalTitle && scene == impl.choiceScene && impl.textbox &&
           !isStoryPaused() && impl.textbox->handleControlClick(mapped, false))
         return true;
@@ -4267,6 +4283,7 @@ bool LucaSystemRuntime::onEvent(Kotonoha::EventRef event) {
   }
 
   if (impl.moviePlayer && !impl.movieFinished) {
+    cancelHold();
     const bool menuKey =
         (mapped.type == SDL_EVENT_KEY_DOWN && !mapped.key.repeat &&
          mapped.key.key == SDLK_ESCAPE) ||
@@ -4281,9 +4298,10 @@ bool LucaSystemRuntime::onEvent(Kotonoha::EventRef event) {
     return true;
   }
 
+  if (!validTouch)
+    return true;
   if (impl.originalTitle) {
-    if (!impl.titleTouch.accept(mapped))
-      return true;
+    cancelHold();
     const bool back =
         (impl.engine && Kotonoha::BackAction(*impl.engine, mapped)) ||
         (mapped.type == SDL_EVENT_KEY_DOWN && !mapped.key.repeat &&
@@ -4296,7 +4314,8 @@ bool LucaSystemRuntime::onEvent(Kotonoha::EventRef event) {
       hover ? SDL_FPoint{mapped.motion.x, mapped.motion.y} : SDL_FPoint{};
   bool confirm =
       mapped.type == SDL_EVENT_KEY_DOWN && !mapped.key.repeat &&
-      (mapped.key.key == SDLK_RETURN || mapped.key.key == SDLK_SPACE);
+      (mapped.key.key == SDLK_RETURN || mapped.key.key == SDLK_KP_ENTER ||
+       mapped.key.key == SDLK_SPACE);
   if (impl.originalTitle && impl.storyOpen) {
     if (Kotonoha::UI::clicked(mapped, storyClose))
       return handleBackAction();
@@ -4372,10 +4391,12 @@ bool LucaSystemRuntime::onEvent(Kotonoha::EventRef event) {
   }
   if (impl.originalTitle && mapped.type == SDL_EVENT_KEY_DOWN &&
       !mapped.key.repeat &&
-      (mapped.key.key == SDLK_LEFT || mapped.key.key == SDLK_RIGHT)) {
+      (mapped.key.key == SDLK_LEFT || mapped.key.key == SDLK_RIGHT ||
+       mapped.key.key == SDLK_UP || mapped.key.key == SDLK_DOWN)) {
     constexpr int count = int(std::size(titleItems));
+    const bool forward = mapped.key.key == SDLK_RIGHT || mapped.key.key == SDLK_DOWN;
     impl.selectTitle(
-        (impl.titleSelection + (mapped.key.key == SDLK_RIGHT ? 1 : count - 1)) %
+        (impl.titleSelection + (forward ? 1 : count - 1)) %
         count);
     return true;
   }
@@ -4454,10 +4475,12 @@ bool LucaSystemRuntime::onEvent(Kotonoha::EventRef event) {
       loadGame(path.string());
     return true;
   }
-  if (!impl.originalTitle && mapped.type == SDL_EVENT_KEY_DOWN &&
-      mapped.key.key == SDLK_LCTRL) {
-    impl.skipMode = true;
-    impl.autoMode = false;
+  if (holdEvent) {
+    if (!wasHeld && held) {
+      impl.skipMode = true;
+      impl.autoMode = false;
+    }
+    return true;
   }
   if (impl.dialogueVisible && mapped.type == SDL_EVENT_KEY_DOWN &&
       !mapped.key.repeat &&

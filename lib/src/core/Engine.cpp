@@ -1390,6 +1390,7 @@ void Engine::setAgentPaused(bool value) {
 void Engine::synchronizeTimeline() {
   const double delta = frameClock.seconds();
   frameClock.reset();
+  storyFrameDeltaSeconds_ = isStoryPaused() ? 0.0 : delta;
   timeline->setPaused(isStoryPaused(false), browserPlaybackBlockedCache_);
   timeline->update(delta);
   synchronizeNodeClock(delta);
@@ -1624,6 +1625,8 @@ void Engine::refreshBrowserPlaybackState() {
     if (settingsMenu->isOpen())
       settingsMenu->onEvent(lost);
   }
+  if (blocked != browserPlaybackBlockedCache_ || blocked)
+    frameClock.reset();
   browserPlaybackBlockedCache_ = blocked;
 }
 

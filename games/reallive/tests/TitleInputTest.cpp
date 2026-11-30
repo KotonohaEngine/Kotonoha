@@ -86,6 +86,23 @@ int main() {
   assert(!title.handle(motion));
   assert(!title.active() && title.poll() == -1);
 
+  // Production title events call pointer/hover directly. Switching devices
+  // cancels a queued virtual click, but preserves a physical click's edges.
+  assert(title.handle(key(SDLK_RETURN)));
+  title.hover(10, 20);
+  assert(!title.active() && title.poll() == -1);
+  title.pointer(true, 300, 320);
+  title.hover(301, 321);
+  title.pointer(false, 302, 322);
+  assert(title.poll() == 1 && title.poll() == 2 && title.poll() == -1);
+  title.setTargets({{100, 100}, {200, 200}});
+  assert(!title.active());
+  assert(title.handle(key(SDLK_RETURN)));
+  assert(title.poll() == 1);
+  assert(title.handle(key(SDLK_RETURN)));
+  assert(title.poll() == 2 && title.poll() == -1);
+  assert(RealLive::TitleInput::target(RealLive::TitleInput::kTargetCount).x == -1);
+
   std::cout << "REALLIVE title input tests passed\n";
   return 0;
 }

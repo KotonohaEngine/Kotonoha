@@ -6,6 +6,7 @@
 #include <Kotonoha/Filesystem/Filesystem.hpp>
 #include <Kotonoha/Filesystem/StoragePaths.hpp>
 #include <Kotonoha/components/InGameMenu.hpp>
+#include <Kotonoha/components/TouchActivation.hpp>
 #include <Kotonoha/components/VNBacklog.hpp>
 #include <Kotonoha/components/VNManager.hpp>
 #include <Kotonoha/components/VNSave.hpp>
@@ -403,6 +404,8 @@ struct PonscripterRuntime::Impl final : public HostCallbacks {
   std::unique_ptr<Kotonoha::MediaPlayer> videoPlayer;
   bool videoCanCancel = true;
   Kotonoha::VideoSkipGesture videoSkip;
+  Kotonoha::TouchActivation touchActivation;
+  Kotonoha::HeldSkipInput heldSkip;
 
   // Fonts mapped via h_mapfont
   std::array<std::unique_ptr<Kotonoha::UI>, 2> mappedUiFonts;
@@ -1144,7 +1147,11 @@ void PonscripterRuntime::update() {
     }
   }
 
-  vm_.tick(1000.0 / 60.0);
+  // RAF, VSync and mobile displays have different frame rates. Use the
+  // engine's measured frame delta, bounded after a suspended browser tab.
+  const double dt = impl_->engine ? impl_->engine->storyFrameDeltaSeconds()
+                                  : 1.0 / 60.0;
+  vm_.tick(std::clamp(dt, 0.0, 0.25) * 1000.0);
 
   if (vm_.isHalted()) {
     if (impl_->engine && !impl_->quitRequested) {
@@ -1920,7 +1927,22 @@ void PonscripterRuntime::renderGameplay(Kotonoha::RendererRef renderer,
 }
 
 bool PonscripterRuntime::onEvent(Kotonoha::EventRef rawEvent) {
+  const bool wasHeld = impl_->heldSkip.active();
+  const bool holdEvent = impl_->heldSkip.process(rawEvent);
+  const bool held = impl_->heldSkip.active();
+  if (wasHeld && !held)
+    vm_.setSkipMode(false);
+  const auto cancelHold = [&] {
+    if (impl_->heldSkip.active()) {
+      impl_->heldSkip.reset();
+      vm_.setSkipMode(false);
+    }
+  };
+  if (rawEvent.type == SDL_EVENT_WINDOW_FOCUS_LOST)
+    impl_->videoSkip.reset();
+  const bool validTouch = impl_->touchActivation.accept(rawEvent);
   if (vm_.waitState() == WaitState::WaitVideo && impl_->videoPlayer) {
+    cancelHold();
     if (impl_->videoSkip.accept(rawEvent) && impl_->videoCanCancel) {
       impl_->videoPlayer->stop();
       impl_->videoPlayer.reset();
@@ -1931,9 +1953,17 @@ bool PonscripterRuntime::onEvent(Kotonoha::EventRef rawEvent) {
   // 1. PONscripter's native shared-component overrides handle open modals.
   if ((impl_->backlog && impl_->backlog->isVisible()) ||
       (impl_->inGameMenu && impl_->inGameMenu->IsOpen())) {
+    cancelHold();
     return Runtime::onEvent(rawEvent);
   }
 
+  if (!validTouch)
+    return true;
+  if (holdEvent) {
+    if (!wasHeld && held)
+      vm_.setSkipMode(true);
+    return true;
+  }
   const SDL_Event event = Kotonoha::MapControllerEvent(rawEvent);
 
   if (event.type == SDL_EVENT_MOUSE_MOTION) {
@@ -1942,7 +1972,17 @@ bool PonscripterRuntime::onEvent(Kotonoha::EventRef rawEvent) {
     return false;
   }
 
-  if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
+  // A physical mouse keeps press activation; touch activates only after a
+  // completed, uncanceled tap, so scroll and multi-touch never click a menu.
+  const bool touchClick =
+      event.type == SDL_EVENT_MOUSE_BUTTON_UP &&
+      event.button.which == SDL_TOUCH_MOUSEID &&
+      event.button.button == SDL_BUTTON_LEFT &&
+      event.button.x >= 0 && event.button.y >= 0;
+  const bool mouseClick =
+      event.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
+      event.button.which != SDL_TOUCH_MOUSEID;
+  if (touchClick || mouseClick) {
     const int mx = static_cast<int>(std::lround(event.button.x));
     const int my = static_cast<int>(std::lround(event.button.y));
     vm_.updateMousePos(mx, my);
@@ -2131,10 +2171,6 @@ bool PonscripterRuntime::onEvent(Kotonoha::EventRef rawEvent) {
       }
     }
 
-    if (event.key.key == SDLK_LCTRL || event.key.key == SDLK_RCTRL) {
-      vm_.setSkipMode(true);
-      return true;
-    }
     if (event.key.key == SDLK_S && !event.key.repeat) {
       vm_.setSkipMode(!vm_.isSkipMode());
       return true;
@@ -2150,13 +2186,6 @@ bool PonscripterRuntime::onEvent(Kotonoha::EventRef rawEvent) {
     }
     if (event.key.key == SDLK_RETURN || event.key.key == SDLK_SPACE) {
       return handleAdvanceAction();
-    }
-  }
-
-  if (event.type == SDL_EVENT_KEY_UP) {
-    if (event.key.key == SDLK_LCTRL || event.key.key == SDLK_RCTRL) {
-      vm_.setSkipMode(false);
-      return true;
     }
   }
 

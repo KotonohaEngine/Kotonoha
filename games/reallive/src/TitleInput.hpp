@@ -16,15 +16,15 @@ public:
   // Native hitboxes from SEEN 9032: five main entries in a column at
   // x 220..420 plus the exit entry at x 552..630. A point safely inside each
   // box is enough; the script compares the polled integer coordinates.
-  static constexpr int kTargetCount = 16;
+  static constexpr int kTargetCount = 6;
   struct Target {
     int x, y;
   };
   static Target target(int index) {
-    static constexpr Target targets[6] = {
+    static constexpr Target targets[kTargetCount] = {
         {320, 296}, {320, 324}, {320, 352}, {320, 380}, {320, 408}, {591, 463},
     };
-    return targets[index];
+    return index >= 0 && index < kTargetCount ? targets[index] : Target{-1, -1};
   }
   // The title scripts of different RealLive releases place their menu entries
   // at different coordinates. The runtime records the native hit boxes while
@@ -33,7 +33,9 @@ public:
     if (targets.empty())
       return;
     targets_ = std::move(targets);
-    focus(focus_ < 0 ? 0 : focus_);
+    // Refresh native hitboxes without stealing focus from a physical pointer.
+    if (focus_ >= 0)
+      focus(focus_);
   }
   // Places the virtual pointer on the first entry as soon as the title is
   // ready. The native script records the hovered entry on a loop before the
@@ -76,7 +78,8 @@ public:
     case SDLK_SPACE:
       if (focus_ < 0)
         focus(0);
-      if (pending_ == 0)
+      if (pending_ == 0 && !pointerHeld_ && !pointerPress_ &&
+          !targets_.empty())
         pending_ = 1;
       return true;
     default:
@@ -90,14 +93,24 @@ public:
   // Keeping press and release separate guarantees both frames are seen even
   // when a click is delivered between two polls.
   void pointer(bool down, int x, int y) {
-    x_ = x;
-    y_ = y;
-    if (down)
+    hover(x, y);
+    if (down) {
       pointerPress_ = true;
-    else
+      pointerRelease_ = false;
+    } else if (pointerPress_ || pointerHeld_) {
       pointerRelease_ = true;
+    }
   }
   void hover(int x, int y) {
+    // Runtime calls hover/pointer directly, not handle(). Cancel a pending
+    // virtual click when control changes to a real mouse or touch, but keep
+    // real press/release edges queued across native script polls.
+    focus_ = -1;
+    pending_ = 0;
+    if (keyboardRelease_) {
+      keyboardRelease_ = false;
+      pointerHeld_ = false;
+    }
     x_ = x;
     y_ = y;
   }
@@ -171,7 +184,7 @@ private:
   int holdPolls_ = 0;
   std::vector<Target> targets_ = [] {
     std::vector<Target> targets;
-    for (int i = 0; i < 6; ++i)
+    for (int i = 0; i < kTargetCount; ++i)
       targets.push_back(target(i));
     return targets;
   }();

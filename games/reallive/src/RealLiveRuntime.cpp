@@ -5580,8 +5580,19 @@ void RealLiveRuntime::loadGame(const std::string &path) {
 bool RealLiveRuntime::onEvent(EventRef e) {
   if (!impl)
     return Runtime::onEvent(e);
+  if (e.type == SDL_EVENT_WINDOW_FOCUS_LOST) {
+    impl->input.resetSkip();
+    impl->skipHeld = false;
+    impl->titleInput.reset();
+    impl->button1 = impl->button2 = 0;
+    if (impl->textbox)
+      impl->textbox->controls.reset();
+    impl->videoSkip.reset();
+  }
   // Movie playback owns input; no gameplay/UI event can accidentally end it.
   if (impl->movie && impl->movie->isOpen() && !impl->movie->finished()) {
+    impl->input.resetSkip();
+    impl->skipHeld = false;
     if (impl->videoSkip.accept(e))
       impl->movie->stop();
     return true;
