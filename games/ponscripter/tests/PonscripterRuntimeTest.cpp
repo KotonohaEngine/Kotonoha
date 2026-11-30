@@ -89,6 +89,7 @@ void runRetailSayaAudit(const std::string &sayaDir) {
         "Retail SayaNoUta_PT-BR must run at 800x600 (;mode800 after BOM)");
 
   // Walk through *start -> *saya_config_chk -> *warning -> *logo -> *main_menu
+  runtime.finishEngineSplash();
   runtime.vm().setSkipMode(true);
   for (int i = 0;
        i < 40 &&
@@ -231,6 +232,7 @@ void runRetailMenuIntegrationTest(const std::string &sayaDir) {
     ~ShutdownGuard() { runtime.shutdown(); }
   } guard{runtime};
 
+  runtime.finishEngineSplash();
   runtime.vm().setSkipMode(true);
   for (int i = 0;
        i < 80 &&
@@ -307,8 +309,10 @@ void runEngineMenuIntegrationTest() {
       "^Segunda página.@\n"
       "br\n"
       "end\n";
-  runtime.vm().appendScriptFile("00.utf", script);
   runtime.finishEngineSplash();
+  runtime.vm().clear();
+  runtime.vm().appendScriptFile("00.utf", script);
+  check(runtime.vm().start(), "Synthetic menu script must start");
 
   for (int i = 0; i < 30 && runtime.vm().waitState() !=
                                 Ponscripter::WaitState::WaitClickInline;
@@ -420,10 +424,11 @@ void runEngineExitTest() {
                              "*start\n"
                              "delay 10\n"
                              "end\n";
+  // Complete deferred init before installing the fixture: init clears the VM.
+  runtime.finishEngineSplash();
   runtime.vm().clear();
   runtime.vm().appendScriptFile("00.utf", script);
   check(runtime.vm().start(), "Exit test script must start");
-  runtime.finishEngineSplash();
 
   bool sawQuitEvent = false;
   for (int i = 0; i < 60 && !sawQuitEvent; ++i) {
@@ -456,6 +461,7 @@ void runRetailExitTest(const std::string &sayaDir) {
     ~ShutdownGuard() { runtime.shutdown(); }
   } guard{runtime};
 
+  runtime.finishEngineSplash();
   runtime.vm().setSkipMode(true);
   for (int i = 0;
        i < 80 &&
