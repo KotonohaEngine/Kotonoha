@@ -27,7 +27,7 @@ bool TouchPointer::cancel(WindowRef window, SDL_Event &pointer) {
 }
 
 bool TouchPointer::translate(EventRef event, WindowRef window,
-                             SDL_Event &pointer) {
+                             SDL_Event &pointer, bool allowPress) {
   if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST) {
     fingers.clear();
     return cancel(window, pointer);
@@ -37,10 +37,12 @@ bool TouchPointer::translate(EventRef event, WindowRef window,
     return false;
   const auto id = std::make_pair(event.tfinger.touchID, event.tfinger.fingerID);
   if (event.type == SDL_EVENT_FINGER_DOWN) {
-    fingers.insert(id);
-    if (fingers.size() > 1) {
+    if (!fingers.insert(id).second)
+      return false;
+    if (fingers.size() > 1)
       return cancel(window, pointer);
-    }
+    if (!allowPress)
+      return false;
     active = id;
   } else if (event.type == SDL_EVENT_FINGER_UP ||
              event.type == SDL_EVENT_FINGER_CANCELED) {
@@ -49,7 +51,9 @@ bool TouchPointer::translate(EventRef event, WindowRef window,
   if (!active || *active != id)
     return false;
   int width = 0, height = 0;
-  SDL_GetWindowSize(&window, &width, &height);
+  if (!SDL_GetWindowSize(&window, &width, &height) ||
+      width <= 0 || height <= 0)
+    return cancel(window, pointer);
   pointer = {};
   if (event.type == SDL_EVENT_FINGER_MOTION) {
     pointer.type = SDL_EVENT_MOUSE_MOTION;
@@ -58,6 +62,9 @@ bool TouchPointer::translate(EventRef event, WindowRef window,
     pointer.motion.x = event.tfinger.x * width;
     pointer.motion.y = event.tfinger.y * height;
     pointer.motion.state = SDL_BUTTON_LMASK;
+    pointer.motion.timestamp = event.tfinger.timestamp;
+    pointer.motion.xrel = event.tfinger.dx * width;
+    pointer.motion.yrel = event.tfinger.dy * height;
   } else {
     pointer.type = event.type == SDL_EVENT_FINGER_DOWN
                        ? SDL_EVENT_MOUSE_BUTTON_DOWN
@@ -66,6 +73,8 @@ bool TouchPointer::translate(EventRef event, WindowRef window,
     pointer.button.which = SDL_TOUCH_MOUSEID;
     pointer.button.button = SDL_BUTTON_LEFT;
     pointer.button.down = event.type == SDL_EVENT_FINGER_DOWN;
+    pointer.button.timestamp = event.tfinger.timestamp;
+    pointer.button.clicks = 1;
     pointer.button.x = event.tfinger.x * width;
     pointer.button.y = event.tfinger.y * height;
     if (!pointer.button.down) {
@@ -90,8 +99,18 @@ std::vector<SDL_Event> MobileTouchAdapter::translate(EventRef raw,
                                                      WindowRef window,
                                                      bool nativeDragControls) {
   if (raw.type == SDL_EVENT_WINDOW_FOCUS_LOST) {
+    std::vector<SDL_Event> released;
+    if (dragControls_ && primary_ && !blocked_) {
+      SDL_Event up{};
+      up.type = SDL_EVENT_MOUSE_BUTTON_UP;
+      up.button.windowID = SDL_GetWindowID(&window);
+      up.button.which = SDL_TOUCH_MOUSEID;
+      up.button.button = SDL_BUTTON_LEFT;
+      up.button.x = up.button.y = -1;
+      released.push_back(up);
+    }
     reset();
-    return {};
+    return released;
   }
   if (raw.type < SDL_EVENT_FINGER_DOWN ||
       raw.type > SDL_EVENT_FINGER_CANCELED) return {};
@@ -108,6 +127,9 @@ std::vector<SDL_Event> MobileTouchAdapter::translate(EventRef raw,
     mouse.motion.which = SDL_TOUCH_MOUSEID;
     mouse.motion.x = x * width;
     mouse.motion.y = y * height;
+    mouse.motion.timestamp = raw.tfinger.timestamp;
+    mouse.motion.state = dragControls_ && primary_ && !blocked_
+                             ? SDL_BUTTON_LMASK : 0;
     return mouse;
   };
   const auto button = [&](SDL_EventType type, float x, float y) {
@@ -117,6 +139,8 @@ std::vector<SDL_Event> MobileTouchAdapter::translate(EventRef raw,
     mouse.button.which = SDL_TOUCH_MOUSEID;
     mouse.button.button = SDL_BUTTON_LEFT;
     mouse.button.down = type == SDL_EVENT_MOUSE_BUTTON_DOWN;
+    mouse.button.timestamp = raw.tfinger.timestamp;
+    mouse.button.clicks = 1;
     mouse.button.x = x * width;
     mouse.button.y = y * height;
     return mouse;
@@ -126,14 +150,17 @@ std::vector<SDL_Event> MobileTouchAdapter::translate(EventRef raw,
     keyEvent.type = SDL_EVENT_KEY_DOWN;
     keyEvent.key.windowID = id;
     keyEvent.key.key = SDLK_ESCAPE;
+    keyEvent.key.scancode = SDL_SCANCODE_ESCAPE;
+    keyEvent.key.down = true;
     keyEvent.key.repeat = false;
     out.push_back(keyEvent);
   };
 
   if (raw.type == SDL_EVENT_FINGER_DOWN) {
-    fingers_.insert(key);
+    if (!fingers_.insert(key).second)
+      return out;
     if (fingers_.size() != 1) {
-      if (dragControls_ && primary_)
+      if (dragControls_ && primary_ && !blocked_)
         out.push_back(button(SDL_EVENT_MOUSE_BUTTON_UP, -1, -1));
       blocked_ = true;
       return out;
@@ -207,6 +234,8 @@ std::vector<SDL_Event> MobileTouchAdapter::translate(EventRef raw,
     return out;
   }
   fingers_.erase(key);
+  if (raw.type == SDL_EVENT_FINGER_CANCELED && dragControls_ && !blocked_)
+    out.push_back(button(SDL_EVENT_MOUSE_BUTTON_UP, -1, -1));
   if (raw.type == SDL_EVENT_FINGER_UP && !blocked_) {
     const Uint64 now = raw.tfinger.timestamp ? raw.tfinger.timestamp : SDL_GetTicksNS();
     if (dragControls_) {
@@ -281,6 +310,7 @@ void InputActions::reset() {
   multi = false;
   backGesture = backlogGesture = tapGesture = skipGesture = false;
   longPressTriggered = false;
+  twoFingerCandidate = false;
 }
 void InputActions::process(EventRef e) { process(e, SDL_GetTicks()); }
 void InputActions::process(EventRef e, Uint64 nowMs) {
@@ -297,8 +327,14 @@ void InputActions::process(EventRef e, Uint64 nowMs) {
   }
   auto key = std::make_pair(e.tfinger.touchID, e.tfinger.fingerID);
   if (e.type == SDL_EVENT_FINGER_DOWN) {
+    if (fingers.count(key))
+      return;
     fingers[key] = {e.tfinger.x, e.tfinger.y, e.tfinger.x,
                     e.tfinger.y, false,       nowMs};
+    if (fingers.size() == 2 && !multi)
+      twoFingerCandidate = true;
+    else if (fingers.size() > 2)
+      twoFingerCandidate = false;
     if (fingers.size() > 1)
       multi = true;
   } else if (e.type == SDL_EVENT_FINGER_MOTION) {
@@ -310,6 +346,8 @@ void InputActions::process(EventRef e, Uint64 nowMs) {
     f.lastY = e.tfinger.y;
     float dx = f.lastX - f.x, dy = f.lastY - f.y;
     f.moved |= std::hypot(dx, dy) > GESTURE_MIN_MOVE;
+    if (f.moved)
+      twoFingerCandidate = false;
     if (!multi && fingers.size() == 1) {
       if (f.x < GESTURE_BACK_X_THRESHOLD && dx > GESTURE_BACK_DX_THRESHOLD &&
           dx > std::abs(dy) * GESTURE_BACK_ASPECT_RATIO) {
@@ -332,11 +370,12 @@ void InputActions::process(EventRef e, Uint64 nowMs) {
       return;
     i->second.moved |= std::hypot(e.tfinger.x - i->second.x,
                                   e.tfinger.y - i->second.y) > GESTURE_MIN_MOVE;
-    if (multi && !longPressTriggered && fingers.size() == 2) {
+    if (twoFingerCandidate && !longPressTriggered && fingers.size() == 2) {
       bool still = true;
       for (auto &[id, f] : fingers)
         still &= !f.moved;
       backGesture = still;
+      twoFingerCandidate = false;
     }
     tapGesture = !multi && !longPressTriggered && !i->second.moved &&
                  fingers.size() == 1;
@@ -344,6 +383,7 @@ void InputActions::process(EventRef e, Uint64 nowMs) {
     if (fingers.empty()) {
       multi = false;
       longPressTriggered = false;
+      twoFingerCandidate = false;
     }
   }
 }
@@ -355,6 +395,7 @@ bool InputActions::pollLongPress(Uint64 nowMs) {
     return false;
   longPressTriggered = true;
   multi = true;
+  twoFingerCandidate = false;
   return true;
 }
 bool InputActions::back(EventRef e) const {

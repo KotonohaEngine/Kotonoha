@@ -474,6 +474,25 @@ SDL_Event UI::toFrame(const SDL_Event &event, Frame frame) {
   case SDL_EVENT_MOUSE_WHEEL:
     map(out.wheel.mouse_x, out.wheel.mouse_y);
     break;
+  case SDL_EVENT_FINGER_DOWN:
+  case SDL_EVENT_FINGER_UP:
+  case SDL_EVENT_FINGER_MOTION:
+  case SDL_EVENT_FINGER_CANCELED: {
+    // Finger positions are normalized to the containing viewport. Preserve
+    // that convention when converting into a fitted component frame.
+    const float viewportW = frame.width * frame.scale + 2 * frame.x;
+    const float viewportH = frame.height * frame.scale + 2 * frame.y;
+    if (frame.width <= 0 || frame.height <= 0 || frame.scale <= 0)
+      break;
+    float x = out.tfinger.x * viewportW;
+    float y = out.tfinger.y * viewportH;
+    map(x, y);
+    out.tfinger.x = x / frame.width;
+    out.tfinger.y = y / frame.height;
+    out.tfinger.dx *= viewportW / (frame.scale * frame.width);
+    out.tfinger.dy *= viewportH / (frame.scale * frame.height);
+    break;
+  }
   default:
     break;
   }

@@ -17,6 +17,7 @@ class InputActions {
   std::map<std::pair<SDL_TouchID, SDL_FingerID>, Finger> fingers;
   bool multi = false, backGesture = false, backlogGesture = false,
        tapGesture = false, skipGesture = false, longPressTriggered = false;
+  bool twoFingerCandidate = false;
 
 public:
   void process(EventRef);
@@ -34,7 +35,8 @@ class TouchPointer {
   std::optional<std::pair<SDL_TouchID, SDL_FingerID>> active;
 
 public:
-  bool translate(EventRef event, WindowRef window, SDL_Event &pointer);
+  bool translate(EventRef event, WindowRef window, SDL_Event &pointer,
+                 bool allowPress = true);
   bool cancel(WindowRef window, SDL_Event &pointer);
 };
 #if defined(__ANDROID__) || defined(ANDROID)

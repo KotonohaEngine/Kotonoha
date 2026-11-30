@@ -146,7 +146,8 @@ private:
 #endif
   ControllerNavigation controllerNavigation;
   NavRepeater navRepeater;
-  SDL_AppResult dispatchEvent(EventPtr event);
+  SDL_AppResult dispatchEvent(EventPtr event, bool allowTouchTap = true);
+  void refreshBrowserPlaybackState();
   // A screen-space control owns both edges of a mouse press, even if the
   // pressed edge opens a modal before the release event arrives.
   Uint32 screenCapturedMouseButtons = 0;

@@ -44,6 +44,13 @@ int main() {
     a.process(finger(SDL_EVENT_FINGER_UP, 2, .6, .8));
     check(!a.back(lift) && !a.tap(), "Gesture triggers once");
     a.process(down);
+    a.process(finger(SDL_EVENT_FINGER_DOWN, 2, .6, .8));
+    a.process(finger(SDL_EVENT_FINGER_DOWN, 3, .7, .8));
+    a.process(finger(SDL_EVENT_FINGER_UP, 3, .7, .8));
+    a.process(lift);
+    check(!a.back(lift) && !a.tap(), "Three contacts never become a two-finger tap");
+    a.process(finger(SDL_EVENT_FINGER_UP, 2, .6, .8));
+    a.process(down);
     a.process(finger(SDL_EVENT_FINGER_UP, 1, .5, .8));
     check(a.tap(), "Single tap recognized");
     a.process(finger(SDL_EVENT_FINGER_DOWN, 3, .01f, .5f));

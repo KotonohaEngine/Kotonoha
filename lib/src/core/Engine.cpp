@@ -58,6 +58,33 @@ bool browserMediaPlaybackBlocked() {
 #endif
 }
 
+// Only activation/motion events are blocked during a browser media pause.
+bool interactiveInput(EventRef event) {
+  switch (event.type) {
+  case SDL_EVENT_KEY_DOWN:
+  case SDL_EVENT_KEY_UP:
+  case SDL_EVENT_TEXT_INPUT:
+  case SDL_EVENT_TEXT_EDITING:
+  case SDL_EVENT_MOUSE_MOTION:
+  case SDL_EVENT_MOUSE_BUTTON_DOWN:
+  case SDL_EVENT_MOUSE_BUTTON_UP:
+  case SDL_EVENT_MOUSE_WHEEL:
+  case SDL_EVENT_FINGER_DOWN:
+  case SDL_EVENT_FINGER_UP:
+  case SDL_EVENT_FINGER_MOTION:
+  case SDL_EVENT_FINGER_CANCELED:
+  case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+  case SDL_EVENT_GAMEPAD_BUTTON_UP:
+  case SDL_EVENT_GAMEPAD_AXIS_MOTION:
+  case SDL_EVENT_GAMEPAD_TOUCHPAD_DOWN:
+  case SDL_EVENT_GAMEPAD_TOUCHPAD_MOTION:
+  case SDL_EVENT_GAMEPAD_TOUCHPAD_UP:
+    return true;
+  default:
+    return false;
+  }
+}
+
 // SDL_ConvertEventToRenderCoordinates() reads the renderer's *current*
 // logical presentation. Input dispatch needs both the Screen (stretch) and the
 // Novel (letterbox) mappings in the same event, which previously meant calling
@@ -145,8 +172,8 @@ bool convertEventCoordinates(const SDL_Event *source, int outputW, int outputH,
     if (source->type == SDL_EVENT_FINGER_MOTION) {
       // Deltas share the normalized basis of x/y and must use the same
       // transform, otherwise drifts across a letterboxed Novel frame.
-      target.tfinger.dx = source->tfinger.dx * sx;
-      target.tfinger.dy = source->tfinger.dy * sy;
+      target.tfinger.dx = source->tfinger.dx * windowW * sx / logicalW;
+      target.tfinger.dy = source->tfinger.dy * windowH * sy / logicalH;
     }
     break;
   }
@@ -1576,6 +1603,30 @@ void Engine::configureRenderSpace(RenderSpace space) {
   vnUI->setPixelDensity(presentation.w / width);
 }
 
+void Engine::refreshBrowserPlaybackState() {
+  const bool blocked = browserMediaPlaybackBlocked();
+  if (blocked && !browserPlaybackBlockedCache_) {
+    // A native browser pause can swallow the release of a previously held
+    // action. Reset device/gesture state just as on focus loss, before
+    // rejecting subsequent gameplay input. No synthetic click is dispatched.
+    SDL_Event lost{};
+    lost.type = SDL_EVENT_WINDOW_FOCUS_LOST;
+    lost.window.windowID = SDL_GetWindowID(window.get());
+    browserPlaybackBlockedCache_ = true;
+    inputActions.reset();
+    navRepeater.reset();
+    (void)controllerNavigation.process(lost);
+    SDL_Event ignored{};
+    (void)touchPointer.translate(lost, *window, ignored);
+    screenCapturedMouseButtons = 0;
+    // Both the game and engine settings must release any held state.
+    runtime.onEvent(lost);
+    if (settingsMenu->isOpen())
+      settingsMenu->onEvent(lost);
+  }
+  browserPlaybackBlockedCache_ = blocked;
+}
+
 SDL_AppResult Engine::Event(EventPtr event) {
   if (!event)
     return SDL_APP_CONTINUE;
@@ -1586,6 +1637,11 @@ SDL_AppResult Engine::Event(EventPtr event) {
       NormalizeControllerEvent(*event, settings.swapControllerAB);
   event = &normalized;
   session.deviceEvent(*event);
+  refreshBrowserPlaybackState();
+  if (browserPlaybackBlockedCache_ && interactiveInput(*event))
+    return SDL_APP_CONTINUE;
+  if (event->type == SDL_EVENT_WINDOW_FOCUS_LOST)
+    screenCapturedMouseButtons = 0;
 #if defined(__ANDROID__) || defined(ANDROID)
   // SDL_TOUCH_MOUSE_EVENTS is explicitly disabled by SDLSession. Ignore any
   // driver-provided touch-as-mouse events as well: this is the sole ingress for
@@ -1596,8 +1652,14 @@ SDL_AppResult Engine::Event(EventPtr event) {
       (event->type == SDL_EVENT_MOUSE_MOTION &&
        event->motion.which == SDL_TOUCH_MOUSEID))
     return SDL_APP_CONTINUE;
-  if (event->type == SDL_EVENT_WINDOW_FOCUS_LOST)
-    (void)mobileTouch.translate(*event, *window, settingsMenu->isOpen());
+  if (event->type == SDL_EVENT_WINDOW_FOCUS_LOST) {
+    for (auto &action : mobileTouch.translate(*event, *window,
+                                              settingsMenu->isOpen())) {
+      const auto result = dispatchEvent(&action);
+      if (result != SDL_APP_CONTINUE)
+        return result;
+    }
+  }
   if (event->type >= SDL_EVENT_FINGER_DOWN &&
       event->type <= SDL_EVENT_FINGER_CANCELED) {
     for (auto &action : mobileTouch.translate(*event, *window,
@@ -1625,15 +1687,16 @@ SDL_AppResult Engine::Event(EventPtr event) {
   inputActions.process(*event, nowMs);
   SDL_Event pointer{};
   const bool nativeTouch = runtime.continuousTouch() || settingsMenu->isOpen();
-  const bool pointerEvent = touchPointer.translate(*event, *window, pointer);
+  const bool pointerEvent =
+      touchPointer.translate(*event, *window, pointer, nativeTouch);
   const bool touchGesture =
       event->type >= SDL_EVENT_FINGER_DOWN &&
       event->type <= SDL_EVENT_FINGER_CANCELED &&
       (inputActions.back(*event) || inputActions.backlog(*event));
-  bool translate = nativeTouch && pointerEvent;
-  if (nativeTouch && touchGesture)
+  bool translate = pointerEvent;
+  if (touchGesture)
     translate = touchPointer.cancel(*window, pointer) || translate;
-  const auto result = dispatchEvent(event);
+  const auto result = dispatchEvent(event, !translate);
   if (result == SDL_APP_CONTINUE && !nativeTouch &&
       event->type >= SDL_EVENT_FINGER_DOWN &&
       event->type <= SDL_EVENT_FINGER_CANCELED && inputActions.skip(*event)) {
@@ -1647,41 +1710,15 @@ SDL_AppResult Engine::Event(EventPtr event) {
     return dispatchEvent(&pointer);
   return result;
 }
-SDL_AppResult Engine::dispatchEvent(EventPtr event) {
+SDL_AppResult Engine::dispatchEvent(EventPtr event, bool allowTouchTap) {
   if (!event)
     return SDL_APP_CONTINUE;
   if (event->type == SDL_EVENT_QUIT)
     return SDL_APP_SUCCESS;
-  // A pause requested from the browser's native media controls freezes the
-  // story clock; gameplay input must not advance the VN while it is paused.
-  // Sample fresh: a browser pause can arrive between two Iterate() ticks.
-  // Window/system events still flow so the player can resume or quit.
-  browserPlaybackBlockedCache_ = browserMediaPlaybackBlocked();
-  if (browserPlaybackBlockedCache_) {
-    switch (event->type) {
-    case SDL_EVENT_KEY_DOWN:
-    case SDL_EVENT_KEY_UP:
-    case SDL_EVENT_TEXT_INPUT:
-    case SDL_EVENT_TEXT_EDITING:
-    case SDL_EVENT_MOUSE_MOTION:
-    case SDL_EVENT_MOUSE_BUTTON_DOWN:
-    case SDL_EVENT_MOUSE_BUTTON_UP:
-    case SDL_EVENT_MOUSE_WHEEL:
-    case SDL_EVENT_FINGER_DOWN:
-    case SDL_EVENT_FINGER_UP:
-    case SDL_EVENT_FINGER_MOTION:
-    case SDL_EVENT_FINGER_CANCELED:
-    case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
-    case SDL_EVENT_GAMEPAD_BUTTON_UP:
-    case SDL_EVENT_GAMEPAD_AXIS_MOTION:
-    case SDL_EVENT_GAMEPAD_TOUCHPAD_DOWN:
-    case SDL_EVENT_GAMEPAD_TOUCHPAD_MOTION:
-    case SDL_EVENT_GAMEPAD_TOUCHPAD_UP:
-      return SDL_APP_CONTINUE;
-    default:
-      break;
-    }
-  }
+  // The outer Event/Iterate entry samples browser media state once; synthetic
+  // pointer edges and repeat events reuse it instead of crossing JS per edge.
+  if (browserPlaybackBlockedCache_ && interactiveInput(*event))
+    return SDL_APP_CONTINUE;
   const bool synthesizeTouch =
       !runtime.continuousTouch() && !settingsMenu->isOpen();
 #if !defined(KOTONOHA_DISTRIBUTION_BUILD)
@@ -1756,6 +1793,12 @@ SDL_AppResult Engine::dispatchEvent(EventPtr event) {
       else if (logical.type == SDL_EVENT_MOUSE_BUTTON_DOWN ||
                logical.type == SDL_EVENT_MOUSE_BUTTON_UP)
         logical.button.y = (logical.button.y - yInset) / novelHeightScale;
+      else if (logical.type >= SDL_EVENT_FINGER_DOWN &&
+               logical.type <= SDL_EVENT_FINGER_CANCELED) {
+        logical.tfinger.y =
+            (logical.tfinger.y - yInset / view.y) / novelHeightScale;
+        logical.tfinger.dy /= novelHeightScale;
+      }
     }
   }
   const auto frame = UI::designFrame(view);
@@ -1766,26 +1809,12 @@ SDL_AppResult Engine::dispatchEvent(EventPtr event) {
   if (isMobilePlatform() && !runtime.ownsMobileMenuButton() &&
       runtime.GetState() == GameState::Gameplay &&
       !settingsMenu->isOpen() && !GetInGameMenuRuntime(*this).IsOpen()) {
-    if (logical.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
-        logical.button.button == SDL_BUTTON_LEFT) {
-      const SDL_FPoint pt{framed.button.x, framed.button.y};
-      if (SDL_PointInRectFloat(&pt, &mobileMenuButton)) {
-        GetInGameMenuRuntime(*this).open();
-        return SDL_APP_CONTINUE;
-      }
+    if (!consumed && UI::clicked(framed, mobileMenuButton)) {
+      GetInGameMenuRuntime(*this).open();
+      if (logical.type == SDL_EVENT_MOUSE_BUTTON_DOWN)
+        screenCapturedMouseButtons |= SDL_BUTTON_LMASK;
+      return SDL_APP_CONTINUE;
     }
-#if !defined(__ANDROID__) && !defined(ANDROID)
-    else if (logical.type == SDL_EVENT_FINGER_DOWN) {
-      const SDL_FPoint pt{logical.tfinger.x * view.x,
-                          logical.tfinger.y * view.y};
-      const SDL_FPoint designPt{(pt.x - frame.x) / frame.scale,
-                                (pt.y - frame.y) / frame.scale};
-      if (SDL_PointInRectFloat(&designPt, &mobileMenuButton)) {
-        GetInGameMenuRuntime(*this).open();
-        return SDL_APP_CONTINUE;
-      }
-    }
-#endif
   }
 
   if (!consumed && !settingsMenu->isOpen() && HandleNavigation(*this, logical))
@@ -1807,22 +1836,38 @@ SDL_AppResult Engine::dispatchEvent(EventPtr event) {
   timeline->setPaused(isStoryPaused(false), browserPlaybackBlockedCache_);
   if (wasPaused != timeline->isPaused())
     frameClock.reset();
-  if (touchTap && !consumed && synthesizeTouch &&
+  if (allowTouchTap && touchTap && !consumed && synthesizeTouch &&
       event->type == SDL_EVENT_FINGER_UP) {
     int w = 0, h = 0;
-    SDL_GetWindowSize(window.get(), &w, &h);
+    if (!SDL_GetWindowSize(window.get(), &w, &h) || w <= 0 || h <= 0)
+      return SDL_APP_CONTINUE;
+    // Hover-first native hitboxes and mouse-only components see the same
+    // location even when a device has no physical mouse.
+    SDL_Event hover{};
+    hover.type = SDL_EVENT_MOUSE_MOTION;
+    hover.motion.windowID = SDL_GetWindowID(window.get());
+    hover.motion.which = SDL_TOUCH_MOUSEID;
+    hover.motion.x = event->tfinger.x * w;
+    hover.motion.y = event->tfinger.y * h;
+    const auto hovered = dispatchEvent(&hover);
+    if (hovered != SDL_APP_CONTINUE)
+      return hovered;
     SDL_Event tap{};
     tap.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
     tap.button.windowID = SDL_GetWindowID(window.get());
     tap.button.which = SDL_TOUCH_MOUSEID;
     tap.button.button = SDL_BUTTON_LEFT;
     tap.button.down = true;
+    tap.button.timestamp = event->tfinger.timestamp;
+    tap.button.clicks = 1;
     tap.button.x = event->tfinger.x * w;
     tap.button.y = event->tfinger.y * h;
-    dispatchEvent(&tap);
+    const auto pressed = dispatchEvent(&tap);
+    if (pressed != SDL_APP_CONTINUE)
+      return pressed;
     tap.type = SDL_EVENT_MOUSE_BUTTON_UP;
     tap.button.down = false;
-    dispatchEvent(&tap);
+    return dispatchEvent(&tap);
   }
   return SDL_APP_CONTINUE;
 }
@@ -1871,7 +1916,7 @@ SDL_AppResult Engine::Iterate() {
   const char *stage = "frame setup";
   try {
     // Share the frame's sample with the timeline and runtime pause checks.
-    browserPlaybackBlockedCache_ = browserMediaPlaybackBlocked();
+    refreshBrowserPlaybackState();
     settingsSaveQueue().pump();
     refreshGameTitle();
 #if KOTONOHA_HAS_DISCORD_RPC

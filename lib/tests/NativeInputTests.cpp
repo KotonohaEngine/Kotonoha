@@ -7,6 +7,7 @@
 #include <Kotonoha/components/VNTextBox.hpp>
 #include <Kotonoha/core/Engine.hpp>
 #include <Kotonoha/core/Runtime.hpp>
+#include <Kotonoha/core/UI.hpp>
 #include <cmath>
 #include <iostream>
 #include <stdexcept>
@@ -57,6 +58,7 @@ public:
   int clicks = 0;
   float lastX = -1, lastY = -1;
   float wheelY = 0;
+  float fingerX = -1, fingerY = -1, fingerDx = 0, fingerDy = 0;
   explicit RecordingScene(Engine &engine) : Scene(engine) {}
   bool handleEvent(EventRef event) override {
     if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
@@ -65,6 +67,11 @@ public:
       lastY = event.button.y;
     } else if (event.type == SDL_EVENT_MOUSE_WHEEL) {
       wheelY += event.wheel.y;
+    } else if (event.type == SDL_EVENT_FINGER_MOTION) {
+      fingerX = event.tfinger.x;
+      fingerY = event.tfinger.y;
+      fingerDx = event.tfinger.dx;
+      fingerDy = event.tfinger.dy;
     }
     return true;
   }
@@ -237,6 +244,40 @@ void mouseThroughEngine(Engine &engine, TestRuntime &runtime) {
   wheel.wheel.mouse_y = 200;
   engine.Event(&wheel);
   require(scene.wheelY == 2, "Wheel scroll deltas survive coordinate mapping");
+  SDL_SetWindowSize(&engine.GetWindow(), 640, 480);
+  engine.Iterate();
+  auto motion = finger(SDL_EVENT_FINGER_MOTION, .5f, .5f);
+  motion.tfinger.dx = .125f;
+  motion.tfinger.dy = .125f;
+  engine.Event(&motion);
+  require(std::abs(scene.fingerX - .5f) < .001f &&
+              std::abs(scene.fingerY - .5f) < .001f &&
+              std::abs(scene.fingerDx - .125f) < .001f &&
+              std::abs(scene.fingerDy - 1.f / 6.f) < .001f,
+          "Letterboxed touch coordinates and normalized deltas agree");
+  const auto fitted = UI::toFrame(motion, UI::fit({1280, 720}, {640, 480}));
+  require(std::abs(fitted.tfinger.x - .5f) < .001f &&
+              std::abs(fitted.tfinger.y - .5f) < .001f &&
+              std::abs(fitted.tfinger.dx - .125f) < .001f &&
+              std::abs(fitted.tfinger.dy - 1.f / 6.f) < .001f,
+          "Fitted component maps raw touch and delta like mouse coordinates");
+  TouchPointer pointer;
+  SDL_Event synthetic{};
+  auto press = finger(SDL_EVENT_FINGER_DOWN, .3f, .3f);
+  require(!pointer.translate(press, engine.GetWindow(), synthetic, false),
+          "Discrete touch does not send a premature mouse press");
+  auto lift = finger(SDL_EVENT_FINGER_UP, .3f, .3f);
+  require(!pointer.translate(lift, engine.GetWindow(), synthetic, true),
+          "Switching touch modes cannot create an orphan mouse release");
+  require(pointer.translate(press, engine.GetWindow(), synthetic, true) &&
+              synthetic.type == SDL_EVENT_MOUSE_BUTTON_DOWN,
+          "Continuous touch sends the initial press");
+  auto lost = key(SDLK_UNKNOWN);
+  lost.type = SDL_EVENT_WINDOW_FOCUS_LOST;
+  require(pointer.translate(lost, engine.GetWindow(), synthetic, false) &&
+              synthetic.type == SDL_EVENT_MOUSE_BUTTON_UP &&
+              synthetic.button.x < 0 && synthetic.button.y < 0,
+          "Focus loss cancels a delivered pointer even after mode changes");
   runtime.RemoveScene(&scene);
 }
 } // namespace
