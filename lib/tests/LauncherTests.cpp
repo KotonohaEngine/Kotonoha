@@ -191,6 +191,11 @@ void launcher(const std::filesystem::path &directory) {
             "Defaults without a settings file");
     require(launcher.getAudioChannels().empty(),
             "A generic launcher does not invent game audio channels");
+    require(launcher.primaryAction() == Launcher::PrimaryAction::Play &&
+                !launcher.activatePrimaryAction(Launcher::PrimaryAction::CloseGame) &&
+                launcher.state() == Launcher::State::Running &&
+                launcher.saved == 0,
+            "Generic launcher retains Play; Close cannot start or save a game");
     launcher.settings().channelVolumes = {{"other-game", .2f}, {"voice", .6f}};
     launcher.setAudioChannels({"voice", "bgm", "voice"});
     require(launcher.getAudioChannels() ==

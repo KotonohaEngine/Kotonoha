@@ -974,7 +974,10 @@ SDL_AppResult KotonohaPortCallbacks::iterate(void *state) {
         // the launcher open so multiple games can be monitored, logged, and
         // closed independently.
         if (app.launcher->isGameRunning(choice.path)) {
-          app.launcher->terminateRunningGame(choice.path);
+          // Play never closes an existing host, even if it appeared after the
+          // UI selected the action. Closing is handled by the hub itself.
+          app.launcher->reportLaunchFailure(
+              "Game is already open: " + choice.title);
         } else {
           int pid = 0;
           std::string logPath;

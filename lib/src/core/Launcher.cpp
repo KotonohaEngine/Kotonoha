@@ -305,6 +305,21 @@ bool Launcher::apply() {
   return true;
 }
 
+Launcher::PrimaryAction Launcher::primaryAction() const {
+  return PrimaryAction::Play;
+}
+
+bool Launcher::activatePrimaryAction(PrimaryAction action) {
+  if (current != State::Running)
+    return false;
+  if (action == PrimaryAction::CloseGame)
+    return closeSelectedGame();
+  // Do not reinterpret an obsolete Play action as Close.
+  if (primaryAction() != PrimaryAction::Play)
+    return false;
+  return launch();
+}
+
 bool Launcher::launch() {
   if (!apply())
     return false;
@@ -600,8 +615,11 @@ void Launcher::draw() {
     ImGuiTheme::statusText(status.c_str(), statusError);
   else
     ImGui::NewLine();
-  if (ImGuiTheme::primaryButton("Play", {120 * contentScale, 0}))
-    launch();
+  const auto action = primaryAction();
+  const char *actionLabel =
+      action == PrimaryAction::CloseGame ? "Close Game" : "Play";
+  if (ImGuiTheme::primaryButton(actionLabel, {120 * contentScale, 0}))
+    activatePrimaryAction(action);
   ImGui::SameLine();
   if (ImGui::Button("Restore defaults")) {
     draft = defaults;

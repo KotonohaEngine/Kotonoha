@@ -1299,6 +1299,29 @@ std::string UnifiedLauncher::selectedSaveDirectory() const {
                                   customSaveRootPath);
 }
 
+UnifiedLauncher::PrimaryAction UnifiedLauncher::primaryAction() const {
+#if !defined(__ANDROID__) && !defined(__EMSCRIPTEN__) &&                       \
+    !(defined(__APPLE__) && defined(TARGET_OS_IPHONE) && TARGET_OS_IPHONE)
+  if (hasValidSelection() &&
+      isGameRunning(catalog[static_cast<std::size_t>(selected)].path))
+    return PrimaryAction::CloseGame;
+#endif
+  return PrimaryAction::Play;
+}
+
+bool UnifiedLauncher::closeSelectedGame() {
+  if (!hasValidSelection())
+    return false;
+  // Closing is independent of launch settings, including a newly selected
+  // attached mode: already-running detached hosts must remain closable.
+  const auto &path = catalog[static_cast<std::size_t>(selected)].path;
+  if (!isGameRunning(path)) {
+    setStatus("Selected game is no longer open.", false);
+    return false;
+  }
+  return terminateRunningGame(path);
+}
+
 void UnifiedLauncher::drawGameOptions() {
   Kotonoha::ImGuiTheme::syncModuleContext();
   ImGui::TextUnformatted("Game Library Folder or Individual Game (Folder / ISO "
@@ -1441,10 +1464,6 @@ void UnifiedLauncher::drawGameOptions() {
       ImGui::SameLine();
       ImGui::TextColored(Kotonoha::ImGuiTheme::success(), " (Open - PID %d)",
                          pid);
-      ImGui::SameLine();
-      if (ImGui::SmallButton("Close Game")) {
-        terminateRunningGame(current.path);
-      }
     }
     ImGui::TextWrapped("Isolated Save Directory: %s",
                        selectedSaveDirectory().c_str());
@@ -1697,7 +1716,7 @@ bool UnifiedLauncher::terminateRunningGame(const std::string &gamePath) {
       return false;
     pid = it->second.pid;
   }
-  bool terminateOk = true;
+  bool terminateOk = false;
   if (char *resp = KotonohaLauncherTerminateGame(pid)) {
     terminateOk = std::string(resp).find("\"ok\":true") != std::string::npos;
     KotonohaLauncherFreeString(resp);
@@ -1706,7 +1725,7 @@ bool UnifiedLauncher::terminateRunningGame(const std::string &gamePath) {
   {
     std::lock_guard<std::mutex> lock(detachedMutex_);
     const auto it = detachedSessions.find(gamePath);
-    if (it != detachedSessions.end()) {
+    if (it != detachedSessions.end() && it->second.pid == pid) {
       tailSessionLog(it->second);
       it->second.logText +=
           "[Kotonoha] Close requested for PID " + std::to_string(pid) + "\n";
@@ -1722,7 +1741,7 @@ bool UnifiedLauncher::terminateRunningGame(const std::string &gamePath) {
     setStatus("Close requested for PID " + std::to_string(pid), false);
   else
     setStatus("Closed game (PID " + std::to_string(pid) + ")", false);
-  return true;
+  return terminateOk || stopped;
 }
 
 void UnifiedLauncher::reportLaunchFailure(const std::string &message) {

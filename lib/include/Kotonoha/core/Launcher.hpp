@@ -29,6 +29,7 @@ class ShaderFilePicker;
 class Launcher {
 public:
   enum class State { Running, Launch, Quit };
+  enum class PrimaryAction { Play, CloseGame };
   using FileFilters = std::vector<std::pair<std::string, std::string>>;
 
   // settingsPath may be empty: nothing is persisted, use settings() instead.
@@ -61,6 +62,10 @@ public:
   // Validates and saves, then finishes with State::Launch. On failure keeps
   // running and returns false with the reason in getStatus().
   bool launch();
+  // The displayed action is passed back explicitly so an exited detached game
+  // cannot turn a Close click into a new launch.
+  virtual PrimaryAction primaryAction() const;
+  bool activatePrimaryAction(PrimaryAction action);
   // Persist the launcher's draft without starting the game. This supports
   // installer-style Options windows with independent OK/Cancel controls.
   bool apply();
@@ -82,6 +87,7 @@ protected:
   SDL_Renderer *launcherRenderer() const { return renderer.get(); }
   void resetEngineDefaults() { draft = defaults; }
   virtual void drawGameOptions();
+  virtual bool closeSelectedGame() { return false; }
   virtual bool validate(std::string &error);
   // Persists game options; called by launch() after the engine settings.
   virtual void save();

@@ -15,6 +15,8 @@
 #include <thread>
 
 #if !defined(_WIN32) && !defined(__ANDROID__) && !defined(__EMSCRIPTEN__)
+#include <csignal>
+#include <sys/wait.h>
 #include <unistd.h>
 #endif
 
@@ -377,6 +379,70 @@ int main(int, char **argv) {
 #if !defined(_WIN32) && !defined(__ANDROID__) && !defined(__EMSCRIPTEN__)
     require(KotonohaLauncherIsGameRunning(static_cast<int>(::getpid())) == 1,
             "Current process PID must report running");
+    // Exercise the same action dispatch as the ImGui footer, with two
+    // synthetic child processes rather than any actual game data/runtime.
+    {
+      struct Child {
+        pid_t pid = -1;
+        Child() {
+          pid = ::fork();
+          if (pid == 0) {
+            ::sleep(30);
+            ::_exit(0);
+          }
+          require(pid > 0, "Could not start synthetic child");
+        }
+        ~Child() {
+          if (::waitpid(pid, nullptr, WNOHANG) == 0) {
+            ::kill(pid, SIGTERM);
+            ::waitpid(pid, nullptr, 0);
+          }
+        }
+      } first, second;
+      Kotonoha::EngineSettings defaults;
+      defaults.forceAttachedLaunch = false;
+      UnifiedLauncher hub("", rootStr, defaults);
+      using Action = Kotonoha::Launcher::PrimaryAction;
+      require(hub.entries().size() >= 2, "Expected two synthetic catalog entries");
+      hub.setSelectedIndex(0);
+      require(hub.primaryAction() == Action::Play, "Closed game shows Play");
+      const auto selected = hub.selectedEntry();
+      hub.registerDetachedLaunch(selected, static_cast<int>(first.pid), "");
+      hub.setSelectedIndex(1);
+      const auto other = hub.selectedEntry();
+      require(hub.primaryAction() == Action::Play,
+              "Another open game must not replace Play for a closed selection");
+      hub.registerDetachedLaunch(other, static_cast<int>(second.pid), "");
+      hub.setSelectedIndex(0);
+      require(hub.primaryAction() == Action::CloseGame,
+              "Open selected game shows Close Game");
+      require(!hub.activatePrimaryAction(Action::Play),
+              "Stale Play must not close or relaunch an open game");
+      // Invalid launch settings must not prevent closing a live session.
+      hub.settings().upscaling.factor = 99.f;
+      require(hub.activatePrimaryAction(Action::CloseGame),
+              "Close Game must target the selected detached host");
+      require(hub.state() == Kotonoha::Launcher::State::Running,
+              "Closing a detached game must keep the hub open");
+      for (int attempt = 0; attempt < 100 && hub.isGameRunning(selected.path);
+           ++attempt)
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+      require(!hub.isGameRunning(selected.path) &&
+                  hub.primaryAction() == Action::Play,
+              "Play must return after the selected process exits");
+      require(!hub.activatePrimaryAction(Action::CloseGame) &&
+                  hub.state() == Kotonoha::Launcher::State::Running,
+              "Stale Close must never relaunch an exited game");
+      hub.setSelectedIndex(1);
+      require(hub.primaryAction() == Action::CloseGame &&
+                  hub.runningPid(other.path) == second.pid,
+              "Closing one game must leave the other session untouched");
+      hub.settings().forceAttachedLaunch = true;
+      require(hub.primaryAction() == Action::CloseGame,
+              "Existing detached host remains closable after mode changes");
+      require(hub.activatePrimaryAction(Action::CloseGame),
+              "Second synthetic child should close independently");
+    }
     // When KotonohaGameHost is built next to this test binary, exercise an
     // actual detached dry-run spawn, verify per-game logPath output is flushed,
     // and verify KotonohaLauncherIsGameRunning reaps the exited child.

@@ -221,6 +221,7 @@ public:
   bool hasValidSelection() const;
   DiscoveredGameEntry selectedEntry() const;
   std::string selectedSaveDirectory() const;
+  PrimaryAction primaryAction() const override;
 
   void registerDetachedLaunch(const DiscoveredGameEntry &entry, int pid,
                               const std::string &logPath);
@@ -234,6 +235,7 @@ public:
 
 protected:
   void drawGameOptions() override;
+  bool closeSelectedGame() override;
   bool validate(std::string &error) override;
   void save() override;
 
