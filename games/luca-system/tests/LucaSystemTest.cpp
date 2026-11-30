@@ -178,6 +178,7 @@ void checkFontOverlay(const std::filesystem::path &base,
   const SDL_Color speaker{80, 220, 120, 255};
   options.settings.vnTextColor = dialogue;
   options.settings.vnSpeakerColor = speaker;
+  options.skipEngineSplash = true;
   Kotonoha::Engine engine(runtime, options);
   const auto key = [&](SDL_Keycode value) {
     SDL_Event event{};

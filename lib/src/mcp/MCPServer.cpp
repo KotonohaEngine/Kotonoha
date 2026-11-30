@@ -508,6 +508,9 @@ struct MCPServer::State {
         debug.getSettings().showNodeClock = boolean(value);
       engine.GetTimeline().setPaused(engine.isStoryPaused());
     } else if (name == "start_game") {
+      // Consume the deferred init before handing control to the script.
+      // Otherwise the splash can later reset an already-running story.
+      runtime.finishEngineSplash();
       if (!runtime.handleNewGameAction()) {
         runtime.SetState(GameState::Gameplay);
         runtime.init(engine);

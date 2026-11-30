@@ -1057,6 +1057,8 @@ Engine::Engine(Runtime &run, EngineOptions options)
   // The engine owns the shared startup splash: show it before any port hook
   // runs, then perform the port's real init exactly once when it completes.
   runtime.beginEngineSplash(*this);
+  if (options.skipEngineSplash || !options.dumpTranslationPath.empty())
+    runtime.finishEngineSplash();
   // Ports may override init() and skip Runtime::init(); install the shared
   // prefetch graph at the engine level so every game gets the same routes.
   runtime.installPrefetch();
@@ -1173,7 +1175,6 @@ Engine::~Engine() {
   if (!settingsPath.empty()) {
     try {
       // Any deferred write still in flight must land before shutdown.
-      settingsSaveQueue().flush();
       saveSettings();
     } catch (const std::exception &error) {
       SDL_LogError(LogConfig, "Cannot save settings: %s", error.what());
@@ -1324,7 +1325,7 @@ void Engine::applySettings(const EngineSettings &value, bool persist) {
     settings.upscaling.backend = UpscaleBackend::None;
 #endif
     if (persist)
-      settingsSaveQueue().schedule(settingsPath, settings);
+      saveSettings();
   } catch (const std::exception &error) {
     const std::string failure = error.what();
     settings = previous;
@@ -1354,8 +1355,11 @@ void Engine::applySettings(const EngineSettings &value, bool persist) {
 }
 
 void Engine::saveSettings() const {
-  if (!settingsPath.empty())
+  if (!settingsPath.empty()) {
+    // Serialize an explicit durable save against older debounced writes.
+    settingsSaveQueue().flush();
     settings.save(settingsPath);
+  }
 }
 
 void Engine::scheduleSettingsSave() const {
@@ -1621,7 +1625,10 @@ void Engine::refreshBrowserPlaybackState() {
     (void)touchPointer.translate(lost, *window, ignored);
     screenCapturedMouseButtons = 0;
     // Both the game and engine settings must release any held state.
-    runtime.onEvent(lost);
+    if (runtime.engineSplashActive())
+      runtime.handleEngineSplashEvent(lost);
+    else
+      runtime.onEvent(lost);
     if (settingsMenu->isOpen())
       settingsMenu->onEvent(lost);
   }
@@ -1643,6 +1650,27 @@ SDL_AppResult Engine::Event(EventPtr event) {
   refreshBrowserPlaybackState();
   if (browserPlaybackBlockedCache_ && interactiveInput(*event))
     return SDL_APP_CONTINUE;
+  // Startup owns input until the port is initialized. Do not invoke any
+  // port-specific event handlers or synthesize a second activation.
+  if (runtime.engineSplashActive()) {
+    if (event->type == SDL_EVENT_QUIT)
+      return SDL_APP_SUCCESS;
+    if (event->type == SDL_EVENT_WINDOW_FOCUS_LOST) {
+      inputActions.reset();
+      navRepeater.reset();
+      (void)controllerNavigation.process(*event);
+    }
+    int w = 0, h = 0, outW = 0, outH = 0;
+    if (SDL_GetWindowSize(window.get(), &w, &h) && w > 0 && h > 0 &&
+        SDL_GetRenderOutputSize(renderer.get(), &outW, &outH)) {
+      SDL_Event logical{};
+      const auto view = runtime.viewport();
+      convertEventCoordinates(event, outW, outH, w, h, view.x, view.y, true,
+                              logical);
+      runtime.handleEngineSplashEvent(logical);
+    }
+    return SDL_APP_CONTINUE;
+  }
   if (event->type == SDL_EVENT_WINDOW_FOCUS_LOST)
     screenCapturedMouseButtons = 0;
 #if defined(__ANDROID__) || defined(ANDROID)
@@ -1921,6 +1949,42 @@ SDL_AppResult Engine::Iterate() {
     // Share the frame's sample with the timeline and runtime pause checks.
     refreshBrowserPlaybackState();
     settingsSaveQueue().pump();
+    const auto notifyFirstFrame = [] {
+#ifdef __EMSCRIPTEN__
+    // First frame is reachable: only now start background cache warming, so
+    // large downloads never compete with WASM startup or the first render.
+    static bool firstFrameNotified = false;
+    if (!firstFrameNotified) {
+      firstFrameNotified = true;
+      EM_ASM({
+        if (window.KotonohaAssetCache &&
+            typeof window.KotonohaAssetCache.onFirstFrame == "function")
+          window.KotonohaAssetCache.onFirstFrame();
+      });
+    }
+#endif
+    };
+    if (runtime.engineSplashActive()) {
+#if !defined(KOTONOHA_DISTRIBUTION_BUILD) && KOTONOHA_ENABLE_MCP
+      if (mcp && !mcp->pump())
+        return SDL_APP_SUCCESS;
+#endif
+      if (runtime.engineSplashActive() && !browserPlaybackBlockedCache_)
+        runtime.pumpEngineSplash();
+      if (runtime.engineSplashActive()) {
+        configureRenderSpace(RenderSpace::Novel);
+        SDL_SetRenderDrawColor(renderer.get(), 0, 0, 0, 255);
+        SDL_RenderClear(renderer.get());
+        runtime.renderEngineSplash(*renderer, ui->pixelDensity());
+        SDL_RenderPresent(renderer.get());
+        notifyFirstFrame();
+        frameClock.reset();
+        return SDL_APP_CONTINUE;
+      }
+      frameClock.reset();
+      inputActions.reset();
+      navRepeater.reset();
+    }
     refreshGameTitle();
 #if KOTONOHA_HAS_DISCORD_RPC
     try {
@@ -1977,10 +2041,6 @@ SDL_AppResult Engine::Iterate() {
     if (mcp && !mcp->pump())
       return SDL_APP_SUCCESS;
 #endif
-    // Engine-owned splash gate: advance and complete the shared splash before
-    // any game update runs, including ports whose update() bypasses
-    // Runtime::update() entirely.
-    runtime.pumpEngineSplash();
     // A browser media-control pause must also stop game logic, not just the
     // timeline clock. Continue rendering so native browser controls remain
     // usable; resume automatically as soon as browser playback resumes.
@@ -2132,19 +2192,7 @@ SDL_AppResult Engine::Iterate() {
     dubbing->render(*renderer);
 #endif
     SDL_RenderPresent(renderer.get());
-#ifdef __EMSCRIPTEN__
-    // First frame is reachable: only now start background cache warming, so
-    // large downloads never compete with WASM startup or the first render.
-    static bool firstFrameNotified = false;
-    if (!firstFrameNotified) {
-      firstFrameNotified = true;
-      EM_ASM({
-        if (window.KotonohaAssetCache &&
-            typeof window.KotonohaAssetCache.onFirstFrame == "function")
-          window.KotonohaAssetCache.onFirstFrame();
-      });
-    }
-#endif
+    notifyFirstFrame();
     configureRenderSpace(RenderSpace::Novel);
     return SDL_APP_CONTINUE;
   } catch (const std::bad_alloc &) {

@@ -1060,10 +1060,12 @@ struct MediaPlayer::State {
     while (!closing) {
       // Prime a prepared input while the audio device is paused.  After a
       // seek, nextAudioTime identifies the new queue origin.
-      if ((!paused || queuedEnd < 0) && !eof && failure.empty()) {
+      const double target = std::min(4.0, targetBuffer * decodeRate);
+      if ((!paused || queuedEnd < 0 || (audio && queuedAudio() < target)) &&
+          !eof && failure.empty()) {
         try {
           const double position = queuedEnd < 0 ? nextAudioTime : playhead();
-          fill(position, std::min(4.0, targetBuffer * decodeRate));
+          fill(position, target);
         } catch (const std::exception &error) {
           failure = error.what();
         }

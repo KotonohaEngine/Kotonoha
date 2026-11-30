@@ -1365,11 +1365,13 @@ void controls(Engine &engine, TestRuntime &runtime) {
           "Non-MPV settings expose scale while preserving the hidden shader "
           "selection");
   engine.applySettings(settings, false);
+  engine.GetDebug().setVisible(true);
   engine.GetDebug().renderMenu(engine.GetRenderer());
   const float padding = engine.GetDebug().framePaddingX();
   engine.GetDebug().renderMenu(engine.GetRenderer());
   require(padding >= 16 && engine.GetDebug().framePaddingX() == padding,
           "Debug UI enlargement is not cumulative");
+  engine.GetDebug().setVisible(false);
   runtime.SetState(GameState::Gameplay);
   require(engine.GetDebug().nodeClockText().find("12.38s") != std::string::npos,
           "Custom node HUD shows runtime clock");
@@ -1599,6 +1601,7 @@ int main() {
     EngineOptions options;
     options.rendererOverride = "software";
     options.subtitleStylePath = style.path.string();
+    options.skipEngineSplash = true;
     Engine engine(runtime, options);
     require(std::filesystem::equivalent(
                 engine.GetForcedSubtitles().sourceDirectory(),

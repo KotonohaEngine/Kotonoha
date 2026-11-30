@@ -923,6 +923,7 @@ int main(int argc, char **argv) {
     options.settingsPath = (temporary.path / "engine.json").string();
     if (argc > 1)
       options.rendererOverride = argv[1];
+    options.skipEngineSplash = true;
     Engine engine(runtime, options);
     require(engineAssetDirectory() == resourceDirectory() / "assets" &&
                 gameAssetDirectory("example") ==

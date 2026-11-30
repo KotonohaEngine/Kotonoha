@@ -308,7 +308,7 @@ void runEngineMenuIntegrationTest() {
       "br\n"
       "end\n";
   runtime.vm().appendScriptFile("00.utf", script);
-  runtime.init(engine);
+  runtime.finishEngineSplash();
 
   for (int i = 0; i < 30 && runtime.vm().waitState() !=
                                 Ponscripter::WaitState::WaitClickInline;
@@ -423,6 +423,7 @@ void runEngineExitTest() {
   runtime.vm().clear();
   runtime.vm().appendScriptFile("00.utf", script);
   check(runtime.vm().start(), "Exit test script must start");
+  runtime.finishEngineSplash();
 
   bool sawQuitEvent = false;
   for (int i = 0; i < 60 && !sawQuitEvent; ++i) {

@@ -262,6 +262,7 @@ void requireRuntimeBoot(const std::shared_ptr<Artemis::ArtemisAssets> &assets,
   options.persistSettings = false;
   options.launcher = false;
   Artemis::ArtemisRuntime runtime(assets);
+  options.skipEngineSplash = true;
   Kotonoha::Engine engine(runtime, options);
   require(runtime.GetState() == Kotonoha::GameState::Menu,
           "boot did not enter the Menu state");

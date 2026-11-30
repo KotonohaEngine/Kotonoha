@@ -73,6 +73,8 @@ struct EngineOptions {
   std::string windowIconPath;
   // Asset source; defaults to plain files relative to the working directory.
   std::shared_ptr<AssetProvider> assets;
+  // Headless/synthetic clients may request immediate initialization.
+  bool skipEngineSplash = false;
 };
 
 // Derives a clean, human-readable game title from a game folder or disc image

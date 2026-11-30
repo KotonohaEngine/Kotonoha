@@ -894,7 +894,10 @@ int main(int argc, char **argv) {
       "nodo": {"Global": "Geral"}
     })");
     TestRuntime runtime;
-    Kotonoha::Engine engine(runtime, {dictionary.path.string()});
+    Kotonoha::EngineOptions options;
+    options.translationPath = dictionary.path.string();
+    options.skipEngineSplash = true;
+    Kotonoha::Engine engine(runtime, options);
     testRuntime(engine);
     testTranslations(engine);
     testMasterModesAndSave(engine);

@@ -39,9 +39,16 @@ public:
         canceled |= event.type == SDL_EVENT_FINGER_CANCELED;
       }
     }
-    return !(observed && canceled &&
-             event.type == SDL_EVENT_MOUSE_BUTTON_UP &&
-             event.button.which == SDL_TOUCH_MOUSEID);
+    // Some platforms deliver only synthetic mouse events. A fresh press
+    // starts a new gesture after focus loss; negative releases are cancels.
+    if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
+        event.button.which == SDL_TOUCH_MOUSEID && contacts.empty())
+      observed = canceled = false;
+    if (event.type == SDL_EVENT_MOUSE_BUTTON_UP &&
+        event.button.which == SDL_TOUCH_MOUSEID)
+      return event.button.x >= 0 && event.button.y >= 0 &&
+             !(observed && canceled);
+    return true;
   }
 };
 } // namespace Kotonoha

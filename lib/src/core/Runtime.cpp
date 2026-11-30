@@ -325,6 +325,7 @@ void Runtime::beginEngineSplash(Engine &engine) {
   splashEngine = &engine;
   pendingInitEngine_ = &engine;
   pendingInit_ = true;
+  startupState_ = currentState;
   engineSplashActive_ = true;
   engine.GetTimeline().stop();
   if (SDL_TextInputActive(&engine.GetWindow()) &&
@@ -344,30 +345,47 @@ void Runtime::pumpEngineSplash() {
   // never calls Runtime::update() still advance and finish the shared splash.
   if (splash)
     splash->update();
-  if (!splash || !splash->finished())
+  if (splash && !splash->finished())
     return;
+  finishEngineSplash();
+}
 
+void Runtime::renderEngineSplash(RendererRef renderer, float scale) {
+  if (engineSplashActive_ && splash)
+    renderScene(*splash, renderer, scale);
+}
+
+void Runtime::handleEngineSplashEvent(EventRef event) {
+  if (engineSplashActive_ && splash)
+    dispatchEvent(*splash, event);
+}
+
+void Runtime::finishEngineSplash() {
+  if (!engineSplashActive_ || !pendingInitEngine_)
+    return;
   Engine *engine = pendingInitEngine_;
+  pendingInitEngine_ = nullptr;
   engineSplashActive_ = false;
   pendingInit_ = false;
   RemoveScene(splash.get());
+  splash.reset();
 
   // Run the port's real init exactly once. The base initSplash() hook is
   // suppressed so it cannot register a second shared splash; port-specific
   // hooks still run and choose their own post-splash state.
   suppressInitSplashScene_ = true;
-  SetState(GameState::Splash);
-  init(*engine);
-  if (GetState() == GameState::Splash) {
-    // No hook claimed the state: reproduce the historical splash -> Menu
-    // transition of the base runtime.
-    SetState(GameState::Menu);
-    initMenu(*engine);
+  SetState(startupState_);
+  try {
+    init(*engine);
+    if (GetState() == GameState::Splash) {
+      SetState(GameState::Menu);
+      initMenu(*engine);
+    }
+  } catch (...) {
+    suppressInitSplashScene_ = false;
+    throw;
   }
   suppressInitSplashScene_ = false;
-  // Drop the completed gate scene so a later initSplash() starts cleanly and
-  // the legacy update() fallback cannot see a stale finished chainloader.
-  splash.reset();
 }
 
 void Runtime::initSplash(Engine &engine) {

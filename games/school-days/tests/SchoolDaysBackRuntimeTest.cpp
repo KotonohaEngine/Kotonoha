@@ -39,6 +39,7 @@ struct TemporaryDirectory {
 Kotonoha::EngineOptions Options(
     const std::shared_ptr<SchoolDays::Assets> &assets) {
   Kotonoha::EngineOptions options;
+  options.skipEngineSplash = true;
   options.assets = assets;
   options.persistSettings = false;
   options.rendererOverride = "software";

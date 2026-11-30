@@ -107,6 +107,7 @@ private:
   Engine *pendingInitEngine_ = nullptr;
   bool pendingInit_ = false;
   bool engineSplashActive_ = false;
+  GameState startupState_ = GameState::Splash;
   // Set only while the deferred init is dispatching: the base initSplash()
   // hook must not register a second copy of the shared splash scene.
   bool suppressInitSplashScene_ = false;
@@ -153,6 +154,11 @@ public:
   // showing the shared image twice.
   void beginEngineSplash(Engine &engine);
   void pumpEngineSplash();
+  // Explicit startup completion for headless callers and deterministic tests.
+  void finishEngineSplash();
+  bool engineSplashActive() const { return engineSplashActive_; }
+  void renderEngineSplash(RendererRef renderer, float scale);
+  void handleEngineSplashEvent(EventRef event);
   bool deferringEngineSplash() const { return suppressInitSplashScene_; }
 
   // Ciclo de inicialização

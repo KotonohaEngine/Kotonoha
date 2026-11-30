@@ -287,6 +287,7 @@ int main() {
     EngineOptions options;
     options.persistSettings = false;
     options.rendererOverride = "software";
+    options.skipEngineSplash = true;
     Engine engine(runtime, options);
     choices(engine);
     settings(engine);
