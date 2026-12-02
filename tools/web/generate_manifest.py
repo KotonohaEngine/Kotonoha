@@ -29,13 +29,20 @@ EXCLUDED_SUFFIXES = {".exe", ".dll", ".sav"}
 EXCLUDED_SAVE_DIRECTORIES = {"save", "savedata"}
 
 
-def content_hash(path: Path) -> str:
-    """Streaming SHA-256 so same-size replacements invalidate cached bytes."""
+def manifest_entry(path: Path, assets: Path) -> dict:
     digest = hashlib.sha256()
+    blocks = []
+    size = 0
     with path.open("rb") as handle:
         for block in iter(lambda: handle.read(1024 * 1024), b""):
             digest.update(block)
-    return digest.hexdigest()
+            size += len(block)
+            blocks.append(hashlib.sha256(block).hexdigest())
+    entry = {"path": path.relative_to(assets).as_posix(), "size": size,
+             "sha256": digest.hexdigest()}
+    if len(blocks) > 1:
+        entry.update(blockSize=1024 * 1024, blocks=blocks)
+    return entry
 
 
 def generate_manifest(directory: Path, filename: Path) -> Path:
@@ -63,13 +70,10 @@ def generate_manifest(directory: Path, filename: Path) -> Path:
                     or file == output or file == temporary or file.is_symlink()
                     or not file.is_file()):
                 continue
-            entries.append({
-                "path": file.relative_to(assets).as_posix(),
-                "size": file.stat().st_size,
-                "sha256": content_hash(file),
-            })
+            entries.append(manifest_entry(file, assets))
     entries.sort(key=lambda item: item["path"])
-    manifest = {"files": [item["path"] for item in entries], "entries": entries}
+    manifest = {"schemaVersion": 2, "files": [item["path"] for item in entries],
+                "entries": entries}
 
     try:
         with temporary.open("w", encoding="utf-8") as handle:

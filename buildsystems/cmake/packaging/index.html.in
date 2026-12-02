@@ -65,6 +65,71 @@
             font: 13px system-ui, sans-serif;
         }
         #browser-folder-tools[hidden] { display: none !important; }
+        #save-export-tools {
+            position: fixed;
+            top: max(8px, env(safe-area-inset-top, 0px));
+            left: max(8px, env(safe-area-inset-left, 0px));
+            z-index: 30;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 8px;
+            max-width: min(65vw, calc(100vw - 160px));
+            font: 14px system-ui, sans-serif;
+        }
+        #save-export-tools[hidden] { display: none !important; }
+        #save-export-tools button, #catalog-option {
+            min-height: 44px;
+            padding: 8px 12px;
+            color: white;
+            background: var(--kotonoha-raised);
+            border: 1px solid var(--kotonoha-outline);
+            border-radius: 12px;
+            font: 600 14px system-ui, sans-serif;
+            box-shadow: inset 0 1px 0 rgba(255,255,255,.10);
+            transition: background-color .16s ease, border-color .16s ease;
+            cursor: pointer;
+        }
+        #save-export-tools button:disabled { opacity: .6; cursor: default; }
+        #save-export-tools button:not(:disabled):hover,
+        #catalog-option:hover {
+            background: var(--kotonoha-indigo);
+            border-color: var(--kotonoha-cyan);
+        }
+        #save-export-tools button:focus-visible,
+        #download-catalog:focus-visible {
+            outline: 2px solid var(--kotonoha-cyan);
+            outline-offset: 3px;
+        }
+        #catalog-option {
+            position: fixed;
+            bottom: max(8px, env(safe-area-inset-bottom, 0px));
+            left: max(8px, env(safe-area-inset-left, 0px));
+            z-index: 20;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            box-sizing: border-box;
+            user-select: none;
+        }
+        #download-catalog {
+            width: 16px;
+            height: 16px;
+            margin: 0;
+            accent-color: var(--kotonoha-magenta);
+            cursor: pointer;
+        }
+        #progress-result:empty, #export-result:empty { display: none; }
+        #progress-result:not(:empty), #export-result:not(:empty) {
+            flex-basis: 100%;
+            max-width: min(360px, 80vw);
+            background: var(--kotonoha-navy);
+            border: 1px solid var(--kotonoha-outline);
+            border-radius: 8px;
+            color: var(--kotonoha-muted);
+            padding: 6px 10px;
+            font: 13px system-ui, sans-serif;
+        }
         #browser-folder-tools button {
             color: #fff;
             background: #242424;
@@ -285,6 +350,13 @@
 </head>
 
 <body>
+    <div id="save-export-tools">
+        <button id="export-progress" type="button" data-i18n="exportProgress" disabled>Export saves</button>
+        <button id="import-progress" type="button" data-i18n="importProgress" disabled>Import saves</button>
+        <input id="progress-file" type="file" accept=".json" hidden>
+        <span id="progress-result" role="status"></span>
+        <span id="export-result" role="status"></span>
+    </div>
     <div id="loading-overlay">
         <div id="loading-title">@APP_TITLE@ - Kotonoha Engine</div>
         <div id="loading-build" data-i18n-aria-label="engineVersion" aria-label="Engine version">v@KOTONOHA_VERSION_FULL@</div>
@@ -297,6 +369,8 @@
             <button id="use-server-assets" type="button" data-i18n="useHttp" disabled>Use HTTP(S)</button>
         </div>
         <input id="local-assets-folder" type="file" webkitdirectory multiple hidden>
+        <label id="catalog-option"><input id="download-catalog" type="checkbox">
+            <span data-i18n="downloadCatalog">Download full game</span></label>
         <div id="kotonoha-language" role="group" data-i18n-aria-label="language" aria-label="Language">
             <button id="kotonoha-lang-en" type="button" aria-pressed="true">English</button>
             <button id="kotonoha-lang-pt" type="button" aria-pressed="false">Português</button>
@@ -318,6 +392,14 @@
             const messages = {
                 en: {
                     language: "Language",
+                    downloadCatalog: "Download full game",
+                    exportProgress: "Export saves",
+                    importProgress: "Import saves",
+                    savedBackup: "Backup prepared.",
+                    restoredBackup: "Progress restored.",
+                    invalidBackup: "Cannot process this backup.",
+                    cleanProfile: "Restore requires an empty save folder.",
+                    confirmCatalog: "Download assets for offline play? Catalog size: {size} MiB.",
                     engineVersion: "Engine version",
                     gameFolders: "Game folders",
                     gameCanvas: "@APP_TITLE@ - game canvas",
@@ -363,6 +445,14 @@
                 },
                 pt: {
                     language: "Idioma",
+                    downloadCatalog: "Baixar o jogo completo",
+                    exportProgress: "Exportar saves",
+                    importProgress: "Importar saves",
+                    savedBackup: "Backup preparado.",
+                    restoredBackup: "Progresso restaurado.",
+                    invalidBackup: "Não foi possível processar o backup.",
+                    cleanProfile: "A restauração requer uma pasta de saves vazia.",
+                    confirmCatalog: "Baixar arquivos para jogar offline? Tamanho do catálogo: {size} MiB.",
                     engineVersion: "Versão do motor",
                     gameFolders: "Pastas do jogo",
                     gameCanvas: "@APP_TITLE@ - área de jogo",
@@ -1623,6 +1713,214 @@
                     window.addEventListener("pagehide", function() {
                         window.KotonohaSyncSave();
                     });
+                    // Export or restore the origin's /save tree from the startup page.
+                    const fs = Module.FS;
+                    const saveTools = document.getElementById("save-export-tools");
+                    const exportButton = document.getElementById("export-progress");
+                    const importButton = document.getElementById("import-progress");
+                    const exportResult = document.getElementById("export-result");
+                    const status = document.getElementById("progress-result");
+                    const picker = document.getElementById("progress-file");
+                    const limit = 64 * 1024 * 1024;
+                    const list = path => fs.readdir(path).filter(name =>
+                        name !== "." && name !== "..");
+                    const containsFile = dir => {
+                        try {
+                            return list(dir).some(name => {
+                                const path = dir + "/" + name;
+                                const mode = fs.lstat(path).mode;
+                                return fs.isFile(mode) || (fs.isDir(mode) && containsFile(path));
+                            });
+                        } catch (_) {
+                            return false;
+                        }
+                    };
+                    function sha256Fallback(bytes) {
+                        const K = [
+                            0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
+                            0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
+                            0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,
+                            0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
+                            0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,
+                            0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
+                            0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
+                            0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2
+                        ];
+                        const H = [0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];
+                        const l = bytes.length;
+                        const padded = new Uint8Array(((l + 9 + 63) >> 6) << 6);
+                        padded.set(bytes);
+                        padded[l] = 0x80;
+                        const view = new DataView(padded.buffer);
+                        view.setUint32(padded.length - 8, Math.floor((l * 8) / 0x100000000), false);
+                        view.setUint32(padded.length - 4, (l * 8) >>> 0, false);
+                        const W = new Uint32Array(64);
+                        const r = (x, n) => (x >>> n) | (x << (32 - n));
+                        for (let offset = 0; offset < padded.length; offset += 64) {
+                            for (let i = 0; i < 16; ++i) W[i] = view.getUint32(offset + i * 4, false);
+                            for (let i = 16; i < 64; ++i) {
+                                const s0 = r(W[i - 15], 7) ^ r(W[i - 15], 18) ^ (W[i - 15] >>> 3);
+                                const s1 = r(W[i - 2], 17) ^ r(W[i - 2], 19) ^ (W[i - 2] >>> 10);
+                                W[i] = (W[i - 16] + s0 + W[i - 7] + s1) >>> 0;
+                            }
+                            let [a,b,c,d,e,f,g,h] = H;
+                            for (let i = 0; i < 64; ++i) {
+                                const S1 = r(e, 6) ^ r(e, 11) ^ r(e, 25);
+                                const ch = (e & f) ^ (~e & g);
+                                const t1 = (h + S1 + ch + K[i] + W[i]) >>> 0;
+                                const S0 = r(a, 2) ^ r(a, 13) ^ r(a, 22);
+                                const maj = (a & b) ^ (a & c) ^ (b & c);
+                                const t2 = (S0 + maj) >>> 0;
+                                h = g; g = f; f = e; e = (d + t1) >>> 0;
+                                d = c; c = b; b = a; a = (t1 + t2) >>> 0;
+                            }
+                            H[0]=(H[0]+a)>>>0; H[1]=(H[1]+b)>>>0; H[2]=(H[2]+c)>>>0; H[3]=(H[3]+d)>>>0;
+                            H[4]=(H[4]+e)>>>0; H[5]=(H[5]+f)>>>0; H[6]=(H[6]+g)>>>0; H[7]=(H[7]+h)>>>0;
+                        }
+                        return H.map(v => v.toString(16).padStart(8, "0")).join("");
+                    }
+                    const hash = async bytes => globalThis.crypto?.subtle
+                        ? Array.from(new Uint8Array(
+                            await crypto.subtle.digest("SHA-256", bytes)),
+                            byte => byte.toString(16).padStart(2, "0")).join("")
+                        : sha256Fallback(bytes);
+                    const fail = () => new Error(window.KotonohaText("invalidBackup"));
+                    let busy = false;
+                    function updateExportAvailability() {
+                        const ready = Module.KotonohaSaveReady && !busy &&
+                            !window.KotonohaRuntimeStarted;
+                        exportButton.disabled = !ready || !containsFile("/save");
+                        importButton.disabled = !ready;
+                    }
+                    window.KotonohaCloseStartupSaveTools = function() {
+                        saveTools.hidden = true;
+                        exportButton.disabled = true;
+                        importButton.disabled = true;
+                        picker.disabled = true;
+                    };
+                    window.addEventListener("kotonoha-save-mounted", updateExportAvailability);
+                    window.addEventListener("kotonoha-save-synced", updateExportAvailability);
+                    updateExportAvailability();
+                    async function backupOperation(action, result = status) {
+                        if (busy || window.KotonohaRuntimeStarted) return;
+                        status.textContent = "";
+                        exportResult.textContent = "";
+                        if (!Module.KotonohaSaveReady) {
+                            result.textContent = fail().message;
+                            return;
+                        }
+                        busy = true;
+                        updateExportAvailability();
+                        const beforeStart = !window.KotonohaRuntimeStarted;
+                        if (beforeStart) Module.addRunDependency("kotonoha_backup");
+                        try { await action(); }
+                        catch (error) { result.textContent = error.message; }
+                        finally {
+                            busy = false;
+                            updateExportAvailability();
+                            if (beforeStart) Module.removeRunDependency("kotonoha_backup");
+                        }
+                    }
+                    exportButton.onclick = () =>
+                        backupOperation(async () => {
+                            const syncError = await window.KotonohaSyncSave();
+                            if (syncError) throw syncError;
+                            const files = [];
+                            let size = 0;
+                            async function visit(dir) {
+                                for (const name of list("/save" + dir)) {
+                                    const relative = dir + "/" + name;
+                                    const path = "/save" + relative;
+                                    const stat = fs.lstat(path);
+                                    if (fs.isDir(stat.mode)) { await visit(relative); continue; }
+                                    if (!fs.isFile(stat.mode)) continue;
+                                    size += stat.size;
+                                    if (size > limit || files.length >= 4096) throw fail();
+                                    const bytes = fs.readFile(path);
+                                    let data = "";
+                                    for (let i = 0; i < bytes.length; i += 24576)
+                                        data += btoa(String.fromCharCode(...bytes.subarray(i, i + 24576)));
+                                    files.push({path: relative.slice(1), data, sha256: await hash(bytes)});
+                                }
+                            }
+                            await visit("");
+                            if (!files.length) throw fail();
+                            const blob = new Blob([JSON.stringify({version: 1, app: "@APP_TITLE@", files})],
+                                {type: "application/json"});
+                            const link = document.createElement("a");
+                            link.href = URL.createObjectURL(blob);
+                            link.download = "@APP_TITLE@-saves.json";
+                            document.body.appendChild(link);
+                            link.click();
+                            link.remove();
+                            setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+                            exportResult.textContent = window.KotonohaText("savedBackup");
+                        }, exportResult);
+                    importButton.onclick = () => picker.click();
+                    picker.onchange = () => backupOperation(async () => {
+                        const file = picker.files[0];
+                        picker.value = "";
+                        if (!file) return;
+                        if (containsFile("/save"))
+                            throw new Error(window.KotonohaText("cleanProfile"));
+                        if (file.size > limit * 1.5) throw fail();
+                        let archive;
+                        try { archive = JSON.parse(await file.text()); }
+                        catch (_) { throw fail(); }
+                        if (!archive || archive.version !== 1 || archive.app !== "@APP_TITLE@" ||
+                            !Array.isArray(archive.files) || archive.files.length > 4096) throw fail();
+                        const entries = new Map();
+                        let size = 0;
+                        for (const item of archive.files) {
+                            if (!item || typeof item.path !== "string" || item.path.length > 4096 ||
+                                /[\\:\x00-\x1f]/.test(item.path) || item.path.split("/").some(
+                                    part => !part || part === "." || part === "..") ||
+                                entries.has(item.path) || typeof item.data !== "string") throw fail();
+                            let bytes;
+                            try { bytes = Uint8Array.from(atob(item.data), c => c.charCodeAt(0)); }
+                            catch (_) { throw fail(); }
+                            size += bytes.length;
+                            if (size > limit || await hash(bytes) !== item.sha256) throw fail();
+                            entries.set(item.path, bytes);
+                        }
+                        const directories = new Set();
+                        for (const path of entries.keys()) {
+                            const parts = path.split("/");
+                            parts.pop();
+                            while (parts.length) {
+                                const dir = parts.join("/");
+                                if (entries.has(dir)) throw fail();
+                                directories.add(dir);
+                                parts.pop();
+                            }
+                        }
+                        const created = [];
+                        const folders = [];
+                        try {
+                            for (const dir of [...directories].sort()) {
+                                if (!fs.analyzePath("/save/" + dir).exists) {
+                                    fs.mkdir("/save/" + dir);
+                                    folders.push(dir);
+                                }
+                            }
+                            for (const [path, bytes] of entries) {
+                                created.push(path);
+                                fs.writeFile("/save/" + path, bytes);
+                            }
+                            const error = await window.KotonohaSyncSave();
+                            if (error) throw error;
+                        } catch (error) {
+                            for (const path of created) {
+                                try { fs.unlink("/save/" + path); } catch (_) {}
+                            }
+                            for (const dir of folders.reverse()) {
+                                try { fs.rmdir("/save/" + dir); } catch (_) {}
+                            }
+                            await window.KotonohaSyncSave();
+                            throw error;
+                        }
+                        status.textContent = window.KotonohaText("restoredBackup");
+                    });
                 },
                 function() {
                     const depId = "choose_kotonoha_asset_source";
@@ -1647,9 +1945,13 @@
                         if (finished) return;
                         finished = true;
                         actions.style.display = "none";
-                        // Dismiss the top-layer selector before SDL_AppInit.
+                        const catalogOption = document.getElementById("catalog-option");
+                        if (catalogOption) catalogOption.style.display = "none";
+                        // Dismiss the top-layer selectors before SDL_AppInit.
                         if (window.KotonohaCloseStartupFolderTools)
                             window.KotonohaCloseStartupFolderTools();
+                        if (window.KotonohaCloseStartupSaveTools)
+                            window.KotonohaCloseStartupSaveTools();
                         Module.removeRunDependency(depId);
                     };
                     const setStatus = window.KotonohaStatus;
@@ -1796,17 +2098,13 @@
                             };
                             window.KotonohaInitialPreloadReady = false;
                             setStatus(guideReady ? "preloadDone" : "indexedReady");
+                            if (document.getElementById("download-catalog").checked) {
+                                const cache = window.KotonohaAssetCache;
+                                const size = Math.ceil(cache.catalogBytes() / 1048576);
+                                if (window.confirm(window.KotonohaText("confirmCatalog", {size})))
+                                    cache.requestOfflineDownload();
+                            }
                             finish();
-                            // Idle callback keeps background transfers off the
-                            // critical path even on engines without the first
-                            // frame notification hook.
-                            const warmWhenIdle = function() {
-                                window.KotonohaAssetCache.onFirstFrame();
-                            };
-                            if (typeof window.requestIdleCallback === "function")
-                                window.requestIdleCallback(warmWhenIdle,
-                                    {timeout: 2000});
-                            else setTimeout(warmWhenIdle, 0);
                         } catch (error) {
                             console.error("[Kotonoha] Fetch HTTP(S):", error);
                             // An out-of-bounds WebAssembly trap is fatal; do
@@ -1918,6 +2216,8 @@
 
             onRuntimeInitialized: function() {
                 window.KotonohaRuntimeStarted = true;
+                if (window.KotonohaCloseStartupSaveTools)
+                    window.KotonohaCloseStartupSaveTools();
                 // This does not cache game-assets. The PWA worker stores only
                 // static runtime files, while IndexedDB owns asset chunks.
                 if ("serviceWorker" in navigator && window.isSecureContext) {

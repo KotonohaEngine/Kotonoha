@@ -817,6 +817,7 @@ SDLSession::SDLSession(const Runtime &runtime, std::string_view appName) {
   SDL_SetLogPriorities(SDL_LOG_PRIORITY_ERROR);
 #endif
   SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
+  SDL_SetHint(SDL_HINT_MOUSE_TOUCH_EVENTS, "0");
   const std::string metadataName =
       appName.empty() ? runtime.name : std::string(appName);
   if (!SDL_SetAppMetadata(metadataName.c_str(), runtime.version.c_str(),
@@ -1640,6 +1641,17 @@ void Engine::refreshBrowserPlaybackState() {
 SDL_AppResult Engine::Event(EventPtr event) {
   if (!event)
     return SDL_APP_CONTINUE;
+  // A physical contact already enters as a finger event. Our own translated
+  // pointers enter dispatchEvent directly; only discard SDL's duplicate here.
+  if (((event->type == SDL_EVENT_MOUSE_BUTTON_DOWN ||
+        event->type == SDL_EVENT_MOUSE_BUTTON_UP) &&
+       event->button.which == SDL_TOUCH_MOUSEID) ||
+      (event->type == SDL_EVENT_MOUSE_MOTION &&
+       event->motion.which == SDL_TOUCH_MOUSEID) ||
+      (event->type >= SDL_EVENT_FINGER_DOWN &&
+       event->type <= SDL_EVENT_FINGER_CANCELED &&
+       event->tfinger.touchID == SDL_MOUSE_TOUCHID))
+    return SDL_APP_CONTINUE;
   // Keep the A/B preference at the outer edge so every component and runtime
   // sees the same physical layout. Recursive navigation events only carry the
   // D-pad, which the swap deliberately leaves untouched.
@@ -1674,15 +1686,6 @@ SDL_AppResult Engine::Event(EventPtr event) {
   if (event->type == SDL_EVENT_WINDOW_FOCUS_LOST)
     screenCapturedMouseButtons = 0;
 #if defined(__ANDROID__) || defined(ANDROID)
-  // SDL_TOUCH_MOUSE_EVENTS is explicitly disabled by SDLSession. Ignore any
-  // driver-provided touch-as-mouse events as well: this is the sole ingress for
-  // physical fingers, and every native screen receives a consistent pointer.
-  if (((event->type == SDL_EVENT_MOUSE_BUTTON_DOWN ||
-        event->type == SDL_EVENT_MOUSE_BUTTON_UP) &&
-       event->button.which == SDL_TOUCH_MOUSEID) ||
-      (event->type == SDL_EVENT_MOUSE_MOTION &&
-       event->motion.which == SDL_TOUCH_MOUSEID))
-    return SDL_APP_CONTINUE;
   if (event->type == SDL_EVENT_WINDOW_FOCUS_LOST) {
     for (auto &action : mobileTouch.translate(*event, *window,
                                               settingsMenu->isOpen())) {

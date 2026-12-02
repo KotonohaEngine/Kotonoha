@@ -222,9 +222,13 @@ const indexedDB = {
 let online = true;
 let networkFetches = 0;
 let activeNetworkFetches = 0;
+let abortedNetworkFetches = 0;
 let maxConcurrentFetches = 0;
 let guide = null;
 let malformed = false;
+let ignoreRange = false;
+let truncateRange = false;
+let transientFailures = 0;
 let withhold = null;
 const base = "https://example.invalid/RealLive/game-assets/";
 const files = new Map([
@@ -236,7 +240,13 @@ const files = new Map([
     ["n2.bin", new TextEncoder().encode("two")],
     ["n3.bin", new TextEncoder().encode("tre")],
     ["n4.bin", new TextEncoder().encode("for")],
-    ["oversized.bin", new Uint8Array(10 * 1024 * 1024)]
+    ["oversized.bin", new Uint8Array(10 * 1024 * 1024)],
+    ["retry.bin", new TextEncoder().encode("retry succeeded")],
+    ["background.bin", new TextEncoder().encode("speculative background")],
+    ["transient.bin", new TextEncoder().encode("retry succeeded")],
+    ["truncated.bin", new TextEncoder().encode("truncated response")],
+    ["cancel.bin", new TextEncoder().encode("shared speculative request")],
+    ["orphan.bin", new TextEncoder().encode("cancel this request")]
 ]);
 async function fetchNetwork(url, options = {}) {
     if (!online) throw new TypeError("Offline");
@@ -252,11 +262,29 @@ async function fetchNetwork(url, options = {}) {
     if (activeNetworkFetches > maxConcurrentFetches)
         maxConcurrentFetches = activeNetworkFetches;
     try {
-        if (withhold) await withhold;
+        if (withhold) {
+            await new Promise((resolve, reject) => {
+                const onAbort = () => {
+                    abortedNetworkFetches++;
+                    reject(Object.assign(new Error("Request aborted"),
+                        {name: "AbortError"}));
+                };
+                options.signal?.addEventListener("abort", onAbort, {once: true});
+                withhold.then(() => {
+                    options.signal?.removeEventListener("abort", onAbort);
+                    resolve();
+                }, reject);
+            });
+        }
     } finally {
         activeNetworkFetches--;
     }
+    if (transientFailures > 0) {
+        --transientFailures;
+        return new Response("retry", {status: 503});
+    }
     const range = /^bytes=(\d+)-(\d+)$/.exec(options.headers?.Range || "");
+    if (ignoreRange) return new Response(sourceBytes, {status: 200});
     if (!range) {
         return new Response(sourceBytes, {status: 200,
             headers: {"Content-Length": sourceBytes.length,
@@ -265,19 +293,21 @@ async function fetchNetwork(url, options = {}) {
     const from = Number(range[1]), to = Number(range[2]);
     if (malformed)
         return new Response(sourceBytes, {status: 200});
-    const data = sourceBytes.slice(from, to + 1);
+    const data = sourceBytes.slice(from, truncateRange ? to : to + 1);
     return new Response(data, {
         status: 206,
         headers: {"Content-Length": data.length,
             "Content-Range": `bytes ${from}-${to}/${sourceBytes.length}`}
     });
 }
-const browserWindow = {indexedDB};
+const browserWindow = {indexedDB, crypto: require("node:crypto").webcrypto,
+    navigator: {onLine: true, connection: {saveData: false,
+        effectiveType: "4g"}}, document: {hidden: false}};
 vm.runInNewContext(source, {
     window: browserWindow, indexedDB, IDBKeyRange: idbRange,
     URL, TextEncoder, Uint8Array, Blob, Response, AbortController, console,
     navigator: {onLine: true}, fetch: fetchNetwork,
-    setTimeout, Date, Math
+    setTimeout, clearTimeout, Date, Math
 }, {filename: "KotonohaPreloadCache.js"});
 const manager = browserWindow.KotonohaAssetCache;
 
@@ -293,7 +323,13 @@ const manager = browserWindow.KotonohaAssetCache;
         {path: "n4.bin", size: 3},
         {path: "oversized.bin", size: 10 * 1024 * 1024},
         {path: "fresh.bin", size: new TextEncoder().encode("Fresh cache item of 24b!").length},
-        {path: "quota.bin", size: new TextEncoder().encode("Quota fallback payload...").length}
+        {path: "quota.bin", size: new TextEncoder().encode("Quota fallback payload...").length},
+        {path: "retry.bin", size: files.get("retry.bin").length},
+        {path: "background.bin", size: files.get("background.bin").length},
+        {path: "transient.bin", size: files.get("transient.bin").length},
+        {path: "truncated.bin", size: files.get("truncated.bin").length},
+        {path: "cancel.bin", size: files.get("cancel.bin").length},
+        {path: "orphan.bin", size: files.get("orphan.bin").length}
     ]});
     assert.throws(() => manager.configure(base, '{"entries":[]}'),
         /manifest/i, "empty HTTP index must be rejected");
@@ -341,7 +377,8 @@ const manager = browserWindow.KotonohaAssetCache;
                 {id: "cand3", weight: 4},
                 {id: "cand4", weight: 3},
                 {id: "node-B", weight: -1}]},
-        "node-B": {assets: [{path: "future.bin"}], next: []},
+        "node-B": {assets: [{path: "future.bin"}], next: ["node-C"]},
+        "node-C": {assets: [{path: "background.bin"}], next: []},
         "cand2": {assets: [{path: "n1.bin"}], next: []},
         "cand3": {assets: [{path: "n2.bin"}], next: []},
         "cand4": {assets: [{path: "n3.bin"}], next: []},
@@ -362,25 +399,35 @@ const manager = browserWindow.KotonohaAssetCache;
     assert.equal(networkFetches, 2,
         "preload should fetch only missing chunks");
 
-    // Starting node-A prefetches its own recorded range plus the three
-    // highest-weight valid successors. Dangling edges, non-positive weights
-    // and the remaining successors must never consume the prediction budget.
-    await manager.sceneEntered("node-A");
+    manager.onFirstFrame();
+    await manager.startBackgroundPreload();
     assert.equal(Buffer.from(await manager.readRange(
         "own.bin", 4, 8)).toString(), "scene as");
-    assert.equal(Buffer.from(await manager.readRange(
-        "future.bin", 0, 18)).toString(), "Future scene asset");
-    assert.equal(Buffer.from(await manager.readRange(
-        "n1.bin", 0, 3)).toString(), "one");
-    assert.equal(Buffer.from(await manager.readRange(
-        "n2.bin", 0, 3)).toString(), "two");
+    assert.equal(await manager.readRange("future.bin", 0, 18), null);
+    assert.equal(await manager.readRange("n1.bin", 0, 3), null);
+    assert.equal(await manager.readRange("n2.bin", 0, 3), null);
     assert.equal(await manager.readRange("n3.bin", 0, 3), null,
         "fourth successor must not be prefetched");
     assert.equal(await manager.readRange("n4.bin", 0, 3), null,
         "unlinked successor must not be prefetched");
-    assert.equal(networkFetches, 6,
-        "predictive scheduler must fetch current range and top three nodes");
+    assert.equal(networkFetches, 3, "no bytes from unresolved branches");
+    browserWindow.document.hidden = true;
     await manager.sceneEntered("node-B");
+    assert.equal(await manager.readRange("future.bin", 0, 18), null,
+        "hidden tabs pause demand-independent downloads");
+    assert.equal(await manager.readRange("background.bin", 0, 21), null);
+    browserWindow.document.hidden = false;
+    browserWindow.navigator.connection.saveData = true;
+    await manager.sceneEntered("node-B");
+    assert.equal(await manager.readRange("future.bin", 0, 18), null,
+        "data saver disables speculative transfers");
+    browserWindow.navigator.connection.saveData = false;
+    await manager.sceneEntered("node-B");
+    assert.equal(Buffer.from(await manager.readRange(
+        "future.bin", 0, 18)).toString(), "Future scene asset");
+    assert.equal(Buffer.from(await manager.readRange(
+        "background.bin", 0, files.get("background.bin").length)).toString(),
+        "speculative background");
     const graphDump = await manager.buildPreload();
     assert(graphDump.nodes["node-A"].next.includes("node-B"),
         "console dump should record observed story-node transitions");
@@ -389,15 +436,33 @@ const manager = browserWindow.KotonohaAssetCache;
     manager.configure(base, manifest);
     assert.equal(await manager.preloadIfPresent(), true,
         "offline boot must reuse the cached guide and all chunks");
-    assert.equal(networkFetches, 6,
+    assert.equal(networkFetches, 5,
         "offline restore must not fetch any asset again");
+    browserWindow.navigator.onLine = false;
+    await assert.rejects(manager.fetchJob({
+        url: base + "retry.bin", path: "retry.bin", remotePath: "retry.bin",
+        fileSize: files.get("retry.bin").length, start: 0,
+        length: files.get("retry.bin").length, full: false, discovery: false
+    }), /Offline/);
+    browserWindow.navigator.onLine = true;
+    online = true;
+    const recovered = await manager.fetchJob({
+        url: base + "retry.bin", path: "retry.bin", remotePath: "retry.bin",
+        fileSize: files.get("retry.bin").length, start: 0,
+        length: files.get("retry.bin").length, full: false, discovery: false
+    });
+    assert.equal(Buffer.from(recovered.bytes).toString(), "retry succeeded",
+        "a missing offline asset recovers on demand after reconnect");
 
     // If the cache has no guide/manifest and there is no network,
     // startup cannot falsely report successful mandatory preload.
+    online = false;
+    browserWindow.navigator.onLine = false;
     manager.configure("https://example.invalid/Other/game-assets/", manifest);
     await assert.rejects(manager.preloadIfPresent());
 
     online = true;
+    browserWindow.navigator.onLine = true;
     manager.configure(base, manifest);
     malformed = true;
     await assert.rejects(manager.fetchJob({
@@ -406,6 +471,49 @@ const manager = browserWindow.KotonohaAssetCache;
         start: 0, length: 64, full: false, discovery: false
     }), /exceed|Range/i);
     malformed = false;
+    truncateRange = true;
+    await assert.rejects(manager.fetchJob({
+        url: base + "truncated.bin", path: "truncated.bin",
+        remotePath: "truncated.bin", fileSize: files.get("truncated.bin").length,
+        start: 0, length: files.get("truncated.bin").length,
+        full: false, discovery: false
+    }), /incomplete file/);
+    assert.equal(await manager.readRange(
+        "truncated.bin", 0, files.get("truncated.bin").length), null,
+        "truncated response must never be published as a cache hit");
+    truncateRange = false;
+    const resumed = await manager.fetchJob({
+        url: base + "truncated.bin", path: "truncated.bin",
+        remotePath: "truncated.bin", fileSize: files.get("truncated.bin").length,
+        start: 0, length: files.get("truncated.bin").length,
+        full: false, discovery: false
+    });
+    assert.equal(Buffer.from(resumed.bytes).toString(), "truncated response");
+
+    // A server ignoring Range for a large archive must be canceled before its
+    // body enters memory or either cache tier.
+    ignoreRange = true;
+    await assert.rejects(manager.fetchJob({
+        url: base + "oversized.bin", path: "oversized.bin",
+        remotePath: "oversized.bin", fileSize: 10 * 1024 * 1024,
+        start: 0, length: 64, full: false, discovery: false
+    }), /Range required/);
+    ignoreRange = false;
+    assert.equal(await manager.readRange("oversized.bin", 0, 64), null,
+        "ignored large range must never be persisted");
+
+    // Transient server failures retry with bounded backoff; a successful
+    // response then follows the ordinary verified range path.
+    transientFailures = 2;
+    const retryData = await manager.fetchJob({
+        url: base + "transient.bin", path: "transient.bin",
+        remotePath: "transient.bin",
+        fileSize: files.get("transient.bin").length, start: 0,
+        length: files.get("transient.bin").length, full: false, discovery: false
+    });
+    assert.equal(Buffer.from(retryData.bytes).toString(), "retry succeeded");
+    assert.equal(transientFailures, 0);
+    assert((await manager.getCacheStats()).demandBytes > 0);
 
     // LRU: the most recently accessed chunk survives while old blocks
     // are removed to satisfy a configurable, cross-game byte limit.
@@ -489,6 +597,50 @@ const manager = browserWindow.KotonohaAssetCache;
     assert.equal(await parallelBoot, true);
     withhold = null;
 
+    // An obsolete scene must abort its active network request, not merely
+    // abandon queued work. A demand subscriber keeps a shared GET alive.
+    manager.configure(base, manifest);
+    const cancelGuide = await manager.buildPreload();
+    guide = JSON.stringify({...cancelGuide, entries: [], nodes: {
+        orphan: {assets: ["orphan.bin"], next: []},
+        shared: {assets: ["cancel.bin"], next: []},
+        empty: {assets: [], next: []}
+    }});
+    await manager.preparePreload();
+    manager.onFirstFrame();
+    let releaseCancellation;
+    withhold = new Promise(resolve => {releaseCancellation = resolve;});
+    const abortedBefore = abortedNetworkFetches;
+    const orphanScene = manager.sceneEntered("orphan");
+    await new Promise(resolve => setTimeout(resolve, 10));
+    assert.equal(activeNetworkFetches, 1);
+    await manager.sceneEntered("empty");
+    await orphanScene;
+    assert.equal(abortedNetworkFetches, abortedBefore + 1,
+        "scene change must abort an orphaned speculative GET");
+    assert.equal(await manager.readRange(
+        "orphan.bin", 0, files.get("orphan.bin").length), null);
+
+    const sharedScene = manager.sceneEntered("shared");
+    await new Promise(resolve => setTimeout(resolve, 10));
+    const sharedFetches = networkFetches;
+    const demand = manager.fetchJob({
+        url: base + "cancel.bin", path: "cancel.bin",
+        remotePath: "cancel.bin", fileSize: files.get("cancel.bin").length,
+        start: 0, length: files.get("cancel.bin").length,
+        full: false, discovery: false
+    });
+    await manager.sceneEntered("empty");
+    assert.equal(networkFetches, sharedFetches,
+        "demand must join the speculative GET, not issue a second GET");
+    assert.equal(abortedNetworkFetches, abortedBefore + 1,
+        "scene change must not abort the demand subscriber");
+    releaseCancellation();
+    await sharedScene;
+    assert.equal(Buffer.from((await demand).bytes).toString(),
+        "shared speculative request");
+    withhold = null;
+
     // Boot validation is separate from filling the cache: the game can start
     // on demand reads while the background pass keeps the permanent store full.
     assert.equal(typeof manager.preparePreload, "function");
@@ -500,8 +652,9 @@ const manager = browserWindow.KotonohaAssetCache;
     const warmBefore = networkFetches;
     await manager.startBackgroundPreload();
     await manager.whenWritesSettled();
-    assert(networkFetches > warmBefore,
-        "background warming must fetch chunks missing from IndexedDB");
+    assert.equal(networkFetches, warmBefore,
+        "no background download without a known scene");
+    await manager.warmAll();
     for (const entry of JSON.parse(manifest).entries) {
         if (!entry.size) continue;
         const expected = Math.min(entry.size, 1024 * 1024);
@@ -511,6 +664,23 @@ const manager = browserWindow.KotonohaAssetCache;
     }
     assert.equal(await manager.requestPersistence(), false,
         "persistence hint must be harmless without navigator.storage");
+
+    const hash = require("node:crypto").createHash("sha256").update(file).digest("hex");
+    const revision = {entries: [{path: "opening.bin", size: file.length, sha256: hash}]};
+    const job = {url: base + "opening.bin", path: "opening.bin",
+        fileSize: file.length, start: 0, length: file.length};
+    manager.configure(base, JSON.stringify(revision));
+    await manager.fetchJob(job);
+    await manager.whenWritesSettled();
+    revision.entries.push({path: "later.bin", size: 16});
+    manager.configure(base, JSON.stringify(revision));
+    const beforeRevision = networkFetches;
+    assert.deepEqual(Buffer.from((await manager.fetchJob(job)).bytes), Buffer.from(file));
+    assert.equal(networkFetches, beforeRevision, "unchanged verified file survives update");
+    revision.entries[0].sha256 = "0".repeat(64);
+    manager.configure(base, JSON.stringify(revision));
+    await assert.rejects(manager.fetchJob(job), /hash/);
+    assert.equal(await manager.readRange(job.path, 0, file.length), null);
 
     console.log("Kotonoha persistent IndexedDB/preload/LRU runtime tests passed.");
 })().catch(error => {
@@ -535,7 +705,7 @@ if (process.env.PRELOAD_MANIFEST && process.env.PRELOAD_TRACE) {
       window: consoleWindow, indexedDB, IDBKeyRange: idbRange,
       URL, TextEncoder, TextDecoder, Uint8Array, Blob, Response,
       AbortController, console, navigator: {onLine: true}, fetch: fetchNetwork,
-      setTimeout, Date, Math
+       setTimeout, clearTimeout, Date, Math
     };
     vm.createContext(consoleSandbox);
     vm.runInContext(source, consoleSandbox, {filename: "KotonohaPreloadCache.js"});

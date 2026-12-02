@@ -284,7 +284,7 @@ function(kotonoha_configure_app target)
                 # Position matters: this target option follows CMake's -O3.
                 "SHELL:-O2"
                 "SHELL:-sASYNCIFY=1"
-                "SHELL:-sASYNCIFY_STACK_SIZE=262144"
+                "SHELL:-sASYNCIFY_STACK_SIZE=1048576"
                 "SHELL:-sFETCH=1"
                 "SHELL:-lidbfs.js"
                 "SHELL:--preload-file ${KOTONOHA_WEB_ENGINE_ASSETS}@/assets"

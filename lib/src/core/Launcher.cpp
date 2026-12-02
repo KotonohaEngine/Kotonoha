@@ -100,6 +100,7 @@ void Launcher::open() {
   if (isOpen())
     return;
   SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
+  SDL_SetHint(SDL_HINT_MOUSE_TOUCH_EVENTS, "0");
   if (!SDL_InitSubSystem(SDL_INIT_VIDEO))
     throw std::runtime_error(SDL_GetError());
   videoInitialized = true;

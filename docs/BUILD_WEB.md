@@ -103,37 +103,32 @@ also records current story nodes, which assets were downloaded while visiting
 each node, and observed transitions. These are exported in the optional
 `nodes` map of the guide. On later runs the shared C++ runtime notifies the
 browser when the node changes; the JavaScript scheduler prefetches current and
-neighboring node assets, limited to an 8 MiB budget and two concurrent
-requests. Speculative prefetching can be cancelled on another scene change.
+matching ranges common to all linked successors, one transfer at a time
+within an 8 MiB budget. A scene change drops queued speculation.
 `Engine` samples `Runtime::publishCurrentPredictiveNode()` every frame and
 installs the graph with `Runtime::installPrefetch()` after `Runtime::init()`,
 so ports with custom `update()`/`init()` loops also feed the prefetch system.
 Ports without a usable debug node override `Runtime::predictiveNode()`;
 Example publishes its VN node id and School Days its full scene key.
 
-On a first run there is no `preload.json`. `KotonohaPreloadCache.js` then
-derives a bounded seed graph from `manifest.json`: a `*` node with the first
-script-like assets, plus one node per selected asset. `Runtime::installPrefetch()`
-(called by `Engine` after `Runtime::init()`) imports it into the shared C++
-`Prefetch::Scheduler`, so predictive HTTP `Range`
-requests happen even before a playthrough dump exists. The seed is dispatched
-once for unrecognized story labels; an authored `preload.json` always wins.
-Validate the seed with `node tools/web/test_preload_graph.js`. The console
+Without `preload.json` or a known node, assets are read on demand. The console
 export path itself can be exercised locally with
 `PRELOAD_MANIFEST`, `PRELOAD_TRACE` and `PRELOAD_OUTPUT` set for
 `node tools/web/test_preload_cache.js`: it calls `configure`,
 `recordFetch`, `KotonohaSceneEntered` and `buildPreload`, then validates the
 emitted `nodes`/`next` graph without any C++ generator.
 
-The exported `entries` are **warming targets**, not a startup barrier. The
-shell validates the guide before boot but starts the engine without waiting
-for its ranges: demand reads serve the first frame, then
-`startBackgroundPreload()` / `warmAll()` fill those chunks and the rest of the
-manifest after the first frame. Trim `entries` to boot menus and the first
-scene if you want that subset prioritized; keep other scenes and their
-relations under `nodes`. The guide carries a manifest fingerprint and each
-`manifest.json` entry carries a streaming `sha256`, so cached bytes from a
-different asset revision are never mixed. A cached guide and cached index can
+The exported `entries` are an observed download trace, not an automatic
+warming plan or startup barrier. The shell validates the guide before boot;
+demand reads serve the first frame and scene prediction uses `nodes`, not the
+entire `entries` trace. To request a full catalog download explicitly, use
+**Download full game** and review the size before confirming. Completion
+depends on network and storage quota.
+The guide carries a manifest fingerprint and each
+`manifest.json` entry (`schemaVersion: 2`) carries a streaming `sha256` plus
+per-1 MiB `blocks` hashes on multi-block archives, so cached bytes from a
+different asset revision are never mixed while identical verified blocks are
+reused across updates. A cached guide and cached index can
 also be restored when offline; a missing range fails that asset on demand
 instead of holding the whole game. No HTTP preload is attempted when choosing
 a local folder.
@@ -177,11 +172,12 @@ remain cached.
 ## Browser storage and assets
 
 - **Saves:** an IDBFS mount at `/save` synchronizes with IndexedDB; writes are flushed through the web storage adapter.
+- **External backup:** at startup, export the site's `/save` tree before clearing browser data. Restore the JSON backup from the same game's startup page into an empty save folder. Each file is integrity-checked before restoration. Keep the downloaded backup outside browser storage.
 - **Server assets:** HTTP(S) requires a non-empty `manifest.json` beside `index.html`. Build it with `python3 tools/web/generate_manifest.py build-web/outputs/<target>/game-assets build-web/outputs/<target>/manifest.json`. Paths are relative to `game-assets/`; remote data remains lazy and is never copied into MEMFS.
 - **Local folder:** the page's folder picker imports chosen game files into the virtual filesystem. Browser audio/video may use `File` object URLs where supported.
 - **Media:** the shared player prefers browser decoding for supported formats, then uses the WebAssembly FFmpeg fallback. Optional `.webm` sidecars can help with legacy codecs; make them only from material you may legally use.
 
-To test the optional web integration route, enable `-DKOTONOHA_WEB_SELFTEST=ON`, build `KotonohaWebSelfTest` and run `node tools/web/web_selftest.js build-web/outputs/KotonohaWebSelfTest`. For source debugging, compile with `-g3` and use Chrome's C/C++ DevTools DWARF support.
+To test the optional web integration route, enable `-DKOTONOHA_WEB_SELFTEST=ON`, build `KotonohaWebSelfTest` and run `node tools/web/web_selftest.js build-web/outputs/KotonohaWebSelfTest`. The default test covers Range, cache, save persistence, PWA shell, and browser touch/keyboard. The extra browser media fallback/codec matrix is opt-in with `KOTONOHA_WEB_SELFTEST_MEDIA_FALLBACK=1`; it currently exposes an Asyncify memory trap while forcing browser-decoder failure and is not included in the default pass. For source debugging, compile with `-g3` and use Chrome's C/C++ DevTools DWARF support.
 
 **Known constraints:** browser permissions, asynchronous downloads, browser codec support, and single-threaded execution differ from native desktop behavior. Never rely on direct POSIX access to a browser user's disk.
 

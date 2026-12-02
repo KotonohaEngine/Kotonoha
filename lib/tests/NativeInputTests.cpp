@@ -100,6 +100,15 @@ void choices(Engine &engine) {
                       [&](int value, const std::string &) { choice = value; });
   };
   reset();
+  SDL_Event hover{};
+  hover.type = SDL_EVENT_MOUSE_MOTION;
+  hover.motion.x = 640;
+  hover.motion.y = 265;
+  scene.onEvent(hover);
+  scene.onEvent(key(SDLK_KP_ENTER));
+  require(choice == 1,
+          "Physical mouse hover updates selection for keypad confirmation");
+  reset();
   scene.onEvent(finger(SDL_EVENT_FINGER_DOWN, .3f, .3f));
   scene.onEvent(finger(SDL_EVENT_FINGER_MOTION, .3f, .1f));
   scene.onEvent(finger(SDL_EVENT_FINGER_UP, .3f, .1f));
@@ -133,6 +142,11 @@ void settings(Engine &engine) {
                    std::max(0.f, original - .05f)) < .001f,
           "Controller left adjusts native settings sliders");
   menu.open();
+  SDL_Event smoothWheel{};
+  smoothWheel.type = SDL_EVENT_MOUSE_WHEEL;
+  smoothWheel.wheel.y = -0.25f;
+  require(menu.onEvent(smoothWheel),
+          "Settings menu consumes fractional touchpad wheel deltas");
   menu.onEvent(pad(SDL_GAMEPAD_BUTTON_SOUTH));
   require(!menu.isOpen(), "Controller cancel closes settings");
 }
@@ -186,9 +200,13 @@ void dialogs(Engine &engine) {
   form.onEvent(pad(SDL_GAMEPAD_BUTTON_DPAD_DOWN));
   SDL_Event text{};
   text.type = SDL_EVENT_TEXT_INPUT;
-  text.text.text = "!";
+  text.text.text = "!!";
   require(form.onEvent(text), "Text input is consumed by the focused form");
-  form.onEvent(pad(SDL_GAMEPAD_BUTTON_EAST));
+  auto repeatedBackspace = key(SDLK_BACKSPACE);
+  repeatedBackspace.key.repeat = true;
+  require(form.onEvent(repeatedBackspace),
+          "Held backspace repeats inside multi-field text forms");
+  form.onEvent(key(SDLK_KP_ENTER));
   require(
       submitted == std::vector<std::string>({"A", "B!"}),
       "Controller changes the text form field and submits its complete values");
@@ -237,6 +255,9 @@ void mouseThroughEngine(Engine &engine, TestRuntime &runtime) {
   engine.Event(&click);
   require(scene.clicks == 1 && scene.lastX == 600 && scene.lastY == 400,
           "A physical mouse click reaches the scene with logical coordinates");
+  click.button.which = SDL_TOUCH_MOUSEID;
+  engine.Event(&click);
+  require(scene.clicks == 1, "SDL's touch-emulated click cannot activate twice");
   SDL_Event wheel{};
   wheel.type = SDL_EVENT_MOUSE_WHEEL;
   wheel.wheel.y = 2;

@@ -55,6 +55,7 @@ EMSCRIPTEN_KEEPALIVE int KotonohaWebSelfTestConnectedGamepads() {
 
 SDL_Renderer *KotonohaWebSelfTestRenderer() { return renderer; }
 void KotonohaWebSelfTestDrawMedia(SDL_Renderer *renderer);
+extern "C" void KotonohaWebSelfTestProcessDeferredVideoOpen();
 
 SDL_AppResult SDL_AppInit(void **, int, char **) {
   if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMEPAD))
@@ -81,6 +82,7 @@ SDL_AppResult SDL_AppEvent(void *, SDL_Event *event) {
 }
 
 SDL_AppResult SDL_AppIterate(void *) {
+  KotonohaWebSelfTestProcessDeferredVideoOpen();
   SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
   SDL_RenderClear(renderer);
   KotonohaWebSelfTestDrawMedia(renderer);

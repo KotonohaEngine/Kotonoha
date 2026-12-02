@@ -54,7 +54,8 @@ bool TextInputDialog::onEvent(EventRef rawEvent) {
     return true;
   }
   const bool key = event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat;
-  if ((key && event.key.key == SDLK_RETURN) ||
+  if ((key &&
+       (event.key.key == SDLK_RETURN || event.key.key == SDLK_KP_ENTER)) ||
       UI::clicked(event, {400, 402, 200, 48})) {
     // Stop this editor before calling user code: the callback can destroy this
     // dialog, reconfigure it, or start text input for a different modal.

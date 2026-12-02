@@ -152,14 +152,14 @@ assert(html.includes('if (!indexed)') &&
   'Invalid manifests must block startup instead of probing HTTP');
 assert(html.includes('window.KotonohaAssetCache.configure(origin.href, manifest)') &&
        html.includes('.preparePreload()') &&
-       html.includes('window.KotonohaAssetCache.onFirstFrame()') &&
+       !html.includes('window.KotonohaAssetCache.onFirstFrame()') &&
        html.includes('window.KotonohaInitialPreloadReady = false') &&
        html.includes('<script src="KotonohaPreloadCache.js"></script>'),
   'HTTP startup must validate the guide without blocking on range downloads');
 assert(persistentCache.includes('window.KotonohaDumpPreload = dumpPreload') &&
        persistentCache.includes('link.download = "preload.json"') &&
        persistentCache.includes('entries: await listDownloaded()') &&
-       persistentCache.includes('await storeRange(path, start, bytes)'),
+        persistentCache.includes('storeRange(recordPath,'),
   'Console dump must export actually downloaded ranges to the preload guide');
 assert(persistentCache.includes('await readRange(path, start, length)') &&
        persistentCache.includes('await fetchRequiredRange(path, start, length, signal)') &&
@@ -172,8 +172,14 @@ assert(browserTransport.includes('KotonohaCompleteBrowserFetch') &&
   'The C++ Fetch provider must delegate HTTP Range reads to the persistent cache');
 assert(wasmBuild.includes('lib/web/KotonohaPreloadCache.js'),
   'Every WASM output must bundle its cache manager');
-assert(html.includes('setStatus("chooseSource");'),
-  'Boot must wait for an explicit source choice');
+assert(html.includes('setStatus("chooseSource");') &&
+       html.includes('id="download-catalog"') &&
+       html.includes('requestOfflineDownload()') &&
+       html.includes('id="export-progress"') &&
+       html.includes('id="import-progress"') &&
+       html.includes('const syncError = await window.KotonohaSyncSave()') &&
+       html.includes('await hash(bytes) !== item.sha256'),
+  'Boot needs explicit source, opt-in catalog download, and save backup controls');
 assert(html.includes('setStatus("localReady");') &&
        persistentCache.includes('!indexedSizes.has(canonical(path))'),
   'Local startup must stay independent and remote files must be allow-listed');

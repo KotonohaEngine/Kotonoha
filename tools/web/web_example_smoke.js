@@ -37,7 +37,8 @@ async function run() {
     }
     assert(online, 'Example HTTP server did not start');
     browser = await playwright().chromium.launch({ headless: true });
-    for (const touch of [false, true]) {
+    for (const mode of ['mouse', 'touch', 'keyboard']) {
+      const touch = mode === 'touch';
       const context = await browser.newContext({
         hasTouch: touch, isMobile: touch,
         viewport: {width: 960, height: 640}
@@ -58,13 +59,15 @@ async function run() {
       const canvas = page.locator('#canvas');
       if (touch) {
         await page.touchscreen.tap(480, 320);
+      } else if (mode === 'keyboard') {
+        await canvas.focus();
+        await page.keyboard.press('Enter');
       } else {
         await canvas.click({ position: {x: 320, y: 240} });
       }
       await page.waitForTimeout(350);
       assert(pageErrors.length === 0,
-        'Example (' + (touch ? 'touch' : 'mouse') +
-          ') JS exception: ' + pageErrors.join('; '));
+        'Example (' + mode + ') JS exception: ' + pageErrors.join('; '));
       const state = await page.evaluate(() => ({
         width: document.getElementById('canvas').width,
         height: document.getElementById('canvas').height,
@@ -74,8 +77,7 @@ async function run() {
         'Example canvas did not initialize');
       assert(!state.abort.startsWith('Erro fatal:'),
         'WASM abort reported during example startup');
-      console.log('EXAMPLE_SMOKE', touch ? 'touch' : 'mouse',
-        JSON.stringify(state));
+      console.log('EXAMPLE_SMOKE', mode, JSON.stringify(state));
       await context.close();
     }
   } finally {

@@ -243,7 +243,8 @@ bool VNSaveMenu::onEvent(EventRef rawEvent) {
   }
 
   if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat) {
-    if (event.key.key == SDLK_RETURN || (grid && event.key.key == SDLK_SPACE)) {
+    if (event.key.key == SDLK_RETURN || event.key.key == SDLK_SPACE ||
+        event.key.key == SDLK_KP_ENTER) {
       activate();
       return true;
     }
@@ -322,6 +323,18 @@ bool VNSaveMenu::onEvent(EventRef rawEvent) {
       --selected;
     revealSelection();
     return true;
+  }
+  if (event.type == SDL_EVENT_MOUSE_MOTION &&
+      event.motion.which != SDL_TOUCH_MOUSEID) {
+    const SDL_FPoint point{event.motion.x, event.motion.y};
+    for (std::size_t row = 0; row < pageSize && first + row < count(); ++row) {
+      const SDL_FRect rowRect{230, 160.0f + row * 50, 820, 44};
+      if (SDL_PointInRectFloat(&point, &rowRect)) {
+        selected = first + row;
+        return true;
+      }
+    }
+    return false;
   }
   for (std::size_t row = 0; row < pageSize && first + row < count(); ++row) {
     const auto index = first + row;
@@ -418,6 +431,18 @@ bool VNSaveMenu::gridEvent(EventRef event, const SlotGrid &grid) {
   if (hasSelectedSave() && UI::clicked(event, grid.secondary)) {
     confirmation = Confirmation::Delete;
     return true;
+  }
+  if (event.type == SDL_EVENT_MOUSE_MOTION &&
+      event.motion.which != SDL_TOUCH_MOUSEID) {
+    const SDL_FPoint point{event.motion.x, event.motion.y};
+    for (std::size_t i = 0; i < grid.capacity() && first + i < count(); ++i) {
+      const auto card = grid.card(i);
+      if (SDL_PointInRectFloat(&point, &card)) {
+        selected = first + i;
+        return true;
+      }
+    }
+    return false;
   }
   for (std::size_t i = 0; i < grid.capacity() && first + i < count(); ++i) {
     if (UI::clicked(event, grid.card(i))) {

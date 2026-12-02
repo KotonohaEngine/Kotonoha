@@ -54,14 +54,28 @@ bool GameMenu::onEvent(EventRef rawEvent) {
       selected = (selected + 1) % count;
     else if (event.key.key == SDLK_UP)
       selected = (selected + count - 1) % count;
-    else if (event.key.key == SDLK_RETURN) {
+    else if (event.key.key == SDLK_RETURN || event.key.key == SDLK_SPACE ||
+             event.key.key == SDLK_KP_ENTER) {
       activate(selected);
       return true;
     }
     return true;
   }
+  if (event.type == SDL_EVENT_MOUSE_MOTION &&
+      event.motion.which != SDL_TOUCH_MOUSEID) {
+    const SDL_FPoint point{event.motion.x, event.motion.y};
+    for (int i = 0; i < count; ++i) {
+      const auto rect = itemRect(i);
+      if (SDL_PointInRectFloat(&point, &rect)) {
+        selected = i;
+        return true;
+      }
+    }
+    return false;
+  }
   for (int i = 0; i < count; ++i)
     if (UI::clicked(event, itemRect(i))) {
+      selected = i;
       activate(i);
       return true;
     }

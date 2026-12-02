@@ -27,12 +27,14 @@ EMSCRIPTEN_KEEPALIVE void KotonohaMountSaveStorage() {
     const finish = function(error) {
       if (error)
         console.error("[Kotonoha] IDBFS save mount failed:", error);
-      Module["KotonohaSaveReady"] = true;
+      Module["KotonohaSaveReady"] = !error;
+      Module["KotonohaSaveMountError"] = error || null;
+      window.dispatchEvent(new Event("kotonoha-save-mounted"));
       removeRunDependency(dependency);
     };
     try {
       FS.mkdirTree("/save");
-      if (!FS.isMountpoint("/save"))
+      if (!FS.isMountpoint(FS.lookupPath("/save").node))
         FS.mount(IDBFS, {autoPersist : true}, "/save");
       FS.syncfs(true, finish);
     } catch (error) {
@@ -63,6 +65,7 @@ EMSCRIPTEN_KEEPALIVE void KotonohaSyncSaveStorage() {
                 runSync().then(resolve);
                 return;
               }
+              window.dispatchEvent(new Event("kotonoha-save-synced"));
               resolve(error || null);
             });
       });

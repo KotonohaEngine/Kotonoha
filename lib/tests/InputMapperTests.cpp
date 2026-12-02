@@ -195,6 +195,12 @@ void testNavRepeaterAndStick() {
   mapper.processDirectional(lost, 2100);
   check(mapper.updateRepeat(3000).empty(),
         "Focus loss clears held D-pad repeat");
+  mapper.processDirectional(padAxis(SDL_GAMEPAD_AXIS_LEFTY, 24000), 3001);
+  mapper.reset();
+  check(mapper.updateRepeat(3500).empty() &&
+            mapper.processDirectional(padAxis(SDL_GAMEPAD_AXIS_LEFTY, 24000),
+                                      3501).size() == 1,
+        "Reset releases both the repeat timer and the analog direction latch");
 }
 
 void testTouchLongPressAndSwipeSkip() {

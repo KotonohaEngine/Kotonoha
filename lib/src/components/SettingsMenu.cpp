@@ -452,17 +452,45 @@ bool SettingsMenu::onEvent(EventRef rawEvent) {
     }
   }
   if (event.type == SDL_EVENT_MOUSE_WHEEL) {
-    first = std::clamp(first - int(event.wheel.y), 0,
-                       std::max(0, int(items.size()) - 11));
+    const float wy = event.wheel.direction == SDL_MOUSEWHEEL_FLIPPED
+                         ? -event.wheel.y
+                         : event.wheel.y;
+    const int step = wy > 0.0f   ? std::max(1, int(std::round(wy)))
+                     : wy < 0.0f ? std::min(-1, int(std::round(wy)))
+                                 : 0;
+    first =
+        std::clamp(first - step, 0, std::max(0, int(items.size()) - 11));
     return true;
   }
   try {
     if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat &&
         (event.key.key == SDLK_RETURN || event.key.key == SDLK_SPACE ||
-         event.key.key == SDLK_LEFT || event.key.key == SDLK_RIGHT)) {
+         event.key.key == SDLK_KP_ENTER || event.key.key == SDLK_LEFT ||
+         event.key.key == SDLK_RIGHT)) {
       selected = std::clamp(selected, 0, int(items.size()) - 1);
       activate(items[selected], event.key.key == SDLK_LEFT ? -1 : 1);
       return true;
+    }
+    if (slider < 0 && event.type == SDL_EVENT_MOUSE_MOTION &&
+        event.motion.which != SDL_TOUCH_MOUSEID) {
+      const SDL_FPoint point{event.motion.x, event.motion.y};
+      const SDL_FRect resetRect{200, 624, 420, 44};
+      const SDL_FRect closeRect{640, 624, 420, 44};
+      if (items.size() >= 2 && SDL_PointInRectFloat(&point, &resetRect)) {
+        selected = int(items.size()) - 2;
+        return true;
+      }
+      if (items.size() >= 1 && SDL_PointInRectFloat(&point, &closeRect)) {
+        selected = int(items.size()) - 1;
+        return true;
+      }
+      for (int i = first; i < std::min(first + 9, int(items.size()) - 2); ++i) {
+        const auto row = rowArea(i - first);
+        if (SDL_PointInRectFloat(&point, &row)) {
+          selected = i;
+          return true;
+        }
+      }
     }
     if (UI::clicked(event, {200, 624, 420, 44})) {
       activate(8);

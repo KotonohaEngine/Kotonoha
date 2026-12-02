@@ -253,6 +253,9 @@ std::vector<SDL_Event> InputMapper::updateRepeat(Uint64 nowMs) {
   return navRepeater_.update(nowMs);
 }
 
-void InputMapper::reset() { navRepeater_.reset(); }
+void InputMapper::reset() {
+  navRepeater_.reset();
+  stickNav_ = {};
+}
 
 } // namespace Kotonoha

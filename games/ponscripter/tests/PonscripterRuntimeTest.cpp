@@ -299,9 +299,9 @@ void runEngineMenuIntegrationTest() {
   const std::string script =
       "\xEF\xBB\xBF;mode800\n"
       "*define\n"
-      "game\n"
       "rmenu \"Salvar\",save,\"Carregar\",load,\"Histórico\",lookback,"
       "\"Tela inicial\",reset\n"
+      "game\n"
       "*start\n"
       "setwindow3 60,70,34,20,20,20,0,4,0,1,1,#000000,40,50\n"
       "^Primeira página.@\n"
@@ -422,7 +422,6 @@ void runEngineExitTest() {
                              "*define\n"
                              "game\n"
                              "*start\n"
-                             "delay 10\n"
                              "end\n";
   // Complete deferred init before installing the fixture: init clears the VM.
   runtime.finishEngineSplash();

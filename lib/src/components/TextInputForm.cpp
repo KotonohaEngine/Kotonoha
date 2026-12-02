@@ -58,11 +58,11 @@ bool TextInputForm::onEvent(EventRef rawEvent) {
       fields[focus].value += event.text.text;
     return true;
   }
+  if (event.type == SDL_EVENT_KEY_DOWN && event.key.key == SDLK_BACKSPACE) {
+    eraseLastCharacter(fields[focus].value);
+    return true;
+  }
   if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat) {
-    if (event.key.key == SDLK_BACKSPACE) {
-      eraseLastCharacter(fields[focus].value);
-      return true;
-    }
     if (event.key.key == SDLK_TAB || event.key.key == SDLK_DOWN) {
       focus = (focus + 1) % fields.size();
       return true;
@@ -78,7 +78,8 @@ bool TextInputForm::onEvent(EventRef rawEvent) {
     return true;
   }
   if (UI::clicked(event, {630, 565, 190, 48}) ||
-      (event.type == SDL_EVENT_KEY_DOWN && event.key.key == SDLK_RETURN &&
+      (event.type == SDL_EVENT_KEY_DOWN &&
+       (event.key.key == SDLK_RETURN || event.key.key == SDLK_KP_ENTER) &&
        !event.key.repeat)) {
     std::vector<std::string> values;
     for (const auto &field : fields)

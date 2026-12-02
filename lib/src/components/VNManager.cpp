@@ -234,7 +234,8 @@ bool VNManager::onEvent(EventRef rawEvent) {
   if (!touchActivation.accept(event))
     return true;
   if ((event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat &&
-       (event.key.key == SDLK_SPACE || event.key.key == SDLK_RETURN)) ||
+       (event.key.key == SDLK_SPACE || event.key.key == SDLK_RETURN ||
+        event.key.key == SDLK_KP_ENTER)) ||
       UI::clicked(event, {0, 0, float(engine.GetRuntime().viewport().x),
                           float(engine.GetRuntime().viewport().y)})) {
     advance();

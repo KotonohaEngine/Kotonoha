@@ -24,6 +24,8 @@
 namespace {
 std::unique_ptr<Kotonoha::MediaPlayer> webSelfTestPlayer;
 std::unique_ptr<Kotonoha::MediaPlayer> webSelfTestSecondAudio;
+bool webSelfTestDeferredVideoOpen = false;
+int webSelfTestDeferredVideoOpenResult = 0;
 std::string webSelfTestResult;
 std::shared_ptr<Kotonoha::Filesystem::Filesystem> liveFolderMount;
 
@@ -42,11 +44,15 @@ void logFailure(const char *operation, const std::exception &error) {
 SDL_Renderer *KotonohaWebSelfTestRenderer();
 
 void KotonohaWebSelfTestDrawMedia(SDL_Renderer *renderer) {
-  if (!webSelfTestPlayer || !renderer)
+  if (!renderer)
     return;
   try {
-    webSelfTestPlayer->update(*renderer);
-    webSelfTestPlayer->render(*renderer);
+    if (webSelfTestPlayer) {
+      webSelfTestPlayer->update(*renderer);
+      webSelfTestPlayer->render(*renderer);
+    }
+    if (webSelfTestSecondAudio)
+      webSelfTestSecondAudio->update(*renderer);
   } catch (const std::exception &error) {
     logFailure("draw media", error);
   }
@@ -116,6 +122,19 @@ EMSCRIPTEN_KEEPALIVE int KotonohaWebSelfTestLargeRemoteTail() {
     logFailure("large GPK Range", error);
     return -6;
   }
+}
+
+// Run two independent Asyncify-backed reads in one exported call. Splitting
+// these into separate JS ccall(..., {async:true}) boundaries can restart the
+// Emscripten stack while another browser main-loop continuation is pending.
+EMSCRIPTEN_KEEPALIVE int KotonohaWebSelfTestSequentialRemoteReads() {
+  const int small = KotonohaWebSelfTestRemoteSize("late-listed.txt");
+  if (small != 17)
+    return -10;
+  if (KotonohaWebSelfTestLargeRemoteTail() != 1)
+    return -20;
+  const int video = KotonohaWebSelfTestRemoteSize("selftest.webm");
+  return video > 0 ? video : -30;
 }
 
 // Keep the same directory mount across browser imports: this catches a
@@ -203,6 +222,23 @@ EMSCRIPTEN_KEEPALIVE int KotonohaWebSelfTestOpenVideoId(const char *id) {
 
 EMSCRIPTEN_KEEPALIVE int KotonohaWebSelfTestOpenVideo() {
   return KotonohaWebSelfTestOpenVideoId("selftest.webm");
+}
+
+// Open the remote stream from SDL_AppIterate instead of re-entering the
+// Asyncify-instrumented main loop through an external browser ccall.
+EMSCRIPTEN_KEEPALIVE int KotonohaWebSelfTestQueueVideoOpen() {
+  webSelfTestDeferredVideoOpen = true;
+  webSelfTestDeferredVideoOpenResult = 0;
+  return 1;
+}
+EMSCRIPTEN_KEEPALIVE int KotonohaWebSelfTestDeferredVideoOpenResult() {
+  return webSelfTestDeferredVideoOpen ? 0 : webSelfTestDeferredVideoOpenResult;
+}
+void KotonohaWebSelfTestProcessDeferredVideoOpen() {
+  if (!webSelfTestDeferredVideoOpen)
+    return;
+  webSelfTestDeferredVideoOpen = false;
+  webSelfTestDeferredVideoOpenResult = KotonohaWebSelfTestOpenVideo();
 }
 
 EMSCRIPTEN_KEEPALIVE int KotonohaWebSelfTestOpenAudioId(const char *id) {

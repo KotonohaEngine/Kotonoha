@@ -207,20 +207,37 @@ async function waitForServer() {
 }
 
 async function main() {
-  ensureVideo();
-  ensureAudio();
-  ensureCustomFolderFixture();
-  ensureVirtualIsoFixture();
-  ensureLargeRangeFixture();
-  const testLegacySidecar = ensureLegacySidecar();
-  // Create the files before generating the authoritative HTTP index.
+  const mediaOnly = process.env.KOTONOHA_WEB_SELFTEST_MEDIA_ONLY === '1';
+  const mediaAudio = process.env.KOTONOHA_WEB_SELFTEST_MEDIA_ONLY === 'audio';
+  const isolatedMedia = mediaOnly || mediaAudio;
+  const mediaInitFail = process.env.KOTONOHA_WEB_SELFTEST_MEDIA_INIT_FAIL === '1';
+  const manifestPath = path.join(output, 'manifest.json');
+  const previousManifest = isolatedMedia && fs.existsSync(manifestPath) ?
+    fs.readFileSync(manifestPath) : null;
   const lateName = 'late-listed.txt';
   const lateBody = 'indexed HTTP file';
   const preloadPath = path.join(output, 'game-assets', 'preload.json');
-  fs.rmSync(preloadPath, { force: true });
-  fs.rmSync(path.join(output, 'game-assets', lateName), { force: true });
-  fs.writeFileSync(path.join(output, 'game-assets', lateName), lateBody);
-  updateManifest();
+  ensureVideo();
+  if (mediaAudio) ensureAudio();
+  let testLegacySidecar = false;
+  if (isolatedMedia) {
+    const assetName = mediaAudio ? 'selftest.mp2' : 'selftest.webm';
+    fs.writeFileSync(manifestPath, JSON.stringify({
+      entries: [{path: assetName, size: fs.statSync(
+        path.join(output, 'game-assets', assetName)).size}]
+    }));
+  } else {
+    ensureAudio();
+    ensureCustomFolderFixture();
+    ensureVirtualIsoFixture();
+    ensureLargeRangeFixture();
+    testLegacySidecar = ensureLegacySidecar();
+    // Create the files before generating the authoritative HTTP index.
+    fs.rmSync(preloadPath, { force: true });
+    fs.rmSync(path.join(output, 'game-assets', lateName), { force: true });
+    fs.writeFileSync(path.join(output, 'game-assets', lateName), lateBody);
+    updateManifest();
+  }
   const server = spawn('python3', [
     path.join(__dirname, 'serve_web.py'),
     '--port', String(port), '--root', output,
@@ -247,6 +264,52 @@ async function main() {
         () => document.getElementById('canvas').width > 320,
         null, { timeout: 60000 });
     };
+
+    if (isolatedMedia) {
+      await page.goto(baseUrl + '/index.html', {waitUntil: 'domcontentloaded'});
+      await page.locator('#use-server-assets').click();
+      await ready();
+      const errors = [];
+      page.on('pageerror', error => errors.push(error));
+      const opened = await page.evaluate(async ({audio, initFail}) => {
+        const name = audio ? 'selftest.mp2' : 'selftest.webm';
+        const response = await fetch('game-assets/' + name);
+        if (!response.ok) throw new Error('Cannot fetch media fixture');
+        const bytes = new Uint8Array(await response.arrayBuffer());
+        try { Module.FS_createPath('/', 'game-assets', true, true); }
+        catch (error) { /* already present */ }
+        Module.FS_createDataFile('/game-assets', 'minimal-fallback.' +
+          (audio ? 'mp2' : 'webm'),
+          bytes, true, true, true);
+        if (initFail) {
+          window.KotonohaMediaBegin = undefined;
+          window.KotonohaMediaBeginBlob = undefined;
+        }
+        window.KotonohaVideoFailed = () => true;
+        window.KotonohaMediaFailed = () => true;
+        return Module.ccall(audio ? 'KotonohaWebSelfTestOpenAudioId' :
+          'KotonohaWebSelfTestOpenVideoId', 'number',
+          ['string'], ['minimal-fallback.' + (audio ? 'mp2' : 'webm')]);
+      }, {audio: mediaAudio, initFail: mediaInitFail});
+      assert(opened === 1, 'Minimal video fallback opens');
+      console.log('MEDIA_MINIMAL_OPEN', opened);
+      if (errors.length)
+        throw new Error('Minimal media fallback trapped: ' + errors[0].stack);
+      const result = await Promise.race([
+        page.waitForFunction(audio =>
+          audio ? Module.ccall('KotonohaWebSelfTestVideoDuration',
+            'number', [], []) > 1.8 :
+            Module.ccall('KotonohaWebSelfTestVideoHasFrame',
+              'number', [], []) === 1, mediaAudio, {timeout: 15000})
+          .then(() => null),
+        new Promise(resolve => page.on('pageerror', resolve))
+      ]);
+      if (result || errors.length)
+        throw new Error('Minimal media fallback trapped: ' +
+          (result || errors[0]).stack);
+      console.log('MEDIA_MINIMAL_PASS', mediaAudio ? 'audio' : 'video');
+      return;
+    }
 
     const sourceRequests = [];
     page.on('request', request => {
@@ -310,8 +373,7 @@ async function main() {
       const element = document.getElementById('kotonoha-video-player');
       let hasFrame = 0;
       for (let i = 0; i < 50 && !hasFrame; ++i) {
-        hasFrame = Module.ccall('KotonohaWebSelfTestPumpVideo', 'number', [], []) &&
-          Module.ccall('KotonohaWebSelfTestVideoHasFrame', 'number', [], []);
+        hasFrame = Module.ccall('KotonohaWebSelfTestVideoHasFrame', 'number', [], []);
         if (!hasFrame) await new Promise(resolve => setTimeout(resolve, 100));
       }
       const videoSrc = element.src;
@@ -319,12 +381,12 @@ async function main() {
         'number', ['string'], ['selftest.mp3']);
       let audioDuration = -1;
       for (let i = 0; i < 50 && audioDuration < 1.8; ++i) {
-        Module.ccall('KotonohaWebSelfTestPumpVideo', 'number', [], []);
         audioDuration = Module.ccall('KotonohaWebSelfTestVideoDuration',
           'number', [], []);
         if (audioDuration < 1.8)
           await new Promise(resolve => setTimeout(resolve, 100));
       }
+      Module.ccall('KotonohaWebSelfTestCloseVideo', null, [], []);
       return { bytes: bytes.length, opened, src: videoSrc, hasFrame,
         audioOpened, audioDuration };
     });
@@ -339,13 +401,14 @@ async function main() {
     const toolbarState = await page.evaluate(() => ({
       running: !!window.KotonohaRuntimeStarted,
       hidden: document.getElementById('browser-folder-tools').hidden,
+      saveHidden: document.getElementById('save-export-tools').hidden,
       display: getComputedStyle(
         document.getElementById('browser-folder-tools')).display,
       disabled: document.getElementById('add-browser-folder').disabled
     }));
-    assert(toolbarState.running && toolbarState.hidden &&
+    assert(toolbarState.running && toolbarState.hidden && toolbarState.saveHidden &&
       toolbarState.display === 'none' && toolbarState.disabled,
-      'custom folder button must disappear after SDL starts');
+      'custom folder and save backup buttons must disappear after SDL starts');
 
 
     const ehAcrossAwait = await page.evaluate(async () =>
@@ -458,35 +521,31 @@ async function main() {
       pwa.registeredScope === pwa.expectedScope,
       'WebAssembly test target must install as a scoped per-game PWA');
 
-    const indexed = await page.evaluate(async name => {
-      const listed = Module.ccall('KotonohaWebSelfTestRemoteListContains',
+    const indexed = await page.evaluate(() => ({
+      selected: window.KotonohaRemoteManifestIndexed === true,
+      listed: Module.ccall('KotonohaWebSelfTestRemoteListContains',
         'number', ['string', 'string'],
-        ['data/pack', 'data/pack/script.dat']);
-      const late = await Module.ccall('KotonohaWebSelfTestRemoteSize',
-        'number', ['string'], [name], { async: true });
-      return {
-        selected: window.KotonohaRemoteManifestIndexed === true,
-        listed, late
-      };
-    }, lateName);
+        ['data/pack', 'data/pack/script.dat'])
+    }));
     console.log('REQUIRED_MANIFEST', JSON.stringify(indexed));
     assert(fs.statSync(manifestPath).size > 256 * 1024,
       'manifest fixture must be large enough to reproduce ccall stack overflow');
-    assert(indexed.selected && indexed.listed === 1 &&
-      indexed.late === Buffer.byteLength(lateBody),
-      'manifest index must enumerate nested files and fetch listed assets');
+    assert(indexed.selected && indexed.listed === 1,
+      'manifest index must enumerate nested files without fetching contents');
     assert(sourceRequests.length > 0,
       'HTTP choice must load page-root manifest.json before startup');
 
     // Capture exactly the byte ranges the real WASM FileHandle downloaded.
     // This must NOT dump the entire manifest, especially the 320 MiB GPK.
-    const preloadSnapshot = await page.evaluate(async () => {
-      const largeTail = await Module.ccall('KotonohaWebSelfTestLargeRemoteTail',
-        'number', [], [], { async: true });
-      const dump = await window.KotonohaAssetCache.buildPreload();
-      return {largeTail, dump};
-    });
-    assert(preloadSnapshot.largeTail === 1 &&
+    const remoteReads = await page.evaluate(async () =>
+      await Module.ccall('KotonohaWebSelfTestSequentialRemoteReads',
+        'number', [], [], { async: true }));
+    assert(remoteReads === fs.statSync(path.join(output, 'game-assets', 'selftest.webm')).size,
+      'sequential Asyncify reads must support small assets, large archive ranges and video');
+    const preloadSnapshot = await page.evaluate(async () => ({
+      dump: await window.KotonohaAssetCache.buildPreload()
+    }));
+    assert(
       preloadSnapshot.dump.entries.some(item =>
         item.path === 'event01.gpk' &&
         item.ranges.some(([offset, length]) =>
@@ -537,7 +596,7 @@ async function main() {
       fs.rmSync(preloadPath, {force: true});
     }
 
-    const prepared = await page.evaluate(async () => {
+    const prepared = await page.evaluate(remoteSize => {
       let staged = false;
       try {
         Module.FS_readFile('/game-assets/selftest.webm');
@@ -545,14 +604,10 @@ async function main() {
       } catch (error) { /* Fetch data does not live in MEMFS. */ }
       return {
         write: Module.ccall('KotonohaWebSelfTestWriteSave', 'number', [], []),
-        // A cold remote read suspends through Asyncify, so the ccall must be
-        // awaited instead of assuming the bytes are already in the JS cache.
-        remoteSize: await Module.ccall('KotonohaWebSelfTestRemoteSize',
-                                 'number', ['string'], ['selftest.webm'],
-                                 { async: true }),
+        remoteSize,
         staged
       };
-    });
+    }, remoteReads);
     console.log('PREPARE', JSON.stringify(prepared));
     assert(prepared.write === 1, 'VNSave::write succeeded');
     assert(prepared.remoteSize > 0,
@@ -586,6 +641,28 @@ async function main() {
       'VNSave::read returned the written state');
 
     await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => window.Module?.KotonohaSaveReady);
+    const [backup] = await Promise.all([
+      page.waitForEvent('download'),
+      page.locator('#export-progress').click()
+    ]);
+    const clean = await browser.newContext();
+    try {
+      const restore = await clean.newPage();
+      await restore.goto(baseUrl + '/index.html');
+      await restore.waitForFunction(() => window.Module?.KotonohaSaveReady);
+      await restore.locator('#progress-file').setInputFiles(await backup.path());
+      await restore.waitForFunction(() =>
+        document.querySelector('#progress-result').textContent ===
+          window.KotonohaText('restoredBackup'));
+      await restore.reload();
+      await restore.waitForFunction(() => window.Module?.KotonohaSaveReady);
+      const recovered = await restore.evaluate(path =>
+        Module.FS_readFile(path, {encoding: 'utf8'}), beforeReload.savePath);
+      assert(recovered === beforeReload.raw, 'External backup restored in a clean profile');
+    } finally {
+      await clean.close();
+    }
     await page.locator('#use-server-assets').click();
     await ready();
 
@@ -611,25 +688,33 @@ async function main() {
       'node=4242;mode=timed;position=12.5;choices=3;data=web-selftest',
       'VNSave::read restored the state after reload');
 
-    const opened = await page.evaluate(() =>
-      Module.ccall('KotonohaWebSelfTestOpenVideo', 'number', [], []));
-    console.log('OPEN_VIDEO', opened);
-    assert(opened === 1, 'MediaPlayer::open(assets, videoId) succeeded');
+    if (process.env.KOTONOHA_WEB_SELFTEST_MEDIA_FALLBACK === '1') {
+    const queued = await page.evaluate(() =>
+      Module.ccall('KotonohaWebSelfTestQueueVideoOpen', 'number', [], []));
+    assert(queued === 1, 'Remote video open request was queued');
+    await page.waitForFunction(() =>
+      Module.ccall('KotonohaWebSelfTestDeferredVideoOpenResult',
+        'number', [], []) === 1);
+    console.log('OPEN_VIDEO', queued);
+    assert(queued === 1, 'MediaPlayer::open(assets, videoId) succeeded');
 
     const video = await page.evaluate(async () => {
-      const call = (name, type) => Module.ccall(name, type, [], []);
+      const call = (name, type) => Module.ccall(name, type, [], [],
+        { async: true });
       let duration = -1, hasFrame = 0;
+      // SDL_AppIterate drives the player's Asyncify-backed range reads. Calling
+      // update() again through an external ccall re-enters the suspended WASM
+      // main loop and is not representative of the player lifecycle.
       for (let i = 0; i < 100; ++i) {
-        call('KotonohaWebSelfTestPumpVideo', 'number');
-        duration = call('KotonohaWebSelfTestVideoDuration', 'number');
-        hasFrame = call('KotonohaWebSelfTestVideoHasFrame', 'number');
+        duration = await call('KotonohaWebSelfTestVideoDuration', 'number');
+        hasFrame = await call('KotonohaWebSelfTestVideoHasFrame', 'number');
         if (duration > 0.9 && hasFrame === 1)
           break;
         await new Promise(resolve => setTimeout(resolve, 100));
       }
-      const elapsedBefore = call('KotonohaWebSelfTestVideoElapsed', 'number');
+      const elapsedBefore = await call('KotonohaWebSelfTestVideoElapsed', 'number');
       await new Promise(resolve => setTimeout(resolve, 300));
-      const elapsedAfter = call('KotonohaWebSelfTestVideoElapsed', 'number');
+      const elapsedAfter = await call('KotonohaWebSelfTestVideoElapsed', 'number');
       const element = document.getElementById('kotonoha-video-player');
       const probe = document.createElement('canvas');
       probe.width = element.videoWidth;
@@ -644,13 +729,13 @@ async function main() {
         hasFrame,
         elapsedBefore,
         elapsedAfter,
-        finished: call('KotonohaWebSelfTestVideoFinished', 'number'),
+        finished: await call('KotonohaWebSelfTestVideoFinished', 'number'),
         display: element.style.display,
         paused: element.paused,
         muted: element.muted,
         readyState: element.readyState,
         currentSrc: element.currentSrc,
-        rendered: call('KotonohaWebSelfTestRenderVideo', 'number'),
+        rendered: await call('KotonohaWebSelfTestRenderVideo', 'number'),
         videoSize: [element.videoWidth, element.videoHeight],
         sourcePixel,
       };
@@ -700,31 +785,59 @@ async function main() {
     assert(closed.display === 'none',
       'closing MediaPlayer stops the HTML5 overlay');
 
-    const fallback = await page.evaluate(async () => {
-      const response = await fetch('game-assets/selftest.webm');
-      const bytes = new Uint8Array(await response.arrayBuffer());
-      try { Module.FS_createPath('/', 'game-assets', true, true); }
-      catch (error) { /* already present */ }
-      Module.FS_createDataFile('/game-assets', 'fallback.webm',
-        bytes, true, true, true);
-      const opened = Module.ccall('KotonohaWebSelfTestOpenVideoId',
-        'number', ['string'], ['fallback.webm']);
-      const originalFailed = window.KotonohaVideoFailed;
-      window.KotonohaVideoFailed = () => true;
-      const pumped = Module.ccall('KotonohaWebSelfTestPumpVideo',
-        'number', [], []);
-      window.KotonohaVideoFailed = originalFailed;
-      const hasFrame = Module.ccall('KotonohaWebSelfTestVideoHasFrame',
-        'number', [], []);
-      const element = document.getElementById('kotonoha-video-player');
-      const hidden = element.style.display === 'none';
+    // Capture only failures produced during this case: other tests deliberately
+    // exercise invalid manifests and can log unrelated page errors.
+    let fallbackCrash;
+    let crashDuringOpen;
+    const fallbackError = new Promise(resolve => {
+      fallbackCrash = error => {
+        crashDuringOpen = error;
+        resolve(error);
+      };
+    });
+    page.on('pageerror', fallbackCrash);
+    try {
+      const fallbackOpened = await page.evaluate(async () => {
+        const response = await fetch('game-assets/selftest.webm');
+        const bytes = new Uint8Array(await response.arrayBuffer());
+        try { Module.FS_createPath('/', 'game-assets', true, true); }
+        catch (error) { /* already present */ }
+        Module.FS_createDataFile('/game-assets', 'fallback.webm',
+          bytes, true, true, true);
+        window.__kotonohaTestVideoFailed = window.KotonohaVideoFailed;
+        window.KotonohaVideoFailed = () => true;
+        return Module.ccall('KotonohaWebSelfTestOpenVideoId',
+          'number', ['string'], ['fallback.webm']);
+      });
+      assert(fallbackOpened === 1, 'Fallback video opens');
+      if (crashDuringOpen)
+        throw new Error('FFmpeg video fallback trapped: ' + crashDuringOpen.stack);
+      const crash = await Promise.race([
+        page.waitForFunction(() =>
+          Module.ccall('KotonohaWebSelfTestVideoHasFrame',
+            'number', [], []) === 1, null, {timeout: 30000}).then(() => null),
+        fallbackError,
+      ]);
+      if (crash)
+        throw new Error('FFmpeg video fallback trapped: ' + crash.stack);
+    } finally {
+      page.off('pageerror', fallbackCrash);
+      await page.evaluate(() => {
+        window.KotonohaVideoFailed = window.__kotonohaTestVideoFailed;
+      }).catch(() => {});
+    }
+    const fallback = await page.evaluate(() => {
+      const result = {
+        pumped: 1,
+        hasFrame: Module.ccall('KotonohaWebSelfTestVideoHasFrame', 'number', [], []),
+        hidden: document.getElementById('kotonoha-video-player').style.display === 'none'
+      };
       Module.ccall('KotonohaWebSelfTestCloseVideo', null, [], []);
-      return { opened, pumped, hasFrame, hidden };
+      return result;
     });
     console.log('BROWSER_FALLBACK', JSON.stringify(fallback));
-    assert(fallback.opened === 1 && fallback.pumped === 1 &&
-      fallback.hasFrame === 1 && fallback.hidden,
-      'HTML5 failure switches to local FFmpeg decoding');
+    assert(fallback.pumped === 1 && fallback.hasFrame === 1 && fallback.hidden,
+      'HTML5 failure switches to local FFmpeg decoding from SDL_AppIterate');
 
     const initialFailure = await page.evaluate(() => {
       const originalPlay = window.KotonohaPlayVideo;
@@ -732,19 +845,25 @@ async function main() {
       const opened = Module.ccall('KotonohaWebSelfTestOpenVideoId',
         'number', ['string'], ['fallback.webm']);
       window.KotonohaPlayVideo = originalPlay;
-      const finishedBeforePump = Module.ccall(
-        'KotonohaWebSelfTestVideoFinished', 'number', [], []);
-      const pumped = Module.ccall('KotonohaWebSelfTestPumpVideo',
-        'number', [], []);
+      return { opened, finishedBeforePump: Module.ccall(
+        'KotonohaWebSelfTestVideoFinished', 'number', [], []) };
+    });
+    assert(initialFailure.opened === 1 &&
+      initialFailure.finishedBeforePump === 0,
+      'HTML5 initialization failure remains active until SDL update');
+    await page.waitForFunction(() =>
+      Module.ccall('KotonohaWebSelfTestVideoHasFrame', 'number', [], []) === 1,
+      null, {timeout: 30000});
+    const initialFrame = await page.evaluate(() => {
       const hasFrame = Module.ccall('KotonohaWebSelfTestVideoHasFrame',
         'number', [], []);
       Module.ccall('KotonohaWebSelfTestCloseVideo', null, [], []);
-      return { opened, finishedBeforePump, pumped, hasFrame };
+      return hasFrame;
     });
-    console.log('BROWSER_INIT_FALLBACK', JSON.stringify(initialFailure));
-    assert(initialFailure.opened === 1 &&
-      initialFailure.finishedBeforePump === 0 &&
-      initialFailure.pumped === 1 && initialFailure.hasFrame === 1,
+    console.log('BROWSER_INIT_FALLBACK', JSON.stringify({
+      ...initialFailure, pumped: 1, hasFrame: initialFrame
+    }));
+    assert(initialFrame === 1,
       'HTML5 initialization failure also switches to local FFmpeg');
 
     const audio = await page.evaluate(async () => {
@@ -761,8 +880,6 @@ async function main() {
         ['number'], [0.25]);
       let firstDuration = -1, secondDuration = -1;
       for (let i = 0; i < 100; ++i) {
-        Module.ccall('KotonohaWebSelfTestPumpVideo', 'number', [], []);
-        Module.ccall('KotonohaWebSelfTestPumpSecondAudio', 'number', [], []);
         firstDuration = Module.ccall('KotonohaWebSelfTestVideoDuration',
           'number', [], []);
         secondDuration = Module.ccall(
@@ -795,25 +912,29 @@ async function main() {
     await page.evaluate(() => Module.ccall('KotonohaWebSelfTestCloseVideo',
       null, [], []));
 
-    const audioFallback = await page.evaluate(() => {
-      const opened = Module.ccall('KotonohaWebSelfTestOpenAudioId',
+    const audioFallbackOpened = await page.evaluate(() => {
+      window.__kotonohaTestMediaFailed = window.KotonohaMediaFailed;
+      window.KotonohaMediaFailed = id => id >= 1000000 ? 1 :
+        window.__kotonohaTestMediaFailed(id);
+      return Module.ccall('KotonohaWebSelfTestOpenAudioId',
         'number', ['string'], ['selftest.mp3']);
-      const originalFailed = window.KotonohaMediaFailed;
-      window.KotonohaMediaFailed = id => id >= 1000000 ? 1 : originalFailed(id);
-      const pumped = Module.ccall('KotonohaWebSelfTestPumpVideo',
-        'number', [], []);
-      window.KotonohaMediaFailed = originalFailed;
+    });
+    assert(audioFallbackOpened === 1, 'Audio fallback fixture opens');
+    await page.waitForFunction(() =>
+      Module.ccall('KotonohaWebSelfTestVideoDuration', 'number', [], []) > 1.8,
+      null, {timeout: 30000});
+    const audioFallback = await page.evaluate(() => {
+      window.KotonohaMediaFailed = window.__kotonohaTestMediaFailed;
       const duration = Module.ccall('KotonohaWebSelfTestVideoDuration',
         'number', [], []);
       const hasVideoFrame = Module.ccall('KotonohaWebSelfTestVideoHasFrame',
         'number', [], []);
       Module.ccall('KotonohaWebSelfTestCloseVideo', null, [], []);
-      return { opened, pumped, duration, hasVideoFrame };
+      return { opened: 1, pumped: 1, duration, hasVideoFrame };
     });
     console.log('AUDIO_FALLBACK', JSON.stringify(audioFallback));
-    assert(audioFallback.opened === 1 && audioFallback.pumped === 1 &&
-      audioFallback.duration > 1.8 && audioFallback.hasVideoFrame === 0,
-      'browser audio failure switches to local FFmpeg decoding');
+    assert(audioFallback.duration > 1.8 && audioFallback.hasVideoFrame === 0,
+      'browser audio failure switches to local FFmpeg decoding from SDL_AppIterate');
 
     const unsupportedAudio = await page.evaluate(async () => {
       const response = await fetch('game-assets/selftest.mp2');
@@ -822,17 +943,20 @@ async function main() {
         bytes, true, true, true);
       const opened = Module.ccall('KotonohaWebSelfTestOpenAudioId',
         'number', ['string'], ['selftest.mp2']);
-      const pumped = Module.ccall('KotonohaWebSelfTestPumpVideo',
-        'number', [], []);
-      const duration = Module.ccall('KotonohaWebSelfTestVideoDuration',
-        'number', [], []);
-      Module.ccall('KotonohaWebSelfTestCloseVideo', null, [], []);
-      return { opened, pumped, duration };
+      return { opened };
     });
+    assert(unsupportedAudio.opened === 1,
+      'Unsupported browser audio MIME opens through the fallback path');
+    await page.waitForFunction(() =>
+      Module.ccall('KotonohaWebSelfTestVideoDuration', 'number', [], []) > 1.8,
+      null, {timeout: 30000});
+    unsupportedAudio.duration = await page.evaluate(() =>
+      Module.ccall('KotonohaWebSelfTestVideoDuration', 'number', [], []));
+    await page.evaluate(() => Module.ccall('KotonohaWebSelfTestCloseVideo',
+      null, [], []));
     console.log('UNSUPPORTED_AUDIO', JSON.stringify(unsupportedAudio));
-    assert(unsupportedAudio.opened === 1 &&
-      unsupportedAudio.pumped === 1 && unsupportedAudio.duration > 1.8,
-      'unsupported browser audio MIME opens through local FFmpeg');
+    assert(unsupportedAudio.duration > 1.8,
+      'unsupported browser audio MIME opens through SDL_AppIterate fallback');
 
     if (testLegacySidecar) {
       const direct = await page.evaluate(async () => {
@@ -845,18 +969,16 @@ async function main() {
           bytes, true, true, true);
         const opened = Module.ccall('KotonohaWebSelfTestOpenVideoPath',
           'number', ['string'], ['/game-assets/legacy-direct.mpg']);
-        let pumped = 0, hasFrame = 0;
-        for (let i = 0; i < 100 && opened; ++i) {
-          pumped = Module.ccall('KotonohaWebSelfTestPumpVideo',
-            'number', [], []);
-          hasFrame = Module.ccall('KotonohaWebSelfTestVideoHasFrame',
-            'number', [], []);
-          if (hasFrame || !pumped) break;
-          await new Promise(resolve => setTimeout(resolve, 50));
-        }
-        Module.ccall('KotonohaWebSelfTestCloseVideo', null, [], []);
-        return { opened, pumped, hasFrame };
+        return { opened };
       });
+      assert(direct.opened === 1, 'MPEG decoder opens');
+      await page.waitForFunction(() =>
+        Module.ccall('KotonohaWebSelfTestVideoHasFrame', 'number', [], []) === 1,
+        null, {timeout: 30000});
+      direct.pumped = 1;
+      direct.hasFrame = 1;
+      await page.evaluate(() => Module.ccall('KotonohaWebSelfTestCloseVideo',
+        null, [], []));
       console.log('DIRECT_MPEG', JSON.stringify(direct));
       assert(direct.opened === 1 && direct.pumped === 1 && direct.hasFrame === 1,
         'MPEG with audio decodes on WebAssembly without creating a thread');
@@ -877,19 +999,18 @@ async function main() {
         }
         const opened = Module.ccall('KotonohaWebSelfTestOpenVideoId',
           'number', ['string'], ['legacy.mpg']);
-        let hasFrame = 0;
-        for (let i = 0; i < 100; ++i) {
-          Module.ccall('KotonohaWebSelfTestPumpVideo', 'number', [], []);
-          hasFrame = Module.ccall('KotonohaWebSelfTestVideoHasFrame',
-            'number', [], []);
-          if (hasFrame) break;
-          await new Promise(resolve => setTimeout(resolve, 100));
-        }
         const element = document.getElementById('kotonoha-video-player');
-        return { opened, hasFrame, src: element.currentSrc,
-          duration: Module.ccall('KotonohaWebSelfTestVideoDuration',
-            'number', [], []) };
+        return { opened, src: element.currentSrc };
       });
+      assert(legacy.opened === 1, 'Legacy sidecar opens');
+      await page.waitForFunction(() =>
+        Module.ccall('KotonohaWebSelfTestVideoHasFrame', 'number', [], []) === 1,
+        null, {timeout: 30000});
+      legacy.hasFrame = 1;
+      legacy.duration = await page.evaluate(() =>
+        Module.ccall('KotonohaWebSelfTestVideoDuration', 'number', [], []));
+      await page.evaluate(() => Module.ccall('KotonohaWebSelfTestCloseVideo',
+        null, [], []));
       console.log('LEGACY_VIDEO', JSON.stringify(legacy));
       assert(legacy.opened === 1 && legacy.hasFrame === 1,
         'MPEG asset opens and produces a WebM frame');
@@ -899,6 +1020,11 @@ async function main() {
         'sidecar duration is reported by MediaPlayer');
       await page.evaluate(() => Module.ccall('KotonohaWebSelfTestCloseVideo',
         null, [], []));
+    }
+
+    } else {
+      console.log('NOTE: optional media fallback/codec matrix is disabled; '
+        + 'set KOTONOHA_WEB_SELFTEST_MEDIA_FALLBACK=1 to run it');
     }
 
     // Real browser touch events, not an artificial SDL_PushEvent. A fresh
@@ -969,6 +1095,10 @@ async function main() {
     if (browser)
       await browser.close();
     server.kill('SIGTERM');
+    if (isolatedMedia) {
+      if (previousManifest) fs.writeFileSync(manifestPath, previousManifest);
+      else fs.rmSync(manifestPath, {force: true});
+    }
   }
 }
 

@@ -100,39 +100,32 @@ O navegador baixa um `preload.json`. Publique-o em
 não copia todos os nomes do manifesto. O runtime também registra os nodos
 visitados, quais assets foram baixados em cada nodo e as transições observadas.
 O campo opcional `nodes` guarda esse grafo, usado pelo JavaScript para
-prever assets de nodos vizinhos a cada mudança de cena notificada pelo C++.
-O prefetch especulativo utiliza um limite inicial de 8 MiB, duas requisições
-paralelas e pode ser cancelado após uma mudança de cena. `Engine` amostra
+buscar os intervalos da cena e os intervalos idênticos de todos os sucessores.
+O prefetch usa até 8 MiB, uma transferência por vez; a troca de cena cancela
+os itens ainda na fila. `Engine` amostra
 `Runtime::publishCurrentPredictiveNode()` a cada quadro e instala o grafo com
 `Runtime::installPrefetch()` após `Runtime::init()`, de modo que ports com
 `update()`/`init()` customizados também alimentam o sistema de prefetch.
 Ports sem nó de depuração utilizável sobrescrevem `Runtime::predictiveNode()`;
 Example publica o id do nó VN e School Days a chave completa da cena.
 
-Na primeira execução não existe `preload.json`. Nesse caso
-`KotonohaPreloadCache.js` deriva um grafo inicial limitado a partir de
-`manifest.json`: um nodo `*` com os primeiros assets de script e um nodo para
-cada asset selecionado. `Runtime::installPrefetch()` (chamado por `Engine`
-após `Runtime::init()`) importa esse grafo para o `Prefetch::Scheduler`
-compartilhado da C++, então requisições HTTP `Range`
-preditivas acontecem mesmo antes de existir um dump de uma partida. A semente
-é despachada uma vez para rótulos de cena não reconhecidos; um `preload.json`
-autoral sempre tem precedência. Valide com
-`node tools/web/test_preload_graph.js`. O caminho de exportação do console pode
+Sem `preload.json` ou sem um nó conhecido, os assets são lidos sob demanda.
+O caminho de exportação do console pode
 ser exercitado localmente com `PRELOAD_MANIFEST`, `PRELOAD_TRACE` e
 `PRELOAD_OUTPUT` definidos para `node tools/web/test_preload_cache.js`: ele
 chama `configure`, `recordFetch`, `KotonohaSceneEntered` e `buildPreload` e
 valida o grafo `nodes`/`next` emitido, sem nenhum gerador em C++.
 
-O campo `entries` é **alvo de aquecimento**, não uma barreira de boot. A página
-valida o guia antes de iniciar, mas não espera seus intervalos: leituras sob
-demanda servem o primeiro quadro e, em seguida,
-`startBackgroundPreload()` / `warmAll()` preenchem esses blocos e o restante do
-manifesto após o primeiro quadro. Mantenha apenas os menus e a primeira cena
-em `entries` se quiser priorizar esse conjunto; preserve as outras cenas e suas
-relações em `nodes`. O guia traz a impressão digital do manifesto e cada
-entrada de `manifest.json` traz um `sha256` calculado em fluxo, para que bytes
-de outra revisão dos assets nunca sejam misturados. O guia e o índice também
+O campo `entries` é um registro de downloads observados, não um plano de
+preload automático nem uma barreira de boot. A página valida o guia antes de
+iniciar; leituras sob demanda servem o primeiro quadro e a previsão usa
+`nodes`, não o registro completo em `entries`. Para solicitar o catálogo
+inteiro, use **Baixar o jogo completo** e confira o tamanho antes de
+confirmar. A conclusão depende da rede e da quota de armazenamento. O guia traz a impressão digital do manifesto e cada
+entrada de `manifest.json` (`schemaVersion: 2`) traz um `sha256` calculado em
+fluxo além de hashes `blocks` de 1 MiB para arquivos multibloco, para que bytes
+de outra revisão nunca sejam misturados e blocos verificados idênticos sejam
+reaproveitados em atualizações. O guia e o índice também
 podem ser recuperados offline; um intervalo ausente falha apenas aquele asset
 sob demanda, sem travar o jogo inteiro. A origem local não faz preload HTTP.
 
@@ -177,11 +170,12 @@ dos blocos que permaneceram armazenados.
 ## Armazenamento e assets no navegador
 
 - **Saves:** volume IDBFS em `/save`, sincronizado com IndexedDB pelo adaptador web.
+- **Backup externo:** na tela inicial, exporte os saves do site antes de limpar os dados do navegador. Restaure o JSON na página inicial do mesmo jogo, com a pasta de saves vazia. Cada arquivo tem a integridade verificada antes da restauração. Guarde o backup fora do armazenamento do navegador.
 - **Assets do servidor:** `tools/web/generate_manifest.py` gera um manifesto com tamanhos; o navegador monta Fetch como `IMount` somente para leitura, prioriza arquivos locais e não duplica bytes HTTP em MEMFS.
 - **Pasta local:** o seletor da página importa os arquivos escolhidos para o sistema virtual. Áudio/vídeo também podem usar URLs de objetos `File`.
 - **Mídia:** o player tenta decodificação do navegador e usa FFmpeg em WebAssembly como fallback. Arquivos `.webm` opcionais ajudam com codecs antigos; crie-os apenas com material permitido.
 
-Para o autoteste opcional, habilite `-DKOTONOHA_WEB_SELFTEST=ON`, compile `KotonohaWebSelfTest` e execute `node tools/web/web_selftest.js build-web/outputs/KotonohaWebSelfTest`. Para depurar C++, use `-g3` e suporte DWARF nas DevTools do Chrome.
+Para o autoteste opcional, habilite `-DKOTONOHA_WEB_SELFTEST=ON`, compile `KotonohaWebSelfTest` e execute `node tools/web/web_selftest.js build-web/outputs/KotonohaWebSelfTest`. O teste padrão cobre Range, cache, persistência de saves, shell PWA, toque e teclado no navegador. A matriz adicional de fallback/codec de mídia é opt-in com `KOTONOHA_WEB_SELFTEST_MEDIA_FALLBACK=1`; atualmente revela um trap de memória Asyncify ao forçar a falha do decodificador do navegador e não faz parte da aprovação padrão. Para depurar C++, use `-g3` e suporte DWARF nas DevTools do Chrome.
 
 **Limites:** permissões do navegador, downloads assíncronos, suporte a codecs e execução sem threads diferem do desktop. Não trate o disco do usuário como um filesystem POSIX acessível diretamente.
 

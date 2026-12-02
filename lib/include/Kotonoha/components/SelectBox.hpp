@@ -65,7 +65,9 @@ public:
         scroll = std::min(std::max(0.0f, float(int(options.size()) * 44 - 440)),
                           float(std::max(0, selected - 5) * 44));
         return;
-      } else if (event.key.key == SDLK_RETURN && !options.empty()) {
+      } else if ((event.key.key == SDLK_RETURN || event.key.key == SDLK_SPACE ||
+                  event.key.key == SDLK_KP_ENTER) &&
+                 !options.empty()) {
         auto action = changed;
         close();
         action(selected);
@@ -82,6 +84,23 @@ public:
       dragged = true;
     gesture.handle(event, 720, scroll, velocity, follow,
                    std::max(0.f, float(options.size()) * 44 - 440));
+    if (event.type == SDL_EVENT_MOUSE_MOTION &&
+        event.motion.which != SDL_TOUCH_MOUSEID) {
+      const SDL_FPoint point{event.motion.x, event.motion.y};
+      for (int i = 0; i < int(options.size()); ++i) {
+        const float y = 150 + i * 44 - scroll;
+        const float top = std::max(150.f, y);
+        const float bottom = std::min(590.f, y + 42.f);
+        if (bottom <= top)
+          continue;
+        const SDL_FRect row{350, top, 580, bottom - top};
+        if (SDL_PointInRectFloat(&point, &row)) {
+          selected = i;
+          return;
+        }
+      }
+      return;
+    }
     if (event.type == SDL_EVENT_MOUSE_BUTTON_UP &&
         event.button.button == SDL_BUTTON_LEFT &&
         event.button.x >= 936 && event.button.x <= 953 &&
@@ -98,9 +117,11 @@ public:
       return;
     for (int i = 0; i < int(options.size()); ++i) {
       const float y = 150 + i * 44 - scroll;
-      if (y < 150 || y + 42 > 590)
+      const float top = std::max(150.f, y);
+      const float bottom = std::min(590.f, y + 42.f);
+      if (bottom <= top)
         continue;
-      if (UI::clicked(event, {350, y, 580, 42})) {
+      if (UI::clicked(event, {350, top, 580, bottom - top})) {
         auto action = changed;
         close();
         action(i);

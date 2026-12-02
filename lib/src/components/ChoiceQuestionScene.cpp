@@ -89,7 +89,8 @@ bool ChoiceQuestionScene::onEvent(EventRef rawEvent) {
         }
         selected = next;
       }
-    } else if (event.key.key == SDLK_RETURN || event.key.key == SDLK_SPACE) {
+    } else if (event.key.key == SDLK_RETURN || event.key.key == SDLK_SPACE ||
+               event.key.key == SDLK_KP_ENTER) {
       select(selected);
       return true;
     }
@@ -110,6 +111,18 @@ bool ChoiceQuestionScene::onEvent(EventRef rawEvent) {
     scrollGesture.handle(event, scrollInputHeight(), scroll, velocity, follow,
                          std::max(0.f, last.y + last.h + scroll - bottom));
     return true;
+  }
+  if (event.type == SDL_EVENT_MOUSE_MOTION &&
+      event.motion.which != SDL_TOUCH_MOUSEID && event.motion.y >= top &&
+      event.motion.y < bottom) {
+    const SDL_FPoint point{event.motion.x, event.motion.y};
+    for (std::size_t i = 0; i < options.size(); ++i)
+      if (options[i].enabled &&
+          SDL_PointInRectFloat(&point, &options[i].hitBox)) {
+        selected = i;
+        return true;
+      }
+    return false;
   }
   if ((event.type == SDL_EVENT_MOUSE_BUTTON_DOWN ||
        event.type == SDL_EVENT_MOUSE_BUTTON_UP) &&

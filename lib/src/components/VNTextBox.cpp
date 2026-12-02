@@ -99,7 +99,7 @@ bool VNTextBox::onVisibilityEvent(EventRef rawEvent) {
   if (userHidden &&
       ((keyDown &&
         (event.key.key == SDLK_RETURN || event.key.key == SDLK_SPACE ||
-         event.key.key == SDLK_ESCAPE)) ||
+         event.key.key == SDLK_KP_ENTER || event.key.key == SDLK_ESCAPE)) ||
        (pointerActivation && (event.button.button == SDL_BUTTON_LEFT ||
                               event.button.button == SDL_BUTTON_RIGHT)))) {
     setUserHidden(false);

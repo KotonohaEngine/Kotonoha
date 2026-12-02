@@ -107,8 +107,8 @@ void Runtime::publishPredictiveNode(std::string node) {
   }
   ++predictiveTransitions_;
   if (authoredPrefetchGraph_) {
-    // The JS scene loader already prefetches this node and its highest-weight
-    // successors with the exact recorded ranges. Keep learning transitions
+    // The JS scene loader owns this node's exact recorded ranges and the
+    // dependencies common to its successors. Keep learning transitions
     // here, but never issue a second, duplicate HTTP burst from C++.
     prefetchScheduler_.observe(std::move(node));
   } else {
@@ -134,11 +134,8 @@ void Runtime::installPrefetch() {
   manifestSeedDispatched_ = false;
   lastPredictiveNode_.clear();
   std::string graph;
-  // Two independent systems: preload.json's `entries` are the mandatory boot
-  // set handled by KotonohaPreloadCache.js, while `nodes` describe the
-  // speculative routes used by the prefetch system. An authored graph is
-  // dispatched by the JS scene loader (it owns the exact byte ranges); only
-  // the first-run manifest seed is dispatched by the C++ Scheduler.
+  // Only authored nodes describe story dependencies. Without a guide,
+  // let reads on demand select the bytes instead of guessing from filenames.
   const int authoredBytes = EM_ASM_INT({
     var cache = window.KotonohaAssetCache;
     if (!cache || typeof cache.prefetchGraph != "function") return 0;
@@ -152,28 +149,8 @@ void Runtime::installPrefetch() {
     EM_ASM({
       stringToUTF8(window.KotonohaAssetCache.prefetchGraph(), $0, $1 + 1);
     }, graph.data(), authoredBytes);
-  } else {
-    // No playthrough guide yet: derive a bounded, manifest-only seed so the
-    // prefetch system still warms boot assets on the very first run.
-    const int seedBytes = EM_ASM_INT({
-      var cache = window.KotonohaAssetCache;
-      if (!cache || typeof cache.manifestPrefetchGraph != "function") return 0;
-      var text = cache.manifestPrefetchGraph();
-      return typeof text == "string" ? lengthBytesUTF8(text) : 0;
-    });
-    if (seedBytes > 0 && seedBytes <= 2 * 1024 * 1024) {
-      graph.resize(static_cast<std::size_t>(seedBytes));
-      EM_ASM({
-        stringToUTF8(window.KotonohaAssetCache.manifestPrefetchGraph(), $0,
-                     $1 + 1);
-      }, graph.data(), seedBytes);
-    }
   }
   registerPrefetchGraph(graph, authoredPrefetchGraph_);
-  // Let JS handle authored routes; enable the C++ dispatch path only for the
-  // manifest seed. The JS cache always records transitions either way.
-  const bool cppDispatch = !authoredPrefetchGraph_ && !graph.empty();
-  EM_ASM({ window.KotonohaCppPrefetchActive = $0 ? true : false; }, cppDispatch);
 #else
   // Native builds have no browser manifest. Engine already installed the
   // bounded worker and its AssetProvider-backed warmer; just make sure the

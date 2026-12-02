@@ -43,6 +43,23 @@ class ManifestGeneratorTests(unittest.TestCase):
             self.assertEqual(result["files"], ["nss.npa", "nss/0_boot.nsb"])
             self.assertEqual((assets / "manifest.json").read_text(), "{}")
 
+    def test_large_asset_has_individually_verified_block_hashes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            assets = Path(directory) / "game-assets"
+            assets.mkdir()
+            payload = bytes(range(256)) * 4097
+            (assets / "archive.gpk").write_bytes(payload)
+            manifest = json.loads(module.generate_manifest(
+                assets, assets / "manifest.json").read_text(encoding="utf-8"))
+            entry = manifest["entries"][0]
+            block_size = 1024 * 1024
+            self.assertEqual(manifest["schemaVersion"], 2)
+            self.assertEqual(entry["blockSize"], block_size)
+            self.assertEqual(entry["blocks"], [
+                hashlib.sha256(payload[offset:offset + block_size]).hexdigest()
+                for offset in range(0, len(payload), block_size)])
+            self.assertEqual(entry["sha256"], hashlib.sha256(payload).hexdigest())
+
     def test_standalone_game_folder_with_output_one_level_above(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
