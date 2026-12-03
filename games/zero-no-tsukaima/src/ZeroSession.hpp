@@ -116,8 +116,8 @@ public:
   void DrawMessageCursor(SDL_Renderer *r);
   void DrawNormal(SDL_Renderer *r, const std::string &name, float x, float y,
                   float alpha = 1.0f);
-  ZeroNoTsukaima::Picture *SceneIndexPicture(int index);
-  ZeroNoTsukaima::Picture *NamedScene(const std::string &name);
+  ZeroNoTsukaima::Picture SceneIndexPicture(int index);
+  ZeroNoTsukaima::Picture NamedScene(const std::string &name);
   const Kotonoha::Providers::ZeroDiscAssets &Disc() const { return *disc_; }
 
   // F2-F5: voice / BGM sample rate presets (live).
@@ -130,15 +130,15 @@ public:
   SceneSource::Edition GameEdition() const override {
     return disc_->Source().GameEdition();
   }
-  ZeroNoTsukaima::Picture *Picture(const std::string &name) override;
+  ZeroNoTsukaima::Picture Picture(const std::string &name) override;
   SDL_FPoint DrawText(SDL_Renderer *r, const std::string &text, float x,
                       float y, float size, SDL_Color color,
                       bool measureOnly = false) override;
   SystemData &System() override { return system_; }
   void SystemChanged() override;
   bool HasScene(const std::string &name) override;
-  ZeroNoTsukaima::Picture *NormalPicture(const std::string &name) override;
-  ZeroNoTsukaima::Picture *ScenePicture(const std::string &name) override;
+  ZeroNoTsukaima::Picture NormalPicture(const std::string &name) override;
+  ZeroNoTsukaima::Picture ScenePicture(const std::string &name) override;
   int SystemVoice(const std::string &name) override;
   void StopVoice() override { voice_.Stop(); }
   void SystemSe(const std::string &name) override { PlaySe(name); }
@@ -161,7 +161,7 @@ private:
     Uint64 start = 0, last = 0, doneAt = 0;
   };
 
-  ZeroNoTsukaima::Picture *Texture(const std::string &id);
+  ZeroNoTsukaima::Picture Texture(const std::string &id);
   bool ReadAsset(const std::string &id, std::vector<uint8_t> *out) const;
   bool PlayStream(PcmPlayer &out, const char *channel,
                   const std::vector<uint8_t> &raw, int rate, bool loop);
@@ -201,7 +201,7 @@ private:
   std::string saveDir_, systemPath_, readPath_;
   std::set<std::string> read_;
 
-  std::map<std::string, ZeroNoTsukaima::Picture> pictures_;
+  std::set<std::string> missingPictures_;
   float picturesScale_ = 1.0f;
   std::vector<uint8_t> fontData_;
   TTF_Font *font_ = nullptr;

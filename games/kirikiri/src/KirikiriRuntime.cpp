@@ -375,7 +375,7 @@ struct KirikiriRuntime::Impl {
     if (id.empty() || failedNativePictures.count(id))
       return false;
     try {
-      auto &tex = assets->texture(renderer, id);
+      auto &tex = assets->textureForFrame(renderer, id);
       SDL_FRect target =
           dst ? *dst : SDL_FRect{x, y, float(tex.w), float(tex.h)};
       Uint8 prevAlpha = 255;
@@ -754,7 +754,7 @@ void KirikiriRuntime::renderGameplay(Kotonoha::RendererRef renderer,
         visual.opacity == 0)
       return;
     try {
-      auto &texture = impl.assets->texture(renderer, visual.id);
+      auto &texture = impl.assets->textureForFrame(renderer, visual.id);
       SDL_FRect destination =
           fullScreen ? SDL_FRect{0, 0, 1280, 720}
                      : SDL_FRect{float(visual.x), float(visual.y),
@@ -930,7 +930,7 @@ void KirikiriRuntime::renderGameplay(Kotonoha::RendererRef renderer,
             const auto id = resolveVisual(*impl.assets, layer.storage, true);
             if (id.empty())
               throw std::runtime_error("asset not found");
-            auto &texture = impl.assets->texture(renderer, id);
+            auto &texture = impl.assets->textureForFrame(renderer, id);
             if (layer.width <= 0)
               layer.width = texture.w;
             if (layer.height <= 0)

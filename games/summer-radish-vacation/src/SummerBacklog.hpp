@@ -82,7 +82,7 @@ class SummerBacklog final : public Kotonoha::VNBacklog {
             ? "GRAPHIC/MESFRAME/BACKLOG.TEXB"
             : "GRAPHIC/FRAME/BACKLOG.TEXB";
     if (assets.containsAsset(backlogTex)) {
-      auto &atlas = assets.texture(r, backlogTex);
+      auto &atlas = assets.textureForFrame(r, backlogTex);
       if (assets.isLostM()) {
         SDL_FRect source{0, 0, 54, 559}, target{746, 37, 54, 559};
         Kotonoha::RenderUpscaledTexture(&r, &atlas, &source, &target);

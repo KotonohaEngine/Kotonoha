@@ -174,8 +174,12 @@ SurfacePtr browserFrame(const std::vector<Uint8> &bytes, double seconds) {
 
 } // namespace
 
-AssetProvider::AssetProvider() = default;
-AssetProvider::~AssetProvider() = default;
+AssetProvider::AssetProvider() {
+#ifdef __EMSCRIPTEN__
+  textureBudget_ = 64u * 1024u * 1024u;
+#endif
+}
+AssetProvider::~AssetProvider() { clearTextures(); }
 void AssetProvider::setOverlay(const std::filesystem::path &directory) {
   AssetOverlay mounted(directory, !directory.empty());
   {
@@ -642,29 +646,39 @@ AudioClip AssetProvider::loadAudioAsset(const std::string &id) const {
   }
 }
 
-SDL_Texture &AssetProvider::texture(RendererRef renderer,
-                                    const std::string &id) {
-  if (textureRenderer != &renderer) {
-    textures.clear();
-    textureRenderer = &renderer;
-  }
-  if (auto found = textures.find(id); found != textures.end())
-    return *found->second;
-  SurfacePtr staged;
-  if (takePrefetchedSurface(id, staged) && staged)
-    return stageTexture(renderer, id, std::move(staged));
-  return stageTexture(renderer, id, loadSurface(id));
+void AssetProvider::clearTextures() {
+  for (auto &item : textures)
+    item.second.texture->reset();
+  textures.clear();
+  textureBytes_ = 0;
+  textureRenderer = nullptr;
 }
 
-SDL_Texture &AssetProvider::stageTexture(RendererRef renderer,
-                                         const std::string &id,
-                                         SurfacePtr surface) {
+void AssetProvider::useTextureRenderer(RendererRef renderer) {
   if (textureRenderer != &renderer) {
-    textures.clear();
+    clearTextures();
     textureRenderer = &renderer;
   }
-  if (auto found = textures.find(id); found != textures.end())
-    return *found->second;
+}
+
+AssetProvider::TextureEntry &
+AssetProvider::storeTexture(const std::string &key, TexturePtr texture) {
+  // Estimate the base texture allocation. RGBA8 is a conservative minimum
+  // for our uploaded surfaces; GPU padding and derived textures vary.
+  const auto bytes = std::uint64_t(texture->w) * texture->h *
+                     std::max(4, SDL_BYTESPERPIXEL(texture->format));
+  auto stored = textures.try_emplace(
+      key, TextureEntry{std::make_shared<TexturePtr>(std::move(texture)),
+                        bytes, textureFrame_});
+  if (stored.second)
+    textureBytes_ += bytes;
+  stored.first->second.lastFrame = textureFrame_;
+  return stored.first->second;
+}
+
+AssetProvider::TextureEntry &
+AssetProvider::uploadTexture(RendererRef renderer, const std::string &id,
+                             SurfacePtr surface) {
   if (!surface)
     throw std::invalid_argument("Staged asset surface is empty");
   const SurfacePtr prepared = prepareSurfaceForLinearSampling(surface.get());
@@ -677,26 +691,24 @@ SDL_Texture &AssetProvider::stageTexture(RendererRef renderer,
                              SDL_GetError());
   if (auto *pipeline = Upscaling::forRenderer(renderer))
     pipeline->process(*created, 0);
-  SDL_Texture &result = *created;
-  textures.emplace(id, std::move(created));
-  return result;
+  return storeTexture(id, std::move(created));
 }
 
-SDL_Texture &AssetProvider::texture(RendererRef renderer, const std::string &id,
-                                    float scale, Upscaling *upscaling) {
-  if (!std::isfinite(scale) || scale <= 0)
-    throw std::invalid_argument("Texture scale must be positive");
-  if (upscaling)
-    return upscaling->process(texture(renderer, id), 0);
-  if (scale == 1)
-    return texture(renderer, id);
-  if (textureRenderer != &renderer) {
-    textures.clear();
-    textureRenderer = &renderer;
+AssetProvider::TextureEntry &
+AssetProvider::cachedTexture(RendererRef renderer, const std::string &id,
+                             float scale) {
+  useTextureRenderer(renderer);
+  const std::string key = scale == 1 ? id : id + "@" + std::to_string(scale);
+  if (auto found = textures.find(key); found != textures.end()) {
+    found->second.lastFrame = textureFrame_;
+    return found->second;
   }
-  const std::string key = id + "@" + std::to_string(scale);
-  if (auto found = textures.find(key); found != textures.end())
-    return *found->second;
+  if (scale == 1) {
+    SurfacePtr staged;
+    if (takePrefetchedSurface(id, staged) && staged)
+      return uploadTexture(renderer, id, std::move(staged));
+    return uploadTexture(renderer, id, loadSurface(id));
+  }
   TexturePtr created;
   {
     const SurfacePtr source = loadSurface(id);
@@ -716,9 +728,71 @@ SDL_Texture &AssetProvider::texture(RendererRef renderer, const std::string &id,
   if (!created)
     throw std::runtime_error("Cannot upload picture " + id + ": " +
                              SDL_GetError());
-  SDL_Texture &result = *created;
-  textures.emplace(key, std::move(created));
-  return result;
+  return storeTexture(key, std::move(created));
+}
+
+SDL_Texture &AssetProvider::texture(RendererRef renderer,
+                                    const std::string &id) {
+  return texture(renderer, id, 1.0f, nullptr);
+}
+
+SDL_Texture &AssetProvider::stageTexture(RendererRef renderer,
+                                         const std::string &id,
+                                         SurfacePtr surface) {
+  useTextureRenderer(renderer);
+  const auto found = textures.find(id);
+  auto &entry = found != textures.end()
+                    ? found->second
+                    : uploadTexture(renderer, id, std::move(surface));
+  entry.legacyBorrow = true;
+  return **entry.texture;
+}
+
+SDL_Texture &AssetProvider::texture(RendererRef renderer, const std::string &id,
+                                    float scale, Upscaling *upscaling) {
+  if (!std::isfinite(scale) || scale <= 0)
+    throw std::invalid_argument("Texture scale must be positive");
+  auto &entry = cachedTexture(renderer, id, upscaling ? 1.0f : scale);
+  entry.legacyBorrow = true;
+  auto &original = **entry.texture;
+  return upscaling ? upscaling->process(original, 0) : original;
+}
+
+SDL_Texture &AssetProvider::textureForFrame(RendererRef renderer,
+                                           const std::string &id, float scale,
+                                           Upscaling *upscaling) {
+  if (!std::isfinite(scale) || scale <= 0)
+    throw std::invalid_argument("Texture scale must be positive");
+  auto &original =
+      **cachedTexture(renderer, id, upscaling ? 1.0f : scale).texture;
+  return upscaling ? upscaling->process(original, 0) : original;
+}
+
+AssetProvider::TextureLease
+AssetProvider::leaseTexture(RendererRef renderer, const std::string &id) {
+  return TextureLease(cachedTexture(renderer, id).texture);
+}
+
+void AssetProvider::completeTextureFrame() {
+  const auto drawnFrame = textureFrame_++;
+  if (!textureBudget_ || textureBytes_ <= textureBudget_)
+    return;
+  std::vector<decltype(textures)::iterator> unused;
+  for (auto it = textures.begin(); it != textures.end(); ++it) {
+    const auto &entry = it->second;
+    if (!entry.legacyBorrow && entry.texture.use_count() == 1 &&
+        entry.lastFrame != drawnFrame)
+      unused.push_back(it);
+  }
+  std::sort(unused.begin(), unused.end(), [](const auto &a, const auto &b) {
+    return a->second.lastFrame < b->second.lastFrame;
+  });
+  for (auto entry : unused) {
+    textureBytes_ -= entry->second.bytes;
+    textures.erase(entry);
+    if (textureBytes_ <= textureBudget_)
+      break;
+  }
 }
 
 SurfacePtr AssetProvider::surface(RendererRef renderer, const std::string &id,
@@ -745,8 +819,7 @@ SurfacePtr AssetProvider::surface(RendererRef renderer, const std::string &id,
 std::size_t AssetProvider::cachedTextures() const { return textures.size(); }
 
 void AssetProvider::clearCache() {
-  textures.clear();
-  textureRenderer = nullptr;
+  clearTextures();
   cacheGeneration_.fetch_add(1, std::memory_order_release);
 #if !defined(__EMSCRIPTEN__)
   std::lock_guard<std::mutex> lock(prefetchMutex_);

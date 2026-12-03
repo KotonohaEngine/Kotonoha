@@ -79,11 +79,11 @@ int main(int argc, char **argv) {
       std::cout << edition << " " << name << ": " << colored
                 << " visible pixels\n";
     };
-    Require(session.ScenePicture("MMV_LOGO") != nullptr,
+    Require(static_cast<bool>(session.ScenePicture("MMV_LOGO")),
             "retail boot logo resolves");
     capture("logo", [&] {
       const SDL_FRect screen{0, 0, 640, 448};
-      session.ScenePicture("MMV_LOGO")->Draw(renderer, nullptr, &screen);
+      session.ScenePicture("MMV_LOGO").Draw(renderer, nullptr, &screen);
     });
     {
       auto movie = session.OpenMovie(0);
@@ -112,8 +112,8 @@ int main(int argc, char **argv) {
     if (!concerto) {
       for (const char *name : {"NEW", "LOAD", "OPTI", "GALL", "SCEE", "SOUND"})
         for (const char *state : {"ON", "OFF"})
-          Require(session.NormalPicture(std::string("GAMEMODE_GAME_") + name +
-                                        "_" + state),
+          Require(static_cast<bool>(session.NormalPicture(
+                      std::string("GAMEMODE_GAME_") + name + "_" + state)),
                   std::string("retail button ") + name + "_" + state);
     }
     capture("menu", [&] { frontend.Draw(renderer); });
@@ -153,7 +153,7 @@ int main(int argc, char **argv) {
               "background texture resolves");
       capture("background", [&] {
         const SDL_FRect screen{0, 0, 640, 448};
-        session.SceneIndexPicture(stage)->Draw(renderer, nullptr, &screen);
+        session.SceneIndexPicture(stage).Draw(renderer, nullptr, &screen);
       });
     } else {
       const int bgmIdx = disc->Source().SoundIndex("BGMA01");
@@ -170,7 +170,7 @@ int main(int argc, char **argv) {
               "Nocturne background texture resolves");
       capture("background", [&] {
         const SDL_FRect screen{0, 0, 640, 448};
-        session.SceneIndexPicture(stage)->Draw(renderer, nullptr, &screen);
+        session.SceneIndexPicture(stage).Draw(renderer, nullptr, &screen);
       });
     }
     capture("gameplay", [&] {

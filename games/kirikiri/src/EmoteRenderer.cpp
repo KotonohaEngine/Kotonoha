@@ -112,7 +112,7 @@ void EmoteRenderer::renderLayer(Kotonoha::RendererRef renderer,
         resolveVisualAsset(assets, layer.file, !fullScreen);
     if (!resolved.empty()) {
       try {
-        auto &texture = assets.texture(renderer, resolved);
+        auto &texture = assets.textureForFrame(renderer, resolved);
         const double scale =
             100.0 /
             std::max(10.0, 100.0 + std::clamp(layer.zpos, -80.0, 400.0));
@@ -152,7 +152,7 @@ void EmoteRenderer::renderLayer(Kotonoha::RendererRef renderer,
         resolveVisualAsset(assets, "VNX+/langselect_cn@base%base.png", false);
     if (!vnxBg.empty()) {
       try {
-        auto &tex = assets.texture(renderer, vnxBg);
+        auto &tex = assets.textureForFrame(renderer, vnxBg);
         const SDL_FRect dst{0.0f, 0.0f, 1280.0f, 720.0f};
         if (night)
           SDL_SetTextureColorMod(&tex, 130, 140, 195);
@@ -203,7 +203,7 @@ void EmoteRenderer::renderCharacter(Kotonoha::RendererRef renderer,
     const std::string resolved = resolveVisualAsset(assets, ch.file, true);
     if (!resolved.empty()) {
       try {
-        auto &texture = assets.texture(renderer, resolved);
+        auto &texture = assets.textureForFrame(renderer, resolved);
         const float w = static_cast<float>(texture.w * scale);
         const float h = static_cast<float>(texture.h * scale);
         const SDL_FRect dst{static_cast<float>(640.0 - w * 0.5 + ch.xpos +
@@ -268,7 +268,7 @@ void EmoteRenderer::renderCharacter(Kotonoha::RendererRef renderer,
         resolveVisualAsset(assets, theme.nameplate, true);
     if (!plateId.empty()) {
       try {
-        auto &plateTex = assets.texture(renderer, plateId);
+        auto &plateTex = assets.textureForFrame(renderer, plateId);
         const float pw = std::min(card.w - 16.0f, 200.0f);
         const float ph = pw * (41.0f / 380.0f);
         const SDL_FRect pdst{cx - pw * 0.5f, card.y + card.h - ph - 20.0f, pw,

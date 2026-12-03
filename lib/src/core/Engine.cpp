@@ -1980,6 +1980,7 @@ SDL_AppResult Engine::Iterate() {
         SDL_RenderClear(renderer.get());
         runtime.renderEngineSplash(*renderer, ui->pixelDensity());
         SDL_RenderPresent(renderer.get());
+        assets->completeTextureFrame();
         notifyFirstFrame();
         frameClock.reset();
         return SDL_APP_CONTINUE;
@@ -2195,6 +2196,7 @@ SDL_AppResult Engine::Iterate() {
     dubbing->render(*renderer);
 #endif
     SDL_RenderPresent(renderer.get());
+    assets->completeTextureFrame();
     notifyFirstFrame();
     configureRenderSpace(RenderSpace::Novel);
     return SDL_APP_CONTINUE;

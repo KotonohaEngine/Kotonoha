@@ -62,7 +62,7 @@ class SummerText final : public VNTextBox {
     // The normal frame is already composited by the stage. Overlay the
     // original atlas states without rebuilding/upscaling the whole canvas.
     if (assets.contains(frameTexb)) {
-      auto &atlas = assets.texture(r, frameTexb);
+      auto &atlas = assets.textureForFrame(r, frameTexb);
       if (lostM || srv2) {
         static constexpr SDL_FRect lostMBases[7] = {
             {0, 248, 97, 13},  {0, 334, 92, 13}, {0, 200, 92, 13},
@@ -111,7 +111,7 @@ class SummerText final : public VNTextBox {
       if (nameId < 0)
         return;
       if (assets.contains(frameTexb)) {
-        auto &atlas = assets.texture(r, frameTexb);
+        auto &atlas = assets.textureForFrame(r, frameTexb);
         SDL_FRect baseSrc{440, 200, 218, 35};
         SDL_FRect baseDst{25, 391, 218, 35};
         RenderUpscaledTexture(&r, &atlas, &baseSrc, &baseDst);
@@ -122,7 +122,7 @@ class SummerText final : public VNTextBox {
                                   ? engine.GetSettings().vnSpeakerColor
                                   : SDL_Color{240, 240, 240, 255});
       } else if (assets.contains(nameTexb)) {
-        auto &nameAtlas = assets.texture(r, nameTexb);
+        auto &nameAtlas = assets.textureForFrame(r, nameTexb);
         float nw = 0, nh = 0;
         SDL_GetTextureSize(&nameAtlas, &nw, &nh);
         const float srcY = float(nameId * 34);
@@ -161,7 +161,7 @@ class SummerText final : public VNTextBox {
   }
   void renderIndicator(RendererRef r) override {
     if (assets.contains(frameTexb)) {
-      auto &atlas = assets.texture(r, frameTexb);
+      auto &atlas = assets.textureForFrame(r, frameTexb);
       if (lostM) {
         const bool isAuto = autoActive && autoActive();
         const float frameX = isAuto
@@ -284,7 +284,7 @@ class SummerChoice final : public ChoiceQuestionScene {
     const float start =
         (read ? secondOffset : 0.0f) + (focused ? stride : 0.0f);
     if (assets.contains(selectTexb)) {
-      auto &atlas = assets.texture(r, selectTexb);
+      auto &atlas = assets.textureForFrame(r, selectTexb);
       SDL_FRect source{start, 0, capL, 42}, target{rect.x, rect.y, capL, 42};
       RenderUpscaledTexture(&r, &atlas, &source, &target);
       source = {start + capL, 0, midW, 42};
@@ -2483,7 +2483,8 @@ struct SummerRuntime::Impl {
             SDL_SetRenderDrawColor(&renderer, 0, 0, 0, 185);
             SDL_FRect dim{0, 0, 1280, 720};
             SDL_RenderFillRect(&renderer, &dim);
-            auto &atlas = assets->texture(renderer, "GRAPHIC/SYSTEM.TEX");
+            auto &atlas =
+                assets->textureForFrame(renderer, "GRAPHIC/SYSTEM.TEX");
             SDL_FRect source{0, 0, 640, 60};
             SDL_FRect target{80, 60, 1120, 105};
             RenderUpscaledTexture(&renderer, &atlas, &source, &target);
@@ -2492,7 +2493,8 @@ struct SummerRuntime::Impl {
             static constexpr float rows[] = {328, 240, 284, 196, 196, 328};
             static constexpr const char *labels[] = {
                 "CONTINUE", "BACK LOG", "SYSTEM", "SAVE", "LOAD", "TITLE"};
-            auto &atlas = assets->texture(renderer, "GRAPHIC/SYSTEM.TEX");
+            auto &atlas =
+                assets->textureForFrame(renderer, "GRAPHIC/SYSTEM.TEX");
             SDL_FRect source{0, rows[index], 640, 42};
             SDL_FRect target{120, float(180 + index * 74), 1040, 62};
             RenderUpscaledTexture(&renderer, &atlas, &source, &target);
@@ -2901,7 +2903,7 @@ struct SummerRuntime::Impl {
   }
   void picture(RendererRef r, const std::string &id, SDL_FRect target,
                const SDL_FRect *source = nullptr) {
-    auto &texture = assets->texture(r, id);
+    auto &texture = assets->textureForFrame(r, id);
     RenderUpscaledTexture(&r, &texture, source, &target);
   }
   const Image &image(const std::string &id) {

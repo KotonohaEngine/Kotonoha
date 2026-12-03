@@ -9,14 +9,14 @@
 namespace ZeroNoTsukaima {
 namespace {
 
-void DrawCentered(SDL_Renderer *r, Picture *p, const SDL_FRect &box,
+void DrawCentered(SDL_Renderer *r, Picture p, const SDL_FRect &box,
                   float dy = 0) {
-  if (!p || !*p)
+  if (!p)
     return;
-  const SDL_FRect dst{box.x + (box.w - p->Width()) / 2,
-                      box.y + (box.h - p->Height()) / 2 + dy, p->Width(),
-                      p->Height()};
-  p->Draw(r, nullptr, &dst);
+  const SDL_FRect dst{box.x + (box.w - p.Width()) / 2,
+                      box.y + (box.h - p.Height()) / 2 + dy, p.Width(),
+                      p.Height()};
+  p.Draw(r, nullptr, &dst);
 }
 
 bool IsKey(Kotonoha::EventRef e, SDL_Keycode key) {
@@ -430,19 +430,19 @@ void ZeroMoveChoice::renderPanel(Kotonoha::RendererRef renderer) {
   const Game &game = *session_.Story();
   const auto &catalog = session_.Disc().Source().Catalog();
   const int back = catalog.ResolveStage(game.MoveBack());
-  if (Picture *p = back >= 0 ? session_.SceneIndexPicture(back)
-                             : session_.NamedScene(game.MoveBack())) {
-    const SDL_FRect dst{0, 0, p->Width(), p->Height()};
-    p->Draw(&renderer, nullptr, &dst);
+  if (auto p = back >= 0 ? session_.SceneIndexPicture(back)
+                         : session_.NamedScene(game.MoveBack())) {
+    const SDL_FRect dst{0, 0, p.Width(), p.Height()};
+    p.Draw(&renderer, nullptr, &dst);
   }
   const auto &dest = game.MoveDestinations();
   if (focus_ >= 0 && focus_ < int(dest.size()) &&
       !dest[std::size_t(focus_)].pose.empty())
-    if (Picture *pose = session_.SceneIndexPicture(
+    if (auto pose = session_.SceneIndexPicture(
             catalog.ResolveSprite(dest[std::size_t(focus_)].pose))) {
-      const SDL_FRect dst{float(kGameWidth / 2 + 132 - int(pose->Width()) / 2),
-                          0, pose->Width(), pose->Height()};
-      pose->Draw(&renderer, nullptr, &dst);
+      const SDL_FRect dst{float(kGameWidth / 2 + 132 - int(pose.Width()) / 2),
+                          0, pose.Width(), pose.Height()};
+      pose.Draw(&renderer, nullptr, &dst);
     }
 }
 
@@ -477,9 +477,9 @@ void ZeroBattleChoice::layout() {
 void ZeroBattleChoice::renderPanel(Kotonoha::RendererRef renderer) {
   const auto &b = session_.Story()->Battle();
   if (!b.back.empty()) {
-    if (Picture *p = session_.NamedScene(b.back)) {
+    if (auto p = session_.NamedScene(b.back)) {
       const SDL_FRect dst{0, 0, float(kGameWidth), float(kGameHeight)};
-      p->Draw(&renderer, nullptr, &dst);
+      p.Draw(&renderer, nullptr, &dst);
     }
   }
   SDL_SetRenderDrawBlendMode(&renderer, SDL_BLENDMODE_BLEND);
@@ -492,12 +492,11 @@ void ZeroBattleChoice::renderPanel(Kotonoha::RendererRef renderer) {
     const auto &e = b.enemies[i];
     if (e.hp <= 0 || e.pose.empty())
       continue;
-    if (Picture *p = session_.NamedScene(e.pose)) {
+    if (auto p = session_.NamedScene(e.pose)) {
       const float cx =
           float(kGameWidth) * (float(i) + 1.0f) / float(b.enemies.size() + 1);
-      const SDL_FRect dst{cx - p->Width() * 0.5f, 40.0f, p->Width(),
-                          p->Height()};
-      p->Draw(&renderer, nullptr, &dst);
+      const SDL_FRect dst{cx - p.Width() * 0.5f, 40.0f, p.Width(), p.Height()};
+      p.Draw(&renderer, nullptr, &dst);
     }
   }
 

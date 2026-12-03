@@ -81,7 +81,7 @@ void LogoSplash::render(Kotonoha::RendererRef renderer, float) {
   SDL_SetRenderDrawColor(&renderer, 0, 0, 0, 255);
   SDL_RenderFillRect(&renderer, &area);
   SDL_Texture *texture = nullptr;
-  try { texture = &assets.texture(renderer, logo); }
+  try { texture = &assets.textureForFrame(renderer, logo); }
   catch (const std::exception &error) {
     SDL_LogWarn(Kotonoha::LogUI, "School Days logo: %s", error.what());
     done = true;

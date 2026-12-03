@@ -1461,7 +1461,7 @@ void Runtime::renderLoadTransition(Kotonoha::RendererRef renderer, uint64_t nowM
     try {
       // This is the actual 800x450 retail loading card stored in System.gpk.
       // Resolve through the user's mounted archives; never bundle its pixels.
-      auto &texture = assets->texture(
+      auto &texture = assets->textureForFrame(
           renderer, assets->resolve("System/SAVELOAD/POPUP_LOAD", true));
       const SDL_FPoint screen = engine->screenSize();
       const float scale = std::min(screen.x / 800.0f, screen.y / 450.0f);
@@ -1613,7 +1613,7 @@ void Runtime::renderExitTransition(Kotonoha::RendererRef renderer, uint64_t nowM
     return;
   }
   try {
-    auto &texture = assets->texture(
+    auto &texture = assets->textureForFrame(
         renderer, assets->resolve("System/SYSTEM/SYSBASE", true));
     Uint8 previousAlpha = 255u;
     (void)SDL_GetTextureAlphaMod(&texture, &previousAlpha);
@@ -2818,7 +2818,7 @@ bool Runtime::renderBackgroundWithAbc(Kotonoha::RendererRef renderer,
   // retained that base until another image replaced it. The ORS end tick must
   // stop ABC animation, not turn the whole narrative background black.
   if (background.empty() || tick < backgroundStartTick) return false;
-  SDL_Texture &base = assets->texture(renderer, background);
+  SDL_Texture &base = assets->textureForFrame(renderer, background);
   float sourceWidth = 0.0f, sourceHeight = 0.0f;
   if (!SDL_GetTextureSize(&base, &sourceWidth, &sourceHeight) ||
       sourceWidth <= 0.0f || sourceHeight <= 0.0f)
@@ -3847,9 +3847,8 @@ void Runtime::renderMenu(Kotonoha::RendererRef renderer, float) {
                    800.0f * titleLayout.scale,
                    titleBackgroundHeight * titleLayout.scale});
     try {
-      Kotonoha::RenderUpscaledTexture(
-          &renderer, &assets->texture(renderer, titleBackground), nullptr,
-          &area);
+      auto &texture = assets->textureForFrame(renderer, titleBackground);
+      Kotonoha::RenderUpscaledTexture(&renderer, &texture, nullptr, &area);
     } catch (const std::exception &) {
       titleBackground.clear();
     }
@@ -3874,7 +3873,7 @@ void Runtime::renderMenu(Kotonoha::RendererRef renderer, float) {
           {sprite.destination.x, sprite.destination.y,
            sprite.destination.w, sprite.destination.h});
       const SDL_FRect source{sprite.source.x, sprite.source.y, sprite.source.w, sprite.source.h};
-      SDL_RenderTexture(&renderer, &assets->texture(renderer, path),
+      SDL_RenderTexture(&renderer, &assets->textureForFrame(renderer, path),
                         sprite.hasSource ? &source : nullptr, &destination);
     }
   } catch (const std::exception &error) {
@@ -4015,7 +4014,7 @@ void Runtime::renderGameplay(Kotonoha::RendererRef renderer, float) {
     const Uint8 alpha = Kotonoha::SchoolDaysEpisodeOverlay::Alpha(sceneMs);
     if (alpha != 0u) {
       try {
-        auto &texture = assets->texture(renderer, episodeTelop);
+        auto &texture = assets->textureForFrame(renderer, episodeTelop);
         SDL_SetTextureAlphaMod(&texture, alpha);
         SDL_RenderTexture(&renderer, &texture, nullptr, &area);
         SDL_SetTextureAlphaMod(&texture, 255);

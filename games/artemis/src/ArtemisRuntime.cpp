@@ -916,7 +916,7 @@ void ArtemisRuntime::renderGameplay(Kotonoha::RendererRef renderer,
     const std::string bgPath = assets_->resolveImagePath(bg.path, bg.file);
     if (!bgPath.empty()) {
       try {
-        SDL_Texture &tex = assets_->texture(
+        SDL_Texture &tex = assets_->textureForFrame(
             renderer, bgPath, scale,
             impl_->engine ? &impl_->engine->GetUpscaler() : nullptr);
         float tw = 0.0f, th = 0.0f;
@@ -951,7 +951,7 @@ void ArtemisRuntime::renderGameplay(Kotonoha::RendererRef renderer,
         if (imgPath.empty())
           continue;
         try {
-          SDL_Texture &tex = assets_->texture(
+          SDL_Texture &tex = assets_->textureForFrame(
               renderer, imgPath, scale,
               impl_->engine ? &impl_->engine->GetUpscaler() : nullptr);
           float tw = 0.0f, th = 0.0f;

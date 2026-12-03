@@ -80,7 +80,7 @@ bool drawAirArt(Kotonoha::Providers::LucaSystemAssets &assets,
                 const SDL_FRect *src = nullptr) {
   try {
     if (assets.contains(id)) {
-      auto &texture = assets.texture(renderer, id);
+      auto &texture = assets.textureForFrame(renderer, id);
       return Kotonoha::RenderUpscaledTexture(&renderer, &texture, src, &dst);
     }
   } catch (const std::exception &) {
@@ -427,7 +427,7 @@ private:
     SDL_Texture *atlas = nullptr;
     if (originalGlyphs_ && originalAtlasAvailable_) {
       try {
-        atlas = &assets_.texture(renderer, originalAtlasId_);
+        atlas = &assets_.textureForFrame(renderer, originalAtlasId_);
         if (!originalGlyphs_->fitsAtlas(float(atlas->w), float(atlas->h)))
           atlas = nullptr;
       } catch (const std::exception &) {
@@ -649,7 +649,7 @@ class AirBacklog final : public Kotonoha::VNBacklog {
     try {
       if (assets_.contains("backlog_texture")) {
         const SDL_FRect screen{0, 0, 1280, 720};
-        auto &background = assets_.texture(renderer, "backlog_texture");
+        auto &background = assets_.textureForFrame(renderer, "backlog_texture");
         Kotonoha::RenderUpscaledTexture(&renderer, &background, nullptr,
                                         &screen);
       }
@@ -673,7 +673,7 @@ class AirSettingsSkin final : public Kotonoha::SettingsMenu::Skin {
             const SDL_FRect *source = nullptr) {
     try {
       if (assets_->contains(id)) {
-        auto &texture = assets_->texture(renderer, id);
+        auto &texture = assets_->textureForFrame(renderer, id);
         return Kotonoha::RenderUpscaledTexture(&renderer, &texture, source,
                                                &dst);
       }
@@ -905,7 +905,7 @@ class AirSaveMenu final : public Kotonoha::VNSaveMenu {
             const SDL_FRect *source = nullptr) {
     try {
       if (assets_.contains(id)) {
-        auto &texture = assets_.texture(renderer, id);
+        auto &texture = assets_.textureForFrame(renderer, id);
         return Kotonoha::RenderUpscaledTexture(&renderer, &texture, source,
                                                &dst);
       }
@@ -1071,7 +1071,7 @@ class AirGallery final : public Kotonoha::Scene {
     try {
       if (!assets_.contains(id))
         return false;
-      auto &texture = assets_.texture(renderer, id);
+      auto &texture = assets_.textureForFrame(renderer, id);
       if (fit) {
         float w = 0, h = 0;
         if (!SDL_GetTextureSize(&texture, &w, &h) || w <= 0 || h <= 0)
@@ -1286,7 +1286,7 @@ class AirPauseMenu final : public Kotonoha::InGameMenu {
   SDL_Texture *asset(Kotonoha::RendererRef renderer, const std::string &id) {
     try {
       if (assets_.contains(id))
-        return &assets_.texture(renderer, id);
+        return &assets_.textureForFrame(renderer, id);
     } catch (const std::exception &) {
     }
     return nullptr;
@@ -2907,7 +2907,7 @@ struct LucaSystemRuntime::Impl {
     try {
       if (!assets->contains(badge))
         return;
-      auto &calendar = assets->texture(renderer, badge);
+      auto &calendar = assets->textureForFrame(renderer, badge);
       Uint8 originalAlpha = 255;
       SDL_GetTextureAlphaMod(&calendar, &originalAlpha);
       SDL_SetTextureAlphaMod(

@@ -306,7 +306,7 @@ std::string ArtemisUi::resolveImage(const std::string &logicalFile) const {
 SDL_Texture &ArtemisUi::texture(Kotonoha::RendererRef renderer,
                                 const std::string &logicalFile) {
   const std::string resolved = resolveImage(logicalFile);
-  return assets_.texture(renderer, resolved, 1.0f, nullptr);
+  return assets_.textureForFrame(renderer, resolved);
 }
 
 SDL_Texture &ArtemisUi::draw(Kotonoha::RendererRef renderer, SDL_Texture &source,

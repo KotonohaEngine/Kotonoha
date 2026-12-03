@@ -92,10 +92,8 @@ std::string Up(std::string s) {
   return s;
 }
 
-SDL_FPoint Size(Picture *img) {
-  if (!img || !img->Source())
-    return {0, 0};
-  return {img->Width(), img->Height()};
+SDL_FPoint Size(Picture img) {
+  return {img.Width(), img.Height()};
 }
 
 bool Inside(SDL_FPoint pt, float x, float y, float w, float h) {
@@ -1292,19 +1290,19 @@ Frontend::Result Frontend::Tick() {
   return r;
 }
 
-void Frontend::DrawImage(SDL_Renderer *r, Picture *img, float x, float y,
+void Frontend::DrawImage(SDL_Renderer *r, Picture img, float x, float y,
                          float alpha, float light, float w, float h) {
-  SDL_Texture *tex = img ? img->Source() : nullptr;
+  SDL_Texture *tex = img.Source();
   if (!tex || alpha <= 0.0f)
     return;
-  const float tw = img->Width(), th = img->Height();
+  const float tw = img.Width(), th = img.Height();
   const SDL_FRect src{0, 0, w > 0 ? std::min(w, tw) : tw,
                       h > 0 ? std::min(h, th) : th};
   const SDL_FRect dst{x, y, src.w, src.h};
   const auto level = uint8_t(std::clamp(light, 0.0f, 1.0f) * 255.0f);
   SDL_SetTextureAlphaModFloat(tex, std::clamp(alpha, 0.0f, 1.0f));
   SDL_SetTextureColorMod(tex, level, level, level);
-  img->Draw(r, &src, &dst);
+  img.Draw(r, &src, &dst);
   SDL_SetTextureAlphaModFloat(tex, 1.0f);
   SDL_SetTextureColorMod(tex, 255, 255, 255);
 }
@@ -1324,7 +1322,7 @@ void Frontend::DrawPhase(SDL_Renderer *r, Phase phase, float alpha) {
       else if (step_ == Step::FadeOut)
         f = 1.0f - Ramp(Since(), phase == Phase::Warning ? 2000 : 1000);
     }
-    auto *picture =
+    auto picture =
         host_.ScenePicture(phase == Phase::Warning ? "WARNING" : "MMV_LOGO");
     DrawImage(r, picture, 0, 0, alpha * f);
     if (!picture && phase == Phase::Warning &&
@@ -1343,45 +1341,45 @@ void Frontend::DrawPhase(SDL_Renderer *r, Phase phase, float alpha) {
     const bool adapted = host_.GameEdition() != SceneSource::Edition::Nocturne;
     const int stage = phase == phase_ ? titleStage_ : 2;
     const float bg = stage == 0 ? Ramp(Since(), 1000) : 1.0f;
-    if (auto *p = host_.NormalPicture("TITLE_TITLEBG")) {
-      SDL_SetTextureAlphaModFloat(p->Source(), alpha * bg);
-      p->Draw(r, nullptr, &all);
-      SDL_SetTextureAlphaModFloat(p->Source(), 1);
+    if (auto p = host_.NormalPicture("TITLE_TITLEBG")) {
+      SDL_SetTextureAlphaModFloat(p.Source(), alpha * bg);
+      p.Draw(r, nullptr, &all);
+      SDL_SetTextureAlphaModFloat(p.Source(), 1);
     }
     if (stage >= 1)
       DrawImage(r, host_.NormalPicture("TITLE_TITLELOGO"),
                   static_cast<float>(adapted ? 24 : 16),
                 61, alpha * (stage == 1 ? Ramp(Since(), 1000) : 1.0f));
     if (stage >= 2) {
-      auto *copy = host_.NormalPicture("TITLE_COPYRIGHT");
+      auto copy = host_.NormalPicture("TITLE_COPYRIGHT");
       DrawImage(r, copy,
-                static_cast<float>(adapted && copy ? (kW - copy->Width()) / 2 : 80),
+                adapted && copy ? (kW - copy.Width()) / 2 : 80,
                 static_cast<float>(adapted ? 390 : 374), alpha);
       // Focused start button: TriangleAction on the opacity, 0 -> 255 in 1500
       // ms and back in 800 ms.
       const uint64_t t = (SDL_GetTicks() - titleIdleStart_) % 2300;
       const float blink =
           t < 1500 ? float(t) / 1500.0f : 1.0f - float(t - 1500) / 800.0f;
-      auto *start = host_.NormalPicture("TITLE_STARTBUTTON");
-      DrawImage(r, start, adapted && start ? (kW - start->Width()) / 2 : 166,
+      auto start = host_.NormalPicture("TITLE_STARTBUTTON");
+      DrawImage(r, start, adapted && start ? (kW - start.Width()) / 2 : 166,
                 293, alpha * blink);
     }
     break;
   }
   case Phase::Menu: {
     const bool adapted = host_.GameEdition() != SceneSource::Edition::Nocturne;
-    if (auto *p = host_.NormalPicture("SYSTEM_BG02")) {
-      SDL_SetTextureAlphaModFloat(p->Source(), alpha);
-      p->Draw(r, nullptr, &all);
-      SDL_SetTextureAlphaModFloat(p->Source(), 1);
+    if (auto p = host_.NormalPicture("SYSTEM_BG02")) {
+      SDL_SetTextureAlphaModFloat(p.Source(), alpha);
+      p.Draw(r, nullptr, &all);
+      SDL_SetTextureAlphaModFloat(p.Source(), 1);
     }
-    auto *heading = host_.NormalPicture("GAMEMODE_TITLE_GAMEMODE");
-    DrawImage(r, heading, adapted && heading ? (kW - heading->Width()) / 2 : 0,
+    auto heading = host_.NormalPicture("GAMEMODE_TITLE_GAMEMODE");
+    DrawImage(r, heading, adapted && heading ? (kW - heading.Width()) / 2 : 0,
               24, alpha, 1.0f, 640, 46);
     for (int i = 0; i < kMenuCount; ++i) {
       const bool on = i == focus_;
-      auto *button = host_.NormalPicture(std::string("GAMEMODE_") +
-                                         kMenu[i].name + (on ? "_ON" : "_OFF"));
+      auto button = host_.NormalPicture(std::string("GAMEMODE_") +
+                                        kMenu[i].name + (on ? "_ON" : "_OFF"));
       DrawImage(r, button, kMenuX, kMenu[i].y, alpha, on ? 1.0f : kDarkLevel,
                 adapted ? 0 : kMenuW, adapted ? 0 : kMenuH);
       if (!button && adapted) {
@@ -1584,7 +1582,7 @@ void Frontend::DrawCgView(SDL_Renderer *r, float alpha) {
   const float fade = viewFade_ ? Ramp(SDL_GetTicks() - viewFade_, 500) : 1.0f;
   if (fade < 1.0f && viewIndex_ > 0)
     DrawImage(r, host_.Picture(view_[viewIndex_ - 1]), 0, 0, alpha);
-  Picture *img = host_.Picture(view_[viewIndex_]);
+  Picture img = host_.Picture(view_[viewIndex_]);
   DrawImage(r, img, viewX_, viewY_, alpha * fade);
   const SDL_FPoint size = Size(img);
   if (size.y > kH) {

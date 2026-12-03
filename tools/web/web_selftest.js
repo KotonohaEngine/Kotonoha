@@ -411,11 +411,13 @@ async function main() {
       'custom folder and save backup buttons must disappear after SDL starts');
 
 
-    const ehAcrossAwait = await page.evaluate(async () =>
-      Module.ccall('KotonohaWebSelfTestCatchAfterAsyncify', 'number',
-        [], [], { async: true }));
-    assert(ehAcrossAwait === 1,
-      'C++ catch must survive Asyncify sleep and resume without CppException');
+    await page.evaluate(() => {
+      Module.ccall('KotonohaWebSelfTestCloseVideo', null, [], []);
+      Module.ccall('KotonohaWebSelfTestQueueAsyncifyException', null, [], []);
+    });
+    // Poll JS state only: a ccall here could re-enter the suspended frame.
+    await page.waitForFunction(() => Module.KotonohaSelfTestCaughtAsyncifyException,
+      null, {timeout: 5000});
 
 
     // A custom root chosen before startup remains available to the game.
@@ -866,6 +868,31 @@ async function main() {
     assert(initialFrame === 1,
       'HTML5 initialization failure also switches to local FFmpeg');
 
+    // A browser that refuses both regular and muted autoplay must not leave
+    // the engine permanently paused while waiting for the video clock.
+    await page.evaluate(() => {
+      const video = document.getElementById('kotonoha-video-player');
+      video.play = () => Promise.reject(new DOMException(
+        'Synthetic autoplay rejection', 'NotAllowedError'));
+      Module.ccall('KotonohaWebSelfTestOpenVideoId', 'number',
+        ['string'], ['fallback.webm']);
+    });
+    try {
+      await page.waitForFunction(() => window.KotonohaMediaPlaybackBlocked(),
+        null, {timeout: 4000});
+      await page.waitForFunction(() =>
+        !window.KotonohaMediaPlaybackBlocked() &&
+        !document.getElementById('kotonoha-video-player').hasAttribute('src') &&
+        Module.ccall('KotonohaWebSelfTestVideoHasFrame', 'number', [], []) === 1,
+        null, {timeout: 12000});
+      console.log('AUTOPLAY_FALLBACK: playback block cleared and FFmpeg rendered');
+    } finally {
+      await page.evaluate(() => {
+        delete document.getElementById('kotonoha-video-player').play;
+        Module.ccall('KotonohaWebSelfTestCloseVideo', null, [], []);
+      });
+    }
+
     const audio = await page.evaluate(async () => {
       const response = await fetch('game-assets/selftest.mp3');
       const bytes = new Uint8Array(await response.arrayBuffer());
@@ -986,29 +1013,25 @@ async function main() {
         'FFmpeg YUV420P frame uploads directly to an SDL YUV texture');
 
       const legacy = await page.evaluate(async () => {
-        try { Module.FS_createPath('/', 'game-assets', true, true); }
-        catch (error) { /* already present */ }
-        for (const name of ['legacy.mpg', 'legacy.mpg.webm']) {
-          try {
-            Module.FS_createDataFile('/game-assets', name,
-              new Uint8Array(name === 'legacy.mpg' ? [0] : []),
-              true, true, true);
-          } catch (error) {
-            if (!Module.FS_readFile('/game-assets/' + name)) throw error;
-          }
-        }
-        const opened = Module.ccall('KotonohaWebSelfTestOpenVideoId',
-          'number', ['string'], ['legacy.mpg']);
-        const element = document.getElementById('kotonoha-video-player');
-        return { opened, src: element.currentSrc };
+        const response = await fetch('game-assets/legacy.mpg.webm');
+        if (!response.ok) throw new Error('Cannot fetch WebM sidecar fixture');
+        const bytes = new Uint8Array(await response.arrayBuffer());
+        Module.FS_createDataFile('/game-assets', 'legacy.mpg',
+          new Uint8Array([0]), true, true, true);
+        Module.FS_createDataFile('/game-assets', 'legacy.mpg.webm',
+          bytes, true, true, true);
+        return {opened: Module.ccall('KotonohaWebSelfTestOpenVideoId',
+          'number', ['string'], ['legacy.mpg'])};
       });
       assert(legacy.opened === 1, 'Legacy sidecar opens');
       await page.waitForFunction(() =>
         Module.ccall('KotonohaWebSelfTestVideoHasFrame', 'number', [], []) === 1,
         null, {timeout: 30000});
       legacy.hasFrame = 1;
-      legacy.duration = await page.evaluate(() =>
-        Module.ccall('KotonohaWebSelfTestVideoDuration', 'number', [], []));
+      Object.assign(legacy, await page.evaluate(() => ({
+        duration: Module.ccall('KotonohaWebSelfTestVideoDuration', 'number', [], []),
+        src: document.getElementById('kotonoha-video-player').currentSrc,
+      })));
       await page.evaluate(() => Module.ccall('KotonohaWebSelfTestCloseVideo',
         null, [], []));
       console.log('LEGACY_VIDEO', JSON.stringify(legacy));
@@ -1018,8 +1041,6 @@ async function main() {
         'MPEG sidecar is played from virtual bytes via Blob');
       assert(legacy.duration > 1.5,
         'sidecar duration is reported by MediaPlayer');
-      await page.evaluate(() => Module.ccall('KotonohaWebSelfTestCloseVideo',
-        null, [], []));
     }
 
     } else {

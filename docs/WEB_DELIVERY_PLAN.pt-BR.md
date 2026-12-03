@@ -53,36 +53,32 @@ da leitura compartilhada de gameplay.
 
 O build Emscripten sucede para os 14 alvos Web, com verificações Asyncify. O
 `node tools/web/web_selftest.js` padrão passa nos testes de Range, recarga de
-saves, PWA, toque, teclado e redimensionamento móvel. A matriz opcional de
-codec/fallback `KOTONOHA_WEB_SELFTEST_MEDIA_FALLBACK=1` ainda falha após forçar
-uma falha do decodificador do navegador. Um WebM local de 19.767 bytes chega a
-`avformat_open_input`; o trap subsequente em WASM aponta para `realloc` (a causa
-raiz ainda não foi identificada). Carregar o arquivo pequeno em memória em vez
-de usar stream não eliminou o trap; essa experiência foi removida. O teste
-opcional agora reporta imediatamente a primeira exceção do navegador específica
-do fallback e a pilha WASM, em vez de aguardar 30 segundos por um quadro. Esse
-problema está isolado do teste padrão de entrega de assets e segue sem validação.
-Um build diagnóstico com `-sSAFE_HEAP=1` aborta durante o fallback com falha
-de memória na heap. `-sASSERTIONS=2` e `-sMALLOC=emmalloc` falham antes, na
-inicialização do autoteste atual, portanto não demonstram um fallback funcional.
-Essas experiências apenas no build não são configurações de distribuição.
-Um build separado com `ASYNCIFY_STACK_SIZE` de 4 MiB atinge o mesmo trap no
-fallback; aumentar a configuração anterior de 1 MiB não basta para corrigi-lo.
-`KOTONOHA_WEB_SELFTEST_MEDIA_ONLY=1` reproduz o trap com um único WebM
-sintético e uma página nova do navegador, mesmo com a inicialização da mídia
-do navegador desativada por `KOTONOHA_WEB_SELFTEST_MEDIA_INIT_FAIL=1`. O
-programa independente `tools/web/ffmpeg_wasm_probe.cpp`, compilado com as
-mesmas bibliotecas FFmpeg WASM, abre o arquivo e obtém as informações do
-stream com AVIO customizado no Chromium
-(`tools/web/test_ffmpeg_wasm_probe.js`). Isso restringe o defeito à
-integração/ciclo de vida do motor, não ao WebM ou demuxer FFmpeg isolados.
+saves, PWA, toque, teclado e redimensionamento móvel.
+`KOTONOHA_WEB_SELFTEST_MEDIA_ONLY=1` com
+`KOTONOHA_WEB_SELFTEST_MEDIA_INIT_FAIL=1` e a matriz opcional
+`KOTONOHA_WEB_SELFTEST_MEDIA_FALLBACK=1` passam no Chromium headless.
+O fallback mantém o buffer temporário de 64 KiB fora da pilha nativa do Wasm,
+preservando o streaming de fontes que permitem voltar ao início e o tamanho
+da pilha Asyncify. A matriz também força a recusa de autoplay com e sem som:
+a pausa inesperada expira, o FFmpeg renderiza um quadro e o bloqueio de
+reprodução do navegador é liberado. Pausas explícitas continuam sem esse
+limite de tempo.
+Com um arquivo sintético em `KOTONOHA_WEB_TEST_MPEG`, também passam a
+reprodução direta de MPEG e a reprodução do WebM alternativo.
 
-Pendente antes da liberação: orçamento de residência de texturas na GPU.
-`AssetProvider::texture()` retorna referências `SDL_Texture&` brutas e de longa
-duração, retidas pelas cenas; uma expulsão segura exige leases explícitos de
-cena/recurso. Esta alteração não finge que tais referências podem ser expulsas
-com segurança. Também ficam pendentes: partidas físicas por port, perfis de
-quota/rede e empacotamento Web de DDLC e Katawa Shoujo.
+Os providers Web usam um orçamento flexível de 64 MiB para a residência
+estimada de texturas base. Após apresentar um quadro, o motor expulsa as
+texturas menos recentes que não foram consultadas naquele quadro nem retidas
+por um empréstimo ou pela API antiga. A cena ativa pode ultrapassar o
+orçamento. Zero no Tsukaima agora consulta as imagens a cada quadro, e o
+caminho NPS de N2System mantém um empréstimo do fundo atual até a troca de
+cena. A regressão `Kotonoha.AssetProvider` verifica a remoção do fundo
+anterior, a retenção de referências ativas e o recarregamento ao voltar.
+A estimativa não cobre alvos de renderização nem texturas próprias dos jogos.
+
+Ainda pendentes: medições em GPUs reais, recuperação após perda de contexto
+WebGL, partidas físicas por port, perfis de quota/rede e empacotamento Web de
+DDLC e Katawa Shoujo.
 
 ## Portões de validação e liberação
 

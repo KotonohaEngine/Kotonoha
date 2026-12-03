@@ -1700,22 +1700,22 @@ void MediaPlayer::updateDecoder(RendererRef renderer, double position,
           throw std::runtime_error("Cannot rewind media: " + s.webVideoId);
         next->attachAssetStream(std::move(s.assetStream));
       } else {
-        // The stream cannot rewind: read the unread tail into the retained
-        // buffer so FFmpeg receives the complete asset, not a prefix.
+        // Keep the retained prefix and read only the unread tail. The scratch
+        // buffer must not occupy the entire native Wasm stack.
         if (s.assetStream) {
-          Uint8 buffer[64 * 1024];
+          std::vector<Uint8> buffer(64 * 1024);
           while (!s.webVideoSize || s.bytes.size() < s.webVideoSize) {
             const auto want = s.webVideoSize
                                   ? std::min<std::uint64_t>(
-                                        sizeof(buffer),
+                                        buffer.size(),
                                         s.webVideoSize - s.bytes.size())
-                                  : sizeof(buffer);
-            const auto n = s.assetStream->read(buffer, want);
+                                  : buffer.size();
+            const auto n = s.assetStream->read(buffer.data(), want);
             if (n > want || (!n && s.webVideoSize))
               throw std::runtime_error("Incomplete media: " + s.webVideoId);
             if (!n)
               break;
-            s.bytes.insert(s.bytes.end(), buffer, buffer + n);
+            s.bytes.insert(s.bytes.end(), buffer.data(), buffer.data() + n);
           }
         }
         next->attachMemory(std::move(s.bytes));

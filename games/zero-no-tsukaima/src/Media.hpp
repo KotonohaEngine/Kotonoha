@@ -6,34 +6,21 @@
 
 namespace ZeroNoTsukaima {
 
-// A texture the game draws; owns it unless it comes from the engine asset
-// cache.
+// A view of an asset-cache texture, used only within the current frame.
 class Picture {
 public:
   Picture() = default;
-  explicit Picture(SDL_Texture *texture, bool owned = true) {
-    Reset(texture, owned);
-  }
-  ~Picture() { Reset(nullptr); }
-  Picture(const Picture &) = delete;
-  Picture &operator=(const Picture &) = delete;
-  Picture(Picture &&other) noexcept;
-  Picture &operator=(Picture &&other) noexcept;
+  explicit Picture(SDL_Texture &texture) : texture_(&texture) {}
 
-  // `scale` is texture pixels per logical pixel (the upscaling factor): sizes
-  // and source rects stay in the game's 640x448 units.
-  void Reset(SDL_Texture *texture, bool owned = true, float scale = 1.0f);
-  void Touch() {}
   SDL_Texture *Source() const { return texture_; }
   explicit operator bool() const { return texture_ != nullptr; }
   float Width() const;
   float Height() const;
-  bool Draw(SDL_Renderer *renderer, const SDL_FRect *src, const SDL_FRect *dst);
+  bool Draw(SDL_Renderer *renderer, const SDL_FRect *src,
+            const SDL_FRect *dst) const;
 
 private:
   SDL_Texture *texture_ = nullptr;
-  bool owned_ = false;
-  float scale_ = 1.0f;
 };
 
 using PcmPlayer = Kotonoha::PcmPlayer;

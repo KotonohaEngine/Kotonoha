@@ -63,7 +63,7 @@ public:
   virtual ~FrontendHost() = default;
   // Any picture by name: NORMAL first, then SCENEDAT; null (quietly) if
   // missing.
-  virtual ZeroNoTsukaima::Picture *Picture(const std::string &name) = 0;
+  virtual ZeroNoTsukaima::Picture Picture(const std::string &name) = 0;
   // Menu text (TextLayer) in logical coordinates; returns the logical size.
   virtual SDL_FPoint DrawText(SDL_Renderer *r, const std::string &text, float x,
                               float y, float size, SDL_Color color,
@@ -72,8 +72,8 @@ public:
   virtual void SystemChanged() = 0; // apply volumes and write the system save
   virtual bool HasScene(const std::string &name) = 0;
   // NORMAL (system UI) and SCENEDAT pictures by archive name; null if missing.
-  virtual ZeroNoTsukaima::Picture *NormalPicture(const std::string &name) = 0;
-  virtual ZeroNoTsukaima::Picture *ScenePicture(const std::string &name) = 0;
+  virtual ZeroNoTsukaima::Picture NormalPicture(const std::string &name) = 0;
+  virtual ZeroNoTsukaima::Picture ScenePicture(const std::string &name) = 0;
   // Plays a SYSVOICES voice and returns its length in milliseconds (0 = none).
   virtual int SystemVoice(const std::string &name) = 0;
   virtual void StopVoice() = 0;
@@ -211,9 +211,9 @@ private:
   void DrawCharacter(SDL_Renderer *r, float alpha);
   void DrawFiles(SDL_Renderer *r, float alpha);
   void DrawHistory(SDL_Renderer *r, float alpha);
-  Picture *Img(const std::string &name) { return host_.Picture(name); }
+  Picture Img(const std::string &name) { return host_.Picture(name); }
   void DrawPhase(SDL_Renderer *r, Phase phase, float alpha);
-  void DrawImage(SDL_Renderer *r, Picture *img, float x, float y, float alpha,
+  void DrawImage(SDL_Renderer *r, Picture img, float x, float y, float alpha,
                  float light = 1.0f, float w = 0, float h = 0);
   uint64_t Since() const { return SDL_GetTicks() - stepStart_; }
 

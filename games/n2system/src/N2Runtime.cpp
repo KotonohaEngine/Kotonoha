@@ -229,7 +229,7 @@ struct N2Runtime::Impl {
                              N2ArchiveAssets &assets, const std::string &path,
                              bool monochrome, unsigned blur) {
     if (!monochrome && blur == 0)
-      return &assets.texture(renderer, path);
+      return &assets.textureForFrame(renderer, path);
     if (effectRenderer != &renderer) {
       effectTextures.clear();
       effectRenderer = &renderer;
@@ -240,7 +240,7 @@ struct N2Runtime::Impl {
       return it->second.get();
     auto source = assets.loadSurface(path);
     if (!source)
-      return &assets.texture(renderer, path);
+      return &assets.textureForFrame(renderer, path);
     Kotonoha::SurfacePtr rgba(
         SDL_ConvertSurface(source.get(), SDL_PIXELFORMAT_RGBA32));
     // Avoid blocking the render thread with many 3x3 blur passes over a
@@ -249,11 +249,11 @@ struct N2Runtime::Impl {
     if (!rgba || rgba->w <= 0 || rgba->h <= 0 ||
         std::uint64_t(rgba->w) * std::uint64_t(rgba->h) >
             (blur ? 1024u * 1024u : 2048u * 2048u))
-      return &assets.texture(renderer, path);
+      return &assets.textureForFrame(renderer, path);
     const std::size_t stride = std::size_t(rgba->w) * 4;
     std::vector<uint8_t> pixels(stride * std::size_t(rgba->h));
     if (!SDL_LockSurface(rgba.get()))
-      return &assets.texture(renderer, path);
+      return &assets.textureForFrame(renderer, path);
     for (int row = 0; row < rgba->h; ++row)
       std::memcpy(pixels.data() + row * stride,
                   static_cast<const uint8_t *>(rgba->pixels) +
@@ -264,10 +264,10 @@ struct N2Runtime::Impl {
     if (monochrome)
       grayscaleRgba(pixels);
     if (blur && !boxBlurRgba(pixels, rgba->w, rgba->h, blur))
-      return &assets.texture(renderer, path);
+      return &assets.textureForFrame(renderer, path);
 
     if (!SDL_LockSurface(rgba.get()))
-      return &assets.texture(renderer, path);
+      return &assets.textureForFrame(renderer, path);
     for (int row = 0; row < rgba->h; ++row)
       std::memcpy(static_cast<uint8_t *>(rgba->pixels) +
                       std::size_t(row) * rgba->pitch,
@@ -277,7 +277,7 @@ struct N2Runtime::Impl {
     Kotonoha::TexturePtr texture(
         SDL_CreateTextureFromSurface(&renderer, rgba.get()));
     if (!texture)
-      return &assets.texture(renderer, path);
+      return &assets.textureForFrame(renderer, path);
     SDL_SetTextureBlendMode(texture.get(), SDL_BLENDMODE_BLEND);
     if (effectTextures.size() >= 256)
       effectTextures.clear(); // Drop old renderer textures, never the provider.
@@ -1401,8 +1401,8 @@ void N2Runtime::renderGameplay(Kotonoha::RendererRef renderer, float scale) {
   if (isNsbActive() && !impl_->nsbVm->phoneState().attachedCg.empty() &&
       assets_ && assets_->contains(impl_->nsbVm->phoneState().attachedCg)) {
     try {
-      auto &cg =
-          assets_->texture(renderer, impl_->nsbVm->phoneState().attachedCg);
+      auto &cg = assets_->textureForFrame(
+          renderer, impl_->nsbVm->phoneState().attachedCg);
       float cw = 0, ch = 0;
       SDL_GetTextureSize(&cg, &cw, &ch);
       SDL_FRect dst{(vpW - cw) * 0.5f, (vpH - ch) * 0.5f, cw, ch};

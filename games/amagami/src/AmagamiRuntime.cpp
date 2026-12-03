@@ -129,7 +129,7 @@ void AmagamiChoices::layout() {
 }
 void AmagamiChoices::renderPanel(Kotonoha::RendererRef r) {
   auto draw = [&](const std::string &id, SDL_FRect rect) {
-    auto &tex = assets_.texture(r, id);
+    auto &tex = assets_.textureForFrame(r, id);
     Kotonoha::RenderUpscaledTexture(&r, &tex, nullptr, &rect);
   };
   draw("sysgraph/win1.tm2", {24, 266, 592, 160});
@@ -534,7 +534,7 @@ void AmagamiEventMap::render(Kotonoha::RendererRef r, float) {
   auto picture = [&](const std::string &file, SDL_FRect rect) {
     if (!assets_.contains(file))
       return;
-    auto &texture = assets_.texture(r, file);
+    auto &texture = assets_.textureForFrame(r, file);
     Kotonoha::RenderUpscaledTexture(&r, &texture, nullptr, &rect);
   };
   // NodeMapFrame.create constructs BG_Picture(200,1,0), not an invented menu.
@@ -1013,7 +1013,7 @@ void AmagamiRuntime::renderModeIndicators(Kotonoha::RendererRef r) {
                   const std::string &original = {}) {
     if (reveal <= 0 || !assets_->contains(id))
       return;
-    auto &texture = assets_->texture(r, id);
+    auto &texture = assets_->textureForFrame(r, id);
     float width = 0, height = 0;
     SDL_GetTextureSize(&texture, &width, &height);
     if (!original.empty()) {
@@ -1127,7 +1127,7 @@ void AmagamiRuntime::picture(SDL_Renderer *r, const std::string &id,
                              SDL_FRect rect) {
   if (!assets_->contains(id))
     return;
-  auto &t = assets_->texture(*r, id);
+  auto &t = assets_->textureForFrame(*r, id);
   Kotonoha::RenderUpscaledTexture(r, &t, nullptr, &rect);
 }
 void AmagamiRuntime::actor(SDL_Renderer *r, const Visual &v) {
@@ -1171,7 +1171,7 @@ void AmagamiRuntime::actor(SDL_Renderer *r, const Visual &v) {
                      part.h * zoomY};
   };
   const auto bounds = assets_->bodyBounds(v.file);
-  auto &body = assets_->texture(*r, "actor-body/" + v.file);
+  auto &body = assets_->textureForFrame(*r, "actor-body/" + v.file);
   const auto destination = rectangle(
       {float(bounds.x), float(bounds.y), float(bounds.w), float(bounds.h)});
   SDL_SetTextureAlphaModFloat(&body, std::clamp(v.alpha, 0.0f, 1.0f));
@@ -1195,7 +1195,7 @@ void AmagamiRuntime::actor(SDL_Renderer *r, const Visual &v) {
         mouthPoint = {part.destination.x + part.destination.w / 2,
                       part.destination.y + part.destination.h / 2};
       const auto dst = rectangle(part.destination);
-      auto &tile = assets_->texture(*r, "actor-face/" + v.face + "/" +
+      auto &tile = assets_->textureForFrame(*r, "actor-face/" + v.face + "/" +
                                             std::to_string(i));
       SDL_SetTextureBlendMode(&tile, SDL_BLENDMODE_BLEND);
       SDL_SetTextureAlphaModFloat(&tile, std::clamp(v.alpha, 0.0f, 1.0f));
@@ -1221,7 +1221,7 @@ void AmagamiRuntime::actor(SDL_Renderer *r, const Visual &v) {
       const std::string id = "sysgraph/breath" + std::to_string(i + 1) + ".tm2";
       if (!assets_->contains(id))
         continue;
-      auto &tex = assets_->texture(*r, id);
+      auto &tex = assets_->textureForFrame(*r, id);
       const float size =
           128 * v.breathSize *
           (startSize[i] + (endSize[i] - startSize[i]) * progress);
@@ -1256,7 +1256,7 @@ void AmagamiRuntime::render(Kotonoha::RendererRef r, float scale) {
         ui.textSized(r, prompt, 196, 322, 248, 22,
                      {20, 25, 35, Uint8(alpha * 255)});
       } else {
-        auto &tex = assets_->texture(r, "sysgraph/txt_start.tm2");
+        auto &tex = assets_->textureForFrame(r, "sysgraph/txt_start.tm2");
         SDL_SetTextureAlphaModFloat(&tex, alpha);
         SDL_FRect dst{196, 320, 248, 32};
         Kotonoha::RenderUpscaledTexture(&r, &tex, nullptr, &dst);
@@ -1277,7 +1277,7 @@ void AmagamiRuntime::render(Kotonoha::RendererRef r, float scale) {
         const auto label = engine_->GetTranslation().text(-1, original);
         const bool isText = (label != original || i == 2);
         if (focus_ == i) {
-          auto &tex = assets_->texture(r, "sysgraph/cursor_base.tm2");
+          auto &tex = assets_->textureForFrame(r, "sysgraph/cursor_base.tm2");
           Kotonoha::RenderUpscaledTexture(&r, &tex, nullptr, &b);
         }
         if (isText)
@@ -1305,7 +1305,7 @@ void AmagamiRuntime::render(Kotonoha::RendererRef r, float scale) {
         }
         actor(&r, live);
       } else {
-        auto &tex = assets_->texture(r, v.file);
+        auto &tex = assets_->textureForFrame(r, v.file);
         // A quarter-turn exchanges the image axes before camera scaling.
         const bool quarterTurn =
             std::abs(std::sin(v.angle * 3.14159265358979323846)) > 0.999;
@@ -1332,7 +1332,7 @@ void AmagamiRuntime::render(Kotonoha::RendererRef r, float scale) {
       if (it == session_->visuals().end() || !it->second.visible)
         continue;
       const auto &v = it->second;
-      auto &tex = assets_->texture(r, v.file);
+      auto &tex = assets_->textureForFrame(r, v.file);
       float width = 0, height = 0;
       SDL_GetTextureSize(&tex, &width, &height);
       SDL_FRect rect{320 - width * v.scaleX / 2, 224 - height * v.scaleY / 2,

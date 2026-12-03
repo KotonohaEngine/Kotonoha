@@ -284,6 +284,54 @@ void decoders() {
   solid.clearCache();
 }
 
+void textureResidencyAcrossScenes() {
+  SurfacePtr target(SDL_CreateSurface(8, 8, SDL_PIXELFORMAT_RGBA32));
+  RendererPtr renderer(SDL_CreateSoftwareRenderer(target.get()));
+  require(renderer != nullptr, "Create scene renderer");
+  MemoryAssetProvider assets;
+  for (const auto *id : {"legacy.bmp", "overlay.bmp", "first.bmp",
+                         "second.bmp"}) {
+    assets.files[id] = bitmap();
+  }
+  constexpr auto imageBytes = 3u * 2u * 4u;
+  assets.setTextureBudget(2 * imageBytes);
+  auto &legacy = assets.texture(*renderer, "legacy.bmp");
+  auto overlay = assets.leaseTexture(*renderer, "overlay.bmp");
+
+  const auto drawScene = [&](const char *id) {
+    auto &scene = assets.textureForFrame(*renderer, id);
+    require(SDL_RenderTexture(renderer.get(), &scene, nullptr, nullptr) &&
+                SDL_RenderPresent(renderer.get()),
+            "Draw and present scene");
+    assets.completeTextureFrame();
+  };
+  drawScene("first.bmp");
+  drawScene("second.bmp");
+  require(assets.reads == 4 && assets.cachedTextures() == 3 &&
+              assets.cachedTextureBytes() == 3 * imageBytes,
+          "Scene switch evicts only the old backdrop and keeps active users");
+  drawScene("second.bmp");
+  float width = 0, height = 0;
+  require(assets.reads == 4 &&
+              SDL_GetTextureSize(overlay.get(), &width, &height) &&
+              width == 3 && height == 2 &&
+              &assets.texture(*renderer, "legacy.bmp") == &legacy,
+          "Current scene, lease and legacy borrow remain usable");
+
+  overlay = {};
+  drawScene("second.bmp");
+  require(assets.cachedTextureBytes() == 2 * imageBytes,
+          "Unused lease is evicted after release");
+  drawScene("first.bmp");
+  require(assets.reads == 5 && assets.cachedTextures() == 2,
+          "Return to old scene reloads its evicted backdrop");
+
+  auto beforeReset = assets.leaseTexture(*renderer, "first.bmp");
+  assets.clearCache();
+  require(!beforeReset.get() && assets.cachedTextureBytes() == 0,
+          "Cache reset invalidates leases and releases renderer resources");
+}
+
 class TestRuntime final : public Runtime {
 public:
   TestRuntime() : Runtime("AssetTests", "1", "asset-tests") {}
@@ -574,6 +622,7 @@ int main(int argc, char **argv) {
     }
     fileSystemProvider();
     decoders();
+    textureResidencyAcrossScenes();
     textApi();
     overlays();
     if (argc > 1)

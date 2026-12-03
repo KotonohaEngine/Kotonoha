@@ -26,6 +26,7 @@ std::unique_ptr<Kotonoha::MediaPlayer> webSelfTestPlayer;
 std::unique_ptr<Kotonoha::MediaPlayer> webSelfTestSecondAudio;
 bool webSelfTestDeferredVideoOpen = false;
 int webSelfTestDeferredVideoOpenResult = 0;
+bool webSelfTestAsyncifyExceptionRequested = false;
 std::string webSelfTestResult;
 std::shared_ptr<Kotonoha::Filesystem::Filesystem> liveFolderMount;
 
@@ -39,11 +40,24 @@ void logFailure(const char *operation, const std::exception &error) {
   SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "[selftest] %s: %s", operation,
                error.what());
 }
+
+void testAsyncifyException() {
+  if (!webSelfTestAsyncifyExceptionRequested)
+    return;
+  webSelfTestAsyncifyExceptionRequested = false;
+  try {
+    emscripten_sleep(10);
+    throw std::runtime_error("Intentional Asyncify/EH test exception");
+  } catch (const std::runtime_error &) {
+    EM_ASM({ Module["KotonohaSelfTestCaughtAsyncifyException"] = true; });
+  }
+}
 } // namespace
 
 SDL_Renderer *KotonohaWebSelfTestRenderer();
 
 void KotonohaWebSelfTestDrawMedia(SDL_Renderer *renderer) {
+  testAsyncifyException();
   if (!renderer)
     return;
   try {
@@ -157,13 +171,10 @@ EMSCRIPTEN_KEEPALIVE int KotonohaWebSelfTestLiveLocalSize(const char *id) {
 // Regression: the C++ exception must be caught after the Asyncify
 // continuation resumes. Previous browser builds escaped to the XHR
 // JavaScript callback as an uncaught EmscriptenEH CppException.
-EMSCRIPTEN_KEEPALIVE int KotonohaWebSelfTestCatchAfterAsyncify() {
-  try {
-    emscripten_sleep(10);
-    throw std::runtime_error("Intentional Asyncify/EH test exception");
-  } catch (const std::runtime_error &) {
-    return 1;
-  }
+EMSCRIPTEN_KEEPALIVE void KotonohaWebSelfTestQueueAsyncifyException() {
+  // Suspend inside the SDL frame, as remote playback does. An external async
+  // ccall could leave that frame callback running during its unwind/rewind.
+  webSelfTestAsyncifyExceptionRequested = true;
 }
 
 EMSCRIPTEN_KEEPALIVE const char *KotonohaWebSelfTestSavePath() {

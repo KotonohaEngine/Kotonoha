@@ -341,27 +341,26 @@ void testGame(const std::string &discPath) {
              int(session.Story()->SceneIndex()));
     {
       // Pictures go through the engine upscaler: 2x texture, same 640x448 size.
-      ZeroNoTsukaima::Picture *plain =
-          session.NormalPicture("MAIN_MESSAGEBASE");
-      require(plain, "Message window picture");
-      const float w = plain->Width(), h = plain->Height();
+      auto plain = session.NormalPicture("MAIN_MESSAGEBASE");
+      require(static_cast<bool>(plain), "Message window picture");
+      const float w = plain.Width(), h = plain.Height();
       Kotonoha::EngineSettings upscaled = engine.GetSettings();
       const Kotonoha::EngineSettings original = upscaled;
       upscaled.upscaling.backend = Kotonoha::UpscaleBackend::Linear;
       upscaled.upscaling.factor = 2;
       engine.applySettings(upscaled, false);
-      ZeroNoTsukaima::Picture *big = session.NormalPicture("MAIN_MESSAGEBASE");
+      auto big = session.NormalPicture("MAIN_MESSAGEBASE");
       float tw = 0, th = 0;
-      require(big && SDL_GetTextureSize(big->Source(), &tw, &th),
+      require(big && SDL_GetTextureSize(big.Source(), &tw, &th),
               "Upscaled message window");
-      const auto &cached = engine.GetUpscaler().process(*big->Source(), 0);
+      const auto &cached = engine.GetUpscaler().process(*big.Source(), 0);
       require(tw == w && th == h && cached.w == 2 * w && cached.h == 2 * h &&
-                  big->Width() == w && big->Height() == h,
+                   big.Width() == w && big.Height() == h,
               "Upscaled pictures keep their game size with 2x texels");
       frames(engine, 2);
       capture(engine, game, "1-message-upscaled");
       engine.applySettings(original, false);
-      require(session.NormalPicture("MAIN_MESSAGEBASE")->Width() == w,
+      require(session.NormalPicture("MAIN_MESSAGEBASE").Width() == w,
               "Upscaling off restores the pictures");
     }
     std::cout << "page: " << session.Story()->Speaker() << " / "

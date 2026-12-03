@@ -72,16 +72,16 @@ std::string FindFont() {
   return {};
 }
 
-void DrawPicture(SDL_Renderer *r, Picture *p, float x, float y, float alpha,
+void DrawPicture(SDL_Renderer *r, Picture p, float x, float y, float alpha,
                  const float *tint = nullptr) {
-  if (!p || !*p)
+  if (!p)
     return;
-  SDL_Texture *tex = p->Source();
+  SDL_Texture *tex = p.Source();
   SDL_SetTextureAlphaModFloat(tex, std::clamp(alpha, 0.0f, 1.0f));
   if (tint)
     SDL_SetTextureColorModFloat(tex, tint[0], tint[1], tint[2]);
-  const SDL_FRect dst{x, y, p->Width(), p->Height()};
-  p->Draw(r, nullptr, &dst);
+  const SDL_FRect dst{x, y, p.Width(), p.Height()};
+  p.Draw(r, nullptr, &dst);
   SDL_SetTextureAlphaModFloat(tex, 1.0f);
   if (tint)
     SDL_SetTextureColorModFloat(tex, 1, 1, 1);
@@ -157,7 +157,6 @@ void ZeroSession::Shutdown() {
   se_.Stop();
   movie_.reset();
   frontend_.Leave();
-  pictures_.clear();
   for (auto &[key, tex] : texts_)
     SDL_DestroyTexture(tex);
   texts_.clear();
@@ -195,49 +194,48 @@ bool ZeroSession::ReadAsset(const std::string &id,
   }
 }
 
-// Keep stable original pictures; drawing resolves the engine-owned upscale
-// cache.
-ZeroNoTsukaima::Picture *ZeroSession::Texture(const std::string &id) {
-  auto it = pictures_.find(id);
-  if (it == pictures_.end()) {
-    ZeroNoTsukaima::Picture picture;
-    auto &assets = engine_.GetAssets();
-    if (assets.contains(id)) {
-      try {
-        picture.Reset(&assets.texture(engine_.GetRenderer(), id), false);
-      } catch (const std::exception &e) {
-        SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "[zero] %s", e.what());
-      }
+ZeroNoTsukaima::Picture ZeroSession::Texture(const std::string &id) {
+  if (missingPictures_.count(id))
+    return {};
+  auto &assets = engine_.GetAssets();
+  if (assets.contains(id)) {
+    try {
+      return ZeroNoTsukaima::Picture(
+          assets.textureForFrame(engine_.GetRenderer(), id));
+    } catch (const std::exception &e) {
+      SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "[zero] %s", e.what());
     }
-    it = pictures_.emplace(id, std::move(picture)).first;
   }
-  return it->second ? &it->second : nullptr;
+  missingPictures_.insert(id);
+  return {};
 }
 
-ZeroNoTsukaima::Picture *ZeroSession::SceneIndexPicture(int index) {
-  return index >= 0 ? Texture("scenedat/" + std::to_string(index)) : nullptr;
+ZeroNoTsukaima::Picture ZeroSession::SceneIndexPicture(int index) {
+  if (index < 0)
+    return {};
+  return Texture("scenedat/" + std::to_string(index));
 }
 
-ZeroNoTsukaima::Picture *ZeroSession::NamedScene(const std::string &name) {
+ZeroNoTsukaima::Picture ZeroSession::NamedScene(const std::string &name) {
   return SceneIndexPicture(disc_->Source().ScenedatIndex(name));
 }
 
-ZeroNoTsukaima::Picture *ZeroSession::NormalPicture(const std::string &name) {
-  ZeroNoTsukaima::Picture *p = Texture("normal/" + Upper(name));
+ZeroNoTsukaima::Picture ZeroSession::NormalPicture(const std::string &name) {
+  auto p = Texture("normal/" + Upper(name));
   if (!p)
     SDL_LogDebug(SDL_LOG_CATEGORY_APPLICATION,
                  "[zero] NORMAL picture %s not found", name.c_str());
   return p;
 }
 
-ZeroNoTsukaima::Picture *ZeroSession::ScenePicture(const std::string &name) {
+ZeroNoTsukaima::Picture ZeroSession::ScenePicture(const std::string &name) {
   // The two later layouts store boot logos in NORMAL, not SCENEDAT.
   if (disc_->Source().NormalIndex(name) >= 0)
     return NormalPicture(name);
   return NamedScene(name);
 }
 
-ZeroNoTsukaima::Picture *ZeroSession::Picture(const std::string &name) {
+ZeroNoTsukaima::Picture ZeroSession::Picture(const std::string &name) {
   if (disc_->Source().NormalIndex(name) >= 0)
     return NormalPicture(name);
   return ScenePicture(name);
@@ -1078,10 +1076,9 @@ void ZeroSession::DrawElements(SDL_Renderer *r,
     } else if (e.kind == E::Event) {
       index = catalog.ResolveEvent(e.image);
     } else if (e.kind == E::Character) {
-      if (ZeroNoTsukaima::Picture *p =
-              SceneIndexPicture(catalog.ResolveSprite(e.image)))
-        DrawPicture(r, p, std::floor((kW - p->Width()) / 2) + e.x,
-                    kH - p->Height() + e.y, e.alpha, e.tint);
+      if (auto p = SceneIndexPicture(catalog.ResolveSprite(e.image)))
+        DrawPicture(r, p, std::floor((kW - p.Width()) / 2) + e.x,
+                    kH - p.Height() + e.y, e.alpha, e.tint);
       continue;
     }
     if (image == "black" || image == "white") {
@@ -1159,9 +1156,9 @@ void ZeroSession::DrawMessageWindow(SDL_Renderer *r) {
   if (!HasMessage())
     return;
   if (GameEdition() != SceneSource::Edition::Nocturne) {
-    if (auto *panel = NormalPicture("MAIN_MESSAGEBASE")) {
+    if (auto panel = NormalPicture("MAIN_MESSAGEBASE")) {
       const SDL_FRect dst{kMsgX, kMsgY, 624, 164};
-      panel->Draw(r, nullptr, &dst);
+      panel.Draw(r, nullptr, &dst);
     }
     DrawText(r, game_->Speaker(), kMsgX + 50, kMsgY + 8, 22, {30, 15, 10, 255});
     return;
@@ -1169,8 +1166,8 @@ void ZeroSession::DrawMessageWindow(SDL_Renderer *r) {
   DrawNormal(r, "MAIN_MESSAGEBASE", kMsgX, kMsgY);
   if (const std::string *plate =
           disc_->Source().Catalog().NameImage(game_->Speaker()))
-    if (ZeroNoTsukaima::Picture *name = NormalPicture(*plate))
-      DrawPicture(r, name, kMsgX + 64 + (160 - name->Width()) / 2, kMsgY + 5,
+    if (auto name = NormalPicture(*plate))
+      DrawPicture(r, name, kMsgX + 64 + (160 - name.Width()) / 2, kMsgY + 5,
                   1);
 }
 

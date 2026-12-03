@@ -882,8 +882,10 @@
                     },
                     stalled: function(paused) {
                         const time = read();
-                        if (paused || element.paused || element.ended ||
-                            document.hidden) {
+                        // An unexpected pause (including rejected autoplay)
+                        // blocks the story. Keep its watchdog running so the
+                        // decoder can fall back if playback never resumes.
+                        if (paused || element.ended || document.hidden) {
                             seekStarted = null;
                             baseline();
                             return false;

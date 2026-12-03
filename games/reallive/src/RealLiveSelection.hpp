@@ -57,7 +57,7 @@ class RealLiveSelection final : public Kotonoha::ChoiceQuestionScene {
                                       &target);
     }
     if (!frameID.empty()) {
-      auto &frame = assets.texture(r, frameID);
+      auto &frame = assets.textureForFrame(r, frameID);
       Kotonoha::RenderUpscaledTexture(&r, &frame, nullptr, &window);
     }
   }

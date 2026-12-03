@@ -4,6 +4,7 @@
 #include <Kotonoha/core/SDL.hpp>
 
 #include <atomic>
+#include <cstdint>
 #include <deque>
 #include <filesystem>
 #include <memory>
@@ -11,6 +12,7 @@
 #include <optional>
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace Kotonoha {
@@ -41,8 +43,25 @@ public:
 // disc images or custom formats; overriding a decoder changes how an asset
 // becomes an SDL object without changing its consumers.
 class AssetProvider {
-  std::unordered_map<std::string, TexturePtr> textures;
+  struct TextureEntry {
+    std::shared_ptr<TexturePtr> texture;
+    std::uint64_t bytes;
+    std::uint64_t lastFrame;
+    bool legacyBorrow = false;
+  };
+  std::unordered_map<std::string, TextureEntry> textures;
   SDL_Renderer *textureRenderer = nullptr;
+  std::uint64_t textureBytes_ = 0;
+  std::uint64_t textureBudget_ = 0;
+  std::uint64_t textureFrame_ = 1;
+
+  void clearTextures();
+  void useTextureRenderer(RendererRef renderer);
+  TextureEntry &storeTexture(const std::string &key, TexturePtr texture);
+  TextureEntry &uploadTexture(RendererRef renderer, const std::string &id,
+                              SurfacePtr surface);
+  TextureEntry &cachedTexture(RendererRef renderer, const std::string &id,
+                              float scale = 1.0f);
   AssetOverlay overlay;
   mutable std::mutex overlayMutex_;
   // Bumped whenever the overlay or caches are replaced; a decode that started
@@ -57,6 +76,20 @@ class AssetProvider {
 #endif
 
 public:
+  // Keeps a texture resident across frames. An explicit cache reset or
+  // renderer teardown invalidates the lease; it never owns the renderer.
+  class TextureLease {
+    friend class AssetProvider;
+    std::shared_ptr<const TexturePtr> texture_;
+
+    explicit TextureLease(std::shared_ptr<const TexturePtr> texture)
+        : texture_(std::move(texture)) {}
+
+  public:
+    TextureLease() = default;
+    SDL_Texture *get() const { return texture_ ? texture_->get() : nullptr; }
+  };
+
   AssetProvider();
   virtual ~AssetProvider();
   AssetProvider(const AssetProvider &) = delete;
@@ -153,7 +186,7 @@ public:
   // The video frame shown at `seconds` (a picture for still images).
   SurfacePtr loadFrame(const std::string &id, double seconds) const;
 
-  // Texture of loadSurface(id), cached per renderer until clearCache().
+  // Legacy borrowing API: the texture stays pinned until cache invalidation.
   SDL_Texture &texture(RendererRef renderer, const std::string &id);
   // Upload a picture decoded on a worker into this renderer's texture cache.
   // Must be called on the renderer thread.
@@ -165,6 +198,17 @@ public:
   // renderer, id and scale.
   SDL_Texture &texture(RendererRef renderer, const std::string &id, float scale,
                        Upscaling *upscaling);
+  // For draw calls whose texture reference does not escape this frame.
+  SDL_Texture &textureForFrame(RendererRef renderer, const std::string &id,
+                               float scale = 1.0f,
+                               Upscaling *upscaling = nullptr);
+  TextureLease leaseTexture(RendererRef renderer, const std::string &id);
+  // Call after SDL_RenderPresent(). The soft budget keeps the just-drawn
+  // working set and all outstanding leases, even if they exceed the limit.
+  // Zero disables eviction. All texture operations use the renderer thread.
+  void setTextureBudget(std::uint64_t bytes) { textureBudget_ = bytes; }
+  void completeTextureFrame();
+  std::uint64_t cachedTextureBytes() const { return textureBytes_; }
   // CPU copy of the same scaled picture (RGBA32), not cached.
   SurfacePtr surface(RendererRef renderer, const std::string &id, float scale,
                      Upscaling *upscaling) const;
