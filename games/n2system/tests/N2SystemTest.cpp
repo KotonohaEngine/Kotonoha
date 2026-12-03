@@ -2,20 +2,53 @@
 #include <Kotonoha/core/Engine.hpp>
 #include <Kotonoha/events/VideoSkipGesture.hpp>
 #include <N2System/N2Runtime.hpp>
+#include <N2System/NitroTitleScript.hpp>
 #include <SDL3/SDL.h>
+#include <algorithm>
 #include <cstdlib>
 #include <filesystem>
 #include <iostream>
 #include <memory>
 #include <stdexcept>
+#include <vector>
 
 static void check(bool value, const char *name) {
   if (!value)
     throw std::runtime_error(name);
 }
 
+namespace {
+class FakeAssets final : public Kotonoha::AssetProvider {
+public:
+  explicit FakeAssets(std::vector<std::string> paths)
+      : paths_(std::move(paths)) {}
+  std::string name() const override { return "fake"; }
+protected:
+  bool containsAsset(const std::string &path) const override {
+    return std::find(paths_.begin(), paths_.end(), path) != paths_.end();
+  }
+  std::vector<unsigned char> readAsset(const std::string &) const override {
+    return {};
+  }
+  std::vector<std::string> listAsset(const std::string &) const override {
+    return paths_;
+  }
+private:
+  std::vector<std::string> paths_;
+};
+} // namespace
+
 int main() {
   try {
+    {
+      FakeAssets assets({"script/minigame_start.nps", "script/main.nps"});
+      check(N2System::nitroTitleStartScript(assets) == "script/main.nps",
+            "Nitro entry script must not select the minigame");
+      check(N2System::nitroTitleScriptPath("MAP\\SCREEN.NPS") ==
+                "MAP/SCREEN.NPS",
+            "Nitro HREF must normalize separators");
+    }
+
     // Menu/title loops must not swallow native choice navigation.
     check(!Kotonoha::VideoSkipGesture::capturesInput(true, true),
           "Looping title movie must not intercept input");
@@ -70,6 +103,108 @@ int main() {
     check(runtime.vm().finished(), "N2Runtime script finished");
 
     std::cout << "All N2Runtime integration tests passed!\n";
+
+    // Generic read-only boot diagnostic for other N2System titles. It reports
+    // only engine state (script names, counters, choice counts); no retail text
+    // is asserted or copied into the repository.
+    if (const char *gameDir = std::getenv("KOTONOHA_N2SYSTEM_DIR");
+        gameDir && std::filesystem::exists(std::filesystem::path(gameDir))) {
+      auto diagAssets = std::make_shared<N2System::N2ArchiveAssets>(gameDir);
+      const char *iniPath = diagAssets->contains("system/system.ini")
+                                ? "system/system.ini"
+                                : "system.ini";
+      auto diagConfig = N2System::SystemIniConfig::parseUtf16Le(
+          diagAssets->read(iniPath));
+      std::cout << "[N2 diagnostic] ini=" << iniPath
+                << " product=" << diagConfig.productName
+                << " start=" << diagConfig.startScript << "\n";
+      const auto nsbPath = N2System::NsbScript::nssToNsbPath(
+          diagConfig.startScript);
+      std::cout << "[N2 diagnostic] nsb=" << nsbPath
+                << " present=" << diagAssets->contains(nsbPath) << "\n";
+      const auto allEntries = diagAssets->list();
+      std::cout << "[N2 diagnostic] catalog=" << allEntries.size() << "\n";
+      if (const char *dumpDir = std::getenv("KOTONOHA_N2_DUMP_DIR")) {
+        const std::filesystem::path root(dumpDir);
+        std::error_code ec;
+        std::filesystem::create_directories(root, ec);
+        for (const auto &name : allEntries) {
+          if (name.size() < 4 ||
+              name.compare(name.size() - 4, 4, ".nss") != 0)
+            continue;
+          const auto target = root / std::filesystem::path(name).filename();
+          std::filesystem::create_directories(target.parent_path(), ec);
+          const auto bytes = diagAssets->read(name);
+          FILE *out = std::fopen(target.string().c_str(), "wb");
+          if (!out) continue;
+          if (!bytes.empty())
+            std::fwrite(bytes.data(), 1, bytes.size(), out);
+          std::fclose(out);
+        }
+      }
+      std::size_t shown = 0;
+      for (const auto &name : allEntries) {
+        if (name.find("boot") == std::string::npos &&
+            name.find(".nss") == std::string::npos &&
+            name.find(".nsb") == std::string::npos)
+          continue;
+        if (shown++ >= 16) break;
+        std::cout << "[N2 diagnostic] script-entry=" << name << "\n";
+      }
+      N2System::NsbVm diagVm;
+      diagVm.setConfig(diagConfig);
+      diagVm.setLoader([diagAssets](std::string_view path,
+                                    std::vector<std::uint8_t> &nsb,
+                                    std::vector<std::uint8_t> &map) -> bool {
+        const auto nsbPath = N2System::NsbScript::nssToNsbPath(path);
+        const auto mapPath = N2System::NsbScript::nssToMapPath(path);
+        if (!diagAssets->contains(nsbPath))
+          return false;
+        nsb = diagAssets->read(nsbPath);
+        map = diagAssets->contains(mapPath) ? diagAssets->read(mapPath)
+                                            : std::vector<std::uint8_t>{};
+        return true;
+      });
+      const bool booted = diagVm.boot(diagConfig.startScript, "chapter.main");
+      std::cout << "[N2 diagnostic] boot=" << booted << "\n";
+      for (int frame = 0; frame < 600; ++frame) {
+        diagVm.update(0.1f);
+        diagVm.step(4096);
+        (void)diagVm.takePendingSaveAction();
+        if (diagVm.waitingForKey() || diagVm.activeMovie().active)
+          diagVm.advance();
+      }
+      std::cout << "[N2 diagnostic] script=" << diagVm.currentScriptPath()
+                << " executed=" << diagVm.totalExecuted()
+                << " entities=" << diagVm.sceneGraph().entities().size()
+                << " choices=" << diagVm.activeChoices().size()
+                << " dialogueBytes=" << diagVm.dialogueSystem().fullText().size()
+                << "\n";
+
+      {
+        N2System::N2Runtime diagRuntime(diagAssets);
+        Kotonoha::EngineOptions diagOpts;
+        diagOpts.assets = diagAssets;
+        Kotonoha::Engine diagEngine(diagRuntime, std::move(diagOpts));
+        struct DiagGuard {
+          N2System::N2Runtime &rt;
+          ~DiagGuard() { rt.shutdown(); }
+        } guard{diagRuntime};
+        diagRuntime.finishEngineSplash();
+        for (int frame = 0; frame < 600; ++frame) {
+          diagRuntime.advanceStoryTime(0.1);
+          diagRuntime.update();
+          if (diagRuntime.vm().paused() &&
+              !diagRuntime.vm().hasPendingChoice())
+            diagRuntime.handleAdvanceAction();
+        }
+        std::cout << "[N2 runtime] chapter=" << diagRuntime.vm().currentChapter()
+                  << " choices=" << diagRuntime.vm().pendingChoiceOptions().size()
+                  << " dialogueBytes=" << diagRuntime.dialogueText().size()
+                  << " entities="
+                  << diagRuntime.vm().sceneGraph().entities().size() << "\n";
+      }
+    }
 
     if (const char *sgDir = std::getenv("KOTONOHA_STEINSGATE_DIR");
         sgDir &&

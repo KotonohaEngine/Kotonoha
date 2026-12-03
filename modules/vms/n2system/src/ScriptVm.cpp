@@ -1,14 +1,163 @@
 // Copyright 2026 Kotonoha contributors. SPDX-License-Identifier: MIT
 #include <N2System/ScriptVm.hpp>
 #include <algorithm>
+#include <cctype>
 #include <iostream>
+#include <sstream>
 #include <stdexcept>
+#include <vector>
 
 namespace N2System {
+namespace {
+
+std::string quoted(std::string_view value) {
+  std::string out = "\"";
+  for (char ch : value) {
+    if (ch == '\\' || ch == '"')
+      out.push_back('\\');
+    out.push_back(ch);
+  }
+  out.push_back('"');
+  return out;
+}
+
+std::string_view trim(std::string_view text) {
+  const auto first = text.find_first_not_of(" \t\r\n");
+  if (first == std::string_view::npos)
+    return {};
+  const auto last = text.find_last_not_of(" \t\r\n");
+  return text.substr(first, last - first + 1);
+}
+
+std::string_view conditionOf(std::string_view text, std::string_view keyword) {
+  text = trim(text);
+  if (text.substr(0, keyword.size()) != keyword)
+    return {};
+  auto pos = keyword.size();
+  while (pos < text.size() && std::isspace(static_cast<unsigned char>(text[pos])))
+    ++pos;
+  if (pos == text.size() || text[pos] != '(')
+    return {};
+  const auto begin = ++pos;
+  int depth = 1;
+  char quote = 0;
+  for (; pos < text.size(); ++pos) {
+    const char ch = text[pos];
+    if (quote) {
+      if (ch == quote)
+        quote = 0;
+      continue;
+    }
+    if (ch == '"' || ch == '\'')
+      quote = ch;
+    else if (ch == '(')
+      ++depth;
+    else if (ch == ')' && --depth == 0)
+      return text.substr(begin, pos - begin);
+  }
+  return {};
+}
+
+// Authored NSS scripts assign variables and branch on them. The strict call
+// indexer only executes function invocations, so translate the small control
+// subset used by title/menu scripts into generated host calls and labels
+// before indexing. Loops run once: title selection assigns the destination
+// variable inside its first pass, which the following `if` then observes.
+std::string expandControlFlow(std::string source) {
+  std::vector<std::string> input, output;
+  std::istringstream in(source);
+  for (std::string line; std::getline(in, line);)
+    input.push_back(line);
+
+  struct Block {
+    int id = 0;
+    bool closed = false;
+  };
+  std::vector<Block> blocks;
+  std::size_t nextId = 0;
+  auto emitBranch = [&](std::string_view line, std::string_view keyword) {
+    const auto condition = conditionOf(line, keyword);
+    if (condition.empty())
+      return false;
+    const std::string id = std::to_string(nextId++);
+    const std::string truth = "__nss_true_" + id;
+    const std::string otherwise = "__nss_false_" + id;
+    const std::string end = "__nss_end_" + id;
+    output.push_back("__if(" + quoted(condition) + ", " + quoted(truth) +
+                     ", " + quoted(otherwise) + ");");
+    output.push_back(truth + ":");
+    blocks.push_back({static_cast<int>(nextId - 1), false});
+    return true;
+  };
+
+  for (std::size_t i = 0; i < input.size(); ++i) {
+    const std::string &line = input[i];
+    const auto body = trim(line);
+    if (body == "}") {
+      if (!blocks.empty()) {
+        auto &block = blocks.back();
+        const auto next = i + 1 < input.size() ? trim(input[i + 1]) : "";
+        const bool hasElse = next.substr(0, 4) == "else";
+        if (!hasElse) {
+          output.push_back("__nss_end_" + std::to_string(block.id) + ":");
+          block.closed = true;
+        }
+      }
+      output.push_back(line);
+      continue;
+    }
+    if (body.substr(0, 7) == "else if") {
+      if (!blocks.empty()) {
+        const auto id = std::to_string(blocks.back().id);
+        output.push_back("__goto(" + quoted("__nss_end_" + id) + ");");
+        output.push_back("__nss_false_" + id + ":");
+        blocks.pop_back();
+      }
+      if (emitBranch(body, "else if"))
+        continue;
+    }
+    if (body.substr(0, 4) == "else" &&
+        body.find('{') != std::string_view::npos) {
+      if (!blocks.empty()) {
+        const auto id = std::to_string(blocks.back().id);
+        output.push_back("__goto(" + quoted("__nss_end_" + id) + ");");
+        output.push_back("__nss_false_" + id + ":");
+      }
+      continue;
+    }
+    if (body.substr(0, 2) == "if" && emitBranch(body, "if"))
+      continue;
+    if (body.substr(0, 5) == "while" && emitBranch(body, "while"))
+      continue;
+
+    if (!body.empty() && (body[0] == '$' || body[0] == '#' ||
+                          body[0] == '@')) {
+      const auto eq = body.find('=');
+      const auto semi = body.find(';');
+      if (eq != std::string_view::npos &&
+          semi != std::string_view::npos && eq < semi) {
+        const auto name = trim(body.substr(0, eq));
+        const auto expression = trim(body.substr(eq + 1, semi - eq - 1));
+        if (!name.empty() && !expression.empty()) {
+          output.push_back("__assign(" + quoted(name) + ", " +
+                           quoted(expression) + ");");
+          continue;
+        }
+      }
+    }
+    output.push_back(line);
+  }
+  std::ostringstream joined;
+  for (const auto &line : output)
+    joined << line << '\n';
+  return joined.str();
+}
+
+} // namespace
 
 void ScriptVm::loadScript(std::string source, std::string_view initialChapter,
                           bool permissive) {
-  source_ = std::move(source);
+  source_ = expandControlFlow(std::move(source));
   executor_ = std::make_unique<ScriptExecutor>(
       source_, initialChapter,
       [this](const Invocation &inv, const std::vector<std::string> &args) {
@@ -138,6 +287,27 @@ VmAction ScriptVm::handleInvocation(const Invocation &inv,
     return {VmActionKind::JumpLabel, endLabel};
   }
   const auto &func = inv.function;
+
+  // Generated control-flow builtins. They are emitted by expandControlFlow()
+  // and never appear in authored scripts.
+  if (func == "__assign") {
+    if (args.size() >= 2)
+      variables_.set(args[0], variables_.evaluate(args[1]));
+    return {VmActionKind::Next, {}};
+  }
+  if (func == "__if" || func == "__ifnot") {
+    if (args.size() < 3)
+      return {VmActionKind::Next, {}};
+    bool take = variables_.evaluateBool(args[0]);
+    if (func == "__ifnot")
+      take = !take;
+    return {VmActionKind::JumpLabel, take ? args[1] : args[2]};
+  }
+  if (func == "__goto") {
+    if (!args.empty())
+      return {VmActionKind::JumpLabel, args[0]};
+    return {VmActionKind::Next, {}};
+  }
 
   // Jump / Subroutine Flow Control
   if (func == "Goto" || func == "Jump") {

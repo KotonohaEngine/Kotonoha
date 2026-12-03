@@ -79,6 +79,14 @@ int main() {
         externalStep.parameter != "map_screen.nps")
       throw std::runtime_error("NPS runtime: external script boundary");
 
+    NitroPak::NpsRuntime upperRuntime;
+    upperRuntime.load(NitroPak::parseNps(
+        "<A HREF=\"MAP_SCREEN.NPS\"></A>\n"));
+    const auto upperStep = upperRuntime.advance();
+    if (upperStep.kind != NitroPak::NpsRuntime::StepKind::External ||
+        upperStep.parameter != "MAP_SCREEN.NPS")
+      throw std::runtime_error("NPS runtime: uppercase external script");
+
     std::cout << "NPS parser regressions passed\n";
     return 0;
   } catch (const std::exception &error) {

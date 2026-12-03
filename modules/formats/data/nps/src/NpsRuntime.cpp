@@ -1,8 +1,21 @@
 #include <NitroPak/NpsRuntime.hpp>
 
 #include <algorithm>
+#include <cctype>
 
 namespace NitroPak {
+namespace {
+
+bool isNpsHref(const std::string &href) {
+  if (href.size() < 4)
+    return false;
+  std::string tail = href.substr(href.size() - 4);
+  for (char &ch : tail)
+    ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+  return tail == ".nps";
+}
+
+} // namespace
 
 void NpsRuntime::applyOperator(const std::string &value) {
   // OPERATOR="ambitionOP=0;flag=1" assigns neutral string variables. Values
@@ -78,9 +91,7 @@ NpsRuntime::Step NpsRuntime::advance() {
       applyOperator(op->second);
     if (command.tag == "a") {
       const auto href = command.attributes.find("href");
-      if (href != command.attributes.end() &&
-          href->second.size() > 4 &&
-          href->second.compare(href->second.size() - 4, 4, ".nps") == 0) {
+      if (href != command.attributes.end() && isNpsHref(href->second)) {
         Step step;
         step.kind = StepKind::External;
         step.parameter = href->second;

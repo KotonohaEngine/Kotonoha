@@ -8,6 +8,7 @@
 #include <Kotonoha/media/MediaPlayer.hpp>
 #include <NitroPak/NpsRuntime.hpp>
 #include <NitroPak/NpsScript.hpp>
+#include <N2System/NitroTitleScript.hpp>
 
 #include <algorithm>
 #include <cstdint>
@@ -44,9 +45,19 @@ public:
     selected_ = 0;
     waitUntilNs_ = SDL_GetTicksNS();
     try {
-      const auto bytes = engine.GetAssets().read("script/minigame_start.nps");
-      script_.load(NitroPak::parseNps(
-          std::string(bytes.begin(), bytes.end())));
+      const std::string start = N2System::nitroTitleStartScript(
+          engine.GetAssets());
+      if (!start.empty()) {
+        const auto bytes = engine.GetAssets().read(start);
+        script_.load(NitroPak::parseNps(
+            std::string(bytes.begin(), bytes.end())));
+        SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "NPS entry: %s",
+                    start.c_str());
+      } else {
+        script_.load({});
+        SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
+                    "NPS runtime: no entry script found");
+      }
     } catch (...) {
       script_.load({});
     }
@@ -206,9 +217,7 @@ private:
           waitFor(0.1);
           return;
         }
-        std::string path = step.parameter;
-        if (path.find('/') == std::string::npos)
-          path = "script/" + path;
+        const std::string path = N2System::nitroTitleScriptPath(step.parameter);
         if (!engine_->GetAssets().contains(path)) {
           waitFor(0.1);
           return;

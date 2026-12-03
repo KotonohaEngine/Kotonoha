@@ -205,6 +205,33 @@ int main() {
     check(permissiveVm.hasPendingChoice(),
           "permissive retail script still executes indexed calls");
 
+    // Authored title scripts assign a destination variable, then branch on it.
+    const std::string flowSource =
+        "chapter main {\n"
+        "$destination = \"\";\n"
+        "if($destination == \"start\") {\n"
+        "  SetDialogue(\"System\", \"wrong branch\");\n"
+        "} else {\n"
+        "  SetDialogue(\"System\", \"menu branch\");\n"
+        "}\n"
+        "$destination = \"start\";\n"
+        "if($destination == \"start\") {\n"
+        "  SetDialogue(\"System\", \"gameplay branch\");\n"
+        "} else {\n"
+        "  SetDialogue(\"System\", \"wrong branch\");\n"
+        "}\n"
+        "WaitKey();\n"
+        "Finish();\n"
+        "}\n";
+    N2System::ScriptVm flowVm;
+    flowVm.loadScript(flowSource, "main");
+    flowVm.step(64);
+    check(flowVm.dialogueSystem().speaker() == "System" &&
+              flowVm.dialogueSystem().fullText() == "gameplay branch",
+          "NSS assignments and if/else must select the gameplay branch");
+    check(flowVm.variables().getString("$destination") == "start",
+          "NSS assignment must update the variable store");
+
     std::cout << "All N2System VM tests passed!\n";
     return 0;
   } catch (const std::exception &e) {
