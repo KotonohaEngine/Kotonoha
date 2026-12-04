@@ -71,7 +71,10 @@ function createUI(language) {
         querySelectorAll(query) {return docs.get(query) || [];},
         getElementById(id) {return elements.get(id);}
     };
-    const window = {};
+    const muteChanges = [];
+    const window = {
+        KotonohaSetAssetWaitMediaMuted(value) {muteChanges.push(value);}
+    };
     let now = 0;
     let nextTimer = 0;
     const timers = new Map();
@@ -95,7 +98,7 @@ function createUI(language) {
         clearTimeout(id) {timers.delete(id);}
     }, {filename: "index.html.in:localization"});
     return {window, document, status, en, pt, local, remote, title, aria,
-        dialog, waitMessage, waitRetry, advance};
+        dialog, waitMessage, waitRetry, advance, muteChanges};
 }
 const first = createUI("en-US");
 assert.equal(first.document.documentElement.lang, "en");
@@ -110,14 +113,19 @@ first.window.KotonohaBeginAssetWait("menu.dat");
 assert.equal(first.waitMessage.textContent, "Loading required asset: menu.dat");
 first.advance(179);
 assert.equal(first.dialog.open, false, "short waits must not open the dialog");
+assert.deepEqual(first.muteChanges, [], "short waits must not mute playback");
 first.advance(1);
 assert.equal(first.dialog.open, true);
+assert.deepEqual(first.muteChanges, [true], "visible asset wait mutes playback");
 let cancelled = false;
 first.dialog.handlers.get("cancel")({preventDefault() {cancelled = true;}});
 assert.equal(cancelled, true, "the asset-wait dialog cannot be dismissed while loading");
 first.window.KotonohaEndAssetWait();
-first.advance(120);
+first.advance(119);
+assert.deepEqual(first.muteChanges, [true], "audio remains muted until dialog closes");
+first.advance(1);
 assert.equal(first.dialog.open, false);
+assert.deepEqual(first.muteChanges, [true, false], "closing restores playback");
 assert.equal(first.window.KotonohaTakeAssetWaitSeconds(), 0.18);
 assert.equal(first.window.KotonohaTakeAssetWaitSeconds(), 0);
 first.window.KotonohaStatus("preloadProgress",
@@ -133,6 +141,7 @@ assert.equal(first.waitMessage.textContent, "Carregando asset necessário: menu.
 first.window.KotonohaEndAssetWait();
 first.advance(180);
 assert.equal(first.dialog.open, false, "a completed short wait must not open a dialog");
+assert.deepEqual(first.muteChanges, [true, false], "completed short waits do not alter audio");
 assert.equal(first.status.textContent,
     "Preload obrigatório: 1/3 blocos — menu.dat");
 assert.equal(first.title.title, "Montar uma pasta local no filesystem");

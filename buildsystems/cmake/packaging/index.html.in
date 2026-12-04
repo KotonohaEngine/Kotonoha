@@ -572,7 +572,39 @@
             let closeTimer;
             let waitStarted = null;
             let elapsed = 0;
-            const show = () => { if (!dialog.open) dialog.showModal(); };
+            // Asset waits run while Asyncify has suspended the C++ stack.
+            // Control browser audio here rather than re-entering WASM.
+            let suspendedContext = null;
+            let audioTransition = Promise.resolve();
+            const setWaitMuted = muted => {
+                window.KotonohaAssetWaitMuted = muted;
+                if (typeof window.KotonohaSetAssetWaitMediaMuted === "function")
+                    window.KotonohaSetAssetWaitMediaMuted(muted);
+                // Serialize suspend/resume so a quick close or a second wait
+                // cannot leave SDL's Web Audio context muted indefinitely.
+                audioTransition = audioTransition.then(async () => {
+                    if (window.KotonohaAssetWaitMuted) {
+                        const context = typeof Module !== "undefined" &&
+                            Module.SDL3 && Module.SDL3.audioContext;
+                        // Never resume a context already suspended by autoplay
+                        // policy or another owner.
+                        if (context && context.state === "running" && !suspendedContext) {
+                            await context.suspend();
+                            suspendedContext = context;
+                        }
+                    } else if (suspendedContext) {
+                        const context = suspendedContext;
+                        suspendedContext = null;
+                        if (context.state === "suspended") await context.resume();
+                    }
+                }).catch(error => console.warn("[Kotonoha] Asset wait audio:", error));
+            };
+            const show = () => {
+                if (!dialog.open) {
+                    dialog.showModal();
+                    setWaitMuted(true);
+                }
+            };
             dialog.addEventListener("cancel", event => event.preventDefault());
             window.KotonohaBeginAssetWait = path => {
                 if (!window.KotonohaRuntimeStarted) return;
@@ -588,7 +620,10 @@
                 waitStarted = null;
                 clearTimeout(showTimer);
                 clearTimeout(closeTimer);
-                closeTimer = setTimeout(() => dialog.close(), 120);
+                closeTimer = setTimeout(() => {
+                    if (dialog.open) dialog.close();
+                    if (window.KotonohaAssetWaitMuted) setWaitMuted(false);
+                }, 120);
             };
             window.KotonohaTakeAssetWaitSeconds = () => {
                 const seconds = elapsed / 1000;
@@ -852,6 +887,12 @@
         (function() {
             const canvas = document.getElementById("canvas");
             const video = document.getElementById("kotonoha-video-player");
+            let videoPlaybackMuted = video.muted;
+            let assetWaitMuted = !!window.KotonohaAssetWaitMuted;
+            function setVideoPlaybackMuted(muted) {
+                videoPlaybackMuted = muted;
+                video.muted = videoPlaybackMuted || assetWaitMuted;
+            }
             const frameCanvas = document.createElement("canvas");
             const frameContext = frameCanvas.getContext("2d", { willReadFrequently: true });
             let session = 0;
@@ -1159,8 +1200,8 @@
                         return;
                     }
                     if (error?.name === "AbortError") return;
-                    if (!video.muted) {
-                        video.muted = true;
+                    if (!videoPlaybackMuted && !assetWaitMuted) {
+                        setVideoPlaybackMuted(true);
                         tryPlay();
                     }
                     const unlock = function() {
@@ -1170,7 +1211,7 @@
                         document.removeEventListener("pointerdown", unlock);
                         document.removeEventListener("keydown", unlock);
                         if (videoUnlock === unlock) videoUnlock = null;
-                        video.muted = false;
+                        setVideoPlaybackMuted(false);
                         tryPlay();
                     };
                     if (videoUnlock)
@@ -1222,7 +1263,7 @@
                 stopSession();
                 mode = "url";
                 mime = mimeForPath(path);
-                video.muted = false;
+                setVideoPlaybackMuted(false);
                 videoLoop = !!loop;
                 try {
                     setVideoSource(kotonohaAssetUrl(path));
@@ -1242,7 +1283,7 @@
                 mode = "pipe";
                 mime = type || "";
                 chunks = [];
-                video.muted = false;
+                setVideoPlaybackMuted(false);
                 layoutVideo(true);
                 return session;
             };
@@ -1257,7 +1298,7 @@
                 if (!bytes || bytes.length === 0) return 0;
                 stopSession();
                 mode = "blob";
-                video.muted = false;
+                setVideoPlaybackMuted(false);
                 try {
                     const blob = new Blob([bytes], { type: canPlay(mime) ? mime : "" });
                     blobUrl = URL.createObjectURL(blob);
@@ -1362,6 +1403,12 @@
             // Audio sessions are independent: a game may play music, voice
             // and effects at the same time. Video keeps its canvas overlay.
             const audioSessions = new Map();
+            window.KotonohaSetAssetWaitMediaMuted = function(muted) {
+                assetWaitMuted = !!muted;
+                video.muted = videoPlaybackMuted || assetWaitMuted;
+                for (const state of audioSessions.values())
+                    state.element.muted = assetWaitMuted;
+            };
             let lastMediaElement = null;
             let nativePlayAttempt = 0;
             function playElement(element, resumed, rejected) {
@@ -1427,7 +1474,7 @@
                         lastMediaElement === element && isActiveMedia(element) &&
                         (isVideo ? videoPlayAttempt : state.playAttempt) === playAttempt;
                     clock.baseline();
-                    if (isVideo) video.muted = false;
+                    if (isVideo) setVideoPlaybackMuted(false);
                     playElement(element, function() {
                         if (!live() || element.paused) return;
                         if (isVideo) userPaused = false;
@@ -1461,6 +1508,7 @@
             function audioSession(mimeType) {
                 const id = ++nextAudioSession;
                 const element = new Audio();
+                element.muted = assetWaitMuted;
                 element.preload = "auto";
                 const state = { element, mimeType, ready: false, failed: false,
                                 paused: true, rate: 1, gain: 1, chunks: null,
