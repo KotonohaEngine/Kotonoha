@@ -57,9 +57,12 @@ public:
   // Right-click / Escape action
   bool rightClick();
   // Click at logical (x, y) in viewport coordinates (0..width, 0..height)
-  bool clickAt(int x, int y, bool isRightClick = false);
+  bool clickAt(int x, int y, bool isRightClick = false, bool down = false);
+  bool handleButtonKey(int code, bool down);
+  bool handleButtonWheel(int direction);
+  bool buttonMouseActivatesOnDown() const { return buttonMouseDown_; }
   // Directly trigger a button ID when in WaitButton (for programmatic tests / UI)
-  bool selectButton(int buttonId);
+  bool selectButton(int buttonId, bool down = false);
   // Directly select an option index (0-based) when in WaitSelect
   bool selectChoice(int optionIndex);
   // Complete an active systemcall (save, load, rmenu, lookback, windowerase)
@@ -296,6 +299,18 @@ private:
   int mouseY_ = 0;
   int lastClickX_ = 0;
   int lastClickY_ = 0;
+  bool hasLastClick_ = false;
+  bool lastButtonDown_ = false;
+  bool buttonKeyDown_ = false;
+  bool buttonMouseDown_ = true; // preserve historical Kotonoha press default
+  bool useWheel_ = false;
+  bool useEscSpace_ = false;
+  bool spaceClick_ = false;
+  std::uint32_t buttonCaptureMask_ = 0;
+  enum CaptureMask : std::uint32_t {
+    CapturePageUp = 1, CapturePageDown = 2, CaptureEnter = 4, CaptureTab = 8,
+    CaptureFunction = 16, CaptureCursor = 32, CaptureInsert = 64, CaptureZxc = 128
+  };
 
   // Text & Window
   WindowSpec window_;

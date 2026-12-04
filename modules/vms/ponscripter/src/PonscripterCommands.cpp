@@ -72,7 +72,7 @@ void PonscripterVm::registerCommands() {
                         "mode_saya",
                         "mode_wave_demo",
                         "textgosub",
-                        "pretextgosub", "zenkakko"}) {
+                        "pretextgosub", "zenkakko", "usewheel", "useescspc"}) {
     registerCommand(c, &PonscripterVm::cmdLifecycle);
   }
 
@@ -152,7 +152,9 @@ void PonscripterVm::registerCommands() {
                         "click",          "lrclick",     "wait",
                         "delay",          "waittimer",   "resettimer",
                         "gettimer",       "getbtntimer", "cellcheckspbtn",
-                        "cellcheckexbtn", "existspbtn"}) {
+                        "cellcheckexbtn", "existspbtn", "getcursor", "getpage", "getpageup",
+                        "getenter", "gettab", "getfunction", "getinsert", "getzxc",
+                        "spclclk", "isdown"}) {
     registerCommand(c, &PonscripterVm::cmdButtonsAndInput);
   }
 
@@ -268,6 +270,14 @@ void PonscripterVm::cmdLifecycle(LineLexer &lexer, const std::string &cmd) {
   }
   if (cmd == "windowback") {
     windowback_ = true;
+    return;
+  }
+  if (cmd == "usewheel") {
+    useWheel_ = true;
+    return;
+  }
+  if (cmd == "useescspc") {
+    useEscSpace_ = true;
     return;
   }
   if (cmd == "zenkakko") {
@@ -2248,6 +2258,33 @@ void PonscripterVm::cmdButtonsAndInput(LineLexer &lexer,
     return;
   }
 
+  if (cmd == "getcursor" || cmd == "getpage" || cmd == "getpageup" ||
+      cmd == "getenter" || cmd == "gettab" || cmd == "getfunction" ||
+      cmd == "getinsert" || cmd == "getzxc") {
+    if (cmd == "getcursor") buttonCaptureMask_ |= CaptureCursor;
+    else if (cmd == "getpage") buttonCaptureMask_ |= CapturePageUp | CapturePageDown;
+    else if (cmd == "getpageup") buttonCaptureMask_ |= CapturePageUp;
+    else if (cmd == "getenter") buttonCaptureMask_ |= CaptureEnter;
+    else if (cmd == "gettab") buttonCaptureMask_ |= CaptureTab;
+    else if (cmd == "getfunction") buttonCaptureMask_ |= CaptureFunction;
+    else if (cmd == "getinsert") buttonCaptureMask_ |= CaptureInsert;
+    else if (cmd == "getzxc") buttonCaptureMask_ |= CaptureZxc;
+    return;
+  }
+  if (cmd == "spclclk") {
+    spaceClick_ = true;
+    return;
+  }
+  if (cmd == "btndown") {
+    buttonKeyDown_ = buttonMouseDown_ = lexer.parseIntExpr() == 1;
+    return;
+  }
+  if (cmd == "isdown") {
+    const int dest = lexer.parseVarRef();
+    if (dest >= 0 && vars_.setNum(dest, lastButtonDown_ ? 1 : 0) && callbacks_)
+      callbacks_->onPersistGlobals();
+    return;
+  }
   if (cmd == "btntime") {
     buttonTimeoutMs_ = std::max(0, lexer.parseIntExpr());
     return;
@@ -2266,9 +2303,9 @@ void PonscripterVm::cmdButtonsAndInput(LineLexer &lexer,
     lexer.consumeComma();
     const int yVar = lexer.parseVarRef();
     if (xVar >= 0)
-      vars_.setNum(xVar, lastClickX_ > 0 ? lastClickX_ : mouseX_);
+      vars_.setNum(xVar, hasLastClick_ ? lastClickX_ : mouseX_);
     if (yVar >= 0)
-      vars_.setNum(yVar, lastClickY_ > 0 ? lastClickY_ : mouseY_);
+      vars_.setNum(yVar, hasLastClick_ ? lastClickY_ : mouseY_);
     return;
   }
 

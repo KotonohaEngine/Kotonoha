@@ -261,6 +261,9 @@ std::string SaveSerializer::serializeSlot(const SlotSaveData &data) {
   if (!data.loopBgmTrack.empty())
     out << "LOOPBGM\t" << escapeLine(data.loopBgmIntro) << '\t'
         << escapeLine(data.loopBgmTrack) << '\n';
+  out << "BTNCAPTURE\t" << data.buttonCaptureMask << '\t'
+      << data.buttonKeyDown << '\t' << data.buttonMouseDown << '\t'
+      << data.spaceClick << '\t' << data.lastButtonDown << '\n';
   out << "BTNTIME\t" << data.buttonTimeoutMs << '\n';
   for (const auto &[ch, path] : data.loadedWaves)
     out << "DWAVELOAD\t" << ch << '\t' << escapeLine(path) << '\n';
@@ -672,6 +675,16 @@ bool SaveSerializer::deserializeSlot(std::string_view text,
       std::getline(ls, loop);
       outData.loopBgmIntro = unescapeLine(intro);
       outData.loopBgmTrack = unescapeLine(loop);
+    } else if (kind == "BTNCAPTURE") {
+      std::uint32_t mask = 0;
+      int key = 0, mouse = 1, space = 0, last = 0;
+      if (ls >> mask >> key >> mouse >> space >> last) {
+        outData.buttonCaptureMask = mask & 255u;
+        outData.buttonKeyDown = key != 0;
+        outData.buttonMouseDown = mouse != 0;
+        outData.spaceClick = space != 0;
+        outData.lastButtonDown = last != 0;
+      }
     } else if (kind == "BTNTIME") {
       int timeout = 0;
       if (ls >> timeout)

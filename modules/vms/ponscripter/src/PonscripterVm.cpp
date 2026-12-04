@@ -32,6 +32,10 @@ std::pair<int, int> PonscripterVm::quakeOffset() const {
 
 void PonscripterVm::clear() {
   reportedUnsupportedCommands_.clear();
+  useWheel_ = useEscSpace_ = false;
+  buttonCaptureMask_ = 0;
+  buttonKeyDown_ = spaceClick_ = lastButtonDown_ = hasLastClick_ = false;
+  buttonMouseDown_ = true;
   fullWidthTag_ = false;
   standingDrawOrder_ = {{0, 1, 2}};
   backlogLimit_ = 200;
@@ -127,6 +131,9 @@ bool PonscripterVm::start() {
 }
 
 void PonscripterVm::resetToStart() {
+  buttonCaptureMask_ = 0;
+  buttonKeyDown_ = spaceClick_ = lastButtonDown_ = hasLastClick_ = false;
+  buttonMouseDown_ = true;
   scriptTimerMs_ = 0.0;
   buttonTimerMs_ = 0.0;
   buttonTimeoutMs_ = 0;
@@ -652,7 +659,7 @@ void PonscripterVm::tick(double dtMs, std::size_t maxInstructions) {
 
   if (waitState_ == WaitState::WaitButton && buttonTimeoutMs_ > 0 &&
       buttonTimerMs_ >= static_cast<double>(buttonTimeoutMs_)) {
-    selectButton(autoMode_ ? 0 : -2);
+    selectButton(autoMode_ ? 0 : (useWheel_ ? -5 : -2));
   }
 
   // 4. Execute statements while Running
@@ -820,18 +827,65 @@ void PonscripterVm::enterSystemCall(const std::string &kind) {
     callbacks_->onSystemCall(kind);
 }
 
-bool PonscripterVm::clickAt(int x, int y, bool isRightClick) {
+bool PonscripterVm::clickAt(int x, int y, bool isRightClick, bool down) {
   updateMousePos(x, y);
   lastClickX_ = x;
   lastClickY_ = y;
+  hasLastClick_ = true;
+  if (waitState_ == WaitState::WaitButton)
+    return selectButton(isRightClick ? -1 : hoveredButtonId_, down);
   if (isRightClick)
     return rightClick();
   return advance();
 }
 
-bool PonscripterVm::selectButton(int buttonId) {
+bool PonscripterVm::handleButtonKey(int code, bool down) {
   if (waitState_ != WaitState::WaitButton)
     return false;
+  std::uint32_t mask = 0;
+  switch (code) {
+  case -12: mask = CapturePageUp; break;
+  case -13: mask = CapturePageDown; break;
+  case -19: mask = CaptureEnter; break;
+  case -20: mask = CaptureTab; break;
+  case -40: case -41: case -42: case -43: mask = CaptureCursor; break;
+  case -50: mask = CaptureInsert; break;
+  case -51: case -52: case -53: mask = CaptureZxc; break;
+  default:
+    if (code <= -21 && code >= -32)
+      mask = CaptureFunction;
+    break;
+  }
+  const bool escape = code == -10 && useEscSpace_;
+  const bool space = code == -11 && (useEscSpace_ || spaceClick_);
+  const bool wheelCursor = (code == -41 || code == -43) && useWheel_ &&
+                           !(buttonCaptureMask_ & CaptureCursor);
+  if (!(mask & buttonCaptureMask_) && !escape && !space && !wheelCursor)
+    return false;
+  if (down == buttonKeyDown_) {
+    if (space && spaceClick_)
+      code = hoveredButtonId_;
+    else if (wheelCursor)
+      code = code == -43 ? -2 : -3;
+    selectButton(code, down);
+  }
+  // Consume both phases so an engine shortcut cannot intercept a captured key.
+  return true;
+}
+
+bool PonscripterVm::handleButtonWheel(int direction) {
+  if (waitState_ != WaitState::WaitButton || !useWheel_ || direction == 0)
+    return false;
+  return selectButton(direction > 0 ? -2 : -3);
+}
+
+bool PonscripterVm::selectButton(int buttonId, bool down) {
+  if (waitState_ != WaitState::WaitButton)
+    return false;
+  lastButtonDown_ = down;
+  buttonCaptureMask_ = 0;
+  buttonKeyDown_ = spaceClick_ = false;
+  buttonMouseDown_ = true;
   buttonTimeoutMs_ = 0;
   if (btnwaitDestVar_ >= 0) {
     const bool globalChanged = vars_.setNum(btnwaitDestVar_, buttonId);
@@ -1091,6 +1145,11 @@ SlotSaveData PonscripterVm::exportSlotSave() const {
   data.loopingWaves = loopingWaves_;
   data.loadedWaves = loadedWaves_;
   data.buttonTimeoutMs = buttonTimeoutMs_;
+  data.buttonCaptureMask = buttonCaptureMask_;
+  data.buttonKeyDown = buttonKeyDown_;
+  data.buttonMouseDown = buttonMouseDown_;
+  data.spaceClick = spaceClick_;
+  data.lastButtonDown = lastButtonDown_;
   data.waitState = (waitState_ == WaitState::WaitSystemCall)
                        ? preSystemCallWaitState_
                        : waitState_;
@@ -1173,6 +1232,11 @@ void PonscripterVm::importSlotSave(const SlotSaveData &data) {
   loopingWaves_ = data.loopingWaves;
   loadedWaves_ = data.loadedWaves;
   buttonTimeoutMs_ = std::max(0, data.buttonTimeoutMs);
+  buttonCaptureMask_ = data.buttonCaptureMask & 255u;
+  buttonKeyDown_ = data.buttonKeyDown;
+  buttonMouseDown_ = data.buttonMouseDown;
+  spaceClick_ = data.spaceClick;
+  lastButtonDown_ = data.lastButtonDown;
 
   btnwaitDestVar_ = data.btnwaitDestVar;
   btnwaitPreserveButtons_ = data.btnwaitPreserveButtons;

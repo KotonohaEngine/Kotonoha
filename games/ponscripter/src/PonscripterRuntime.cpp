@@ -2054,15 +2054,19 @@ bool PonscripterRuntime::onEvent(Kotonoha::EventRef rawEvent) {
       event.button.button == SDL_BUTTON_LEFT &&
       event.button.x >= 0 && event.button.y >= 0;
   const bool mouseClick =
-      event.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
-      event.button.which != SDL_TOUCH_MOUSEID;
+      (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN ||
+       event.type == SDL_EVENT_MOUSE_BUTTON_UP) &&
+      event.button.which != SDL_TOUCH_MOUSEID &&
+      (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN) ==
+          (vm_.waitState() != WaitState::WaitButton ||
+           vm_.buttonMouseActivatesOnDown());
   if (touchClick || mouseClick) {
     const int mx = static_cast<int>(std::lround(event.button.x));
     const int my = static_cast<int>(std::lround(event.button.y));
     vm_.updateMousePos(mx, my);
 
     if (event.button.button == SDL_BUTTON_RIGHT) {
-      return vm_.clickAt(mx, my, true);
+      return vm_.clickAt(mx, my, true, event.type == SDL_EVENT_MOUSE_BUTTON_DOWN);
     }
 
     if (event.button.button == SDL_BUTTON_LEFT) {
@@ -2170,10 +2174,13 @@ bool PonscripterRuntime::onEvent(Kotonoha::EventRef rawEvent) {
         return false;
       }
 
-      return vm_.clickAt(mx, my, false);
+      return vm_.clickAt(mx, my, false, event.type == SDL_EVENT_MOUSE_BUTTON_DOWN);
     }
   }
 
+  if (event.type == SDL_EVENT_MOUSE_WHEEL &&
+      vm_.handleButtonWheel(event.wheel.y > 0 ? 1 : event.wheel.y < 0 ? -1 : 0))
+    return true;
   if (event.type == SDL_EVENT_MOUSE_WHEEL &&
       vm_.waitState() == WaitState::WaitSystemCall &&
       vm_.activeSystemCall() == "lookback") {
@@ -2187,6 +2194,32 @@ bool PonscripterRuntime::onEvent(Kotonoha::EventRef rawEvent) {
             static_cast<int>(pages.size()) - 1, impl_->backlogScrollOffset + 1);
     }
     return true;
+  }
+
+  if (event.type == SDL_EVENT_KEY_DOWN || event.type == SDL_EVENT_KEY_UP) {
+    int code = 0;
+    switch (event.key.key) {
+    case SDLK_ESCAPE: code = -10; break;
+    case SDLK_SPACE: code = -11; break;
+    case SDLK_PAGEUP: code = -12; break;
+    case SDLK_PAGEDOWN: code = -13; break;
+    case SDLK_RETURN: case SDLK_KP_ENTER: code = -19; break;
+    case SDLK_TAB: code = -20; break;
+    case SDLK_UP: code = -40; break;
+    case SDLK_RIGHT: code = -41; break;
+    case SDLK_DOWN: code = -42; break;
+    case SDLK_LEFT: code = -43; break;
+    case SDLK_INSERT: code = -50; break;
+    case SDLK_Z: code = -51; break;
+    case SDLK_X: code = -52; break;
+    case SDLK_C: code = -53; break;
+    default:
+      if (event.key.key >= SDLK_F1 && event.key.key <= SDLK_F12)
+        code = -21 - static_cast<int>(event.key.key - SDLK_F1);
+      break;
+    }
+    if (code && vm_.handleButtonKey(code, event.type == SDL_EVENT_KEY_DOWN))
+      return true;
   }
 
   if (event.type == SDL_EVENT_KEY_DOWN) {

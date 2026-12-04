@@ -1235,6 +1235,53 @@ int main() {
             "pretext gettag consumes metadata, not visible dialogue");
     }
 
+    {
+      Ponscripter::PonscripterVm keys;
+      keys.appendScriptFile("0.utf",
+          "*define\n"
+          "usewheel\n"
+          "useescspc\n"
+          "game\n"
+          "*start\n"
+          "getfunction\n"
+          "getcursor\n"
+          "btnwait %1\n"
+          "isdown %2\n"
+          "getenter\n"
+          "btndown 1\n"
+          "btnwait %3\n"
+          "isdown %4\n"
+          "btnwait %5\n"
+          "btnwait %6\n"
+          "end\n");
+      check(keys.start(), "input fixture starts");
+      keys.tick(0);
+      check(keys.handleButtonKey(-25, true) &&
+                keys.waitState() == Ponscripter::WaitState::WaitButton,
+            "captured function key press does not end release wait");
+      Ponscripter::SlotSaveData saved;
+      check(Ponscripter::SaveSerializer::deserializeSlot(
+          Ponscripter::SaveSerializer::serializeSlot(keys.exportSlotSave()), saved),
+          "input flags round trip");
+      keys.importSlotSave(saved);
+      check(keys.handleButtonKey(-25, false), "function key release is captured");
+      keys.tick(0);
+      check(keys.variables().getNum(1) == -25 && keys.variables().getNum(2) == 0,
+            "released key and isdown");
+      check(keys.handleButtonKey(-19, true), "btndown activates captured press");
+      keys.tick(0);
+      check(keys.variables().getNum(3) == -19 && keys.variables().getNum(4) == 1,
+            "press code and isdown");
+      check(!keys.handleButtonKey(-25, false), "one-shot capture flags reset");
+      check(keys.handleButtonWheel(-1), "usewheel handles wheel down");
+      keys.tick(0);
+      check(keys.variables().getNum(5) == -3 &&
+                keys.handleButtonKey(-10, false), "wheel and escape codes");
+      keys.tick(0);
+      check(keys.isHalted() && keys.variables().getNum(6) == -10,
+            "useescspc reports escape");
+    }
+
     std::cout << "Ponscripter.VmFlowAndMenu passed\n";
     return 0;
   } catch (const std::exception &e) {

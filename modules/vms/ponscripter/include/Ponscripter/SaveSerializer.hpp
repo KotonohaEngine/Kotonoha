@@ -81,6 +81,11 @@ struct SlotSaveData {
   std::map<int, std::string> loopingWaves;
   std::map<int, std::string> loadedWaves;
   int buttonTimeoutMs = 0;
+  std::uint32_t buttonCaptureMask = 0;
+  bool buttonKeyDown = false;
+  bool buttonMouseDown = true;
+  bool spaceClick = false;
+  bool lastButtonDown = false;
 
   WaitState waitState = WaitState::WaitClickInline;
   int autoClickMs = 0;
