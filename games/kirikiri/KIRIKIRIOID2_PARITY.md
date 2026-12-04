@@ -56,3 +56,7 @@ Corrected TJS2100 container chunk sizes (including headers) and exact file exten
 ## Sixth implementation slice
 
 Added bounded break/continue, do-while, corrected for/while body execution, script throw/try/catch (explicit script values only, not VM resource failures), Dictionary literals, compound arithmetic assignments and named/bound function aliases. Token scanning distinguishes quoted braces and punctuation. Parser nesting and instruction underflow are bounded. Synthetic conformance cases cover nested flow and budget isolation. Full TJS2 exceptions, scoping, arbitrary expression lvalues and bytecode remain pending.
+
+## Seventh implementation slice
+
+Added a bounded, typed TJS2100 DATA/OBJS reader and initial execution of single-context compiled top-level code (constants, register moves, arithmetic, comparisons, branches, limited global/native namespace reads/writes and direct calls). Instruction boundaries and operands are checked before dispatch. Unsupported code reports an error rather than inferring a KAG entry from an unused constant. A synthetic compiler-shaped fixture exercises real opcode execution and rejects a jump into an operand. This is NOT a general compiler or VM: multiple contexts, functions/classes, full dispatch, integer fidelity, exception opcodes, properties and native objects remain pending.

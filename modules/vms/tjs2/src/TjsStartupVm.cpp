@@ -2,6 +2,7 @@
 // Bounded TJS2 *source subset*, not a substitute for upstream TJS2 bytecode.
 #include <Kirikiri/KirikiriAssets.hpp>
 #include <Kirikiri/TjsBootstrap.hpp>
+#include <Kirikiri/Tjs2100Program.hpp>
 #include <Kirikiri/TjsStartupVm.hpp>
 
 #include <algorithm>
@@ -85,6 +86,7 @@ struct Object {
     Window,
     Layer,
     Timer,
+    NativeNamespace,
     ScriptClass
   } kind = Kind::Dictionary;
   std::string className;
@@ -514,6 +516,8 @@ public:
     }
     return normalized;
   }
+  void runCompiled(const std::vector<std::uint8_t> &bytes,
+                   const std::string &source);
   void runFile(std::string id, std::size_t depth);
   Value call(const std::string &name, const std::vector<Value> &params,
              const std::string &current, bool activeFlag);
@@ -1844,6 +1848,224 @@ Value Interpreter::call(const std::string &name,
   throw std::runtime_error("TJS2 subset: native call not implemented: " + name);
 }
 
+void Interpreter::runCompiled(const std::vector<std::uint8_t> &bytes,
+                              const std::string &source) {
+  const auto program = ::Kirikiri::decodeTjs2100Program(bytes);
+  if (program.top < 0 || program.objects.size() != 1)
+    throw std::runtime_error("TJS2 bytecode: only single top-level context supported");
+  const auto &object = program.objects[static_cast<std::size_t>(program.top)];
+  const auto &code = object.code;
+  if (object.header[2] != 0 || object.header[5] < 0 ||
+      object.header[5] > 4096 || object.header[3] < 0 ||
+      object.header[3] > 4096 || !object.properties.empty() || code.empty())
+    throw std::runtime_error("TJS2 bytecode: unsupported top-level frame");
+  // Opcode numbers from the TJS2100 wire format (not host pointer offsets).
+  enum Opcode {
+    Nop = 0, Const = 1, Copy = 2, Clear = 3, Test = 5, TestNot = 6,
+    Equal = 7, StrictEqual = 8, Less = 9, Greater = 10,
+    SetFlag = 11, SetNotFlag = 12, LogicalNot = 13, FlipFlag = 14,
+    JumpIf = 15, JumpIfNot = 16, Jump = 17, Inc = 18, Dec = 22,
+    Add = 58, Sub = 62, Mod = 66, Div = 70, IntDiv = 74, Mul = 78,
+    Number = 91, Negate = 92, String = 97,
+    CallDirect = 100, GetDirect = 103, SetDirect = 104,
+    EnsureDirect = 105, EnsureHiddenDirect = 106,
+    ReturnValue = 118, Return = 119, Global = 124
+  };
+  const auto namespaceValue = [](const std::string &name) {
+    auto object = std::make_shared<Object>();
+    object->kind = Object::Kind::NativeNamespace;
+    object->className = name;
+    return Value(std::move(object));
+  };
+  const auto nativeName = [](const Value &value) -> std::string {
+    const auto p = std::get_if<ObjectPtr>(&value.data);
+    if (!p || !*p || (*p)->kind != Object::Kind::NativeNamespace)
+      throw std::runtime_error("TJS2 bytecode: unsupported property receiver");
+    return (*p)->className;
+  };
+  const auto nativeQualified = [&](const Value &value, const std::string &key) {
+    const auto prefix = nativeName(value);
+    return prefix.empty() ? key : prefix + "." + key;
+  };
+  const auto constant = [&](int index) -> Value {
+    if (index < 0 || static_cast<std::size_t>(index) >= object.constants.size())
+      throw std::runtime_error("TJS2 bytecode: invalid constant operand");
+    const auto c = object.constants[static_cast<std::size_t>(index)];
+    if (c.type == 0 || c.type == 1)
+      return {};
+    if (c.type == 3)
+      return Value(program.strings[static_cast<std::size_t>(c.index)]);
+    if (c.type == 5)
+      return Value(program.reals[static_cast<std::size_t>(c.index)]);
+    if (c.type >= 6 && c.type <= 9) {
+      const auto number = program.integers[c.type - 6][c.index];
+      if (number < -9007199254740992LL || number > 9007199254740992LL)
+        throw std::runtime_error("TJS2 bytecode: integer exceeds exact subset range");
+      return Value(static_cast<double>(number));
+    }
+    throw std::runtime_error("TJS2 bytecode: unsupported constant type");
+  };
+  const auto member = [&](int index) {
+    auto value = constant(index);
+    if (!std::holds_alternative<std::string>(value.data))
+      throw std::runtime_error("TJS2 bytecode: property name is not a string");
+    return value.string();
+  };
+  const int positive = object.header[5];
+  const int negative = std::max(2, object.header[3] + 2);
+  std::vector<Value> registers(static_cast<std::size_t>(positive + negative + 1));
+  const auto reg = [&](int n) -> Value & {
+    if (n < -negative || n > positive)
+      throw std::runtime_error("TJS2 bytecode: invalid register operand");
+    return registers[static_cast<std::size_t>(n + negative)];
+  };
+  reg(-2) = namespaceValue("");
+  reg(-1) = namespaceValue("");
+  // Preflight all supported instructions, including unreachable code.
+  std::vector<std::size_t> lengths(code.size(), 0);
+  std::vector<std::pair<std::size_t, int>> jumps;
+  for (std::size_t pc = 0; pc < code.size();) {
+    const auto op = code[pc];
+    std::size_t length = 0;
+    switch (op) {
+    case Nop: case FlipFlag: case Return: length = 1; break;
+    case Clear: case Test: case TestNot: case SetFlag: case SetNotFlag:
+    case LogicalNot: case JumpIf: case JumpIfNot: case Jump:
+    case Inc: case Dec: case Number: case Negate: case String:
+    case ReturnValue: case Global: length = 2; break;
+    case Const: case Copy: case Equal: case StrictEqual: case Less: case Greater:
+    case Add: case Sub: case Mod: case Div: case IntDiv: case Mul: length = 3; break;
+    case GetDirect: case SetDirect: case EnsureDirect: case EnsureHiddenDirect:
+      length = 4; break;
+    case CallDirect:
+      if (code.size() - pc < 5 || code[pc + 4] < 0 || code[pc + 4] > 8)
+        throw std::runtime_error("TJS2 bytecode: unsupported call arguments");
+      length = 5 + static_cast<std::size_t>(code[pc + 4]);
+      break;
+    default:
+      throw std::runtime_error("TJS2 bytecode: unsupported opcode " +
+                               std::to_string(op) + " at word " + std::to_string(pc));
+    }
+    if (length > code.size() - pc)
+      throw std::runtime_error("TJS2 bytecode: truncated instruction");
+    lengths[pc] = length;
+    if (op == JumpIf || op == JumpIfNot || op == Jump) {
+      jumps.emplace_back(pc, code[pc + 1]);
+    } else if (length > 1) {
+      (void)reg(code[pc + 1]);
+      if (op == Const) {
+        (void)constant(code[pc + 2]);
+      } else if (op == GetDirect || op == CallDirect) {
+        (void)reg(code[pc + 2]);
+        (void)member(code[pc + 3]);
+        if (op == CallDirect)
+          for (std::size_t i = 5; i < length; ++i)
+            (void)reg(code[pc + i]);
+      } else if (op == SetDirect || op == EnsureDirect ||
+                 op == EnsureHiddenDirect) {
+        (void)member(code[pc + 2]);
+        (void)reg(code[pc + 3]);
+      } else if (length == 3) {
+        (void)reg(code[pc + 2]);
+      }
+    }
+    pc += length;
+  }
+  for (const auto &jump : jumps) {
+    const auto target = static_cast<std::int64_t>(jump.first) + jump.second;
+    if (target < 0 || target >= static_cast<std::int64_t>(code.size()) ||
+        lengths[static_cast<std::size_t>(target)] == 0)
+      throw std::runtime_error("TJS2 bytecode: invalid jump target");
+  }
+
+  bool flag = false;
+  for (std::size_t pc = 0; pc < code.size();) {
+    tick();
+    const auto op = code[pc];
+    const auto length = lengths[pc];
+    if (op == Return)
+      return;
+    if (op == Nop || op == ReturnValue) {
+      pc += length;
+      continue;
+    }
+    if (op == FlipFlag) {
+      flag = !flag;
+    } else if (op == Jump || op == JumpIf || op == JumpIfNot) {
+      if (op == Jump || (op == JumpIf && flag) || (op == JumpIfNot && !flag)) {
+        pc = static_cast<std::size_t>(static_cast<std::int64_t>(pc) + code[pc + 1]);
+        continue;
+      }
+    } else {
+      auto &dst = reg(code[pc + 1]);
+      if (op == Const) dst = constant(code[pc + 2]);
+      else if (op == Copy) dst = reg(code[pc + 2]);
+      else if (op == Clear) dst = Value();
+      else if (op == Test || op == TestNot)
+        flag = op == Test ? dst.truthy() : !dst.truthy();
+      else if (op == SetFlag || op == SetNotFlag)
+        dst = Value(op == SetFlag ? flag : !flag);
+      else if (op == LogicalNot) dst = Value(!dst.truthy());
+      else if (op == Inc || op == Dec)
+        dst = Value(dst.number() + (op == Inc ? 1.0 : -1.0));
+      else if (op == Number) dst = Value(dst.number());
+      else if (op == Negate) dst = Value(-dst.number());
+      else if (op == String) dst = Value(dst.string());
+      else if (op == Global) dst = namespaceValue("");
+      else if (op == GetDirect) {
+        const auto name = nativeQualified(reg(code[pc + 2]), member(code[pc + 3]));
+        if (name == "System" || name == "Scripts" || name == "Storages" ||
+            name == "Plugins" || name == "Math")
+          dst = namespaceValue(name);
+        else
+          dst = get(name);
+      } else if (op == SetDirect || op == EnsureDirect ||
+                 op == EnsureHiddenDirect) {
+        const auto name = nativeQualified(dst, member(code[pc + 2]));
+        auto value = reg(code[pc + 3]);
+        if (!nativeName(dst).empty() && name != "System.title")
+          throw std::runtime_error("TJS2 bytecode: unsupported native assignment");
+        set(name, value, false);
+        if (name == "System.title")
+          result.title = value.string();
+      } else if (op == CallDirect) {
+        const auto name = nativeQualified(reg(code[pc + 2]), member(code[pc + 3]));
+        std::vector<Value> args;
+        for (std::size_t i = 5; i < length; ++i)
+          args.push_back(reg(code[pc + i]));
+        auto value = call(name, args, source, true);
+        if (code[pc + 1] != 0)
+          dst = std::move(value);
+      } else {
+        const auto rhs = reg(code[pc + 2]);
+        if (op == Equal || op == StrictEqual) {
+          flag = dst.data.index() == rhs.data.index()
+                     ? dst.data == rhs.data
+                     : op == Equal && dst.string() == rhs.string();
+        } else if (op == Less || op == Greater) {
+          flag = op == Less ? dst.number() < rhs.number()
+                            : dst.number() > rhs.number();
+        } else if (op == Add && (std::holds_alternative<std::string>(dst.data) ||
+                                  std::holds_alternative<std::string>(rhs.data))) {
+          dst = Value(dst.string() + rhs.string());
+        } else {
+          const double a = dst.number(), b = rhs.number();
+          if ((op == Mod || op == Div || op == IntDiv) && b == 0.0)
+            throw std::runtime_error("TJS2 bytecode: division by zero");
+          if (op == Add) dst = Value(a + b);
+          else if (op == Sub) dst = Value(a - b);
+          else if (op == Mul) dst = Value(a * b);
+          else if (op == Div) dst = Value(a / b);
+          else if (op == IntDiv) dst = Value(std::trunc(a / b));
+          else if (op == Mod) dst = Value(std::fmod(a, b));
+        }
+      }
+    }
+    pc += length;
+  }
+  throw std::runtime_error("TJS2 bytecode: missing return");
+}
+
 void Interpreter::runFile(std::string id, std::size_t depth) {
   id = safeName(std::move(id));
   if (depth > 16)
@@ -1869,14 +2091,13 @@ void Interpreter::runFile(std::string id, std::size_t depth) {
   const auto rawBytes = assets.readAsset(id);
   if (rawBytes.size() >= 8 &&
       std::memcmp(rawBytes.data(), "TJS2100\0", 8) == 0) {
-    const auto compiledStrings = extractTjs2CompiledStrings(rawBytes);
-    for (const auto &str : compiledStrings) {
-      if (endsWith(str, ".ks") || endsWith(str, ".ks.scn")) {
-        if (result.kagEntry.empty())
-          result.kagEntry = str;
-      }
+    try {
+      runCompiled(rawBytes, id);
+    } catch (...) {
+      result.requiresNativeRuntime = true;
+      active.pop_back();
+      throw;
     }
-    result.requiresNativeRuntime = true;
     active.pop_back();
     return;
   }

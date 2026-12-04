@@ -56,3 +56,7 @@ Correção dos tamanhos dos chunks TJS2100 (incluindo cabeçalhos) e tamanho exa
 ## Sexta etapa implementada
 
 Adicionados break/continue, do-while, correção de execução de for/while, throw/try/catch de valores explícitos do script (não falhas de recursos da VM), literais Dictionary, atribuições aritméticas compostas e aliases de funções nomeadas/associadas. Tokens distinguem chaves e pontuação entre aspas. Limites de aninhamento e orçamento preservados. Casos sintéticos cobrem fluxo aninhado e isolamento do orçamento. Exceções TJS2 completas, escopo, lvalues arbitrários e bytecode continuam pendentes.
+
+## Sétima etapa implementada
+
+Leitor tipado e limitado DATA/OBJS do TJS2100 e execução inicial de bytecode compilado de contexto único (constantes, registradores, aritmética, comparações, saltos, acesso global/nativo limitado e chamadas diretas). Limites de instruções e operandos verificados antes do despacho. Código não suportado apresenta erro em vez de inferir cenário KAG de uma constante não utilizada. Fixture sintética executa opcodes reais e rejeita salto para operando. Não é compilador/VM geral: múltiplos contextos, funções/classes, despacho integral, fidelidade de inteiros, opcodes de exceções, propriedades e objetos nativos seguem pendentes.

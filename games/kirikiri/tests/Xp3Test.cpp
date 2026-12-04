@@ -2106,6 +2106,91 @@ int main() {
     }
   }
 
+  // Execute a compiler-shaped TJS2100 top-level program, rather than
+  // treating extracted string constants as executed instructions.
+  {
+    const auto buildCompiled = [](bool invalidJump) {
+      std::vector<std::uint8_t> bytes{'T', 'J', 'S', '2', '1', '0', '0', 0};
+      const auto put = [&](std::uint32_t v, unsigned n) {
+        for (unsigned i = 0; i < n; ++i)
+          bytes.push_back(static_cast<std::uint8_t>(v >> (8 * i)));
+      };
+      const auto patch = [&](std::size_t pos, std::uint32_t v) {
+        for (unsigned i = 0; i < 4; ++i)
+          bytes[pos + i] = static_cast<std::uint8_t>(v >> (8 * i));
+      };
+      const auto putString = [&](const std::string &value) {
+        put(static_cast<std::uint32_t>(value.size()), 4);
+        for (unsigned char c : value) put(c, 2);
+        if (value.size() % 2) put(0, 2);
+      };
+      put(0, 4);
+      bytes.insert(bytes.end(), {'D', 'A', 'T', 'A'});
+      put(0, 4);
+      put(2, 4); put(0x0503, 4); // signed byte constants: 3, 5
+      for (int i = 0; i < 4; ++i) put(0, 4);
+      put(4, 4);
+      putString("global"); putString("System"); putString("title");
+      putString("scenario/first.ks");
+      put(0, 4); // octets
+      patch(16, static_cast<std::uint32_t>(bytes.size() - 12));
+      const auto objs = bytes.size();
+      bytes.insert(bytes.end(), {'O', 'B', 'J', 'S'});
+      put(0, 4); put(0, 4); put(1, 4);
+      bytes.insert(bytes.end(), {'T', 'J', 'S', '2'});
+      const auto recordSize = bytes.size(); put(0, 4);
+      const std::int32_t fields[] = {-1, 0, 0, 0, 2, 4, 0, -1, -1, -1, -1, -1};
+      for (auto v : fields) put(static_cast<std::uint32_t>(v), 4);
+      put(0, 4); // debug
+      std::vector<std::int16_t> code = {
+          124, 1, 103, 2, 1, 0, 1, 3, 2, 1, 4, 3,
+          58, 3, 4, 104, 2, 1, 3, 119};
+      if (invalidJump) code.insert(code.begin(), {17, 1});
+      put(static_cast<std::uint32_t>(code.size()), 4);
+      for (auto v : code) put(static_cast<std::uint16_t>(v), 2);
+      if (code.size() % 2) put(0, 2);
+      put(5, 4);
+      for (const auto &pair : std::vector<std::pair<int, int>>{
+               {3, 1}, {3, 2}, {6, 0}, {6, 1}, {3, 3}}) {
+        put(pair.first, 2); put(pair.second, 2);
+      }
+      put(0, 4); put(0, 4);
+      patch(recordSize, static_cast<std::uint32_t>(bytes.size() - recordSize - 4));
+      patch(objs + 4, static_cast<std::uint32_t>(bytes.size() - objs));
+      patch(8, static_cast<std::uint32_t>(bytes.size()));
+      return bytes;
+    };
+    const auto dir = tempDir / "compiled-tjs-execution";
+    std::filesystem::create_directories(dir);
+    const auto writeCompiled = [&](bool invalid) {
+      auto bytes = buildCompiled(invalid);
+      std::ofstream stream(dir / "startup.tjs", std::ios::binary);
+      stream.write(reinterpret_cast<const char *>(bytes.data()),
+                   static_cast<std::streamsize>(bytes.size()));
+    };
+    writeCompiled(false);
+    {
+      Kotonoha::Providers::KirikiriAssets provider(dir);
+      const auto run = Kotonoha::Providers::runTjsStartupSubset(provider);
+      if (!run.subsetCompleted || !run.error.empty() || run.title != "8" ||
+          !run.kagEntry.empty()) {
+        std::printf("FAIL: TJS2100 executable top-level: %s\n", run.error.c_str());
+        ++failures;
+      }
+    }
+    writeCompiled(true);
+    {
+      Kotonoha::Providers::KirikiriAssets provider(dir);
+      const auto run = Kotonoha::Providers::runTjsStartupSubset(provider);
+      if (run.subsetCompleted || !run.requiresNativeRuntime ||
+          run.error.find("invalid jump target") == std::string::npos ||
+          !run.kagEntry.empty()) {
+        std::printf("FAIL: TJS2100 invalid jump or inferred KAG entry\n");
+        ++failures;
+      }
+    }
+  }
+
   // A synthetic Window and clickable Layer use the same TLG image provider
   // as the KAG renderer. The VM retains function state for click dispatch
   // without calling any platform-native Window/Layer constructor.
