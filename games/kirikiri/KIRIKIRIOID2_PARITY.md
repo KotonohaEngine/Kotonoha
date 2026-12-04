@@ -35,4 +35,8 @@ Architecture: C++17; VMs in modules/vms, providers in modules/providers, pure fo
 
 ## First implementation slice
 
-Dynamic Dictionary indexing and missing-member void, Dictionary.clear, Array.count/length resize, multi-value push/unshift, shift, add, reverse and clear. Limits remain 1024 dictionary keys and 4096 array elements. Negative indexing, collection serialization, full dispatch and bytecode are still pending. Synthetic regressions added to KirikiriXp3Tests; full build/CI verification pending.
+Dynamic Dictionary indexing and missing-member void, Dictionary.clear, Array.count/length resize, multi-value push/unshift, shift, add, reverse and clear. Limits remain 1024 dictionary keys and 4096 array elements. Collection serialization, full dispatch and bytecode are still pending. Synthetic regressions added to KirikiriXp3Tests; full build/CI verification pending.
+
+## Second implementation slice
+
+Added bounded relative negative Array indexing, insert/erase/find/remove/join, strict comparison of the subset's value types, unary numeric plus and pure Math functions/constants. Token matching distinguishes quoted text from keywords and punctuation. Full TJS integer/real and object coercion, RNG, sort/split/serialization, native dispatch and bytecode remain pending. Added a synthetic regression for the collection and math APIs, plus negative-index validation. CI pending for this commit.

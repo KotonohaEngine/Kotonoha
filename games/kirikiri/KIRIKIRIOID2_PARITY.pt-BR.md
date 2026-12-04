@@ -35,4 +35,8 @@ Arquitetura: C++17; VMs em modules/vms, providers em modules/providers, formatos
 
 ## Primeira etapa implementada
 
-Indexação dinâmica e membro ausente void de Dictionary, Dictionary.clear, redimensionamento Array.count/length, push/unshift de vários valores, shift, add, reverse e clear. Limites de 1024 chaves e 4096 elementos mantidos. Índices negativos, serialização, despacho completo e bytecode permanecem pendentes. Regressões sintéticas adicionadas ao KirikiriXp3Tests; build/CI completo pendente.
+Indexação dinâmica e membro ausente void de Dictionary, Dictionary.clear, redimensionamento Array.count/length, push/unshift de vários valores, shift, add, reverse e clear. Limites de 1024 chaves e 4096 elementos mantidos. Serialização, despacho completo e bytecode permanecem pendentes. Regressões sintéticas adicionadas ao KirikiriXp3Tests; build/CI completo pendente.
+
+## Segunda etapa implementada
+
+Índices relativos negativos limitados de Array, insert/erase/find/remove/join, comparação estrita dos tipos da VM parcial, sinal unário positivo e funções/constantes Math puras. O reconhecimento de tokens diferencia texto entre aspas de palavras-chave e pontuação. Conversões completas inteiro/real/objeto, RNG, sort/split/serialização, despacho nativo e bytecode permanecem pendentes. Regressão sintética para coleções e Math e validação de índices negativos adicionadas. CI deste commit pendente.

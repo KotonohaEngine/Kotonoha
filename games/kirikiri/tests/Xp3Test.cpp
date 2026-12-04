@@ -1944,6 +1944,35 @@ int main() {
     }
   }
 
+  // Native collection methods, strict comparison and pure Math functions.
+  {
+    Kotonoha::Providers::KirikiriAssets provider(tempDir);
+    Kotonoha::Providers::TjsStartupResult output;
+    const std::string source =
+        "var a = [\"if\", \"+\", \"x\", \"x\"];"
+        "a[-1] = \"last\"; a.insert(1, \"new\"); a.erase(2);"
+        "var removed = a.remove(\"x\"); var at = a.find(\"last\", -2);"
+        "var n = Math.max(2, Math.pow(2, 3), Math.floor(6.9));"
+        "if (1 !== \"1\" && 1 === 1 && at == 2 && removed == 1"
+        " && Math.PI > 3 && +n == 8) "
+        "System.title = a.join(\":\") + n;";
+    if (!Kotonoha::Providers::executeTjsInlineSubset(
+            output, provider, source, "native-collections.tjs") ||
+        output.title != "if:new:last8" || !output.error.empty()) {
+      std::printf("FAIL: TJS2 collection/math subset: %s\n",
+                  output.error.c_str());
+      ++failures;
+    }
+    Kotonoha::Providers::TjsStartupResult invalid;
+    if (Kotonoha::Providers::executeTjsInlineSubset(
+            invalid, provider, "var a = [1]; a[-2] = 3;",
+            "negative-index.tjs") ||
+        invalid.error.find("invalid Array index") == std::string::npos) {
+      std::printf("FAIL: TJS2 negative Array index limit\n");
+      ++failures;
+    }
+  }
+
   // A synthetic Window and clickable Layer use the same TLG image provider
   // as the KAG renderer. The VM retains function state for click dispatch
   // without calling any platform-native Window/Layer constructor.

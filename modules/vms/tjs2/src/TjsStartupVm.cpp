@@ -204,6 +204,14 @@ std::vector<Token> lex(const std::string &source) {
       add(Token::String, std::move(value), begin);
       continue;
     }
+    if (i + 2 < source.size()) {
+      const auto three = source.substr(i, 3);
+      if (three == "===" || three == "!==") {
+        add(Token::Symbol, three, i);
+        i += 3;
+        continue;
+      }
+    }
     if (i + 1 < source.size()) {
       const auto two = source.substr(i, 2);
       if (two == "==" || two == "!=" || two == "<=" || two == ">=" ||
@@ -322,6 +330,12 @@ public:
       throw std::runtime_error("TJS2 subset: invalid Array index");
     return static_cast<std::size_t>(n);
   }
+  static std::size_t arrayIndex(const Value &index, std::size_t size) {
+    const auto n = index.number();
+    if (!std::isfinite(n) || std::floor(n) != n)
+      throw std::runtime_error("TJS2 subset: invalid Array index");
+    return checkedIndex(Value(n < 0 ? n + static_cast<double>(size) : n));
+  }
   Value indexed(const Value &array, const Value &index) const {
     const auto object = std::get_if<ObjectPtr>(&array.data);
     if (object && *object && (*object)->kind == Object::Kind::Dictionary) {
@@ -330,7 +344,7 @@ public:
     }
     if (!object || !*object || (*object)->kind != Object::Kind::Array)
       throw std::runtime_error("TJS2 subset: indexed value is not Array or Dictionary");
-    const auto n = checkedIndex(index);
+    const auto n = arrayIndex(index, (*object)->elements.size());
     return n < (*object)->elements.size() ? (*object)->elements[n] : Value();
   }
   void setIndex(const std::string &name, const Value &index, Value value) {
@@ -346,13 +360,30 @@ public:
     }
     if (!object || !*object || (*object)->kind != Object::Kind::Array)
       throw std::runtime_error("TJS2 subset: indexed target is not Array or Dictionary");
-    const auto n = checkedIndex(index);
+    const auto n = arrayIndex(index, (*object)->elements.size());
     if ((*object)->elements.size() <= n)
       (*object)->elements.resize(n + 1);
     (*object)->elements[n] = std::move(value);
   }
 
   Value get(const std::string &name) const {
+    // Constants are resolved without depending on platform-specific headers.
+    if (name == "Math.PI")
+      return Value(std::acos(-1.0));
+    if (name == "Math.E")
+      return Value(std::exp(1.0));
+    if (name == "Math.LN2")
+      return Value(std::log(2.0));
+    if (name == "Math.LN10")
+      return Value(std::log(10.0));
+    if (name == "Math.LOG2E")
+      return Value(1.0 / std::log(2.0));
+    if (name == "Math.LOG10E")
+      return Value(1.0 / std::log(10.0));
+    if (name == "Math.SQRT2")
+      return Value(std::sqrt(2.0));
+    if (name == "Math.SQRT1_2")
+      return Value(std::sqrt(0.5));
     // Exact qualified built-ins like System.title remain supported.
     for (auto frame = frames.rbegin(); frame != frames.rend(); ++frame) {
       if (auto it = frame->find(name); it != frame->end())
@@ -475,7 +506,8 @@ class Parser {
     return tokens[std::min(pc + offset, tokens.size() - 1)];
   }
   bool match(const std::string &text) {
-    if (look().text != text)
+    if (look().kind == Token::String || look().kind == Token::Number ||
+        look().kind == Token::End || look().text != text)
       return false;
     ++pc;
     return true;
@@ -636,6 +668,10 @@ class Parser {
       const auto rhs = unary(active);
       return active ? Value(-rhs.number()) : Value();
     }
+    if (match("+")) {
+      const auto rhs = unary(active);
+      return active ? Value(rhs.number()) : Value();
+    }
     return primary(active);
   }
   Value product(bool active) {
@@ -689,14 +725,17 @@ class Parser {
   }
   Value equality(bool active) {
     auto lhs = compare(active);
-    while (look().text == "==" || look().text == "!=") {
+    while (look().kind == Token::Symbol &&
+           (look().text == "==" || look().text == "!=" ||
+            look().text == "===" || look().text == "!==")) {
       const auto op = tokens[pc++].text;
       const auto rhs = compare(active);
       if (active) {
+        const bool strict = op == "===" || op == "!==";
         const bool equal = lhs.data.index() == rhs.data.index()
                                ? lhs.data == rhs.data
-                               : lhs.string() == rhs.string();
-        lhs = Value(op == "==" ? equal : !equal);
+                               : !strict && lhs.string() == rhs.string();
+        lhs = Value(op == "==" || op == "===" ? equal : !equal);
       }
     }
     return lhs;
@@ -1333,6 +1372,43 @@ Value Interpreter::call(const std::string &name,
     }
   }
 
+  // Pure numeric natives do not require the SDL presentation or a plugin.
+  if (name.compare(0, 5, "Math.") == 0) {
+    const auto method = name.substr(5);
+    if (method == "min" || method == "max") {
+      if (params.empty())
+        throw std::runtime_error("TJS2 subset: Math.min/max need arguments");
+      double value = params.front().number();
+      for (const auto &param : params)
+        value = method == "min" ? std::min(value, param.number())
+                                : std::max(value, param.number());
+      return Value(value);
+    }
+    if (method == "pow" || method == "atan2") {
+      if (params.size() != 2)
+        throw std::runtime_error("TJS2 subset: Math binary arity");
+      const auto x = params[0].number(), y = params[1].number();
+      return Value(method == "pow" ? std::pow(x, y) : std::atan2(x, y));
+    }
+    if (params.size() != 1)
+      throw std::runtime_error("TJS2 subset: Math unary arity");
+    const auto x = params.front().number();
+    if (method == "abs") return Value(std::abs(x));
+    if (method == "acos") return Value(std::acos(x));
+    if (method == "asin") return Value(std::asin(x));
+    if (method == "atan") return Value(std::atan(x));
+    if (method == "ceil") return Value(std::ceil(x));
+    if (method == "cos") return Value(std::cos(x));
+    if (method == "exp") return Value(std::exp(x));
+    if (method == "floor") return Value(std::floor(x));
+    if (method == "log") return Value(std::log(x));
+    if (method == "round") return Value(std::floor(x + 0.5));
+    if (method == "sin") return Value(std::sin(x));
+    if (method == "sqrt") return Value(std::sqrt(x));
+    if (method == "tan") return Value(std::tan(x));
+    throw std::runtime_error("TJS2 subset: unsupported Math method: " + method);
+  }
+
   // A small safe subset of Layer/Window methods. All methods mutate only
   // the retained scene graph; no OS windows, plugins or native code run.
   const auto dot = name.rfind('.');
@@ -1340,7 +1416,8 @@ Value Interpreter::call(const std::string &name,
     const auto method = name.substr(dot + 1);
     if (method == "clear" || method == "reverse" || method == "add" ||
         method == "shift" || method == "unshift" || method == "push" ||
-        method == "pop") {
+        method == "pop" || method == "insert" || method == "erase" ||
+        method == "find" || method == "remove" || method == "join") {
       const auto receiver = get(name.substr(0, dot));
       const auto object = std::get_if<ObjectPtr>(&receiver.data);
       if (object && *object && (*object)->kind == Object::Kind::Dictionary &&
@@ -1353,6 +1430,75 @@ Value Interpreter::call(const std::string &name,
       if (!object || !*object || (*object)->kind != Object::Kind::Array)
         throw std::runtime_error("TJS2 subset: Array method receiver expected");
       auto &elements = (*object)->elements;
+      if (method == "insert" || method == "erase") {
+        if (params.size() != (method == "insert" ? 2u : 1u))
+          throw std::runtime_error("TJS2 subset: Array index method arity");
+        const auto pos = arrayIndex(params.front(), elements.size());
+        if (method == "insert") {
+          if (pos > elements.size() || elements.size() >= 4096)
+            throw std::runtime_error("TJS2 subset: Array insert out of range");
+          elements.insert(elements.begin() + pos, params[1]);
+        } else {
+          if (pos >= elements.size())
+            throw std::runtime_error("TJS2 subset: Array erase out of range");
+          elements.erase(elements.begin() + pos);
+        }
+        return {};
+      }
+      if (method == "find" || method == "remove") {
+        if (params.empty() || params.size() > 2)
+          throw std::runtime_error("TJS2 subset: Array search method arity");
+        const auto matches = [&](const Value &v) {
+          return v.data == params.front().data;
+        };
+        if (method == "find") {
+          double start = params.size() == 2 ? params[1].number() : 0.0;
+          if (!std::isfinite(start) || std::floor(start) != start)
+            throw std::runtime_error("TJS2 subset: invalid Array.find start");
+          if (start < 0)
+            start = std::max(0.0, start + double(elements.size()));
+          if (start >= double(elements.size()))
+            return Value(-1.0);
+          const auto it = std::find_if(elements.begin() +
+                                           static_cast<std::size_t>(start),
+                                       elements.end(), matches);
+          return Value(it == elements.end() ? -1.0
+                                             : double(it - elements.begin()));
+        }
+        const auto before = elements.size();
+        if (params.size() == 2 && !params[1].truthy()) {
+          const auto it = std::find_if(elements.begin(), elements.end(), matches);
+          if (it != elements.end())
+            elements.erase(it);
+        } else {
+          elements.erase(std::remove_if(elements.begin(), elements.end(), matches),
+                         elements.end());
+        }
+        return Value(double(before - elements.size()));
+      }
+      if (method == "join") {
+        if (params.empty() || params.size() > 3)
+          throw std::runtime_error("TJS2 subset: Array.join arity");
+        const auto delimiter = params.front().string();
+        const bool skipVoid = params.size() == 3 && params[2].truthy();
+        std::string joined;
+        bool first = true;
+        for (const auto &element : elements) {
+          if (skipVoid && std::holds_alternative<std::monostate>(element.data))
+            continue;
+          const auto value = element.string();
+          const auto extra = first ? 0u : delimiter.size();
+          constexpr std::size_t limit = 256u * 1024u;
+          if (extra > limit - joined.size() ||
+              value.size() > limit - joined.size() - extra)
+            throw std::runtime_error("TJS2 subset: Array.join size limit");
+          if (!first)
+            joined += delimiter;
+          first = false;
+          joined += value;
+        }
+        return Value(std::move(joined));
+      }
       if (method == "pop" || method == "shift") {
         if (!params.empty())
           throw std::runtime_error("TJS2 subset: Array removal takes no arguments");
