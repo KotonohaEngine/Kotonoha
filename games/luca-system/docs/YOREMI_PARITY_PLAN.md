@@ -1,0 +1,18 @@
+# LuckSystem Yoremi parity plan
+
+Reference: [Yoremi main](https://github.com/yoremi-trad-fr/LuckSystem-2.3.2-Yoremi-Update/tree/f537bbb690d737204da5d28257ec13e477bf4eb2), including releases through V3.34. Baseline: Kotonoha dev at e63b01986f7c44f1a40d8b3e732f675784fc22fe. This is a preliminary source audit, not proof of retail compatibility.
+
+| Priority | Reference area | Kotonoha baseline / work |
+| --- | --- | --- |
+| P0 | V3.21 MVT/BGMOVIE | AIR loose WebM works; archived MVT unwrap and movie-specific resource IDs missing. Add native extraction and playback, test collision and malformed wrapper. |
+| P0 | V3.28 CZ2 | Decoder and glyph editing exist; preserve minimum original encoded length on shrinking and validate palette mapping and preload. |
+| P0 | V3.26 CZ3/CZ4 | Extended geometry decoding exists; full PNG import/export and round-trip preservation of opaque headers missing. |
+| P1 | V3.25 audio | OggPak/direct Ogg decoding exists; add archive batch export and conversion, with safe naming and bounded memory. |
+| P1 | V3.24/28 fonts | Bitmap metrics and glyph add/edit exist; add atlas rebuild, target-sized alias/regrid, metrics presets, charset import and validation. |
+| P1 | V3.20, V3.1.9, V3.32 scripts | AIR MESSAGE relocation and fixed-length generic patches exist; add per-title opcode schemas, dialogue LOG_BEGIN, all local/cross-file targets, LBEE BATTLE and opaque operand preservation, odd-size alignment tests. |
+| P2 | V3.22 Siglus | Add translation interchange/matching with explicit ambiguity reports and round-trip tests, never silently apply uncertain matches. |
+| P2 | V3.27/29/30/33/34 menus | Native UI/localization tables for AIR, Kanon, Harmonia, LOOPERS, LBEE and LUNARiA; no Windows proxy DLL or process injection required in a native engine. |
+| P2 | V3.31 GUI and earlier CLI | Expose import/export tools through existing launcher/debug UI; do not duplicate Go/Wails UI. |
+| P2 | Non-AIR runtime | Profile AIR, CartagraHD, Harmonia, Kanon, LB_EN, LOOPERS, LUNARiA, PlanetarianSG, SP; compare instruction semantics, assets, menus, rendering, audio, saves, and mini-games. Reference is an editor, not a complete game VM. |
+
+Implementation order: MVT and archive resource separation; CZ/font preservation; asset tools; profile-driven script relocation; native title-specific VM and menus; retail validation. Keep C++17, VFS, SDL3, no commercial assets, no copied source absent license verification. Unknown opcodes must remain lossless and unsupported runtime behavior explicit. Validate with synthetic data first, then opt-in legally obtained retail data; do not mark titles supported without gameplay tests.
