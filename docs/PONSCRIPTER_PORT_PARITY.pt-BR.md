@@ -59,3 +59,12 @@ Busca conservadora por literal do nome no corpo do handler. Pode sinalizar falso
 ## Limitações da auditoria
 
 Inventário de despacho, não auditoria linha a linha de toda a semântica. A documentação local `games/ponscripter/STATUS.md` confirma implementação prévia de vários comandos, assets e menus, mas também divergências de compositor, texto e builds. Esta lista não substitui testes diferenciais nem certifica formatos proprietários, efeitos ou todos os jogos. A primeira implementação será registrada em commit separado.
+
+
+## Primeira etapa de implementação
+
+- Novos registros com execução: `split`, `isskip`, `gettextspeed`, `gettext`, `getlog`, `checkpage`, `ispage`, `tachistate`, `roff`, `repaint`.
+- Handlers antes incompletos: `sin`, `cos`, `tan`, `fileexist`, `resettimer`, `gettimer`, `getbtntimer`; correção de `waittimer` absoluto.
+- Testes sintéticos adicionados; CI configurado para pull requests a dev. Execução ainda não confirmada.
+- Limitações: `fileexist` consulta existência lógica, não tamanho não zero; `repaint` solicita redraw via host, não flush SDL2 síncrono; consultas de texto usam representação atual do VM sem idiomas separados; `isskip` não contempla Ctrl; temporizadores usam delta de atualização e ainda não persistem em slots. A compatibilidade de formatos de save do upstream não foi implementada.
+- Esta etapa é parcial; todos os demais itens do inventário permanecem abertos até implementação e testes.
