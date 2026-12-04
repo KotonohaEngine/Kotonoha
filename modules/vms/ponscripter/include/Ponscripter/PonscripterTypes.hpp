@@ -194,8 +194,10 @@ struct WindowSpec {
   int winW = 0;
   int winH = 0;
 
-  int textAreaWidth() const { return (fontW + pitchX) * cols; }
-  int textAreaHeight() const { return (fontH + pitchY) * rows; }
+  int pixelWidth = 0;
+  int pixelHeight = 0;
+  int textAreaWidth() const { return pixelWidth > 0 ? pixelWidth : (fontW + pitchX) * cols; }
+  int textAreaHeight() const { return pixelHeight > 0 ? pixelHeight : (fontH + pitchY) * rows; }
 };
 
 struct TextStyle {

@@ -32,6 +32,8 @@ std::pair<int, int> PonscripterVm::quakeOffset() const {
 
 void PonscripterVm::clear() {
   reportedUnsupportedCommands_.clear();
+  namedWindows_.clear();
+  window_ = WindowSpec{};
   useWheel_ = useEscSpace_ = false;
   buttonCaptureMask_ = 0;
   buttonKeyDown_ = spaceClick_ = lastButtonDown_ = hasLastClick_ = false;

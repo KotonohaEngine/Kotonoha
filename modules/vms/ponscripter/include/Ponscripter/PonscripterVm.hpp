@@ -325,6 +325,7 @@ private:
 
   // Text & Window
   WindowSpec window_;
+  std::unordered_map<std::string, WindowSpec> namedWindows_;
   bool textWindowVisible_ = false;
   bool windowback_ = false;
   TextStyle currentTextStyle_;

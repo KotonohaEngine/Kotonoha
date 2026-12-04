@@ -1325,6 +1325,35 @@ int main() {
             "clearing primary bank leaves secondary bank intact");
     }
 
+    {
+      Ponscripter::PonscripterVm named;
+      named.appendScriptFile("0.utf",
+          "*define\n"
+          "h_defwindow \"dialog\",12,24,301,151,20,1,3,25,1,0,#123456,4,5,320,160\n"
+          "game\n"
+          "*start\n"
+          "pusewindow \"dialog\"\n"
+          "splitstring \"7,8\",\",\",%1,%2\n"
+          "wait 10\n"
+          "end\n");
+      check(named.start(), "named window fixture starts");
+      named.tick(0);
+      const auto &window = named.windowSpec();
+      check(window.textX == 12 && window.textY == 24 &&
+                window.textAreaWidth() == 301 && window.textAreaHeight() == 151 &&
+                window.fontH == 20 && window.bold && !window.shadow &&
+                window.winW == 320 && window.winH == 160,
+            "named proportional window preserves exact pixel bounds");
+      check(named.variables().getNum(1) == 7 && named.variables().getNum(2) == 8,
+            "splitstring alias");
+      Ponscripter::SlotSaveData saved;
+      check(Ponscripter::SaveSerializer::deserializeSlot(
+                Ponscripter::SaveSerializer::serializeSlot(named.exportSlotSave()),
+                saved) && saved.window.textAreaWidth() == 301 &&
+                saved.window.winW == 320 && saved.window.winH == 160,
+            "named window dimensions survive save round trip");
+    }
+
     std::cout << "Ponscripter.VmFlowAndMenu passed\n";
     return 0;
   } catch (const std::exception &e) {

@@ -97,7 +97,7 @@ void PonscripterVm::registerCommands() {
         "sub",  "mul",      "div",   "mod",  "rnd",      "rnd2",     "cmp",
         "atoi", "itoa",     "itoa2", "len",  "mid",      "sin",      "cos",
         "tan",  "intlimit", "date",  "time", "savetime", "fileexist",
-        "split", "isskip", "gettextspeed", "gettext", "getlog", "checkpage",
+        "split", "splitstring", "isskip", "gettextspeed", "gettext", "getlog", "checkpage",
         "ispage", "tachistate", "gettag"}) {
     registerCommand(c, &PonscripterVm::cmdVars);
   }
@@ -896,7 +896,7 @@ void PonscripterVm::cmdVars(LineLexer &lexer, const std::string &cmd) {
       notifyIfGlobal(vars_.setNum(dest, result));
     return;
   }
-  if (cmd == "split") {
+  if (cmd == "split" || cmd == "splitstring") {
     const std::string source = lexer.parseStringExpr();
     if (!lexer.consumeComma())
       return;
@@ -2083,6 +2083,54 @@ void PonscripterVm::cmdTextAndWindow(LineLexer &lexer, const std::string &cmd) {
     return;
   }
 
+  if (cmd == "h_defwindow" || cmd == "pdefwindow") {
+    const std::string name = lexer.parseStringExpr();
+    WindowSpec spec;
+    auto nextInt = [&](int &dest) {
+      if (!lexer.consumeComma())
+        return false;
+      dest = lexer.parseIntExpr();
+      return true;
+    };
+    int bold = 0, shadow = 0;
+    if (name.empty() || !nextInt(spec.textX) || !nextInt(spec.textY) ||
+        !nextInt(spec.pixelWidth) || !nextInt(spec.pixelHeight) ||
+        !nextInt(spec.fontH) || !nextInt(spec.pitchX) ||
+        !nextInt(spec.pitchY) || !nextInt(spec.textSpeed) ||
+        !nextInt(bold) || !nextInt(shadow) || !lexer.consumeComma())
+      return;
+    spec.backdrop = parseTaggedString(lexer.parseRawArg(), TransMode::Alpha);
+    if (!nextInt(spec.winX) || !nextInt(spec.winY))
+      return;
+    nextInt(spec.winW);
+    nextInt(spec.winH);
+    spec.pixelWidth = std::clamp(spec.pixelWidth, 1, 32768);
+    spec.pixelHeight = std::clamp(spec.pixelHeight, 1, 32768);
+    spec.fontW = spec.fontH = std::clamp(spec.fontH, 1, 4096);
+    spec.pitchX = std::clamp(spec.pitchX, -4096, 4096);
+    spec.pitchY = std::clamp(spec.pitchY, -4096, 4096);
+    spec.cols = std::max(1, spec.pixelWidth / std::max(1, spec.fontW + spec.pitchX));
+    spec.rows = std::max(1, spec.pixelHeight / std::max(1, spec.fontH + spec.pitchY));
+    spec.bold = bold != 0;
+    spec.shadow = shadow != 0;
+    namedWindows_[name] = std::move(spec);
+    return;
+  }
+  if (cmd == "h_usewindow" || cmd == "pusewindow" ||
+      cmd == "h_usewindow3" || cmd == "pusewindow3") {
+    const std::string name = lexer.parseStringExpr();
+    const auto it = namedWindows_.find(name);
+    if (it == namedWindows_.end())
+      return;
+    clearCurrentPage(false);
+    if (cmd == "h_usewindow" || cmd == "pusewindow")
+      backlog_.clear();
+    window_ = it->second;
+    if (callbacks_)
+      callbacks_->onSceneDirty();
+    return;
+  }
+
   if (cmd == "setwindow2") {
     const std::string tag = lexer.parseStringExpr();
     window_.backdrop = parseTaggedString(tag, TransMode::Alpha);
@@ -2094,6 +2142,7 @@ void PonscripterVm::cmdTextAndWindow(LineLexer &lexer, const std::string &cmd) {
     // Clear current page and push to backlog before reconfiguring window
     clearCurrentPage(true);
 
+    window_.pixelWidth = window_.pixelHeight = 0;
     window_.textX = lexer.parseIntExpr();
     lexer.consumeComma();
     window_.textY = lexer.parseIntExpr();
