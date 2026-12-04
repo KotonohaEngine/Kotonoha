@@ -1127,6 +1127,26 @@ void Session::restore(const std::string &data) {
 void Session::execute(const CommandElement &c) {
   if (flow(c) || strings(c) || memory(c) || babel(c))
     return;
+  if (c.modtype() == 1 && c.module() == 4) {
+    if (c.opcode() == 323 && c.overload() == 0 && c.GetParamCount() == 0) {
+      machine_.set_store_register(static_cast<int>(stack_.size() + 1));
+      ++pc_;
+      return;
+    }
+    if (c.opcode() == 322 && c.overload() <= 1 && c.GetParamCount() <= 1) {
+      const int count = c.GetParamCount() ? IntegerParameter(machine_, c, 0) : 1;
+      if (count < 0 || static_cast<std::size_t>(count) > stack_.size())
+        throw std::out_of_range("REALLIVE call stack pop");
+      if (!count) ++pc_;
+      else {
+        const auto index = stack_.size() - static_cast<std::size_t>(count);
+        const auto frame = stack_[index];
+        seek(frame.scene, frame.pc);
+        stack_.resize(index);
+      }
+      return;
+    }
+  }
   // Calendar queries are VM operations, independent of the SDL frontend.
   if (c.modtype() == 1 && c.module() == 4 && c.overload() == 0) {
     const auto op = c.opcode();

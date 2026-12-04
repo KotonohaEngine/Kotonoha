@@ -50,3 +50,7 @@ Implemented bounded CGTABLE v1/v2 decoding through the existing RealLive compres
 ### Cooperative waits
 
 Implemented separate bounded timer banks, timeC/timeExC, waitC, GetClick/WaitClick with output references, cancellation result codes, pause-aware deadlines and safe reset on load/debug/title transitions. Zero-argument legacy click polls remain supported. The ambiguous old timeC read behavior is explicitly opt-in via KOTONOHA_LEGACY_TIMER_READ. Native click event timing and persistence of in-progress waits remain verification gates.
+
+### System state and stack contracts
+
+Added title/default graphic names to serialized VM state, true Gameexe default queries and window attributes, font shadow state, runtime volume/mute side effects, and bounded stack depth/pop. Native timing and other title-specific contracts remain open.

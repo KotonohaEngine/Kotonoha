@@ -39,11 +39,25 @@ command(int op, std::initializer_list<std::string> args) {
 int main() {
   RLMachine m;
   auto config = [](const std::string &key, int fallback) {
-    return key == "WINDOW.000.OPEN_ANM_TIME" ? 450 : fallback;
+    if (key == "WINDOW.000.OPEN_ANM_TIME") return 450;
+    if (key == "INIT_MESSAGE_SPEED") return 71;
+    return fallback;
   };
   auto call = [&](int op, std::initializer_list<std::string> args) {
-    return RealLive::systemCommand(m, *command(op, args), config);
+    return RealLive::systemCommand(m, *command(op, args), config,
+        [](const std::string &key, int fallback, std::size_t index) {
+          return key == "WINDOW_ATTR" ? 50 + static_cast<int>(index) : fallback;
+        });
   };
+  assert(call(0, {"\"Chapter\""}) && call(2, {stringRef(5)}));
+  assert(m.GetStringValue(18, 5) == "Chapter");
+  assert(call(1131, {"\"FOREGROUND\""}) && call(1133, {"\"BACKGROUND\""}));
+  assert(call(1130, {stringRef(6)}) && call(1132, {stringRef(7)}));
+  assert(m.GetStringValue(18, 6) == "FOREGROUND" &&
+         m.GetStringValue(18, 7) == "BACKGROUND");
+  assert(call(2600, {}) && m.store_register() == 71);
+  assert(call(2612, {}) && m.store_register() == 52);
+  assert(call(2257, {integer(1)}) && call(2357, {}) && m.store_register() == 1);
   assert(call(464, {integer(0)}) && m.store_register() == 450);
   assert(call(465, {integer(0), integer(1200)}));
   assert(call(464, {integer(0)}) && m.store_register() == 1200);

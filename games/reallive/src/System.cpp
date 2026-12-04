@@ -12,7 +12,9 @@ std::string systemName(RLMachine &m, bool global, int index) {
   return m.GetStringValue(global ? 26 : 27, index);
 }
 bool systemCommand(RLMachine &m, const libreallive::CommandElement &c,
-                   const std::function<int(const std::string &, int)> &config) {
+                   const std::function<int(const std::string &, int)> &config,
+                   const std::function<int(const std::string &, int,
+                                           std::size_t)> &indexedConfig) {
   if (c.modtype() != 1 || c.module() != 4)
     return false;
   auto num = [&](int i) { return IntegerParameter(m, c, i); };
@@ -27,7 +29,25 @@ bool systemCommand(RLMachine &m, const libreallive::CommandElement &c,
   auto cfg = [&](const std::string &key, int fallback) {
     return config ? config(key, fallback) : fallback;
   };
+  const auto defaultAttr = [&](std::size_t i) {
+    static constexpr int defaults[] = {100, 100, 160, 200, 0};
+    static constexpr const char *names[] = {"WINDOW_ATTR_R", "WINDOW_ATTR_G",
+        "WINDOW_ATTR_B", "WINDOW_ATTR_A", "WINDOW_ATTR_F"};
+    return indexedConfig ? indexedConfig("WINDOW_ATTR", defaults[i], i)
+                         : cfg(names[i], defaults[i]);
+  };
   const int op = c.opcode();
+  if (op == 0 || op == 2 || (op >= 1130 && op <= 1133)) {
+    if (c.overload() != 0 || c.GetParamCount() != 1)
+      return false;
+    const int key = op < 1130 ? kTitleString :
+                    op < 1132 ? kDefaultGrpString : kDefaultBgrString;
+    if (op == 0 || op == 1131 || op == 1133)
+      m.SetStringValue(kPresentationStringBank, key, StringParameter(m, c, 0));
+    else
+      param(0).SetStringValue(m, m.GetStringValue(kPresentationStringBank, key));
+    return true;
+  }
   if (op == 460 || op == 461) {
     int window = (op == 461 && c.GetParamCount() < 2)
                      ? 0
@@ -165,6 +185,7 @@ bool systemCommand(RLMachine &m, const libreallive::CommandElement &c,
       {2251, 2351, "AUTO_CHAR_TIME", 30},
       {2252, 2352, "MESSAGE_KEY_WAIT_TIME", 1000},
       {2256, 2356, "FONT_WEIGHT", 0},
+      {2257, 2357, "FONT_SHADOW", 0},
       {2260, 2360, "WINDOW_ATTR_R", 100},
       {2261, 2361, "WINDOW_ATTR_G", 100},
       {2262, 2362, "WINDOW_ATTR_B", 160},
@@ -179,13 +200,17 @@ bool systemCommand(RLMachine &m, const libreallive::CommandElement &c,
     return true;
   }
   if (op == 2367 || op == 2617) {
-    static constexpr int defaults[5] = {100, 100, 160, 200, 0};
-    for (std::size_t i = 0; i < c.GetParamCount() && i < 5; ++i) {
+    if (c.overload() != 0 || c.GetParamCount() != 5)
+      return false;
+    std::vector<libreallive::ExpressionPiece> destinations;
+    for (std::size_t i = 0; i < 5; ++i) {
       auto p = param(int(i));
-      if (p.IsLValue())
-        p.SetIntegerValue(m, state(2360 + int(i), defaults[i]));
+      if (!p.IsLValue()) throw std::runtime_error("Invalid window attribute reference");
+      destinations.push_back(std::move(p));
     }
-    m.set_store_register(0);
+    for (std::size_t i = 0; i < 5; ++i)
+      destinations[i].SetIntegerValue(m, op == 2617 ? defaultAttr(i) :
+                                         state(2360 + int(i), defaultAttr(i)));
     return true;
   }
   if (op == 2274 || op == 2374) {
@@ -200,6 +225,27 @@ bool systemCommand(RLMachine &m, const libreallive::CommandElement &c,
     }
     return true;
   }
+  if (op >= 2610 && op <= 2614) {
+    if (c.overload() != 0 || c.GetParamCount() != 0) return false;
+    m.set_store_register(defaultAttr(op - 2610));
+    return true;
+  }
+  struct DefaultSetting { int opcode; const char *key; int fallback; };
+  static constexpr DefaultSetting defaults[] = {
+      {2600, "INIT_MESSAGE_SPEED", 30},
+      {2601, "INIT_MESSAGE_SPEED_MOD", 0},
+      {2604, "MESSAGE_KEY_WAIT_USE", 0},
+      {2605, "INIT_MESSAGE_SPEED", 30},
+      {2606, "MESSAGE_KEY_WAIT_TIME", 1000},
+      {2620, "INIT_ORIGINALSETING1_MOD", 0},
+      {2621, "INIT_ORIGINALSETING2_MOD", 0}};
+  for (const auto &entry : defaults)
+    if (entry.opcode == op) {
+      if (c.overload() != 0 || c.GetParamCount() != 0) return false;
+      m.set_store_register(cfg(entry.key, entry.fallback));
+      return true;
+    }
+  // Keep legacy settings known to be reference-unsupported.
   if (op >= 2600 && op <= 2616) {
     m.set_store_register(0);
     return true;
@@ -214,7 +260,9 @@ bool systemCommand(RLMachine &m, const libreallive::CommandElement &c,
     }
     if (op == setting.getter) {
       m.set_store_register(
-          state(setting.getter, cfg(setting.key, setting.fallback)));
+          state(setting.getter, setting.getter >= 2360 && setting.getter <= 2364
+                                    ? defaultAttr(setting.getter - 2360)
+                                    : cfg(setting.key, setting.fallback)));
       return true;
     }
   }

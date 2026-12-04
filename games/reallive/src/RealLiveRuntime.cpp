@@ -833,7 +833,7 @@ struct RealLiveRuntime::Impl {
   std::map<int, std::shared_ptr<DCImage>> dcImages;
   size_t dcGeneration = 1;
   std::map<int, Object> fg, bg;
-  std::string dialogue, error, lastGraphic;
+  std::string dialogue, error;
   bool pause = false, clearText = true;
   int pauseKind = 17;
   Uint64 deadline = 0;
@@ -3058,6 +3058,8 @@ bool RealLiveRuntime::Impl::command(const libreallive::CommandElement &c) {
   if (type == 1 && m == 4) {
     switch (op) {
     case 0:
+      if (over != 0 || c.GetParamCount() != 1) return false;
+      machine.SetStringValue(kPresentationStringBank, kTitleString, str(c, 0));
       saveName =
           decodeText(str(c, 0), archive.Scenario(vm.scenario()).encoding());
       if (engine)
@@ -3072,15 +3074,15 @@ bool RealLiveRuntime::Impl::command(const libreallive::CommandElement &c) {
       startClickWait(value(c, 0));
       return true;
     case 110: case 120:
-      if (over > 1 || c.GetParamCount() != (over ? 1u : 0u)) return false;
+      if (over > 1 || c.GetParamCount() > 1u) return false;
       timers.set(op >= 120, value(c, 0), SDL_GetTicks());
       return true;
     case 114: case 124:
-      if (over > 1 || c.GetParamCount() != (over ? 1u : 0u)) return false;
+      if (over > 1 || c.GetParamCount() > 1u) return false;
       machine.set_store_register(timers.read(op >= 120, value(c, 0), SDL_GetTicks()));
       return true;
     case 115: case 125: {
-      if (over > 1 || c.GetParamCount() != (over ? 2u : 1u)) return false;
+      if (over > 1 || (c.GetParamCount() < 1u || c.GetParamCount() > 2u)) return false;
       const int target = value(c, 0);
       if (target < 0) throw std::out_of_range("REALLIVE timer comparison");
       machine.set_store_register(timers.read(op >= 120, value(c, 1),
@@ -3088,11 +3090,11 @@ bool RealLiveRuntime::Impl::command(const libreallive::CommandElement &c) {
       return true;
     }
     case 116: case 126:
-      if (over > 1 || c.GetParamCount() != (over ? 2u : 1u)) return false;
+      if (over > 1 || (c.GetParamCount() < 1u || c.GetParamCount() > 2u)) return false;
       timers.set(op >= 120, value(c, 1), SDL_GetTicks(), value(c, 0));
       return true;
     case 111: case 112: case 121: case 122: {
-      if (over > 1 || c.GetParamCount() != (over ? 2u : 1u)) return false;
+      if (over > 1 || (c.GetParamCount() < 1u || c.GetParamCount() > 2u)) return false;
       const bool cancelable = op == 112 || op == 122;
       // Legacy Kotonoha releases treated timeC as a timer read. Keep an
       // explicit opt-in for scripts that depend on that old interpretation.
@@ -3649,12 +3651,50 @@ bool RealLiveRuntime::Impl::command(const libreallive::CommandElement &c) {
     }
     default:
       // Try system module handler for module 4 commands (e.g., 2207)
-      if (systemCommand(machine, c,
-                        [this](const std::string &key, int fallback) {
-                          return assets->settings().integer(key, fallback);
-                        }))
-        return true;
-      return false;
+      if (!systemCommand(machine, c,
+                         [this](const std::string &key, int fallback) {
+                           return assets->settings().integer(key, fallback);
+                         },
+                         [this](const std::string &key, int fallback,
+                                std::size_t index) {
+                           return assets->settings().integer(key, fallback, index);
+                         }))
+        return false;
+      if (engine) {
+        if (((op >= 2230 && op <= 2233) || (op >= 2240 && op <= 2243))) {
+          struct Bank {
+            const char *channel;
+            int volume, enabled;
+            const char *volumeKey;
+            const char *enabledKey;
+          };
+          const Bank banks[]{{"BGM", 2330, 2340, "BGM_VOLUME", "BGM_ENABLED"},
+                             {"Voice", 2331, 2341, "KOE_VOLUME", "KOE_ENABLED"},
+                             {"PCM", 2332, 2342, "PCM_VOLUME", "PCM_ENABLED"},
+                             {"Se", 2333, 2343, "SE_VOLUME", "SE_ENABLED"}};
+          for (const auto &bank : banks) {
+            const auto &values = machine.memory().integers;
+            auto setting = [&](int key, const char *name, int fallback) {
+              auto found = values.find({26, key});
+              return found == values.end()
+                         ? assets->settings().integer(name, fallback)
+                         : found->second;
+            };
+            auto channel = engine->GetAudio().channel(bank.channel);
+            channel->setVolume(
+                std::clamp(setting(bank.volume, bank.volumeKey, 255), 0, 255) /
+                255.0f);
+            channel->setMuted(setting(bank.enabled, bank.enabledKey, 1) == 0);
+          }
+        }
+        if (op == 2275) {
+          auto display = engine->GetSettings();
+          display.mode =
+              value(c, 0) ? WindowMode::Borderless : WindowMode::Windowed;
+          engine->applySettings(display);
+        }
+          }
+      return true;
     }
   }
   if (type == 2 && m == 1 && op == 12 && value(c, 1) == 104) {
@@ -3677,7 +3717,7 @@ bool RealLiveRuntime::Impl::command(const libreallive::CommandElement &c) {
     const bool blankBackground = op == 10 && over == 0;
     std::string name = blankBackground ? std::string() : str(c, 0);
     if (name == "???")
-      name = lastGraphic;
+      name = machine.GetStringValue(kPresentationStringBank, kDefaultBgrString);
     transitionOld = compose(presentationScale());
     transitionTexture.reset();
     transitionStart = SDL_GetTicks();
@@ -3689,12 +3729,12 @@ bool RealLiveRuntime::Impl::command(const libreallive::CommandElement &c) {
       auto &destination = surface(0);
       SDL_FillSurfaceRect(&destination, nullptr,
                           SDL_MapSurfaceRGBA(&destination, 0, 0, 0, 0));
-      lastGraphic.clear();
+      machine.SetStringValue(kPresentationStringBank, kDefaultBgrString, "");
     } else if (!name.empty() && name != "?") {
       auto &g = viewGraphic(name);
       if (g.surface)
         blit(*g.surface, surface(0));
-      lastGraphic = name;
+      machine.SetStringValue(kPresentationStringBank, kDefaultBgrString, name);
     }
     fg = std::move(bg);
     bg.clear();
@@ -4675,7 +4715,7 @@ bool RealLiveRuntime::Impl::command(const libreallive::CommandElement &c) {
     if (op == 1056 && over == 4) {
       std::string name = str(c, 0);
       if (name == "???")
-        name = lastGraphic;
+        name = machine.GetStringValue(kPresentationStringBank, kDefaultGrpString);
       transitionOld = compose(presentationScale());
       transitionTexture.reset();
       transitionStart = SDL_GetTicks();
@@ -4684,7 +4724,7 @@ bool RealLiveRuntime::Impl::command(const libreallive::CommandElement &c) {
       // '?' presents the already prepared DC1; it is not a filename.
       if (name != "?") {
         blit(surface(0), surface(1));
-        lastGraphic = name;
+        machine.SetStringValue(kPresentationStringBank, kDefaultGrpString, name);
         auto &image = viewGraphic(name);
         SDL_Rect source{value(c, 1), value(c, 2), value(c, 3), value(c, 4)};
         SDL_Rect dest{value(c, 5), value(c, 6), 0, 0};
@@ -4717,7 +4757,7 @@ bool RealLiveRuntime::Impl::command(const libreallive::CommandElement &c) {
       if (op == 75) {
         auto name = str(c, 0);
         if (name == "???")
-          name = lastGraphic;
+          name = machine.GetStringValue(kPresentationStringBank, kDefaultGrpString);
         if (name != "?" && !name.empty()) {
           auto &g = viewGraphic(name);
           if (g.surface) {
@@ -5001,7 +5041,7 @@ bool RealLiveRuntime::Impl::command(const libreallive::CommandElement &c) {
     if (op == 1053 || op == 73 || op == 74) {
       std::string name = str(c, 0);
       if (name == "???")
-        name = lastGraphic;
+        name = machine.GetStringValue(kPresentationStringBank, kDefaultGrpString);
       transitionOld = compose(presentationScale());
       transitionTexture.reset();
       transitionStart = SDL_GetTicks();
@@ -5019,7 +5059,7 @@ bool RealLiveRuntime::Impl::command(const libreallive::CommandElement &c) {
         blit(surface(0), surface(1));
       if (name != "?" && !name.empty()) {
         if (op != 74)
-          lastGraphic = name;
+          machine.SetStringValue(kPresentationStringBank, kDefaultGrpString, name);
         auto &g = viewGraphic(name);
         SDL_Rect sr{value(c, 1), value(c, 2), value(c, 3) + int(op < 1000),
                     value(c, 4) + int(op < 1000)},
@@ -5063,44 +5103,6 @@ bool RealLiveRuntime::Impl::command(const libreallive::CommandElement &c) {
       blit(*fill, s, nullptr, c.GetParamCount() > 4 ? &dest : nullptr, alpha);
       return true;
     }
-  }
-  if (systemCommand(machine, c, [this](const std::string &key, int fallback) {
-        return assets->settings().integer(key, fallback);
-      })) {
-    if (type == 1 && m == 4 &&
-        ((op >= 2230 && op <= 2233) || (op >= 2240 && op <= 2243))) {
-      struct Bank {
-        const char *channel;
-        int volume, enabled;
-        const char *volumeKey;
-        const char *enabledKey;
-      };
-      const Bank banks[]{{"BGM", 2330, 2340, "BGM_VOLUME", "BGM_ENABLED"},
-                         {"Voice", 2331, 2341, "KOE_VOLUME", "KOE_ENABLED"},
-                         {"PCM", 2332, 2342, "PCM_VOLUME", "PCM_ENABLED"},
-                         {"Se", 2333, 2343, "SE_VOLUME", "SE_ENABLED"}};
-      for (const auto &bank : banks) {
-        const auto &values = machine.memory().integers;
-        auto setting = [&](int key, const char *name, int fallback) {
-          auto found = values.find({26, key});
-          return found == values.end()
-                     ? assets->settings().integer(name, fallback)
-                     : found->second;
-        };
-        auto channel = engine->GetAudio().channel(bank.channel);
-        channel->setVolume(
-            std::clamp(setting(bank.volume, bank.volumeKey, 255), 0, 255) /
-            255.0f);
-        channel->setMuted(setting(bank.enabled, bank.enabledKey, 1) == 0);
-      }
-    }
-    if (type == 1 && m == 4 && op == 2275) {
-      auto display = engine->GetSettings();
-      display.mode =
-          value(c, 0) ? WindowMode::Borderless : WindowMode::Windowed;
-      engine->applySettings(display);
-    }
-    return true;
   }
   std::ostringstream message;
   message << "Comando REALLIVE pendente em " << vm.scenario() << ":"
@@ -5672,7 +5674,7 @@ void RealLiveRuntime::loadGame(const std::string &path) {
     restoreAdjustments(fg);
     restoreAdjustments(bg);
   }
-  if (saveName.empty()) {
+  if (i.vm.machine().GetStringValue(kPresentationStringBank, kTitleString).empty()) {
     std::size_t index = 0;
     for (const auto &element : i.archive.Scenario(i.vm.scenario())) {
       if (index++ >= i.vm.index())
@@ -5680,9 +5682,12 @@ void RealLiveRuntime::loadGame(const std::string &path) {
       auto *command =
           dynamic_cast<const libreallive::CommandElement *>(element.get());
       if (command && command->modtype() == 1 && command->module() == 4 &&
-          command->opcode() == 0 && command->GetParamCount() > 0)
-        saveName = decodeText(StringParameter(i.vm.machine(), *command, 0),
-                              i.archive.Scenario(i.vm.scenario()).encoding());
+          command->opcode() == 0 && command->GetParamCount() > 0) {
+        const auto raw = StringParameter(i.vm.machine(), *command, 0);
+        i.vm.machine().SetStringValue(kPresentationStringBank, kTitleString, raw);
+        if (saveName.empty())
+          saveName = decodeText(raw, i.archive.Scenario(i.vm.scenario()).encoding());
+      }
     }
   }
   i.fg.swap(fg);
