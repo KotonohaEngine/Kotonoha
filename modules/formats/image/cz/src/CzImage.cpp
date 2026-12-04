@@ -799,4 +799,51 @@ ReplaceCzImage(const std::vector<std::uint8_t> &original,
   return result;
 }
 
+std::vector<std::uint8_t>
+RebuildCz2AlphaAtlas(const std::vector<std::uint8_t> &target, int height,
+                     const std::vector<std::uint8_t> &alpha) {
+  const AtlasLayout layout(target);
+  if (height <= 0 || height > UINT16_MAX ||
+      alpha.size() != size_t(layout.width) * height)
+    throw std::runtime_error("Invalid CZ2 rebuilt font dimensions");
+  const auto tail = layout.visitBlocks(target, [](auto...) {});
+  std::array<uint8_t, 256> indices{};
+  for (unsigned value = 0; value < 256; ++value) {
+    unsigned best = 256;
+    for (unsigned i = 0; i < 256; ++i) {
+      const auto difference =
+          unsigned(std::abs(int(target[layout.header + 4 * i + 3]) -
+                            int(value)));
+      if (difference < best) {
+        best = difference;
+        indices[value] = static_cast<uint8_t>(i);
+      }
+    }
+    if ((value == 0 || value == 255) && best != 0)
+      throw std::runtime_error("CZ2 font palette lacks alpha endpoint");
+  }
+  constexpr size_t chunk = 32768;
+  const auto blocks = (alpha.size() + chunk - 1) / chunk;
+  std::vector<uint8_t> result(target.begin(), target.begin() + layout.table);
+  result.resize(layout.table + blocks * 8);
+  putLE(result, 10, height, 2);
+  putLE(result, layout.table - 4, blocks, 4);
+  for (size_t block = 0; block < blocks; ++block) {
+    const auto begin = block * chunk;
+    const auto end = std::min(begin + chunk, alpha.size());
+    std::vector<uint8_t> pixels;
+    pixels.reserve(end - begin);
+    for (size_t i = begin; i < end; ++i)
+      pixels.push_back(indices[alpha[i]]);
+    const auto compressed = encodeLzw2(pixels);
+    putLE(result, layout.table + block * 8, compressed.size(), 4);
+    putLE(result, layout.table + block * 8 + 4, pixels.size(), 4);
+    result.insert(result.end(), compressed.begin(), compressed.end());
+  }
+  result.insert(result.end(), target.begin() + tail, target.end());
+  if (result.size() < target.size())
+    result.resize(target.size(), 0);
+  return result;
+}
+
 } // namespace LucaSystem

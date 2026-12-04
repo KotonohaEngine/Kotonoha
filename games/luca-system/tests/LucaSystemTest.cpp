@@ -791,6 +791,11 @@ int main(int argc, char **argv) {
               glyph->offsetY == -2 && glyph->advance == 7 &&
               font.glyph(' ')->advance == 8,
           "Bitmap font maps legacy cells, signed offsets and advances");
+    const auto rebuilt = LucaSystem::BitmapFont::rebuild(
+        font, {{' ', 0, 0, 0, 8}, {'B', -1, 2, 5, 9}});
+    check(!rebuilt.glyph('A') && rebuilt.glyph('B') &&
+              rebuilt.glyph('B')->x == 16 && rebuilt.glyph('B')->advance == 9,
+          "Font rebuild replaces Unicode mappings and retains target geometry");
     auto shared = info;
     shared[index + 2 * 'B'] = 1;
     LucaSystem::BitmapFont adjusted(shared);

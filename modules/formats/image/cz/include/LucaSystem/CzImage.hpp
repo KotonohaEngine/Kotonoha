@@ -54,4 +54,9 @@ AliasCz2FontAtlas(const std::vector<std::uint8_t> &source,
 std::vector<std::uint8_t> GrowCz2Atlas(const std::vector<std::uint8_t> &atlas,
                                        int minWidth, int minHeight);
 
+// Rebuild a font mask using an existing CZ2 header, width and alpha palette.
+std::vector<std::uint8_t>
+RebuildCz2AlphaAtlas(const std::vector<std::uint8_t> &target, int height,
+                     const std::vector<std::uint8_t> &alpha);
+
 } // namespace LucaSystem

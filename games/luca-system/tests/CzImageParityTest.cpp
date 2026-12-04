@@ -116,6 +116,14 @@ void testFontAlias() {
   };
   const auto source = atlas(200, 2, true);
   const auto target = atlas(300, 3, false);
+  std::vector<uint8_t> alpha(300 * 6, 0);
+  alpha[301] = 255;
+  const auto rebuilt = LucaSystem::RebuildCz2AlphaAtlas(target, 6, alpha);
+  const auto rebuiltImage = LucaSystem::DecodeCzImage(rebuilt);
+  check(rebuiltImage.width == 300 && rebuiltImage.height == 6 &&
+            rebuiltImage.rgba[301 * 4 + 3] == 255 &&
+            rebuiltImage.rgba[302 * 4 + 3] == 0,
+        "CZ2 rebuild preserves target geometry and alpha palette");
   const auto aliased = LucaSystem::AliasCz2FontAtlas(source, target, 2, 3);
   const auto image = LucaSystem::DecodeCzImage(aliased);
   check(aliased.size() >= target.size() && image.width == 300 &&

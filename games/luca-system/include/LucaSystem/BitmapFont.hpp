@@ -39,6 +39,48 @@ public:
       throw std::runtime_error("Luca font: invalid metrics table");
   }
 
+  struct GlyphDefinition {
+    uint32_t codepoint;
+    int offsetX, offsetY, drawWidth, advance;
+  };
+
+  static BitmapFont rebuild(const BitmapFont &target,
+                            const std::vector<GlyphDefinition> &glyphs) {
+    if (glyphs.empty() || glyphs.front().codepoint != ' ' ||
+        glyphs.size() > UINT16_MAX)
+      throw std::runtime_error("Invalid rebuilt glyph list");
+    const bool legacy = target.draw_ == 8 || glyphs.size() == 100;
+    const size_t header = legacy ? 8 : 6;
+    std::vector<uint8_t> bytes(header + glyphs.size() * 3 +
+                               kUnicodeCount * 4, 0);
+    const auto put = [&](size_t offset, unsigned value) {
+      bytes[offset] = static_cast<uint8_t>(value);
+      bytes[offset + 1] = static_cast<uint8_t>(value >> 8);
+    };
+    put(0, target.word(0));
+    put(2, target.size_);
+    put(4, legacy ? 100 : static_cast<unsigned>(glyphs.size()));
+    if (legacy)
+      put(6, static_cast<unsigned>(glyphs.size()));
+    std::vector<bool> seen(kUnicodeCount);
+    for (size_t i = 0; i < glyphs.size(); ++i) {
+      const auto cp = glyphs[i].codepoint;
+      if (cp == 0 || cp >= kUnicodeCount ||
+          (cp >= 0xd800 && cp <= 0xdfff) || seen[cp])
+        throw std::runtime_error("Invalid or duplicate rebuilt codepoint");
+      seen[cp] = true;
+      put(header + glyphs.size() * 3 + 2 * cp, static_cast<unsigned>(i));
+    }
+    BitmapFont result(std::move(bytes));
+    for (const auto &glyph : glyphs)
+      result.setGlyphMetrics(glyph.codepoint, glyph.offsetX, glyph.offsetY,
+                             glyph.drawWidth, glyph.advance);
+    if (result.bytes_.size() < target.bytes_.size())
+      result.bytes_.resize(target.bytes_.size(), 0);
+    return result;
+  }
+
+  int nominalSize() const { return word(0); }
   int cellSize() const { return size_; }
   // Keep source glyph mappings and metrics while adopting target geometry.
   BitmapFont aliasFor(const BitmapFont &target) const {

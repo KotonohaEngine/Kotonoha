@@ -314,6 +314,113 @@ void changeGlyph(char **argv, bool add) {
             << '\n';
 }
 
+void createFont(char **argv) {
+  const LucaSystem::PakArchive archive(argv[2]);
+  const auto &info = select(archive, argv[3]);
+  const auto &atlas = select(archive, argv[4]);
+  if (info.id == atlas.id)
+    throw std::runtime_error("Expected distinct font info and atlas entries");
+  const auto destination = fs::absolute(argv[7]);
+  requireNewFile(destination);
+  const LucaSystem::BitmapFont target(archive.read(info));
+  const int cell = target.cellSize();
+  if (cell <= 0 || cell > 255 || target.nominalSize() <= 0)
+    throw std::runtime_error("Invalid target font geometry");
+  const auto originalAtlas = archive.read(atlas);
+  const auto originalImage = LucaSystem::DecodeCzImage(originalAtlas);
+  const int width = originalImage.width;
+  if (width < 100 * cell)
+    throw std::runtime_error("Target atlas is narrower than 100 cells");
+  const auto text = Kotonoha::Filesystem::readLocalFile(argv[6], 1024 * 1024);
+  std::vector<uint32_t> chars{' '};
+  std::vector<bool> seen(65536);
+  seen[' '] = true;
+  const char *next = reinterpret_cast<const char *>(text.data());
+  size_t left = text.size();
+  while (left) {
+    const auto before = left;
+    const auto cp = SDL_StepUTF8(&next, &left);
+    if (cp == SDL_INVALID_UNICODE_CODEPOINT && before - left != 3)
+      throw std::runtime_error("Invalid UTF-8 charset");
+    if (cp == 0xfeff || cp == '\r' || cp == '\n')
+      continue;
+    if (cp == 0 || cp >= 65536 || (cp >= 0xd800 && cp <= 0xdfff))
+      throw std::runtime_error("Luca font requires BMP Unicode characters");
+    if (!seen[cp]) {
+      seen[cp] = true;
+      chars.push_back(cp);
+    }
+  }
+  const auto height = ((chars.size() + 99) / 100) * size_t(cell);
+  if (height > UINT16_MAX || height * size_t(width) > 128 * 1024 * 1024)
+    throw std::runtime_error("Rebuilt font atlas exceeds safety limit");
+  std::vector<uint8_t> alpha(height * width);
+  std::vector<LucaSystem::BitmapFont::GlyphDefinition> definitions;
+  definitions.reserve(chars.size());
+  Kotonoha::TTFSession session;
+  const Kotonoha::FontPtr font(TTF_OpenFont(argv[5], float(target.nominalSize())));
+  if (!font)
+    throw std::runtime_error(SDL_GetError());
+  for (size_t i = 0; i < chars.size(); ++i) {
+    const auto cp = chars[i];
+    int minx = 0, maxx = 0, miny = 0, maxy = 0, advance = 0;
+    if (!TTF_FontHasGlyph(font.get(), cp) ||
+        !TTF_GetGlyphMetrics(font.get(), cp, &minx, &maxx, &miny, &maxy,
+                             &advance))
+      throw std::runtime_error("Font missing codepoint " + std::to_string(cp));
+    if (cp == ' ') {
+      definitions.push_back({cp, 0, 0, 0, advance});
+      continue;
+    }
+    const Kotonoha::SurfacePtr surface(
+        TTF_RenderGlyph_Blended(font.get(), cp, SDL_Color{255, 255, 255, 255}));
+    if (!surface)
+      throw std::runtime_error(SDL_GetError());
+    const Kotonoha::SurfacePtr rgba(
+        SDL_ConvertSurface(surface.get(), SDL_PIXELFORMAT_RGBA32));
+    if (!rgba)
+      throw std::runtime_error(SDL_GetError());
+    int x0 = rgba->w, y0 = rgba->h, x1 = 0, y1 = 0;
+    const auto pixelAlpha = [&](int x, int y) {
+      return static_cast<const uint8_t *>(rgba->pixels)
+          [size_t(y) * rgba->pitch + size_t(x) * 4 + 3];
+    };
+    for (int y = 0; y < rgba->h; ++y)
+      for (int x = 0; x < rgba->w; ++x)
+        if (pixelAlpha(x, y)) {
+          x0 = std::min(x0, x); y0 = std::min(y0, y);
+          x1 = std::max(x1, x + 1); y1 = std::max(y1, y + 1);
+        }
+    if (x1 <= x0 || y1 <= y0) {
+      definitions.push_back({cp, 0, 0, 0, advance});
+      continue;
+    }
+    if (x1 - x0 > cell || y1 - y0 > cell)
+      throw std::runtime_error("Glyph does not fit target cell: " +
+                               std::to_string(cp));
+    const auto dx = (i % 100) * cell;
+    const auto dy = (i / 100) * cell;
+    for (int y = y0; y < y1; ++y)
+      for (int x = x0; x < x1; ++x)
+        alpha[(dy + y - y0) * width + dx + x - x0] = pixelAlpha(x, y);
+    definitions.push_back({cp, minx + x0, y0, x1 - x0, advance});
+  }
+  const auto metrics = LucaSystem::BitmapFont::rebuild(target, definitions);
+  const auto rebuilt = LucaSystem::RebuildCz2AlphaAtlas(
+      originalAtlas, static_cast<int>(height), alpha);
+  Staging staging(destination.parent_path());
+  const auto infoPath = staging.directory / "info";
+  const auto atlasPath = staging.directory / "atlas";
+  staging.payloads = {infoPath, atlasPath};
+  writePayload(infoPath, metrics.bytes());
+  writePayload(atlasPath, rebuilt);
+  writePak(archive, staging.archive,
+           {{info.id, infoPath}, {atlas.id, atlasPath}});
+  requireNewFile(destination);
+  fs::rename(staging.archive, destination);
+  std::cout << "Rebuilt " << chars.size() << " font glyphs\n";
+}
+
 void adjustFont(char **argv, int argc) {
   const LucaSystem::PakArchive archive(argv[2]);
   const auto &entry = select(archive, argv[3]);
@@ -536,6 +643,7 @@ void usage(std::ostream &output) {
             "       LucaPak audio-extract-all GAME_DIR voice|bgm|se OUTPUT_DIR\n"
             "       LucaPak audio-extract GAME_DIR voice:ID[:CLIP]|bgm:ID|se:ID OUTPUT\n"
             "       LucaPak font-alias INPUT.pak SRC_INFO SRC_ATLAS DST_INFO DST_ATLAS OUTPUT.pak\n"
+            "       LucaPak font-create INPUT.pak INFO_SELECTOR ATLAS_SELECTOR FONT_FILE CHARSET_UTF8 OUTPUT.pak\n"
             "       LucaPak font-adjust INPUT.pak INFO_SELECTOR CHARSET_UTF8 X_OFFSET Y_OFFSET ADVANCE_OFFSET OUTPUT.pak [ABSOLUTE_Y]\n"
             "       LucaPak repack INPUT.pak OUTPUT.pak"
             " [name:NAME|id:ID FILE]...\n"
@@ -568,6 +676,7 @@ int main(int argc, char **argv) {
   const bool extractAllAudio = command == "audio-extract-all" && argc == 5;
   const bool audio = command == "audio-extract" && argc == 5;
   const bool alias = command == "font-alias" && argc == 8;
+  const bool create = command == "font-create" && argc == 8;
   const bool adjust = command == "font-adjust" && (argc == 9 || argc == 10);
   const bool repack = command == "repack" && argc >= 4 && (argc - 4) % 2 == 0;
   const bool patch = command == "patch-air" && argc >= 7 && (argc - 4) % 3 == 0;
@@ -579,7 +688,7 @@ int main(int argc, char **argv) {
       (command == "edit-glyph" || command == "add-glyph") && argc == 13;
   if (!list && !repack && !patch && !raw && !glyph && !movie && !image &&
       !audio && !alias && !profile && !extractImage && !extractAllImages &&
-      !extractAllAudio && !adjust) {
+      !extractAllAudio && !adjust && !create) {
     usage(std::cerr);
     return 2;
   }
@@ -593,6 +702,10 @@ int main(int argc, char **argv) {
       const LucaSystem::PakArchive archive(argv[2]);
       const auto *entry = extractImage ? &select(archive, argv[3]) : nullptr;
       extractImages(archive, fs::absolute(argv[extractImage ? 4 : 3]), entry);
+      return 0;
+    }
+    if (create) {
+      createFont(argv);
       return 0;
     }
     if (adjust) {
