@@ -43,9 +43,19 @@ CI evidence: [port-contracts run 47247578944](https://github.com/Ruaneri-Portela
 ### Known unimplemented or incomplete execution paths
 
 - NSS grammar/AST, NSX generation/loading, function parameter and return semantics across processes, full builtin overloads.
-- NSB fallback dispatch still silently consumes unsupported opcodes; explicitly partial families include image/font/file loading, mask/camera/effect creation, render targets, shader and vertex operations, sound amplitude, loop region, pan, frequency, reset and console-specific operations.
+- NSB fallback dispatch now records the first module/line and count per unsupported opcode (`NsbVm::unsupportedOpcodes()`), while retaining permissive execution. Explicitly partial families include image/font/file loading, mask/camera/effect creation, render targets, shader and vertex operations, sound amplitude, loop region, pan, frequency, reset and console-specific operations.
 - Composite movement requires an authored script adapter; native text ranges/commands require a renderer and scheduler consumer.
 - Original UI still needs exact authored input/focus, scrollbar skin/attachment and save/load/backlog integration.
 - No claim of parity for original save formats, Japanese typography, GPU effects, media time synchronization, archive/profile variations or all target platforms.
 
 Keep issue #83 open. Advance a subsystem to complete only after its acceptance tests and representative legally obtained title data have passed.
+
+## Further implementation — media, diagnostics and waits
+
+| Change | Evidence | Remaining limitation |
+| --- | --- | --- |
+| Unsupported opcode diagnostics and movie lifecycle | [36ed257](https://github.com/Ruaneri-Portela/Kotonoha/commit/36ed257277017fd7670280b9c83a05a102a7710c); [port-contracts run](https://github.com/Ruaneri-Portela/Kotonoha/actions/runs/47248538651) passed N2System tests | Counts missing/partial operations; not a complete static inventory. WaitPlay matches the active movie, but complete sound waits, timeout and simultaneous playback still need work. |
+| Repeated audio requests and completion | [7bfbcb3](https://github.com/Ruaneri-Portela/Kotonoha/commit/7bfbcb3cae69e7dfb51ee854f7a3425058fbbcd9); [port-contracts run](https://github.com/Ruaneri-Portela/Kotonoha/actions/runs/47248696591) passed N2System tests | New playback IDs are runtime-only; host still has one SE decoder, no persisted playback timestamp or loop region; actual media integration requires platform/game testing. |
+| Typed animation waits and deadlines | [88b50a6](https://github.com/Ruaneri-Portela/Kotonoha/commit/88b50a6cd063e0e4231db699ab09522ff0fc9f7e); N2RS v4 stores wait kind and remaining deadline, older snapshots retain legacy any-animation waits | New regression fixture covers independent move/fade and timeout restore; CI result pending at time of writing. Descendant propagation and all animation overloads remain incomplete. |
+
+Both completed port-contracts runs failed later in the shared Web frontend test (addEventListener), not in the targeted N2System executables. Do not count those workflows or cancelled full CTest runs as green. Keep issue #83 open; the complete compiler/NSX path, text and graphics integration, process scopes, media/persistence fidelity, and reference-title validation remain open.
