@@ -73,6 +73,8 @@ struct SlotSaveData {
   std::string activeBgm;
   bool activeBgmLoop = false;
   std::map<int, std::string> loopingWaves;
+  std::map<int, std::string> loadedWaves;
+  int buttonTimeoutMs = 0;
 
   WaitState waitState = WaitState::WaitClickInline;
   double scriptTimerMs = 0.0;

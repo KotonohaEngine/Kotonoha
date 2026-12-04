@@ -34,6 +34,7 @@ void PonscripterVm::clear() {
   reportedUnsupportedCommands_.clear();
   scriptTimerMs_ = 0.0;
   buttonTimerMs_ = 0.0;
+  buttonTimeoutMs_ = 0;
   script_.clear();
   vars_.resetAll();
   userDefsubs_.clear();
@@ -80,6 +81,7 @@ void PonscripterVm::clear() {
   rmenuEntries_.clear();
   activeBgm_.clear();
   loopingWaves_.clear();
+  loadedWaves_.clear();
   lastVoicePath_.clear();
   lastSePath_.clear();
   currentSectionId_ = 0;
@@ -119,6 +121,7 @@ bool PonscripterVm::start() {
 void PonscripterVm::resetToStart() {
   scriptTimerMs_ = 0.0;
   buttonTimerMs_ = 0.0;
+  buttonTimeoutMs_ = 0;
   vars_.resetLocals();
   if (callbacks_) {
     callbacks_->onStopBgm(0);
@@ -128,6 +131,7 @@ void PonscripterVm::resetToStart() {
   activeBgm_.clear();
   activeBgmLoop_ = false;
   loopingWaves_.clear();
+  loadedWaves_.clear();
   pendingPretextPc_ = ScriptBuffer::npos;
   textGosubPagePending_ = false;
   callStack_.clear();
@@ -585,6 +589,11 @@ void PonscripterVm::tick(double dtMs, std::size_t maxInstructions) {
     }
   }
 
+  if (waitState_ == WaitState::WaitButton && buttonTimeoutMs_ > 0 &&
+      buttonTimerMs_ >= static_cast<double>(buttonTimeoutMs_)) {
+    selectButton(autoMode_ ? 0 : -2);
+  }
+
   // 4. Execute statements while Running
   std::size_t executed = 0;
   while (waitState_ == WaitState::Running && executed < maxInstructions) {
@@ -761,6 +770,7 @@ bool PonscripterVm::clickAt(int x, int y, bool isRightClick) {
 bool PonscripterVm::selectButton(int buttonId) {
   if (waitState_ != WaitState::WaitButton)
     return false;
+  buttonTimeoutMs_ = 0;
   if (btnwaitDestVar_ >= 0) {
     const bool globalChanged = vars_.setNum(btnwaitDestVar_, buttonId);
     if (globalChanged && callbacks_)
@@ -1010,6 +1020,8 @@ SlotSaveData PonscripterVm::exportSlotSave() const {
   data.activeBgm = activeBgm_;
   data.activeBgmLoop = activeBgmLoop_;
   data.loopingWaves = loopingWaves_;
+  data.loadedWaves = loadedWaves_;
+  data.buttonTimeoutMs = buttonTimeoutMs_;
   data.waitState = (waitState_ == WaitState::WaitSystemCall)
                        ? preSystemCallWaitState_
                        : waitState_;
@@ -1079,6 +1091,8 @@ void PonscripterVm::importSlotSave(const SlotSaveData &data) {
   activeBgm_ = data.activeBgm;
   activeBgmLoop_ = data.activeBgmLoop;
   loopingWaves_ = data.loopingWaves;
+  loadedWaves_ = data.loadedWaves;
+  buttonTimeoutMs_ = std::max(0, data.buttonTimeoutMs);
 
   btnwaitDestVar_ = data.btnwaitDestVar;
   btnwaitPreserveButtons_ = data.btnwaitPreserveButtons;

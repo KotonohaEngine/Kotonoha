@@ -2130,6 +2130,10 @@ void PonscripterVm::cmdButtonsAndInput(LineLexer &lexer,
     return;
   }
 
+  if (cmd == "btntime") {
+    buttonTimeoutMs_ = std::max(0, lexer.parseIntExpr());
+    return;
+  }
   if (cmd == "btnwait" || cmd == "btnwait2") {
     btnwaitDestVar_ = lexer.parseVarRef();
     btnwaitPreserveButtons_ = (cmd == "btnwait2");
@@ -2233,10 +2237,37 @@ void PonscripterVm::cmdAudioAndVideo(LineLexer &lexer, const std::string &cmd) {
     return;
   }
 
+  if (cmd == "dwaveplay" || cmd == "dwaveplayloop") {
+    const int ch = std::clamp(lexer.parseIntExpr(), 0, 49);
+    const auto it = loadedWaves_.find(ch);
+    if (it == loadedWaves_.end())
+      return;
+    const bool loop = cmd == "dwaveplayloop";
+    if (loop)
+      loopingWaves_[ch] = it->second;
+    else
+      loopingWaves_.erase(ch);
+    if (ch == 0 || it->second.rfind("voice/", 0) == 0)
+      lastVoicePath_ = it->second;
+    else
+      lastSePath_ = it->second;
+    if (callbacks_)
+      callbacks_->onPlayWave(ch, it->second, loop);
+    return;
+  }
+
   if (cmd == "dwave" || cmd == "dwaveloop" || cmd == "dwaveload") {
     const int ch = std::clamp(lexer.parseIntExpr(), 0, 49);
     lexer.consumeComma();
     const std::string path = normalizeAudioPath(lexer.parseStringExpr());
+    loadedWaves_[ch] = path;
+    if (cmd == "dwaveload") {
+      // Retain the logical asset for later playback; the host loads it lazily.
+      loopingWaves_.erase(ch);
+      if (callbacks_)
+        callbacks_->onStopWave(ch);
+      return;
+    }
     const bool loop = (cmd == "dwaveloop");
     if (loop)
       loopingWaves_[ch] = path;
@@ -2246,7 +2277,7 @@ void PonscripterVm::cmdAudioAndVideo(LineLexer &lexer, const std::string &cmd) {
       lastVoicePath_ = path;
     else
       lastSePath_ = path;
-    if (cmd != "dwaveload" && callbacks_)
+    if (callbacks_)
       callbacks_->onPlayWave(ch, path, loop);
     return;
   }
@@ -2254,6 +2285,7 @@ void PonscripterVm::cmdAudioAndVideo(LineLexer &lexer, const std::string &cmd) {
   if (cmd == "dwavestop") {
     const int ch = lexer.eof() ? 0 : std::clamp(lexer.parseIntExpr(), 0, 49);
     loopingWaves_.erase(ch);
+    loadedWaves_.erase(ch);
     if (callbacks_)
       callbacks_->onStopWave(ch);
     return;
@@ -2263,6 +2295,7 @@ void PonscripterVm::cmdAudioAndVideo(LineLexer &lexer, const std::string &cmd) {
     activeBgm_.clear();
     activeBgmLoop_ = false;
     loopingWaves_.clear();
+    loadedWaves_.clear();
     if (callbacks_) {
       callbacks_->onStopBgm(0);
       callbacks_->onStopWave(-1);

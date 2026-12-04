@@ -1011,6 +1011,52 @@ int main() {
             "button wait elapsed");
     }
 
+    {
+      struct AudioHost final : Ponscripter::HostCallbacks {
+        std::string last;
+        bool looping = false;
+        int channel = -1;
+        int plays = 0;
+        void onPlayWave(int ch, const std::string &path, bool loop) override {
+          channel = ch; last = path; looping = loop; ++plays;
+        }
+      } host;
+      Ponscripter::PonscripterVm vm(&host);
+      vm.appendScriptFile("0.utf",
+          "*define\n"
+          "game\n"
+          "*start\n"
+          "dwaveload 3,\"sound/one.ogg\"\n"
+          "btntime 50\n"
+          "btnwait %1\n"
+          "getbtntimer %2\n"
+          "dwaveplayloop 3\n"
+          "wait 10\n"
+          "dwavestop 3\n"
+          "dwaveplay 3\n"
+          "end\n");
+      check(vm.start(), "audio/timeout fixture starts");
+      vm.tick(0);
+      check(host.plays == 0 && vm.waitState() == Ponscripter::WaitState::WaitButton,
+            "dwaveload does not play; timeout enters button wait");
+      vm.tick(25);
+      Ponscripter::SlotSaveData saved;
+      check(Ponscripter::SaveSerializer::deserializeSlot(
+                Ponscripter::SaveSerializer::serializeSlot(vm.exportSlotSave()), saved),
+            "audio/timeout slot round trip");
+      vm.importSlotSave(saved);
+      vm.tick(24);
+      check(vm.waitState() == Ponscripter::WaitState::WaitButton,
+            "button wait not yet expired after restore");
+      vm.tick(1);
+      check(vm.variables().getNum(1) == -2 && vm.variables().getNum(2) == 50,
+            "button timeout reports -2 and elapsed ms");
+      check(host.plays == 1 && host.channel == 3 && host.looping &&
+                host.last == "sound/one.ogg", "loaded wave loops after restore");
+      vm.tick(10);
+      check(vm.isHalted() && host.plays == 1, "stopped wave cannot replay");
+    }
+
     std::cout << "Ponscripter.VmFlowAndMenu passed\n";
     return 0;
   } catch (const std::exception &e) {
