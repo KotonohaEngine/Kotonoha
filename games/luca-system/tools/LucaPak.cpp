@@ -17,6 +17,8 @@ extern "C" {
 #include <charconv>
 #include <chrono>
 #include <filesystem>
+#include <fstream>
+#include <sstream>
 #include <iostream>
 #include <map>
 #include <stdexcept>
@@ -188,17 +190,91 @@ std::map<uint32_t, fs::path> patchRaw(const LucaSystem::PakArchive &archive,
   return replacements;
 }
 
+LucaSystem::ScriptBranchProfile parseProfile(std::string_view name) {
+  using P = LucaSystem::ScriptBranchProfile;
+  return name == "air" ? P::Air
+       : name == "modern" ? P::Modern
+       : name == "sp" ? P::SummerPockets
+       : name == "cartagra" ? P::Cartagra
+       : name == "lbee" ? P::LittleBusters
+       : throw std::runtime_error("Unknown script profile");
+}
+
+std::string hexText(std::string_view value) {
+  constexpr char digits[] = "0123456789abcdef";
+  std::string result;
+  result.reserve(value.size() * 2);
+  for (unsigned char c : value) {
+    result.push_back(digits[c >> 4]);
+    result.push_back(digits[c & 15]);
+  }
+  return result;
+}
+
+std::string unhexText(std::string_view value) {
+  if (value.size() % 2 || value.size() > 2 * 65535)
+    throw std::runtime_error("Invalid hex dialogue length");
+  std::string result;
+  result.reserve(value.size() / 2);
+  for (size_t i = 0; i < value.size(); i += 2)
+    result.push_back(static_cast<char>(parseNumber<unsigned>(
+        value.substr(i, 2), 16)));
+  return result;
+}
+
+void exportProfileText(char **argv) {
+  const LucaSystem::PakArchive archive(argv[2]);
+  const auto profile = parseProfile(argv[3]);
+  const auto catalog = Kotonoha::Filesystem::readLocalFile(argv[4], 65536);
+  const auto opcodes = LucaSystem::OpcodeTable::parse(
+      std::string(catalog.begin(), catalog.end()));
+  const auto destination = fs::absolute(argv[5]);
+  requireNewFile(destination);
+  Staging staging(destination.parent_path());
+  Kotonoha::Filesystem::OutputFile output(staging.archive, std::ios::binary);
+  if (!output)
+    throw std::runtime_error("Cannot open dialogue export");
+  output << "id\toffset\topcode\tscenario_hex\tsource_hex\ttarget_hex\n";
+  size_t exported = 0, skipped = 0;
+  for (const auto &entry : archive.entries()) {
+    const LucaSystem::Script script(entry.name, archive.read(entry));
+    if (!script.valid()) {
+      ++skipped;
+      std::cerr << "Unparsed scenario " << entry.id << ": "
+                << script.error() << '\n';
+      continue;
+    }
+    for (const auto &ins : script.instructions()) {
+      try {
+        const auto dialogue = LucaSystem::ReadProfileDialogue(ins, opcodes,
+                                                               profile);
+        if (!dialogue)
+          continue;
+        output << entry.id << '\t' << ins.pos << '\t'
+               << opcodes.name(ins.opcode) << '\t' << hexText(entry.name)
+               << '\t' << hexText(dialogue->source) << '\t'
+               << hexText(dialogue->target) << '\n';
+        ++exported;
+      } catch (const std::exception &e) {
+        ++skipped;
+        std::cerr << "Unparsed dialogue " << entry.id << ':' << ins.pos
+                  << ": " << e.what() << '\n';
+      }
+    }
+  }
+  output.close();
+  if (!output)
+    throw std::runtime_error("Cannot write dialogue export");
+  requireNewFile(destination);
+  fs::rename(staging.archive, destination);
+  std::cout << "Exported " << exported << " dialogue rows; skipped "
+            << skipped << " malformed entries/fields\n";
+}
+
 std::map<uint32_t, fs::path>
 patchProfile(const LucaSystem::PakArchive &archive, Staging &staging,
              int argc, char **argv, bool textMode) {
-  using P = LucaSystem::ScriptBranchProfile;
-  const std::string_view name(argv[4]);
-  const auto profile = name == "air" ? P::Air
-                     : name == "modern" ? P::Modern
-                     : name == "sp" ? P::SummerPockets
-                     : name == "cartagra" ? P::Cartagra
-                     : name == "lbee" ? P::LittleBusters
-                     : throw std::runtime_error("Unknown script profile");
+  const auto profile = parseProfile(argv[4]);
   const auto catalog = Kotonoha::Filesystem::readLocalFile(argv[5], 65536);
   const auto opcodes = LucaSystem::OpcodeTable::parse(
       std::string(catalog.begin(), catalog.end()));
@@ -206,7 +282,47 @@ patchProfile(const LucaSystem::PakArchive &archive, Staging &staging,
     throw std::runtime_error("Profile relocation requires named scripts");
   LucaSystem::ProfileRawEdits edits;
   LucaSystem::AirMessageEdits textEdits;
-  for (int i = 6; i < argc; i += 3) {
+  if (std::string_view(argv[1]) == "patch-text-file") {
+    std::ifstream input(argv[6], std::ios::binary);
+    if (!input)
+      throw std::runtime_error("Cannot open dialogue edit manifest");
+    std::string line;
+    if (!std::getline(input, line) || line != "id\toffset\tsource_hex\ttarget_hex")
+      throw std::runtime_error("Invalid dialogue edit manifest header");
+    while (std::getline(input, line)) {
+      if (!line.empty() && line.back() == '\r')
+        line.pop_back();
+      std::array<std::string_view, 4> columns{};
+      std::string_view remaining(line);
+      for (size_t i = 0; i < columns.size(); ++i) {
+        const auto tab = remaining.find('\t');
+        if ((i < 3 && tab == std::string_view::npos) ||
+            (i == 3 && tab != std::string_view::npos))
+          throw std::runtime_error("Invalid dialogue edit manifest row");
+        columns[i] = remaining.substr(0, tab);
+        if (i < 3)
+          remaining.remove_prefix(tab + 1);
+      }
+      const auto id = parseNumber<uint32_t>(columns[0]);
+      const auto offset = parseNumber<uint32_t>(columns[1]);
+      const auto *entry = archive.findById(id);
+      if (!entry)
+        throw std::runtime_error("Unknown dialogue entry");
+      const LucaSystem::Script script(entry->name, archive.read(*entry));
+      const auto index = LucaSystem::FindInstructionAtOffset(
+          script.instructions(), offset);
+      if (!script.valid() || !index)
+        throw std::runtime_error("Invalid dialogue manifest offset");
+      const auto dialogue = LucaSystem::ReadProfileDialogue(
+          script.instructions()[*index], opcodes, profile);
+      if (!dialogue || dialogue->source != unhexText(columns[2]))
+        throw std::runtime_error("Dialogue source changed since export");
+      if (!textEdits[entry->name].emplace(offset, unhexText(columns[3])).second)
+        throw std::runtime_error("Duplicate dialogue edit");
+    }
+    if (input.bad() || textEdits.empty())
+      throw std::runtime_error("Empty or unreadable dialogue manifest");
+  } else for (int i = 6; i < argc; i += 3) {
     const auto &entry = select(archive, argv[i]);
     const auto offset = parseNumber<uint32_t>(argv[i + 1]);
     auto payload = Kotonoha::Filesystem::readLocalFile(argv[i + 2], 65535);
@@ -653,6 +769,8 @@ void usage(std::ostream &output) {
             " {SELECTOR OFFSET RAW_PAYLOAD_FILE}...\n"
             "       LucaPak patch-text SCRIPT.PAK OUTPUT.pak PROFILE OPCODE.txt"
             " {SELECTOR OFFSET UTF8_FILE}...\n"
+            "       LucaPak text-export SCRIPT.PAK PROFILE OPCODE.txt OUTPUT.tsv\n"
+            "       LucaPak patch-text-file SCRIPT.PAK OUTPUT.pak PROFILE OPCODE.txt EDITS.tsv\n"
             "       LucaPak patch-raw SCRIPT.PAK OUTPUT.pak"
             " {name:SCENARIO|id:ID OFFSET RAW_PAYLOAD_FILE}...\n"
             "       LucaPak {edit-glyph|add-glyph} ATLAS.pak SELECTOR"
@@ -681,19 +799,24 @@ int main(int argc, char **argv) {
   const bool repack = command == "repack" && argc >= 4 && (argc - 4) % 2 == 0;
   const bool patch = command == "patch-air" && argc >= 7 && (argc - 4) % 3 == 0;
   const bool raw = command == "patch-raw" && argc >= 7 && (argc - 4) % 3 == 0;
-  const bool profile = (command == "patch-profile" || command == "patch-text") &&
-                       argc >= 9 &&
-                       (argc - 6) % 3 == 0;
+  const bool textExport = command == "text-export" && argc == 6;
+  const bool profile = ((command == "patch-profile" || command == "patch-text") &&
+                        argc >= 9 && (argc - 6) % 3 == 0) ||
+                       (command == "patch-text-file" && argc == 7);
   const bool glyph =
       (command == "edit-glyph" || command == "add-glyph") && argc == 13;
   if (!list && !repack && !patch && !raw && !glyph && !movie && !image &&
       !audio && !alias && !profile && !extractImage && !extractAllImages &&
-      !extractAllAudio && !adjust && !create) {
+      !extractAllAudio && !adjust && !create && !textExport) {
     usage(std::cerr);
     return 2;
   }
 
   try {
+    if (textExport) {
+      exportProfileText(argv);
+      return 0;
+    }
     if (extractAllAudio) {
       extractAudioBatch(argv);
       return 0;
@@ -748,7 +871,7 @@ int main(int argc, char **argv) {
     auto replacements = patch ? patchAir(archive, staging, argc, argv)
                         : raw ? patchRaw(archive, staging, argc, argv)
                         : profile ? patchProfile(archive, staging, argc, argv,
-                                                 command == "patch-text")
+                                                 command != "patch-profile")
                               : std::map<uint32_t, fs::path>{};
     for (int i = 4; repack && i < argc; i += 2) {
       const auto &entry = select(archive, argv[i]);
