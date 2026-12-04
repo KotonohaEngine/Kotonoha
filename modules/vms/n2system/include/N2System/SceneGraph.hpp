@@ -76,6 +76,7 @@ struct Entity {
   float moveDuration = 0.0f, moveElapsed = 0.0f;
   EaseFunction moveEase = EaseFunction::Linear;
   bool isBezierMoving = false;
+  std::vector<BezierSegment> compositeMovePath;
   float bezierX1 = 0, bezierY1 = 0, bezierX2 = 0, bezierY2 = 0;
   bool isMoving = false;
 
@@ -143,6 +144,10 @@ public:
                         float control2X, float control2Y, float targetX,
                         float targetY, float durationMs,
                         EaseFunction ease = EaseFunction::Linear);
+  bool compositeBezierMoveEntity(std::string_view name,
+                                 const std::vector<BezierSegment> &path,
+                                 float durationMs,
+                                 EaseFunction ease = EaseFunction::Linear);
   void fadeEntity(std::string_view name, float targetOpacity,
                   float durationMs = 0.0f,
                   EaseFunction ease = EaseFunction::Linear);

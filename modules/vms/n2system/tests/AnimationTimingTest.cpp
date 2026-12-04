@@ -71,6 +71,29 @@ int main() {
   check(near(e->x, 100) && near(e->y, 0) && !e->isBezierMoving,
         "Cubic Bezier completion returns to normal interpolation");
 
+  const std::vector<BezierSegment> path{
+    {{0, 0}, {0, 0}, {100, 0}, {100, 0}},
+    {{100, 0}, {100, 0}, {100, 100}, {100, 100}}
+  };
+  check(graph.compositeBezierMoveEntity("sprite", path, 2000),
+        "start composite curve");
+  graph.update(0.5f);
+  check(near(e->x, 50) && near(e->y, 0), "first segment midpoint");
+  graph.update(0.5f);
+  check(near(e->x, 100) && near(e->y, 0), "segment boundary");
+  graph.update(0.5f);
+  check(near(e->x, 100) && near(e->y, 50), "second segment midpoint");
+  graph.update(0.5f);
+  check(near(e->x, 100) && near(e->y, 100) && !e->isAnimating(),
+        "composite curve completion");
+  check(graph.compositeBezierMoveEntity("sprite", path, 2000),
+        "restart composite curve");
+  graph.moveEntity("sprite", 10, 20);
+  check(e->compositeMovePath.empty() && !e->isMoving,
+        "linear move cancels composite path");
+  check(!graph.compositeBezierMoveEntity("sprite", {}, 2000),
+        "empty composite curve rejected");
+
   graph.transitionEntity("sprite", 0, 1, 1000, "mask",
                          EaseFunction::QuadraticIn);
   graph.update(0.5f);

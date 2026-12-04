@@ -391,6 +391,12 @@ int main() {
     const auto *effect = vm.sceneGraph().findEntity("fx");
     require(effect && effect->monochrome && effect->boxBlurPasses == 16,
             "NSB SetTone and SetShade apply grayscale + heavy blur");
+    const std::vector<N2System::BezierSegment> path{
+        {{0, 0}, {0, 0}, {100, 0}, {100, 0}},
+        {{100, 0}, {100, 0}, {100, 100}, {100, 100}}};
+    require(vm.sceneGraph().compositeBezierMoveEntity("fx", path, 2000),
+            "composite movement starts");
+    vm.sceneGraph().update(0.5f);
     auto saved = vm.saveState();
     N2System::NsbVm restored;
     restored.setLoader([&](std::string_view, Bytes &script, Bytes &symbols) {
@@ -404,6 +410,11 @@ int main() {
     require(restoredEffect && restoredEffect->monochrome &&
                 restoredEffect->boxBlurPasses == 16,
             "Saved scene retains shader effect selection");
+    require(restoredEffect->compositeMovePath.size() == 2,
+            "composite path survives snapshot");
+    restored.sceneGraph().update(1.0f);
+    require(restoredEffect->x == 100 && restoredEffect->y == 50,
+            "composite path resumes from saved elapsed time");
   }
 
   // Save/Load/DeleteSaveFile must be emitted as deferred operations: the

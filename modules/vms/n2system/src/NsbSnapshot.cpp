@@ -12,7 +12,7 @@
 namespace N2System {
 namespace {
 constexpr uint32_t kMagic = 0x5352324eu; // "N2RS" in little endian
-constexpr uint32_t kVersion = 1;
+constexpr uint32_t kVersion = 2;
 constexpr uint32_t kMaxCount = 8192;
 constexpr size_t kMaxText = 1024u * 1024u;
 struct Writer {
@@ -294,8 +294,14 @@ void writeEntity(Writer &w, const Entity &e) {
   w.u32(static_cast<uint32_t>(e.rotateEase));
   w.u32(static_cast<uint32_t>(e.transitionEase));
   w.strings(e.choiceOptions);
+  w.u32(static_cast<uint32_t>(e.compositeMovePath.size()));
+  for (const auto &s : e.compositeMovePath)
+    for (auto p : {s.start, s.control1, s.control2, s.end}) {
+      w.f32(p.x);
+      w.f32(p.y);
+    }
 }
-bool readEntity(Reader &r, Entity &e) {
+bool readEntity(Reader &r, Entity &e, uint32_t version) {
   uint32_t type, size, index;
   // Decode the on-disk uint64_t independently of size_t: on Apple arm64
   // size_t is unsigned long while uint64_t is unsigned long long.
@@ -507,7 +513,15 @@ bool readEntity(Reader &r, Entity &e) {
       return false;
     e.transitionEase = static_cast<EaseFunction>(value);
   }
-  return r.strings(e.choiceOptions);
+  if (!r.strings(e.choiceOptions)) return false;
+  if (version == 1) return true;
+  uint32_t count;
+  if (!r.count(count)) return false;
+  e.compositeMovePath.resize(count);
+  for (auto &s : e.compositeMovePath)
+    for (auto *p : {&s.start, &s.control1, &s.control2, &s.end})
+      if (!r.f32(p->x) || !r.f32(p->y)) return false;
+  return true;
 }
 void writePhone(Writer &w, const PhoneState &p) {
   w.flag(p.initialized);
@@ -659,7 +673,7 @@ bool NsbVm::restoreRuntimeSnapshot(const std::vector<uint8_t> &snapshot) {
   Reader r{snapshot};
   uint32_t magic, version;
   if (!r.u32(magic) || !r.u32(version) || magic != kMagic ||
-      version != kVersion)
+      (version != 1 && version != kVersion))
     return false;
   double elapsed;
   uint64_t executed;
@@ -756,7 +770,7 @@ bool NsbVm::restoreRuntimeSnapshot(const std::vector<uint8_t> &snapshot) {
   objects.reserve(count);
   for (uint32_t i = 0; i < count; ++i) {
     Entity e;
-    if (!readEntity(r, e) || e.name.empty())
+    if (!readEntity(r, e, version) || e.name.empty())
       return false;
     objects.push_back(std::move(e));
   }

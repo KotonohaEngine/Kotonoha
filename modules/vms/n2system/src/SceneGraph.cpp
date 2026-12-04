@@ -11,7 +11,11 @@ void Entity::update(float dt) {
   if (isMoving && moveDuration > 0.0f) {
     moveElapsed += dt;
     const float t = easeFactor(moveElapsed / moveDuration, moveEase);
-    if (isBezierMoving) {
+    if (!compositeMovePath.empty()) {
+      const auto point = compositeBezierPoint(compositeMovePath, t);
+      x = point.x;
+      y = point.y;
+    } else if (isBezierMoving) {
       const float inv = 1.0f - t;
       x = inv * inv * inv * startX + 3.0f * inv * inv * t * bezierX1 +
           3.0f * inv * t * t * bezierX2 + t * t * t * targetX;
@@ -26,6 +30,7 @@ void Entity::update(float dt) {
       y = targetY;
       isMoving = false;
       isBezierMoving = false;
+      compositeMovePath.clear();
     }
   }
 
@@ -478,6 +483,7 @@ void SceneGraph::moveEntity(std::string_view name, float targetX, float targetY,
                             float durationMs, EaseFunction ease) {
   for (auto *e : queryEntities(name)) {
     e->isBezierMoving = false;
+    e->compositeMovePath.clear();
     e->moveEase = ease;
     if (durationMs <= 0.0f) {
       e->x = targetX;
@@ -500,6 +506,7 @@ void SceneGraph::bezierMoveEntity(std::string_view name, float control1X,
                                   float control2Y, float targetX, float targetY,
                                   float durationMs, EaseFunction ease) {
   for (auto *e : queryEntities(name)) {
+    e->compositeMovePath.clear();
     e->moveEase = ease;
     e->bezierX1 = control1X;
     e->bezierY1 = control1Y;
@@ -521,6 +528,41 @@ void SceneGraph::bezierMoveEntity(std::string_view name, float control1X,
       e->isBezierMoving = true;
     }
   }
+}
+
+bool SceneGraph::compositeBezierMoveEntity(
+    std::string_view name, const std::vector<BezierSegment> &path,
+    float durationMs, EaseFunction ease) {
+  if (path.empty() || path.size() > 8192 || !std::isfinite(durationMs))
+    return false;
+  for (std::size_t i = 0; i < path.size(); ++i) {
+    const auto &s = path[i];
+    for (auto p : {s.start, s.control1, s.control2, s.end})
+      if (!std::isfinite(p.x) || !std::isfinite(p.y)) return false;
+    if (i && (s.start.x != path[i-1].end.x || s.start.y != path[i-1].end.y))
+      return false;
+  }
+  const auto targets = queryEntities(name);
+  for (auto *e : targets) {
+    e->compositeMovePath.clear();
+    e->isBezierMoving = false;
+    e->isMoving = false;
+    e->moveEase = ease;
+    e->moveElapsed = 0;
+    e->targetX = path.back().end.x;
+    e->targetY = path.back().end.y;
+    e->moveDuration = durationMs / 1000.0f;
+    if (e->moveDuration > 0.0f) {
+      e->compositeMovePath = path;
+      e->startX = e->x = path.front().start.x;
+      e->startY = e->y = path.front().start.y;
+      e->isMoving = e->isBezierMoving = true;
+    } else {
+      e->x = e->targetX;
+      e->y = e->targetY;
+    }
+  }
+  return !targets.empty();
 }
 
 void SceneGraph::fadeEntity(std::string_view name, float targetOpacity,

@@ -7,6 +7,7 @@
 #include <cmath>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace N2System {
 
@@ -68,6 +69,37 @@ inline EaseFunction parseEaseFunction(std::string_view value) {
   if (name == "sineeaseinout") return EaseFunction::SineInOut;
   if (name == "sineeaseoutin") return EaseFunction::SineOutIn;
   return EaseFunction::Linear;
+}
+
+struct BezierPoint {
+  float x = 0.0f, y = 0.0f;
+};
+struct BezierSegment {
+  BezierPoint start, control1, control2, end;
+};
+inline BezierPoint cubicBezierPoint(const BezierSegment &s, float progress) {
+  const float t = std::isfinite(progress) ? std::clamp(progress, 0.0f, 1.0f) : 0.0f;
+  if (t == 0) return s.start;
+  if (t == 1) return s.end;
+  const auto mix = [t](BezierPoint a, BezierPoint b) {
+    return BezierPoint{static_cast<float>((1.0 - t) * a.x + t * b.x),
+                       static_cast<float>((1.0 - t) * a.y + t * b.y)};
+  };
+  const auto a = mix(s.start, s.control1);
+  const auto b = mix(s.control1, s.control2);
+  const auto c = mix(s.control2, s.end);
+  return mix(mix(a, b), mix(b, c));
+}
+// Divide normalized time evenly among segments; apply easing to the entire
+// path before sampling. This is a host policy, not an arc-length solver.
+inline BezierPoint compositeBezierPoint(const std::vector<BezierSegment> &path,
+                                         float progress) {
+  if (path.empty()) return {};
+  const float t = std::isfinite(progress) ? std::clamp(progress, 0.0f, 1.0f) : 0.0f;
+  if (t == 1) return path.back().end;
+  const double scaled = static_cast<double>(t) * path.size();
+  const auto index = std::min(static_cast<std::size_t>(scaled), path.size()-1);
+  return cubicBezierPoint(path[index], static_cast<float>(scaled - index));
 }
 
 } // namespace N2System
