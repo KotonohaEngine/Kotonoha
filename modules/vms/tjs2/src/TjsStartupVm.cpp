@@ -1982,7 +1982,8 @@ Value Interpreter::invokeCompiled(const CompiledCallable &callable,
     throw std::runtime_error("TJS2 bytecode: unsupported context frame");
   // Opcode numbers from the TJS2100 wire format (not host pointer offsets).
   enum Opcode {
-    Nop = 0, Const = 1, Copy = 2, Clear = 3, Test = 5, TestNot = 6,
+    Nop = 0, Const = 1, Copy = 2, Clear = 3, ClearRange = 4,
+    Test = 5, TestNot = 6,
     Equal = 7, StrictEqual = 8, Less = 9, Greater = 10,
     SetFlag = 11, SetNotFlag = 12, LogicalNot = 13, FlipFlag = 14,
     JumpIf = 15, JumpIfNot = 16, Jump = 17, Inc = 18, Dec = 22,
@@ -1992,7 +1993,8 @@ Value Interpreter::invokeCompiled(const CompiledCallable &callable,
     EnsureDirect = 105, EnsureHiddenDirect = 106, GetIndirect = 107,
     SetIndirect = 108, EnsureIndirect = 109, GetDirectRaw = 110,
     SetDirectRaw = 111, GetIndirectRaw = 112, SetIndirectRaw = 113,
-    ReturnValue = 118, Return = 119, ChangeThis = 123, Global = 124
+    ReturnValue = 118, Return = 119, EnterTry = 120, ExitTry = 121,
+    Throw = 122, ChangeThis = 123, Global = 124
   };
   const auto namespaceValue = [](const std::string &name) {
     auto object = std::make_shared<Object>();
@@ -2121,14 +2123,14 @@ Value Interpreter::invokeCompiled(const CompiledCallable &callable,
     const auto op = code[pc];
     std::size_t length = 0;
     switch (op) {
-    case Nop: case FlipFlag: case Return: length = 1; break;
+    case Nop: case FlipFlag: case Return: case ExitTry: length = 1; break;
     case Clear: case Test: case TestNot: case SetFlag: case SetNotFlag:
     case LogicalNot: case JumpIf: case JumpIfNot: case Jump:
     case Inc: case Dec: case Number: case Negate: case String:
-    case ReturnValue: case Global: length = 2; break;
+    case ReturnValue: case Global: case Throw: length = 2; break;
     case Const: case Copy: case Equal: case StrictEqual: case Less: case Greater:
     case Add: case Sub: case Mod: case Div: case IntDiv: case Mul:
-    case ChangeThis: length = 3; break;
+    case ChangeThis: case ClearRange: case EnterTry: length = 3; break;
     case GetDirect: case SetDirect: case EnsureDirect: case EnsureHiddenDirect:
     case GetDirectRaw: case SetDirectRaw: case GetIndirect: case GetIndirectRaw:
     case SetIndirect: case EnsureIndirect: case SetIndirectRaw:
@@ -2148,11 +2150,19 @@ Value Interpreter::invokeCompiled(const CompiledCallable &callable,
     if (length > code.size() - pc)
       throw std::runtime_error("TJS2 bytecode: truncated instruction");
     lengths[pc] = length;
-    if (op == JumpIf || op == JumpIfNot || op == Jump) {
+    if (op == JumpIf || op == JumpIfNot || op == Jump || op == EnterTry) {
       jumps.emplace_back(pc, code[pc + 1]);
+      if (op == EnterTry)
+        (void)reg(code[pc + 2]);
     } else if (length > 1) {
       (void)reg(code[pc + 1]);
-      if (op == Const) {
+      if (op == ClearRange) {
+        const int count = code[pc + 2];
+        if (count < 0 || count > 4096)
+          throw std::runtime_error("TJS2 bytecode: invalid clear count");
+        if (count)
+          (void)reg(int(code[pc + 1]) + count - 1);
+      } else if (op == Const) {
         (void)constant(code[pc + 2], false);
       } else if (op == GetDirect || op == GetDirectRaw || op == CallDirect) {
         (void)reg(code[pc + 2]);
@@ -2184,6 +2194,8 @@ Value Interpreter::invokeCompiled(const CompiledCallable &callable,
       throw std::runtime_error("TJS2 bytecode: invalid jump target");
   }
 
+  struct ExceptionHandler { std::size_t target; int destination; };
+  std::vector<ExceptionHandler> handlers;
   bool flag = false;
   Value returned;
   for (std::size_t pc = 0; pc < code.size();) {
@@ -2198,90 +2210,124 @@ Value Interpreter::invokeCompiled(const CompiledCallable &callable,
       pc += length;
       continue;
     }
-    if (op == FlipFlag) {
-      flag = !flag;
-    } else if (op == Jump || op == JumpIf || op == JumpIfNot) {
-      if (op == Jump || (op == JumpIf && flag) || (op == JumpIfNot && !flag)) {
-        pc = static_cast<std::size_t>(static_cast<std::int64_t>(pc) + code[pc + 1]);
-        continue;
-      }
-    } else {
-      auto &dst = reg(code[pc + 1]);
-      if (op == Const) dst = constant(code[pc + 2]);
-      else if (op == Copy) dst = reg(code[pc + 2]);
-      else if (op == Clear) dst = Value();
-      else if (op == Test || op == TestNot)
-        flag = op == Test ? dst.truthy() : !dst.truthy();
-      else if (op == SetFlag || op == SetNotFlag)
-        dst = Value(op == SetFlag ? flag : !flag);
-      else if (op == LogicalNot) dst = Value(!dst.truthy());
-      else if (op == Inc || op == Dec)
-        dst = Value(dst.number() + (op == Inc ? 1.0 : -1.0));
-      else if (op == Number) dst = Value(dst.number());
-      else if (op == Negate) dst = Value(-dst.number());
-      else if (op == String) dst = Value(dst.string());
-      else if (op == Global) dst = global;
-      else if (op == ChangeThis) {
-        const auto found = compiledFunctions.find(dst.string());
-        if (found == compiledFunctions.end())
-          throw std::runtime_error("TJS2 bytecode: unsupported receiver binding");
-        auto bound = found->second;
-        bound.receiver = reg(code[pc + 2]);
-        dst = bindCompiled(std::move(bound));
-      } else if (op == GetDirect || op == GetDirectRaw) {
-        dst = readProperty(reg(code[pc + 2]), Value(member(code[pc + 3])), false);
-      } else if (op == GetIndirect || op == GetIndirectRaw) {
-        dst = readProperty(reg(code[pc + 2]), reg(code[pc + 3]), true);
-      } else if (op == SetDirect || op == EnsureDirect ||
-                 op == EnsureHiddenDirect || op == SetDirectRaw) {
-        writeProperty(dst, Value(member(code[pc + 2])), reg(code[pc + 3]), false);
-      } else if (op == SetIndirect || op == EnsureIndirect || op == SetIndirectRaw) {
-        writeProperty(dst, reg(code[pc + 2]), reg(code[pc + 3]), true);
-      } else if (op == CallDirect || op == Call || op == New) {
-        std::vector<Value> args;
-        for (std::size_t i = op == CallDirect ? 5 : 4; i < length; ++i)
-          args.push_back(reg(code[pc + i]));
-        const auto receiver = reg(code[pc + 2]);
-        Value value;
-        if (op == CallDirect) {
-          value = callProperty(receiver, member(code[pc + 3]), args);
-        } else if (op == New) {
-          const auto native = nativeObject(receiver);
-          if (!native || native->className.empty())
-            throw std::runtime_error("TJS2 bytecode: unsupported constructor");
-          value = construct(native->className, args);
-        } else {
-          const auto name = receiver.string();
-          if (!hasCallable(name))
-            throw std::runtime_error("TJS2 bytecode: value is not callable");
-          value = call(name, args, callable.source, true);
+    if (op == EnterTry) {
+      if (handlers.size() >= 32)
+        throw std::runtime_error("TJS2 bytecode: exception nesting limit");
+      handlers.push_back({
+          static_cast<std::size_t>(static_cast<std::int64_t>(pc) + code[pc + 1]),
+          code[pc + 2]});
+      pc += length;
+      continue;
+    }
+    if (op == ExitTry) {
+      if (handlers.empty())
+        throw std::runtime_error("TJS2 bytecode: unmatched exception exit");
+      handlers.pop_back();
+      pc += length;
+      continue;
+    }
+    try {
+      if (op == FlipFlag) {
+        flag = !flag;
+      } else if (op == Jump || op == JumpIf || op == JumpIfNot) {
+        if (op == Jump || (op == JumpIf && flag) || (op == JumpIfNot && !flag)) {
+          pc = static_cast<std::size_t>(static_cast<std::int64_t>(pc) + code[pc + 1]);
+          continue;
         }
-        if (code[pc + 1] != 0)
-          dst = std::move(value);
       } else {
-        const auto rhs = reg(code[pc + 2]);
-        if (op == Equal || op == StrictEqual) {
-          flag = dst.data.index() == rhs.data.index()
-                     ? dst.data == rhs.data
-                     : op == Equal && dst.string() == rhs.string();
-        } else if (op == Less || op == Greater) {
-          flag = op == Less ? dst.number() < rhs.number()
-                            : dst.number() > rhs.number();
-        } else if (op == Add && (std::holds_alternative<std::string>(dst.data) ||
-                                  std::holds_alternative<std::string>(rhs.data))) {
-          dst = Value(dst.string() + rhs.string());
+        auto &dst = reg(code[pc + 1]);
+        if (op == Const) dst = constant(code[pc + 2]);
+        else if (op == Copy) dst = reg(code[pc + 2]);
+        else if (op == Clear) dst = Value();
+        else if (op == ClearRange) {
+          for (int i = 0; i < code[pc + 2]; ++i)
+            reg(int(code[pc + 1]) + i) = Value();
+        } else if (op == Throw) {
+          throw ScriptThrow(dst);
+        } else if (op == Test || op == TestNot)
+          flag = op == Test ? dst.truthy() : !dst.truthy();
+        else if (op == SetFlag || op == SetNotFlag)
+          dst = Value(op == SetFlag ? flag : !flag);
+        else if (op == LogicalNot) dst = Value(!dst.truthy());
+        else if (op == Inc || op == Dec)
+          dst = Value(dst.number() + (op == Inc ? 1.0 : -1.0));
+        else if (op == Number) dst = Value(dst.number());
+        else if (op == Negate) dst = Value(-dst.number());
+        else if (op == String) dst = Value(dst.string());
+        else if (op == Global) dst = global;
+        else if (op == ChangeThis) {
+          const auto found = compiledFunctions.find(dst.string());
+          if (found == compiledFunctions.end())
+            throw std::runtime_error("TJS2 bytecode: unsupported receiver binding");
+          auto bound = found->second;
+          bound.receiver = reg(code[pc + 2]);
+          dst = bindCompiled(std::move(bound));
+        } else if (op == GetDirect || op == GetDirectRaw) {
+          dst = readProperty(reg(code[pc + 2]), Value(member(code[pc + 3])), false);
+        } else if (op == GetIndirect || op == GetIndirectRaw) {
+          dst = readProperty(reg(code[pc + 2]), reg(code[pc + 3]), true);
+        } else if (op == SetDirect || op == EnsureDirect ||
+                   op == EnsureHiddenDirect || op == SetDirectRaw) {
+          writeProperty(dst, Value(member(code[pc + 2])), reg(code[pc + 3]), false);
+        } else if (op == SetIndirect || op == EnsureIndirect || op == SetIndirectRaw) {
+          writeProperty(dst, reg(code[pc + 2]), reg(code[pc + 3]), true);
+        } else if (op == CallDirect || op == Call || op == New) {
+          std::vector<Value> args;
+          for (std::size_t i = op == CallDirect ? 5 : 4; i < length; ++i)
+            args.push_back(reg(code[pc + i]));
+          const auto receiver = reg(code[pc + 2]);
+          Value value;
+          if (op == CallDirect) {
+            value = callProperty(receiver, member(code[pc + 3]), args);
+          } else if (op == New) {
+            const auto native = nativeObject(receiver);
+            if (!native || native->className.empty())
+              throw std::runtime_error("TJS2 bytecode: unsupported constructor");
+            value = construct(native->className, args);
+          } else {
+            const auto name = receiver.string();
+            if (!hasCallable(name))
+              throw std::runtime_error("TJS2 bytecode: value is not callable");
+            value = call(name, args, callable.source, true);
+          }
+          if (code[pc + 1] != 0)
+            dst = std::move(value);
         } else {
-          const double a = dst.number(), b = rhs.number();
-          if ((op == Mod || op == Div || op == IntDiv) && b == 0.0)
-            throw std::runtime_error("TJS2 bytecode: division by zero");
-          if (op == Add) dst = Value(a + b);
-          else if (op == Sub) dst = Value(a - b);
-          else if (op == Mul) dst = Value(a * b);
-          else if (op == Div) dst = Value(a / b);
-          else if (op == IntDiv) dst = Value(std::trunc(a / b));
-          else if (op == Mod) dst = Value(std::fmod(a, b));
+          const auto rhs = reg(code[pc + 2]);
+          if (op == Equal || op == StrictEqual) {
+            flag = dst.data.index() == rhs.data.index()
+                       ? dst.data == rhs.data
+                       : op == Equal && dst.string() == rhs.string();
+          } else if (op == Less || op == Greater) {
+            flag = op == Less ? dst.number() < rhs.number()
+                              : dst.number() > rhs.number();
+          } else if (op == Add && (std::holds_alternative<std::string>(dst.data) ||
+                                    std::holds_alternative<std::string>(rhs.data))) {
+            dst = Value(dst.string() + rhs.string());
+          } else {
+            const double a = dst.number(), b = rhs.number();
+            if ((op == Mod || op == Div || op == IntDiv) && b == 0.0)
+              throw std::runtime_error("TJS2 bytecode: division by zero");
+            if (op == Add) dst = Value(a + b);
+            else if (op == Sub) dst = Value(a - b);
+            else if (op == Mul) dst = Value(a * b);
+            else if (op == Div) dst = Value(a / b);
+            else if (op == IntDiv) dst = Value(std::trunc(a / b));
+            else if (op == Mod) dst = Value(std::fmod(a, b));
+          }
         }
       }
+    } catch (const ScriptThrow &thrown) {
+      // Catch only explicit script values; resource/format/unsupported
+      // opcode failures must never become catchable by untrusted scripts.
+      if (handlers.empty())
+        throw;
+      const auto handler = handlers.back();
+      handlers.pop_back();
+      if (handler.destination != 0)
+        reg(handler.destination) = thrown.value;
+      pc = handler.target;
+      continue;
     }
     pc += length;
   }
@@ -2310,7 +2356,13 @@ void Interpreter::runFile(std::string id, std::size_t depth) {
     throw std::runtime_error("TJS2 subset: storage is not source TJS2: " + id);
   active.push_back(id);
   result.visitedScripts.push_back(id);
-  const auto rawBytes = assets.readAsset(id);
+  std::vector<std::uint8_t> rawBytes;
+  try {
+    rawBytes = assets.readAsset(id);
+  } catch (...) {
+    active.pop_back();
+    throw;
+  }
   if (rawBytes.size() >= 8 &&
       std::memcmp(rawBytes.data(), "TJS2100\0", 8) == 0) {
     try {

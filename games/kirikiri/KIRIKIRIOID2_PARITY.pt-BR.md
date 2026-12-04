@@ -68,3 +68,7 @@ Classes de fonte herdam outras classes registradas com cadeia limitada e verific
 ## Nona etapa implementada
 
 Funções compiladas retêm o programa decodificado, vinculam receptores, registram-se no namespace global, recebem argumentos no frame TJS, retornam valores e são chamadas por fonte ou bytecode. Adicionados CALL/CALLD/NEW, CHGTHIS, opcodes de propriedades diretas/indiretas e despacho nativo pela ponte existente Window/Layer/Timer/coleções. Retenção de programas e recursão limitadas. Fixture de dois contextos verifica registro e chamada no formato do compilador. Classes/propriedades compiladas, closures léxicas, proxy de escopo implícito, argumentos expandidos e opcodes de exceções gerais permanecem pendentes.
+
+## Décima etapa implementada
+
+Despacho de entrada/saída/throw de exceções compiladas entre funções, destinos de handlers validados, limite de aninhamento e limpeza de faixa de registradores. Falhas de recursos e opcodes não suportados não são capturáveis pelo script. Fixture lança valor de função compilada e verifica a captura pelo chamador. Corrigida limpeza da pilha de storage em falha de leitura. Conversão geral de objetos de exceções nativas permanece pendente.

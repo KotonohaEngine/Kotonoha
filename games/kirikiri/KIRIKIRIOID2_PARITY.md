@@ -68,3 +68,7 @@ Source classes can inherit other registered source classes with a bounded, cycle
 ## Ninth implementation slice
 
 Compiled functions now retain their decoded program, bind receivers, register in the global namespace, take arguments in the TJS frame, return values and can be called from source or bytecode. Added CALL/CALLD/NEW, CHGTHIS, direct/indirect property opcodes and native object dispatch through the existing Window/Layer/Timer/collection bridge. Program retention and recursion are bounded. A two-context fixture checks compiler-shaped registration and function invocation. Compiled class/property contexts, lexical closures, implicit object-scope proxy semantics, expanded argument arrays and general exception opcodes are still pending.
+
+## Tenth implementation slice
+
+Added compiled exception entry/exit/throw dispatch across function contexts, validated handler targets, bounded exception nesting, and register-range clearing. Resource and unsupported-opcode errors are deliberately not script-catchable. The fixture throws from a compiled function and verifies the caller receives the value. Fixed active storage stack cleanup on asset-read failure. General native exception object conversion remains pending.

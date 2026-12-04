@@ -2109,7 +2109,8 @@ int main() {
   // Execute a compiler-shaped TJS2100 top-level program, rather than
   // treating extracted string constants as executed instructions.
   {
-    const auto buildCompiled = [](bool invalidJump, bool withFunction = false) {
+    const auto buildCompiled = [](bool invalidJump, bool withFunction = false,
+                                  bool withException = false) {
       std::vector<std::uint8_t> bytes{'T', 'J', 'S', '2', '1', '0', '0', 0};
       const auto put = [&](std::uint32_t v, unsigned n) {
         for (unsigned i = 0; i < n; ++i)
@@ -2151,6 +2152,13 @@ int main() {
                 124, 1, 103, 2, 1, 0, 1, 3, 2, 1, 4, 3,
                 100, 3, -2, 6, 2, 3, 4, 104, 2, 1, 3, 119};
       }
+      if (withException) {
+        // Catch the value thrown by sum(), and assign it to System.title.
+        code = {1, 1, 5, 123, 1, -1, 111, -1, 6, 1, 3, 1,
+                124, 1, 103, 2, 1, 0, 1, 3, 2, 1, 4, 3,
+                120, 13, 3, 100, 3, -2, 6, 2, 3, 4, 121,
+                17, 2, 104, 2, 1, 3, 119};
+      }
       if (invalidJump) code.insert(code.begin(), {17, 1});
       put(static_cast<std::uint32_t>(code.size()), 4);
       for (auto v : code) put(static_cast<std::uint16_t>(v), 2);
@@ -2172,7 +2180,9 @@ int main() {
         const std::int32_t meta[] = {0, 4, 1, 2, 2, 1, 2, -1, -1, -1, -1, -1};
         for (auto v : meta) put(static_cast<std::uint32_t>(v), 4);
         put(0, 4); // debug
-        const std::int16_t body[] = {2, 1, -3, 58, 1, -4, 118, 1, 119};
+        const std::int16_t body[] = {2, 1, -3, 58, 1, -4,
+                                     static_cast<std::int16_t>(withException ? 122 : 118),
+                                     1, 119};
         put(9, 4);
         for (auto v : body) put(static_cast<std::uint16_t>(v), 2);
         put(0, 2); // align odd code word count
@@ -2185,8 +2195,9 @@ int main() {
     };
     const auto dir = tempDir / "compiled-tjs-execution";
     std::filesystem::create_directories(dir);
-    const auto writeCompiled = [&](bool invalid, bool withFunction = false) {
-      auto bytes = buildCompiled(invalid, withFunction);
+    const auto writeCompiled = [&](bool invalid, bool withFunction = false,
+                                   bool withException = false) {
+      auto bytes = buildCompiled(invalid, withFunction, withException);
       std::ofstream stream(dir / "startup.tjs", std::ios::binary);
       stream.write(reinterpret_cast<const char *>(bytes.data()),
                    static_cast<std::streamsize>(bytes.size()));
@@ -2210,6 +2221,16 @@ int main() {
               run, provider, "System.title = sum(4, 6);", "compiled-call.tjs") ||
           run.title != "10") {
         std::printf("FAIL: TJS2100 compiled function dispatch: %s\n",
+                    run.error.c_str());
+        ++failures;
+      }
+    }
+    writeCompiled(false, true, true);
+    {
+      Kotonoha::Providers::KirikiriAssets provider(dir);
+      const auto run = Kotonoha::Providers::runTjsStartupSubset(provider);
+      if (!run.subsetCompleted || !run.error.empty() || run.title != "8") {
+        std::printf("FAIL: TJS2100 compiled exception dispatch: %s\n",
                     run.error.c_str());
         ++failures;
       }
