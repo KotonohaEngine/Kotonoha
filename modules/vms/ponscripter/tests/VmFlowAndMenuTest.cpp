@@ -597,7 +597,7 @@ int main() {
       check(gfx.standingSlots()[0].alpha == 127 &&
                 gfx.areSpritesHidden(false) && !gfx.areSpritesHidden(true),
             "tal must change standing opacity and allsphide only main layer");
-      check(gfx.sprites()[2].secondaryLayer && !gfx.sprites()[1].secondaryLayer,
+      check(gfx.sprites(true)[2].secondaryLayer && !gfx.sprites()[1].secondaryLayer,
             "lsp and lsp2 must have independent layer classification");
       check(gfx.sprites()[10].spec.trans == Ponscripter::TransMode::String &&
                 gfx.sprites()[10].spec.text == "Ação" &&
@@ -612,7 +612,7 @@ int main() {
           "graphics save roundtrip must deserialize");
       check(copy.allSpritesHidden && !copy.allSprites2Hidden &&
                 copy.standing[0].alpha == 127 &&
-                copy.sprites[2].secondaryLayer &&
+                copy.secondarySprites[2].secondaryLayer &&
                 copy.sprites[10].spec.text == "Ação",
             "graphics snapshots must retain layered state, alpha and text");
       Ponscripter::PonscripterVm resumed;
@@ -1066,6 +1066,317 @@ int main() {
                 host.last == "sound/one.ogg", "loaded wave loops after restore");
       vm.tick(10);
       check(vm.isHalted() && host.plays == 1, "stopped wave cannot replay");
+    }
+
+    {
+      Ponscripter::PonscripterVm controls;
+      controls.appendScriptFile("0.utf",
+          "*define\n"
+          "game\n"
+          "*start\n"
+          "lsp 1,\"one.png\",0,0\n"
+          "lsp 2,\"two.png\",0,0\n"
+          "lsp2 3,\"three.png\",0,0,100,100,0,255\n"
+          "vsp 2,1,0\n"
+          "vsp 1,1\n"
+          "csp 2,3\n"
+          "setwindow2 \"#123456\"\n"
+          "wait 10\n"
+          "csp2 -1\n"
+          "end\n");
+      check(controls.start(), "sprite range fixture starts");
+      controls.tick(0);
+      check(controls.sprites()[1].visible && !controls.sprites()[2].loaded &&
+                controls.sprites(true)[3].loaded && controls.sprites(true)[3].visible,
+            "range commands respect sprite layers");
+      check(controls.windowSpec().backdrop.color == 0x123456u,
+            "setwindow2 changes backdrop");
+      controls.tick(10);
+      check(controls.sprites()[1].loaded && !controls.sprites(true)[3].loaded,
+            "csp2 only clears secondary sprites");
+    }
+
+    {
+      Ponscripter::PonscripterVm controls;
+      controls.appendScriptFile("0.utf",
+          "*define\n"
+          "maxkaisoupage 2\n"
+          "game\n"
+          "*start\n"
+          "humanorder \"lrc\"\n"
+          "autoclick 30\n"
+          "textspeed 0\n"
+          "^First\\\n"
+          "^Second\\\n"
+          "autoclick 0\n"
+          "^Third@\n"
+          "end\n");
+      check(controls.start(), "runtime controls fixture starts");
+      controls.tick(0);
+      check(controls.standingDrawOrder() == std::array<int,3>{{1,2,0}},
+            "humanorder front-to-back ordering");
+      controls.tick(30);
+      controls.tick(30);
+      check(controls.backlogPages().size() == 1 &&
+                controls.backlogPages().back().find("Second") != std::string::npos,
+            "autoclick and bounded backlog");
+      Ponscripter::SlotSaveData restored;
+      check(Ponscripter::SaveSerializer::deserializeSlot(
+                Ponscripter::SaveSerializer::serializeSlot(controls.exportSlotSave()),
+                restored) && restored.standingDrawOrder == controls.standingDrawOrder(),
+            "standing order persists across slots");
+    }
+
+    {
+      struct SaveHost final : Ponscripter::HostCallbacks {
+        Ponscripter::SaveTimestamp querySaveSlot(int slot) const override {
+          Ponscripter::SaveTimestamp ts;
+          if (slot == 1) {
+            ts.exists = true;
+            ts.month = 12; ts.day = 3; ts.hour = 21; ts.minute = 8;
+          }
+          return ts;
+        }
+      } host;
+      Ponscripter::PonscripterVm limits(&host);
+      limits.appendScriptFile("0.utf",
+          "*define\n"
+          "intlimit 1,2,8\n"
+          "intlimit 2,9,1\n"
+          "game\n"
+          "*start\n"
+          "mov %1,20\n"
+          "mov %2,50\n"
+          "sub %1,30\n"
+          "savetime 1,%3,%4,%5,%6\n"
+          "mov %7,99:mov %8,88\n"
+          "savetime 9,%7,%8,%9,%10\n"
+          "savetime 1,%11,%12,%13,%14,%15\n"
+          "end\n");
+      check(limits.start(), "limits and timestamp fixture starts");
+      limits.tick(0);
+      auto &vars = limits.variables();
+      check(vars.getNum(1) == 2 && vars.getNum(2) == 50,
+            "intlimit clamps later writes and rejects reversed limits");
+      check(vars.getNum(3) == 12 && vars.getNum(4) == 3 &&
+                vars.getNum(5) == 21 && vars.getNum(6) == 8 &&
+                vars.getNum(7) == 0 && vars.getNum(8) == 88,
+            "upstream savetime four outputs and missing-slot behavior");
+      check(vars.getNum(11) == 1 && vars.getNum(12) == 12 &&
+                vars.getNum(15) == 8, "legacy five-output savetime");
+    }
+
+    {
+      struct MusicHost final : Ponscripter::HostCallbacks {
+        std::string intro, track;
+        int fade = 0;
+        bool looping = true;
+        void onPlayLoopBgm(const std::string &i, const std::string &t) override {
+          intro = i; track = t;
+        }
+        void onStopLoopBgm() override { intro.clear(); track.clear(); }
+        void onPlayBgm(const std::string &, bool loop, int) override { looping = loop; }
+        void onStopBgm(int ms) override { fade = ms; }
+      } host;
+      Ponscripter::PonscripterVm music(&host);
+      music.appendScriptFile("0.utf",
+          "*define\n"
+          "game\n"
+          "*start\n"
+          "loopbgm \"intro.ogg\",\"loop.ogg\"\n"
+          "mp3save \"music.ogg\"\n"
+          "wait 10\n"
+          "mp3fadeout 30\n"
+          "loopbgmstop\n"
+          "end\n");
+      check(music.start(), "music fixture starts");
+      music.tick(0);
+      check(host.intro == "intro.ogg" && host.track == "loop.ogg" &&
+                !host.looping, "loopbgm paths and mp3save nonloop playback");
+      Ponscripter::SlotSaveData restored;
+      check(Ponscripter::SaveSerializer::deserializeSlot(
+                Ponscripter::SaveSerializer::serializeSlot(music.exportSlotSave()),
+                restored) && restored.loopBgmTrack == "loop.ogg",
+            "loopbgm paths survive slot round trip");
+      music.tick(10);
+      check(host.fade == 30 && music.waitState() == Ponscripter::WaitState::WaitTimer,
+            "mp3fadeout waits for requested duration");
+      music.tick(29);
+      check(!music.isHalted(), "fadeout remains pending");
+      music.tick(1);
+      check(music.isHalted() && host.track.empty(), "loopbgmstop clears loop");
+    }
+
+    {
+      Ponscripter::PonscripterVm tags;
+      tags.appendScriptFile("0.utf",
+          "*define\n"
+          "pretextgosub *tag\n"
+          "game\n"
+          "*start\n"
+          "~\n"
+          "inc %1\n"
+          "if %1<2 jumpb\n"
+          "jumpf\n"
+          "mov %1,99\n"
+          "~:mov %2,42\n"
+          "textspeed 0\n"
+          "^[Alice/7] Hello@\n"
+          "end\n"
+          "*tag\n"
+          "gettag $3,%4\n"
+          "return\n");
+      check(tags.start(), "marker and tag fixture starts");
+      tags.tick(0);
+      check(tags.variables().getNum(1) == 2 && tags.variables().getNum(2) == 42,
+            "jumpb uses last executed tilde and jumpf skips to next marker");
+      check(tags.variables().getStr(3) == "Alice" && tags.variables().getNum(4) == 7 &&
+                tags.currentPagePlainText() == "Hello",
+            "pretext gettag consumes metadata, not visible dialogue");
+    }
+
+    {
+      Ponscripter::PonscripterVm keys;
+      keys.appendScriptFile("0.utf",
+          "*define\n"
+          "usewheel\n"
+          "useescspc\n"
+          "game\n"
+          "*start\n"
+          "getfunction\n"
+          "getcursor\n"
+          "btnwait %1\n"
+          "isdown %2\n"
+          "getenter\n"
+          "btndown 1\n"
+          "btnwait %3\n"
+          "isdown %4\n"
+          "btnwait %5\n"
+          "btnwait %6\n"
+          "end\n");
+      check(keys.start(), "input fixture starts");
+      keys.tick(0);
+      check(keys.handleButtonKey(-25, true) &&
+                keys.waitState() == Ponscripter::WaitState::WaitButton,
+            "captured function key press does not end release wait");
+      Ponscripter::SlotSaveData saved;
+      check(Ponscripter::SaveSerializer::deserializeSlot(
+          Ponscripter::SaveSerializer::serializeSlot(keys.exportSlotSave()), saved),
+          "input flags round trip");
+      keys.importSlotSave(saved);
+      check(keys.handleButtonKey(-25, false), "function key release is captured");
+      keys.tick(0);
+      check(keys.variables().getNum(1) == -25 && keys.variables().getNum(2) == 0,
+            "released key and isdown");
+      check(keys.handleButtonKey(-19, true), "btndown activates captured press");
+      keys.tick(0);
+      check(keys.variables().getNum(3) == -19 && keys.variables().getNum(4) == 1,
+            "press code and isdown");
+      check(!keys.handleButtonKey(-25, false), "one-shot capture flags reset");
+      check(keys.handleButtonWheel(-1), "usewheel handles wheel down");
+      keys.tick(0);
+      check(keys.variables().getNum(5) == -3 &&
+                keys.handleButtonKey(-10, false), "wheel and escape codes");
+      keys.tick(0);
+      check(keys.isHalted() && keys.variables().getNum(6) == -10,
+            "useescspc reports escape");
+    }
+
+    {
+      Ponscripter::PonscripterVm banks;
+      banks.appendScriptFile("0.utf",
+          "*define\n"
+          "humanz 400\n"
+          "game\n"
+          "*start\n"
+          "lsp 7,\"primary.png\",5,6\n"
+          "lsp2 7,\"secondary.png\",50,60,120,-80,30,200\n"
+          "msp2 7,10,20,5,10,15,-20\n"
+          "vsp_when \"manual\",7\n"
+          "vsp2_when \"auto\",7\n"
+          "wait 10\n"
+          "csp -1\n"
+          "end\n");
+      check(banks.start(), "independent sprite bank fixture starts");
+      banks.tick(0);
+      const auto &primary = banks.sprites()[7];
+      const auto &secondary = banks.sprites(true)[7];
+      check(primary.loaded && primary.spec.imagePath == "primary.png" &&
+                primary.x == 5 && secondary.loaded &&
+                secondary.spec.imagePath == "secondary.png" &&
+                secondary.x == 60 && secondary.y == 80 &&
+                secondary.scaleX == 125 && secondary.scaleY == -70 &&
+                secondary.rotation == 45 && secondary.alpha == 180,
+            "same sprite ID in both banks and affine relative motion");
+      check(banks.spriteShowing(primary) && !banks.spriteShowing(secondary),
+            "manual-only sprite visibility");
+      banks.setAutoMode(true);
+      check(!banks.spriteShowing(primary) && banks.spriteShowing(secondary),
+            "auto-only sprite visibility");
+      Ponscripter::SlotSaveData saved;
+      check(Ponscripter::SaveSerializer::deserializeSlot(
+                Ponscripter::SaveSerializer::serializeSlot(banks.exportSlotSave()),
+                saved) && saved.sprites.count(7) && saved.secondarySprites.count(7) &&
+                saved.secondarySprites.at(7).scaleY == -70 &&
+                saved.standingZOrder == 400, "both banks and affine metadata in slots");
+      banks.importSlotSave(saved);
+      banks.tick(10);
+      check(!banks.sprites()[7].loaded && banks.sprites(true)[7].loaded,
+            "clearing primary bank leaves secondary bank intact");
+    }
+
+    {
+      Ponscripter::PonscripterVm named;
+      named.appendScriptFile("0.utf",
+          "*define\n"
+          "h_defwindow \"dialog\",12,24,301,151,20,1,3,25,1,0,#123456,4,5,320,160\n"
+          "game\n"
+          "*start\n"
+          "pusewindow \"dialog\"\n"
+          "splitstring \"7,8\",\",\",%1,%2\n"
+          "wait 10\n"
+          "end\n");
+      check(named.start(), "named window fixture starts");
+      named.tick(0);
+      const auto &window = named.windowSpec();
+      check(window.textX == 12 && window.textY == 24 &&
+                window.textAreaWidth() == 301 && window.textAreaHeight() == 151 &&
+                window.fontH == 20 && window.bold && !window.shadow &&
+                window.winW == 320 && window.winH == 160,
+            "named proportional window preserves exact pixel bounds");
+      check(named.variables().getNum(1) == 7 && named.variables().getNum(2) == 8,
+            "splitstring alias");
+      Ponscripter::SlotSaveData saved;
+      check(Ponscripter::SaveSerializer::deserializeSlot(
+                Ponscripter::SaveSerializer::serializeSlot(named.exportSlotSave()),
+                saved) && saved.window.textAreaWidth() == 301 &&
+                saved.window.winW == 320 && saved.window.winH == 160,
+            "named window dimensions survive save round trip");
+    }
+
+    {
+      Ponscripter::PonscripterVm visibility;
+      visibility.appendScriptFile("0.utf",
+          "*define\n"
+          "game\n"
+          "*start\n"
+          "texton\n"
+          "texthide\n"
+          "wait 10\n"
+          "textshow\n"
+          "wait 10\n"
+          "end\n");
+      check(visibility.start(), "text visibility fixture starts");
+      visibility.tick(0);
+      check(visibility.isTextWindowVisible() && visibility.isTextHidden(),
+            "texthide leaves the window visible");
+      Ponscripter::SlotSaveData saved;
+      check(Ponscripter::SaveSerializer::deserializeSlot(
+                Ponscripter::SaveSerializer::serializeSlot(visibility.exportSlotSave()),
+                saved) && saved.textHidden, "text hidden state survives save");
+      visibility.tick(10);
+      check(visibility.isTextWindowVisible() && !visibility.isTextHidden(),
+            "textshow reveals text");
     }
 
     std::cout << "Ponscripter.VmFlowAndMenu passed\n";

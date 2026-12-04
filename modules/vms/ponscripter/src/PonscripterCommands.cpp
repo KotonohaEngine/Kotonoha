@@ -72,7 +72,7 @@ void PonscripterVm::registerCommands() {
                         "mode_saya",
                         "mode_wave_demo",
                         "textgosub",
-                        "pretextgosub"}) {
+                        "pretextgosub", "zenkakko", "usewheel", "useescspc"}) {
     registerCommand(c, &PonscripterVm::cmdLifecycle);
   }
 
@@ -86,7 +86,7 @@ void PonscripterVm::registerCommands() {
        {"if",         "notif", "goto",      "gosub",      "return",
         "for",        "next",  "break",     "select",     "selgosub",
         "selnum",     "csel",  "cselgoto",  "cselbtn",    "getcselnum",
-        "getcselstr", "skip",  "tablegoto", "tablegoto1", "debugtablegoto"}) {
+        "getcselstr", "skip",  "tablegoto", "tablegoto1", "debugtablegoto", "jumpb", "jumpf"}) {
     registerCommand(c, &PonscripterVm::cmdFlow);
   }
 
@@ -97,8 +97,8 @@ void PonscripterVm::registerCommands() {
         "sub",  "mul",      "div",   "mod",  "rnd",      "rnd2",     "cmp",
         "atoi", "itoa",     "itoa2", "len",  "mid",      "sin",      "cos",
         "tan",  "intlimit", "date",  "time", "savetime", "fileexist",
-        "split", "isskip", "gettextspeed", "gettext", "getlog", "checkpage",
-        "ispage", "tachistate"}) {
+        "split", "splitstring", "isskip", "gettextspeed", "gettext", "getlog", "checkpage",
+        "ispage", "tachistate", "gettag"}) {
     registerCommand(c, &PonscripterVm::cmdVars);
   }
 
@@ -114,7 +114,7 @@ void PonscripterVm::registerCommands() {
         "blt",         "draw",       "drawbg",       "drawbg2",   "drawsp",
         "drawsp2",     "drawsp3",    "drawfill",     "drawclear", "drawtext",
         "monocro",     "nega",       "quake",        "quakex",    "quakey",
-        "tal", "repaint"}) {
+        "tal", "repaint", "humanorder", "vsp_when", "vsp2_when"}) {
     registerCommand(c, &PonscripterVm::cmdGraphics);
   }
 
@@ -135,7 +135,7 @@ void PonscripterVm::registerCommands() {
                         "gettextheight",   "localestring", "setwindow",
                         "setwindow2",      "setwindow3",   "setcursor",
                         "abssetcursor",    "br",           "br2",
-                        "textoff",         "texton",       "textclear",
+                        "textoff",         "texton",       "textclear", "texthide", "textshow",
                         "erasetextwindow", "textspeed",    "defaultspeed",
                         "defaultfont",     "automode",     "automode_time",
                         "autoclick",       "skipoff",      "locate",
@@ -152,7 +152,9 @@ void PonscripterVm::registerCommands() {
                         "click",          "lrclick",     "wait",
                         "delay",          "waittimer",   "resettimer",
                         "gettimer",       "getbtntimer", "cellcheckspbtn",
-                        "cellcheckexbtn", "existspbtn"}) {
+                        "cellcheckexbtn", "existspbtn", "getcursor", "getpage", "getpageup",
+                        "getenter", "gettab", "getfunction", "getinsert", "getzxc",
+                        "spclclk", "isdown"}) {
     registerCommand(c, &PonscripterVm::cmdButtonsAndInput);
   }
 
@@ -166,6 +168,8 @@ void PonscripterVm::registerCommands() {
                         "bgm",
                         "bgmonce",
                         "bgmstop",
+                        "loopbgm",
+                        "loopbgmstop",
                         "play",
                         "playonce",
                         "playstop",
@@ -204,7 +208,7 @@ void PonscripterVm::registerCommands() {
   for (const char *c : {"savename",        "savenumber",     "rmenu",
                         "rmode",           "menusetwindow",  "menuselectcolor",
                         "selectcolor",     "lookbackbutton", "lookbackcolor",
-                        "lookbackflush",   "lookbacksp",     "systemcall",
+                        "lookbackflush",   "lookbacksp",     "systemcall", "maxkaisoupage",
                         "isfull",          "menu_window",    "menu_full",
                         "menu_automode",   "menu_click_def", "menu_click_page",
                         "menu_waveon",     "menu_waveoff",   "savegame",
@@ -226,6 +230,7 @@ void PonscripterVm::cmdLifecycle(LineLexer &lexer, const std::string &cmd) {
     waitState_ = WaitState::Halted;
     if (callbacks_) {
       callbacks_->onStopBgm(0);
+      callbacks_->onStopLoopBgm();
       callbacks_->onStopWave(-1);
       callbacks_->onPersistGlobals();
     }
@@ -255,6 +260,12 @@ void PonscripterVm::cmdLifecycle(LineLexer &lexer, const std::string &cmd) {
       versionStr2_ = lexer.parseStringExpr();
     return;
   }
+  if (cmd == "humanz") {
+    standingZOrder_ = std::clamp(lexer.parseIntExpr(), -1, kMaxExtendedSprites - 1);
+    if (callbacks_)
+      callbacks_->onSceneDirty();
+    return;
+  }
   if (cmd == "underline") {
     underlineValue_ = lexer.parseIntExpr();
     return;
@@ -265,6 +276,18 @@ void PonscripterVm::cmdLifecycle(LineLexer &lexer, const std::string &cmd) {
   }
   if (cmd == "windowback") {
     windowback_ = true;
+    return;
+  }
+  if (cmd == "usewheel") {
+    useWheel_ = true;
+    return;
+  }
+  if (cmd == "useescspc") {
+    useEscSpace_ = true;
+    return;
+  }
+  if (cmd == "zenkakko") {
+    fullWidthTag_ = true;
     return;
   }
   if (cmd == "pretextgosub") {
@@ -425,6 +448,20 @@ void PonscripterVm::cmdFlow(LineLexer &lexer, const std::string &cmd) {
     return;
   }
 
+  if (cmd == "jumpb") {
+    if (lastTildePc_ != ScriptBuffer::npos)
+      seekStatement(lastTildePc_);
+    return;
+  }
+  if (cmd == "jumpf") {
+    const auto &statements = script_.statements();
+    std::size_t target = pc_;
+    while (target < statements.size() &&
+           (statements[target].isText || statements[target].text != "~"))
+      ++target;
+    seekStatement(target < statements.size() ? target + 1 : target);
+    return;
+  }
   if (cmd == "goto") {
     const std::string target = lexer.parseLabelTarget();
     jumpToLabel(target);
@@ -751,6 +788,44 @@ void PonscripterVm::cmdVars(LineLexer &lexer, const std::string &cmd) {
       callbacks_->onPersistGlobals();
   };
 
+  if (cmd == "gettag") {
+    const auto &statements = script_.statements();
+    if (pendingPretextPc_ >= statements.size() ||
+        !isSubroutineActive(pretextGosubLabel_)) {
+      reportUnsupportedCommand(cmd, true);
+      return;
+    }
+    const std::string &text = statements[pendingPretextPc_].text;
+    const auto range = textTagRange(text);
+    std::string_view fields;
+    if (range.first != ScriptBuffer::npos && consumedTagPc_ != pendingPretextPc_) {
+      const std::size_t bracket = fullWidthTag_ ? 3 : 1;
+      fields = std::string_view(text).substr(range.first + bracket,
+                          range.second - range.first - 2 * bracket);
+      consumedTagPc_ = pendingPretextPc_;
+    }
+    bool changed = false;
+    do {
+      const auto slash = fields.find('/');
+      const std::string value(fields.substr(0, slash));
+      fields = slash == std::string_view::npos ? std::string_view{} : fields.substr(slash + 1);
+      lexer.skipWhitespace();
+      if (lexer.peek() == '$') {
+        const int dest = lexer.parseStrVarRef();
+        if (dest >= 0)
+          vars_.setStr(dest, value);
+      } else {
+        const int dest = lexer.parseVarRef();
+        if (dest >= 0) {
+          const long number = std::strtol(value.c_str(), nullptr, 10);
+          changed = vars_.setNum(dest, static_cast<int>(std::clamp(number,
+                  static_cast<long>(INT_MIN), static_cast<long>(INT_MAX)))) || changed;
+        }
+      }
+    } while (lexer.consumeComma());
+    notifyIfGlobal(changed);
+    return;
+  }
   if (cmd == "isskip" || cmd == "gettextspeed" || cmd == "ispage") {
     const int dest = lexer.parseVarRef();
     const int result = cmd == "isskip" ? (autoMode_ ? 2 : (skipMode_ ? 1 : 0))
@@ -821,7 +896,7 @@ void PonscripterVm::cmdVars(LineLexer &lexer, const std::string &cmd) {
       notifyIfGlobal(vars_.setNum(dest, result));
     return;
   }
-  if (cmd == "split") {
+  if (cmd == "split" || cmd == "splitstring") {
     const std::string source = lexer.parseStringExpr();
     if (!lexer.consumeComma())
       return;
@@ -1064,8 +1139,7 @@ void PonscripterVm::cmdVars(LineLexer &lexer, const std::string &cmd) {
     lexer.consumeComma();
     const int hi = lexer.parseIntExpr();
     if (varId >= 0)
-      notifyIfGlobal(
-          vars_.setNum(varId, std::clamp(vars_.getNum(varId), lo, hi)));
+      vars_.setNumLimit(varId, lo, hi);
     return;
   }
 
@@ -1109,36 +1183,52 @@ void PonscripterVm::cmdVars(LineLexer &lexer, const std::string &cmd) {
 
   if (cmd == "savetime") {
     const int slot = lexer.parseIntExpr();
-    lexer.consumeComma();
-    const int exVar = lexer.parseVarRef();
-    int mVar = -1, dVar = -1, hVar = -1, minVar = -1;
-    if (lexer.consumeComma())
-      mVar = lexer.parseVarRef();
-    if (lexer.consumeComma())
-      dVar = lexer.parseVarRef();
-    if (lexer.consumeComma())
-      hVar = lexer.parseVarRef();
-    if (lexer.consumeComma())
-      minVar = lexer.parseVarRef();
-    SaveTimestamp ts;
-    if (callbacks_)
-      ts = callbacks_->querySaveSlot(slot);
-    if (exVar >= 0)
-      vars_.setNum(exVar, ts.exists ? 1 : 0);
-    if (mVar >= 0)
-      vars_.setNum(mVar, ts.month);
-    if (dVar >= 0)
-      vars_.setNum(dVar, ts.day);
-    if (hVar >= 0)
-      vars_.setNum(hVar, ts.hour);
-    if (minVar >= 0)
-      vars_.setNum(minVar, ts.minute);
+    std::vector<int> destinations;
+    while (destinations.size() < 5 && lexer.consumeComma())
+      destinations.push_back(lexer.parseVarRef());
+    const SaveTimestamp ts = callbacks_ ? callbacks_->querySaveSlot(slot) : SaveTimestamp{};
+    bool changed = false;
+    auto write = [&](std::size_t i, int value) {
+      if (i < destinations.size() && destinations[i] >= 0)
+        changed = vars_.setNum(destinations[i], value) || changed;
+    };
+    if (destinations.size() == 5) {
+      // Retain the older Kotonoha extension: exists, month, day, hour, minute.
+      write(0, ts.exists ? 1 : 0);
+      write(1, ts.month);
+      write(2, ts.day);
+      write(3, ts.hour);
+      write(4, ts.minute);
+    } else if (ts.exists) {
+      write(0, ts.month);
+      write(1, ts.day);
+      write(2, ts.hour);
+      write(3, ts.minute);
+    } else {
+      // Upstream signals a missing slot by zero month only.
+      write(0, 0);
+    }
+    notifyIfGlobal(changed);
     return;
   }
   reportUnsupportedCommand(cmd, true);
 }
 
 void PonscripterVm::cmdGraphics(LineLexer &lexer, const std::string &cmd) {
+  if (cmd == "humanorder") {
+    leaveTextDisplayMode(false);
+    const std::string order = lexer.parseStringExpr();
+    for (std::size_t i = 0; i < standingDrawOrder_.size(); ++i) {
+      const char slot = i < order.size() ? order[i] : ' ';
+      standingDrawOrder_[2 - i] = slot == 'l' ? 0 : slot == 'c' ? 1 :
+                                  slot == 'r' ? 2 : -1;
+    }
+    if (!lexer.eof())
+      triggerEffect(resolveEffectSpec(lexer, true));
+    else if (callbacks_)
+      callbacks_->onSceneDirty();
+    return;
+  }
   if (cmd == "repaint") {
     if (callbacks_)
       callbacks_->onSceneDirty();
@@ -1256,7 +1346,35 @@ void PonscripterVm::cmdGraphics(LineLexer &lexer, const std::string &cmd) {
         background.spec = bg_;
         captured.push_back(std::move(background));
       }
-      for (int i : {0, 2, 1}) {
+      auto captureSprites = [&](bool secondary, int high, int low) {
+        const auto &bank = sprites(secondary);
+        if (areSpritesHidden(secondary))
+          return;
+        for (int i = high; i >= low; --i) {
+          const auto &sprite = bank[i];
+          if (!spriteShowing(sprite) || sprite.alpha <= 0)
+            continue;
+          ManualDrawOp op;
+          op.kind = ManualDrawOp::Kind::Sprite;
+          op.spec = sprite.spec;
+          op.x = sprite.x;
+          op.y = sprite.y;
+          op.cell = sprite.currentCell;
+          op.alpha = sprite.alpha;
+          if (secondary) {
+            op.scaleX = sprite.scaleX;
+            op.scaleY = sprite.scaleY;
+            op.rotation = -sprite.rotation;
+            op.x -= static_cast<int>(static_cast<std::int64_t>(sprite.cellWidth) * std::abs(sprite.scaleX) / 200);
+            op.y -= static_cast<int>(static_cast<std::int64_t>(sprite.cellHeight) * std::abs(sprite.scaleY) / 200);
+          }
+          captured.push_back(std::move(op));
+        }
+      };
+      captureSprites(false, kMaxExtendedSprites - 1, standingZOrder_ + 1);
+      for (int i : standingDrawOrder_) {
+        if (i < 0 || i >= 3)
+          continue;
         const auto &stand = standing_[i];
         if (!stand.loaded || stand.alpha <= 0)
           continue;
@@ -1268,20 +1386,8 @@ void PonscripterVm::cmdGraphics(LineLexer &lexer, const std::string &cmd) {
         op.alpha = stand.alpha;
         captured.push_back(std::move(op));
       }
-      for (int i = kMaxExtendedSprites - 1; i >= 0; --i) {
-        const auto &sprite = sprites_[i];
-        if (!sprite.loaded || !sprite.visible || sprite.alpha <= 0 ||
-            areSpritesHidden(sprite.secondaryLayer))
-          continue;
-        ManualDrawOp op;
-        op.kind = ManualDrawOp::Kind::Sprite;
-        op.spec = sprite.spec;
-        op.x = sprite.x;
-        op.y = sprite.y;
-        op.cell = sprite.currentCell;
-        op.alpha = sprite.alpha;
-        captured.push_back(std::move(op));
-      }
+      captureSprites(false, standingZOrder_, 0);
+      captureSprites(true, kMaxExtendedSprites - 1, 0);
       for (const auto &bar : bars_) {
         if (!bar.active || bar.value <= 0 || bar.width <= 0 || bar.height <= 0)
           continue;
@@ -1325,7 +1431,7 @@ void PonscripterVm::cmdGraphics(LineLexer &lexer, const std::string &cmd) {
         op.height = std::max(1, window_.winH);
         captured.push_back(std::move(op));
       }
-      if (textWindowVisible_ && !pagePlainText_.empty()) {
+      if (textWindowVisible_ && !textHidden_ && !pagePlainText_.empty()) {
         ManualDrawOp op;
         op.kind = ManualDrawOp::Kind::Text;
         op.text = pagePlainText_;
@@ -1693,32 +1799,33 @@ void PonscripterVm::cmdGraphics(LineLexer &lexer, const std::string &cmd) {
   if (cmd == "lsp" || cmd == "lsph" || cmd == "lsp2" || cmd == "lsph2" ||
       cmd == "lsp2add" || cmd == "lsp2sub" || cmd == "lsph2add" ||
       cmd == "lsph2sub") {
+    leaveTextDisplayMode(false);
     const int id = lexer.parseIntExpr();
     lexer.consumeComma();
     const std::string tagStr = lexer.parseStringExpr();
-    int x = 0, y = 0, alpha = 255;
-    if (lexer.consumeComma())
-      x = lexer.parseIntExpr();
-    if (lexer.consumeComma())
-      y = lexer.parseIntExpr();
-    if (lexer.consumeComma())
-      alpha = std::clamp(lexer.parseIntExpr(), 0, 255);
-
-    if (id >= 0 && id < kMaxExtendedSprites) {
-      auto &sp = sprites_[id];
+    const bool secondary = cmd.find('2') != std::string::npos;
+    int x = 0, y = 0, alpha = 255, sx = 100, sy = 100, rotation = 0;
+    if (lexer.consumeComma()) x = lexer.parseIntExpr();
+    if (lexer.consumeComma()) y = lexer.parseIntExpr();
+    if (secondary) {
+      if (lexer.consumeComma()) sx = std::clamp(lexer.parseIntExpr(), -10000, 10000);
+      if (lexer.consumeComma()) sy = std::clamp(lexer.parseIntExpr(), -10000, 10000);
+      if (lexer.consumeComma()) rotation = lexer.parseIntExpr() % 360;
+    }
+    if (lexer.consumeComma()) alpha = std::clamp(lexer.parseIntExpr(), 0, 255);
+    if (auto *slot = mutableSprite(id, secondary)) {
+      auto &sp = *slot;
+      const int visibilityMode = sp.visibilityMode;
+      sp = SpriteSlot{};
       sp.loaded = true;
-      sp.visible = (cmd.rfind("lsph", 0) != 0);
-      sp.secondaryLayer = (cmd.find('2') != std::string::npos);
-      sp.blendMode = cmd.find("add") != std::string::npos   ? 1
-                     : cmd.find("sub") != std::string::npos ? 2
-                                                            : 0;
+      sp.visible = cmd.rfind("lsph", 0) != 0;
+      sp.secondaryLayer = secondary;
+      sp.visibilityMode = visibilityMode;
+      sp.blendMode = cmd.find("add") != std::string::npos ? 1 :
+                     cmd.find("sub") != std::string::npos ? 2 : 0;
       sp.spec = parseTaggedString(tagStr, TransMode::Alpha);
-      sp.x = x;
-      sp.y = y;
-      sp.alpha = alpha;
-      sp.currentCell = 0;
-      sp.animDir = 1;
-      sp.animAccumMs = 0.0;
+      sp.x = x; sp.y = y; sp.alpha = alpha;
+      sp.scaleX = sx; sp.scaleY = sy; sp.rotation = rotation;
       populateSpriteDimensions(sp);
       if (callbacks_)
         callbacks_->onSceneDirty();
@@ -1727,65 +1834,98 @@ void PonscripterVm::cmdGraphics(LineLexer &lexer, const std::string &cmd) {
   }
 
   if (cmd == "csp" || cmd == "csp2") {
-    const int id = lexer.parseIntExpr();
-    if (id < 0) {
-      for (auto &sp : sprites_)
-        sp = SpriteSlot{};
-      buttons_.clear();
-      hoveredButtonId_ = 0;
-    } else if (id < kMaxExtendedSprites) {
-      sprites_[id] = SpriteSlot{};
+    leaveTextDisplayMode(false);
+    const bool secondary = cmd == "csp2";
+    int first = lexer.parseIntExpr();
+    int last = lexer.consumeComma() ? lexer.parseIntExpr() : first;
+    if (last < first) std::swap(first, last);
+    if (first == -1) { first = 0; last = kMaxExtendedSprites - 1; }
+    first = std::max(0, first);
+    last = std::min(last, kMaxExtendedSprites - 1);
+    for (int id = first; id <= last; ++id) {
+      *mutableSprite(id, secondary) = SpriteSlot{};
+      if (!secondary)
+        buttons_.erase(std::remove_if(buttons_.begin(), buttons_.end(),
+            [id](const ButtonDef &button) {
+              return button.kind == ButtonDef::Kind::SpriteBtn &&
+                     button.spriteNo == id;
+            }), buttons_.end());
     }
-    if (callbacks_)
-      callbacks_->onSceneDirty();
+    updateButtonHover();
+    if (callbacks_) callbacks_->onSceneDirty();
     return;
   }
 
-  if (cmd == "vsp" || cmd == "vsp2") {
-    const int id = lexer.parseIntExpr();
-    lexer.consumeComma();
-    const int vis = lexer.parseIntExpr();
-    if (id >= 0 && id < kMaxExtendedSprites) {
-      sprites_[id].visible = (vis != 0);
-      if (callbacks_)
-        callbacks_->onSceneDirty();
+  if (cmd == "vsp" || cmd == "vsp2" || cmd == "vsp_when" || cmd == "vsp2_when") {
+    const bool conditional = cmd.find("_when") != std::string::npos;
+    const bool secondary = cmd.find('2') != std::string::npos;
+    int mode = 0;
+    if (conditional) {
+      const std::string when = lexer.parseStringExpr();
+      if (when == "auto") mode = 1;
+      else if (when == "manual") mode = 2;
+      else if (when != "always") return;
+      if (!lexer.consumeComma()) return;
+    } else {
+      leaveTextDisplayMode(false);
     }
+    int first = lexer.parseIntExpr(), last = first, visible = 1;
+    if (conditional) {
+      if (lexer.consumeComma()) last = lexer.parseIntExpr();
+    } else {
+      if (!lexer.consumeComma()) return;
+      visible = lexer.parseIntExpr();
+      if (lexer.consumeComma()) {
+        last = visible;
+        visible = lexer.parseIntExpr();
+      }
+    }
+    if (last < first) std::swap(first, last);
+    first = std::max(0, first);
+    last = std::min(last, kMaxExtendedSprites - 1);
+    for (int id = first; id <= last; ++id) {
+      auto &sprite = *mutableSprite(id, secondary);
+      if (conditional) sprite.visibilityMode = mode;
+      else sprite.visible = visible != 0;
+    }
+    updateButtonHover();
+    if (callbacks_) callbacks_->onSceneDirty();
     return;
   }
 
-  if (cmd == "msp" || cmd == "msp2") {
+  if (cmd == "msp" || cmd == "msp2" || cmd == "amsp" || cmd == "amsp2") {
+    leaveTextDisplayMode(false);
+    const bool secondary = cmd.find('2') != std::string::npos;
+    const bool absolute = cmd.front() == 'a';
     const int id = lexer.parseIntExpr();
-    lexer.consumeComma();
-    const int dx = lexer.parseIntExpr();
-    lexer.consumeComma();
-    const int dy = lexer.parseIntExpr();
-    int dAlpha = 0;
-    if (lexer.consumeComma())
-      dAlpha = lexer.parseIntExpr();
-    if (id >= 0 && id < kMaxExtendedSprites) {
-      sprites_[id].x += dx;
-      sprites_[id].y += dy;
-      sprites_[id].alpha = std::clamp(sprites_[id].alpha + dAlpha, 0, 255);
-      if (callbacks_)
-        callbacks_->onSceneDirty();
+    if (!lexer.consumeComma()) return;
+    const int first = lexer.parseIntExpr();
+    auto *sp = mutableSprite(id, secondary);
+    if (!sp) return;
+    auto bounded = [](int old, int value, bool replace, int lo, int hi) {
+      const auto sum = replace ? static_cast<std::int64_t>(value)
+                               : static_cast<std::int64_t>(old) + value;
+      return static_cast<int>(std::clamp(sum, static_cast<std::int64_t>(lo),
+                                            static_cast<std::int64_t>(hi)));
+    };
+    if (!lexer.consumeComma()) {
+      sp->alpha = bounded(sp->alpha, first, absolute, 0, 255);
+    } else {
+      const int y = lexer.parseIntExpr();
+      sp->x = bounded(sp->x, first, absolute, INT_MIN, INT_MAX);
+      sp->y = bounded(sp->y, y, absolute, INT_MIN, INT_MAX);
+      if (secondary) {
+        if (lexer.consumeComma()) sp->scaleX = bounded(sp->scaleX, lexer.parseIntExpr(), absolute, -10000, 10000);
+        if (lexer.consumeComma()) sp->scaleY = bounded(sp->scaleY, lexer.parseIntExpr(), absolute, -10000, 10000);
+        if (lexer.consumeComma()) {
+          const int angle = lexer.parseIntExpr() % 360;
+          sp->rotation = (absolute ? angle : sp->rotation + angle) % 360;
+        }
+      }
+      if (lexer.consumeComma()) sp->alpha = bounded(sp->alpha, lexer.parseIntExpr(), absolute, 0, 255);
     }
-    return;
-  }
-
-  if (cmd == "amsp" || cmd == "amsp2") {
-    const int id = lexer.parseIntExpr();
-    lexer.consumeComma();
-    const int x = lexer.parseIntExpr();
-    lexer.consumeComma();
-    const int y = lexer.parseIntExpr();
-    if (id >= 0 && id < kMaxExtendedSprites) {
-      sprites_[id].x = x;
-      sprites_[id].y = y;
-      if (lexer.consumeComma())
-        sprites_[id].alpha = std::clamp(lexer.parseIntExpr(), 0, 255);
-      if (callbacks_)
-        callbacks_->onSceneDirty();
-    }
+    updateButtonHover();
+    if (callbacks_) callbacks_->onSceneDirty();
     return;
   }
 
@@ -1827,7 +1967,7 @@ void PonscripterVm::cmdGraphics(LineLexer &lexer, const std::string &cmd) {
     lexer.consumeComma();
     const int id = lexer.parseIntExpr();
     if (varId >= 0 && id >= 0 && id < kMaxExtendedSprites) {
-      vars_.setNum(varId, sprites_[id].visible ? 1 : 0);
+      vars_.setNum(varId, spriteShowing(sprites_[id]) ? 1 : 0);
     }
     return;
   }
@@ -1943,10 +2083,66 @@ void PonscripterVm::cmdTextAndWindow(LineLexer &lexer, const std::string &cmd) {
     return;
   }
 
+  if (cmd == "h_defwindow" || cmd == "pdefwindow") {
+    const std::string name = lexer.parseStringExpr();
+    WindowSpec spec;
+    auto nextInt = [&](int &dest) {
+      if (!lexer.consumeComma())
+        return false;
+      dest = lexer.parseIntExpr();
+      return true;
+    };
+    int bold = 0, shadow = 0;
+    if (name.empty() || !nextInt(spec.textX) || !nextInt(spec.textY) ||
+        !nextInt(spec.pixelWidth) || !nextInt(spec.pixelHeight) ||
+        !nextInt(spec.fontH) || !nextInt(spec.pitchX) ||
+        !nextInt(spec.pitchY) || !nextInt(spec.textSpeed) ||
+        !nextInt(bold) || !nextInt(shadow) || !lexer.consumeComma())
+      return;
+    spec.backdrop = parseTaggedString(lexer.parseRawArg(), TransMode::Alpha);
+    if (!nextInt(spec.winX) || !nextInt(spec.winY))
+      return;
+    nextInt(spec.winW);
+    nextInt(spec.winH);
+    spec.pixelWidth = std::clamp(spec.pixelWidth, 1, 32768);
+    spec.pixelHeight = std::clamp(spec.pixelHeight, 1, 32768);
+    spec.fontW = spec.fontH = std::clamp(spec.fontH, 1, 4096);
+    spec.pitchX = std::clamp(spec.pitchX, -4096, 4096);
+    spec.pitchY = std::clamp(spec.pitchY, -4096, 4096);
+    spec.cols = std::max(1, spec.pixelWidth / std::max(1, spec.fontW + spec.pitchX));
+    spec.rows = std::max(1, spec.pixelHeight / std::max(1, spec.fontH + spec.pitchY));
+    spec.bold = bold != 0;
+    spec.shadow = shadow != 0;
+    namedWindows_[name] = std::move(spec);
+    return;
+  }
+  if (cmd == "h_usewindow" || cmd == "pusewindow" ||
+      cmd == "h_usewindow3" || cmd == "pusewindow3") {
+    const std::string name = lexer.parseStringExpr();
+    const auto it = namedWindows_.find(name);
+    if (it == namedWindows_.end())
+      return;
+    clearCurrentPage(false);
+    if (cmd == "h_usewindow" || cmd == "pusewindow")
+      backlog_.clear();
+    window_ = it->second;
+    if (callbacks_)
+      callbacks_->onSceneDirty();
+    return;
+  }
+
+  if (cmd == "setwindow2") {
+    const std::string tag = lexer.parseStringExpr();
+    window_.backdrop = parseTaggedString(tag, TransMode::Alpha);
+    if (callbacks_)
+      callbacks_->onSceneDirty();
+    return;
+  }
   if (cmd == "setwindow" || cmd == "setwindow3") {
     // Clear current page and push to backlog before reconfiguring window
     clearCurrentPage(true);
 
+    window_.pixelWidth = window_.pixelHeight = 0;
     window_.textX = lexer.parseIntExpr();
     lexer.consumeComma();
     window_.textY = lexer.parseIntExpr();
@@ -2017,6 +2213,13 @@ void PonscripterVm::cmdTextAndWindow(LineLexer &lexer, const std::string &cmd) {
     return;
   }
 
+  if (cmd == "texthide" || cmd == "textshow") {
+    textHidden_ = cmd == "texthide";
+    if (callbacks_)
+      callbacks_->onSceneDirty();
+    return;
+  }
+
   if (cmd == "textoff" || cmd == "erasetextwindow") {
     textWindowVisible_ = false;
     if (callbacks_)
@@ -2043,6 +2246,11 @@ void PonscripterVm::cmdTextAndWindow(LineLexer &lexer, const std::string &cmd) {
     return;
   }
 
+  if (cmd == "autoclick") {
+    autoClickMs_ = std::max(0, lexer.parseIntExpr());
+    autoWaitAccumMs_ = 0.0;
+    return;
+  }
   if (cmd == "automode_time") {
     autoModeTimeMs_ = std::max(0, lexer.parseIntExpr());
     return;
@@ -2130,6 +2338,33 @@ void PonscripterVm::cmdButtonsAndInput(LineLexer &lexer,
     return;
   }
 
+  if (cmd == "getcursor" || cmd == "getpage" || cmd == "getpageup" ||
+      cmd == "getenter" || cmd == "gettab" || cmd == "getfunction" ||
+      cmd == "getinsert" || cmd == "getzxc") {
+    if (cmd == "getcursor") buttonCaptureMask_ |= CaptureCursor;
+    else if (cmd == "getpage") buttonCaptureMask_ |= CapturePageUp | CapturePageDown;
+    else if (cmd == "getpageup") buttonCaptureMask_ |= CapturePageUp;
+    else if (cmd == "getenter") buttonCaptureMask_ |= CaptureEnter;
+    else if (cmd == "gettab") buttonCaptureMask_ |= CaptureTab;
+    else if (cmd == "getfunction") buttonCaptureMask_ |= CaptureFunction;
+    else if (cmd == "getinsert") buttonCaptureMask_ |= CaptureInsert;
+    else if (cmd == "getzxc") buttonCaptureMask_ |= CaptureZxc;
+    return;
+  }
+  if (cmd == "spclclk") {
+    spaceClick_ = true;
+    return;
+  }
+  if (cmd == "btndown") {
+    buttonKeyDown_ = buttonMouseDown_ = lexer.parseIntExpr() == 1;
+    return;
+  }
+  if (cmd == "isdown") {
+    const int dest = lexer.parseVarRef();
+    if (dest >= 0 && vars_.setNum(dest, lastButtonDown_ ? 1 : 0) && callbacks_)
+      callbacks_->onPersistGlobals();
+    return;
+  }
   if (cmd == "btntime") {
     buttonTimeoutMs_ = std::max(0, lexer.parseIntExpr());
     return;
@@ -2148,9 +2383,9 @@ void PonscripterVm::cmdButtonsAndInput(LineLexer &lexer,
     lexer.consumeComma();
     const int yVar = lexer.parseVarRef();
     if (xVar >= 0)
-      vars_.setNum(xVar, lastClickX_ > 0 ? lastClickX_ : mouseX_);
+      vars_.setNum(xVar, hasLastClick_ ? lastClickX_ : mouseX_);
     if (yVar >= 0)
-      vars_.setNum(yVar, lastClickY_ > 0 ? lastClickY_ : mouseY_);
+      vars_.setNum(yVar, hasLastClick_ ? lastClickY_ : mouseY_);
     return;
   }
 
@@ -2194,11 +2429,30 @@ void PonscripterVm::cmdAudioAndVideo(LineLexer &lexer, const std::string &cmd) {
     return p;
   };
 
+  if (cmd == "loopbgm") {
+    const std::string intro = normalizeAudioPath(lexer.parseStringExpr());
+    if (!lexer.consumeComma())
+      return;
+    const std::string loop = normalizeAudioPath(lexer.parseStringExpr());
+    loopBgmIntro_ = intro;
+    loopBgmTrack_ = loop;
+    if (callbacks_)
+      callbacks_->onPlayLoopBgm(intro, loop);
+    return;
+  }
+  if (cmd == "loopbgmstop") {
+    loopBgmIntro_.clear();
+    loopBgmTrack_.clear();
+    if (callbacks_)
+      callbacks_->onStopLoopBgm();
+    return;
+  }
+
   if (cmd == "mp3" || cmd == "mp3loop" || cmd == "mp3save" || cmd == "bgm" ||
       cmd == "bgmonce" || cmd == "play" || cmd == "playonce") {
     const std::string path = normalizeAudioPath(lexer.parseStringExpr());
     const bool loop =
-        (cmd == "mp3loop" || cmd == "mp3save" || cmd == "bgm" || cmd == "play");
+        (cmd == "mp3loop" || cmd == "bgm" || cmd == "play");
     activeBgm_ = path;
     activeBgmLoop_ = loop;
     if (callbacks_)
@@ -2215,6 +2469,12 @@ void PonscripterVm::cmdAudioAndVideo(LineLexer &lexer, const std::string &cmd) {
     activeBgmLoop_ = false;
     if (callbacks_)
       callbacks_->onStopBgm(fadeOut);
+    if (cmd == "mp3fadeout" && fadeOut > 0) {
+      waitTargetMs_ = fadeOut;
+      waitElapsedMs_ = 0.0;
+      waitSkippable_ = false;
+      waitState_ = WaitState::WaitTimer;
+    }
     return;
   }
 
@@ -2296,8 +2556,11 @@ void PonscripterVm::cmdAudioAndVideo(LineLexer &lexer, const std::string &cmd) {
     activeBgmLoop_ = false;
     loopingWaves_.clear();
     loadedWaves_.clear();
+    loopBgmIntro_.clear();
+    loopBgmTrack_.clear();
     if (callbacks_) {
       callbacks_->onStopBgm(0);
+      callbacks_->onStopLoopBgm();
       callbacks_->onStopWave(-1);
     }
     return;
@@ -2444,8 +2707,18 @@ void PonscripterVm::cmdMenusAndSystem(LineLexer &lexer,
     return;
   }
 
+  if (cmd == "maxkaisoupage") {
+    backlogLimit_ = static_cast<std::size_t>(std::clamp(lexer.parseIntExpr(), 1, 201) - 1);
+    if (backlog_.size() > backlogLimit_)
+      backlog_.erase(backlog_.begin(),
+          backlog_.end() - static_cast<std::ptrdiff_t>(backlogLimit_));
+    return;
+  }
   if (cmd == "lookbackflush") {
     backlog_.clear();
+    clearCurrentPage(false);
+    if (callbacks_)
+      callbacks_->onSceneDirty();
     return;
   }
 

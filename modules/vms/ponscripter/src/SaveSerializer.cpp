@@ -183,23 +183,31 @@ std::string SaveSerializer::serializeSlot(const SlotSaveData &data) {
       out << "STALPHA\t" << i << '\t' << data.standing[i].alpha << '\n';
     }
   }
-  for (const auto &[id, sp] : data.sprites) {
-    if (sp.loaded) {
-      out << "SP\t" << id << '\t' << (sp.visible ? 1 : 0) << '\t' << sp.x
-          << '\t' << sp.y << '\t' << sp.alpha << '\t' << sp.currentCell << '\t'
-          << escapeLine(sp.spec.rawTag) << '\n';
+  auto writeSprites = [&](const auto &bank, bool secondary) {
+    const char *prefix = secondary ? "SP2" : "SP";
+    for (const auto &[id, sp] : bank) {
+      if (!sp.loaded)
+        continue;
+      out << prefix << '\t' << id << '\t' << (sp.visible ? 1 : 0) << '\t'
+          << sp.x << '\t' << sp.y << '\t' << sp.alpha << '\t'
+          << sp.currentCell << '\t' << escapeLine(sp.spec.rawTag) << '\n';
       if (sp.secondaryLayer || sp.blendMode != 0)
-        out << "SPLAYER\t" << id << '\t' << (sp.secondaryLayer ? 1 : 0) << '\t'
-            << sp.blendMode << '\n';
-      if (sp.spec.trans == TransMode::String) {
-        out << "SPTEXT\t" << id << '\t' << sp.spec.fontWidth << '\t'
-            << sp.spec.fontHeight << '\t' << sp.spec.fontSpacing << '\t'
-            << sp.spec.color << '\t' << sp.spec.hoverColor << '\t'
-            << (sp.spec.hasHoverColor ? 1 : 0) << '\t'
-            << escapeLine(sp.spec.text) << '\n';
-      }
+        out << (secondary ? "SP2LAYER" : "SPLAYER") << '\t' << id << '\t'
+            << (sp.secondaryLayer ? 1 : 0) << '\t' << sp.blendMode << '\n';
+      out << (secondary ? "SP2META" : "SPMETA") << '\t' << id << '\t'
+          << sp.scaleX << '\t' << sp.scaleY << '\t' << sp.rotation << '\t'
+          << sp.visibilityMode << '\n';
+      if (sp.spec.trans == TransMode::String)
+        out << (secondary ? "SP2TEXT" : "SPTEXT") << '\t' << id << '\t'
+            << sp.spec.fontWidth << '\t' << sp.spec.fontHeight << '\t'
+            << sp.spec.fontSpacing << '\t' << sp.spec.color << '\t'
+            << sp.spec.hoverColor << '\t' << (sp.spec.hasHoverColor ? 1 : 0)
+            << '\t' << escapeLine(sp.spec.text) << '\n';
     }
-  }
+  };
+  writeSprites(data.sprites, false);
+  writeSprites(data.secondarySprites, true);
+  out << "HUMANZ\t" << data.standingZOrder << '\n';
   out << "WIN\t" << (data.textWindowVisible ? 1 : 0) << '\t'
       << data.window.textX << '\t' << data.window.textY << '\t'
       << data.window.cols << '\t' << data.window.rows << '\t'
@@ -209,6 +217,9 @@ std::string SaveSerializer::serializeSlot(const SlotSaveData &data) {
       << (data.window.shadow ? 1 : 0) << '\t' << data.window.winX << '\t'
       << data.window.winY << '\t' << escapeLine(data.window.backdrop.rawTag)
       << '\n';
+  out << "WINRECT\t" << data.window.winW << '\t' << data.window.winH
+      << '\t' << data.window.pixelWidth << '\t' << data.window.pixelHeight << '\n';
+  out << "TEXTHIDDEN\t" << (data.textHidden ? 1 : 0) << '\n';
   out << "PAGETEXT\t" << escapeLine(data.pagePlainText) << '\n';
   for (const auto &span : data.pageSpans) {
     out << "SPAN\t" << (span.isLineBreak ? 1 : 0) << '\t' << span.style.fontSlot
@@ -222,6 +233,11 @@ std::string SaveSerializer::serializeSlot(const SlotSaveData &data) {
   out << "WAIT\t" << static_cast<int>(data.waitState) << '\t'
       << data.btnwaitDestVar << '\t' << (data.btnwaitPreserveButtons ? 1 : 0)
       << '\n';
+  out << "STANDORDER\t" << data.standingDrawOrder[0] << '\t'
+      << data.standingDrawOrder[1] << '\t' << data.standingDrawOrder[2] << '\n';
+  out << "AUTOCLICK\t" << data.autoClickMs << '\t'
+      << std::setprecision(std::numeric_limits<double>::max_digits10)
+      << data.autoWaitAccumMs << '\n';
   out << "TIMERSTATE\t" << std::setprecision(std::numeric_limits<double>::max_digits10)
       << data.scriptTimerMs << '\t' << data.buttonTimerMs << '\t'
       << data.waitTargetMs << '\t' << data.waitElapsedMs << '\t'
@@ -232,6 +248,10 @@ std::string SaveSerializer::serializeSlot(const SlotSaveData &data) {
       << data.selectionNumberVariable << '\n';
   if (data.pendingPretextStatementIndex != static_cast<std::size_t>(-1))
     out << "PRETEXTPC\t" << data.pendingPretextStatementIndex << '\n';
+  if (data.consumedTagPc != static_cast<std::size_t>(-1))
+    out << "TAGPC\t" << data.consumedTagPc << '\n';
+  if (data.lastTildePc != static_cast<std::size_t>(-1))
+    out << "TILDEPC\t" << data.lastTildePc << '\n';
   out << "TEXTPAGE\t" << (data.textGosubPagePending ? 1 : 0) << '\n';
   for (const auto &btn : data.buttons) {
     out << "BTN\t" << static_cast<int>(btn.kind) << '\t' << btn.id << '\t'
@@ -249,6 +269,12 @@ std::string SaveSerializer::serializeSlot(const SlotSaveData &data) {
   }
   out << "BGM\t" << (data.activeBgmLoop ? 1 : 0) << '\t'
       << escapeLine(data.activeBgm) << '\n';
+  if (!data.loopBgmTrack.empty())
+    out << "LOOPBGM\t" << escapeLine(data.loopBgmIntro) << '\t'
+        << escapeLine(data.loopBgmTrack) << '\n';
+  out << "BTNCAPTURE\t" << data.buttonCaptureMask << '\t'
+      << data.buttonKeyDown << '\t' << data.buttonMouseDown << '\t'
+      << data.spaceClick << '\t' << data.lastButtonDown << '\n';
   out << "BTNTIME\t" << data.buttonTimeoutMs << '\n';
   for (const auto &[ch, path] : data.loadedWaves)
     out << "DWAVELOAD\t" << ch << '\t' << escapeLine(path) << '\n';
@@ -483,7 +509,7 @@ bool SaveSerializer::deserializeSlot(std::string_view text,
         outData.standing[idx].spec =
             parseTaggedString(unescapeLine(tag), TransMode::Alpha);
       }
-    } else if (kind == "SP") {
+    } else if (kind == "SP" || kind == "SP2") {
       int id = 0, vis = 0, x = 0, y = 0, alpha = 255, cell = 0;
       ls >> id >> vis >> x >> y >> alpha >> cell;
       if (ls.peek() == '\t')
@@ -498,16 +524,36 @@ bool SaveSerializer::deserializeSlot(std::string_view text,
       sp.alpha = alpha;
       sp.currentCell = cell;
       sp.spec = parseTaggedString(unescapeLine(tag), TransMode::Alpha);
-      outData.sprites[id] = std::move(sp);
-    } else if (kind == "SPLAYER") {
+      if (id >= 0 && id < 1000) {
+        sp.secondaryLayer = kind == "SP2";
+        (sp.secondaryLayer ? outData.secondarySprites : outData.sprites)[id] = std::move(sp);
+      }
+    } else if (kind == "SPLAYER" || kind == "SP2LAYER") {
       int id = -1, secondary = 0, blend = 0;
       ls >> id >> secondary >> blend;
-      const auto it = outData.sprites.find(id);
-      if (it != outData.sprites.end()) {
+      auto &bank = kind == "SP2LAYER" ? outData.secondarySprites : outData.sprites;
+      const auto it = bank.find(id);
+      if (it != bank.end()) {
         it->second.secondaryLayer = secondary != 0;
         it->second.blendMode = std::clamp(blend, 0, 2);
       }
-    } else if (kind == "SPTEXT") {
+    } else if (kind == "SPMETA" || kind == "SP2META") {
+      int id = -1, sx = 100, sy = 100, rotation = 0, visibility = 0;
+      auto &bank = kind == "SP2META" ? outData.secondarySprites : outData.sprites;
+      if (ls >> id >> sx >> sy >> rotation >> visibility) {
+        const auto it = bank.find(id);
+        if (it != bank.end()) {
+          it->second.scaleX = std::clamp(sx, -10000, 10000);
+          it->second.scaleY = std::clamp(sy, -10000, 10000);
+          it->second.rotation = rotation % 360;
+          it->second.visibilityMode = std::clamp(visibility, 0, 2);
+        }
+      }
+    } else if (kind == "HUMANZ") {
+      int z = 499;
+      if (ls >> z)
+        outData.standingZOrder = std::clamp(z, -1, 999);
+    } else if (kind == "SPTEXT" || kind == "SP2TEXT") {
       int id = -1, width = 0, height = 0, spacing = 0, hoverFlag = 0;
       std::uint32_t color = 0xFFFFFFu, hover = 0xFFFFFFu;
       ls >> id >> width >> height >> spacing >> color >> hover >> hoverFlag;
@@ -515,8 +561,9 @@ bool SaveSerializer::deserializeSlot(std::string_view text,
         ls.get();
       std::string caption;
       std::getline(ls, caption);
-      const auto it = outData.sprites.find(id);
-      if (it != outData.sprites.end()) {
+      auto &bank = kind == "SP2TEXT" ? outData.secondarySprites : outData.sprites;
+      const auto it = bank.find(id);
+      if (it != bank.end()) {
         auto &spec = it->second.spec;
         spec.trans = TransMode::String;
         spec.fontWidth = width;
@@ -543,6 +590,15 @@ bool SaveSerializer::deserializeSlot(std::string_view text,
       std::getline(ls, tag);
       outData.window.backdrop =
           parseTaggedString(unescapeLine(tag), TransMode::Alpha);
+    } else if (kind == "WINRECT") {
+      ls >> outData.window.winW >> outData.window.winH >>
+          outData.window.pixelWidth >> outData.window.pixelHeight;
+      outData.window.pixelWidth = std::clamp(outData.window.pixelWidth, 0, 32768);
+      outData.window.pixelHeight = std::clamp(outData.window.pixelHeight, 0, 32768);
+    } else if (kind == "TEXTHIDDEN") {
+      int hidden = 0;
+      ls >> hidden;
+      outData.textHidden = hidden != 0;
     } else if (kind == "PAGETEXT") {
       std::string t;
       std::getline(ls, t);
@@ -575,6 +631,20 @@ bool SaveSerializer::deserializeSlot(std::string_view text,
       ls >> ws >> outData.btnwaitDestVar >> preserve;
       outData.waitState = static_cast<WaitState>(ws);
       outData.btnwaitPreserveButtons = (preserve != 0);
+    } else if (kind == "STANDORDER") {
+      std::array<int, 3> order{};
+      if (ls >> order[0] >> order[1] >> order[2] &&
+          std::all_of(order.begin(), order.end(),
+                      [](int i) { return i >= -1 && i < 3; }))
+        outData.standingDrawOrder = order;
+    } else if (kind == "AUTOCLICK") {
+      int delay = 0;
+      double elapsed = 0.0;
+      if (ls >> delay >> elapsed && delay >= 0 &&
+          std::isfinite(elapsed) && elapsed >= 0.0) {
+        outData.autoClickMs = delay;
+        outData.autoWaitAccumMs = elapsed;
+      }
     } else if (kind == "TIMERSTATE") {
       double script = 0.0, button = 0.0, target = 0.0, elapsed = 0.0;
       int skippable = 1;
@@ -601,6 +671,10 @@ bool SaveSerializer::deserializeSlot(std::string_view text,
       }
     } else if (kind == "PRETEXTPC") {
       ls >> outData.pendingPretextStatementIndex;
+    } else if (kind == "TAGPC") {
+      ls >> outData.consumedTagPc;
+    } else if (kind == "TILDEPC") {
+      ls >> outData.lastTildePc;
     } else if (kind == "TEXTPAGE") {
       int pending = 0;
       ls >> pending;
@@ -636,6 +710,22 @@ bool SaveSerializer::deserializeSlot(std::string_view text,
       std::getline(ls, p);
       outData.activeBgmLoop = (loop != 0);
       outData.activeBgm = unescapeLine(p);
+    } else if (kind == "LOOPBGM") {
+      std::string intro, loop;
+      std::getline(ls, intro, '\t');
+      std::getline(ls, loop);
+      outData.loopBgmIntro = unescapeLine(intro);
+      outData.loopBgmTrack = unescapeLine(loop);
+    } else if (kind == "BTNCAPTURE") {
+      std::uint32_t mask = 0;
+      int key = 0, mouse = 1, space = 0, last = 0;
+      if (ls >> mask >> key >> mouse >> space >> last) {
+        outData.buttonCaptureMask = mask & 255u;
+        outData.buttonKeyDown = key != 0;
+        outData.buttonMouseDown = mouse != 0;
+        outData.spaceClick = space != 0;
+        outData.lastButtonDown = last != 0;
+      }
     } else if (kind == "BTNTIME") {
       int timeout = 0;
       if (ls >> timeout)
@@ -657,6 +747,15 @@ bool SaveSerializer::deserializeSlot(std::string_view text,
       std::string p;
       std::getline(ls, p);
       outData.loopingWaves[ch] = unescapeLine(p);
+    }
+  }
+  // Older Kotonoha slots used a single bank with a secondary-layer flag.
+  for (auto it = outData.sprites.begin(); it != outData.sprites.end();) {
+    if (it->second.secondaryLayer) {
+      outData.secondarySprites.emplace(it->first, std::move(it->second));
+      it = outData.sprites.erase(it);
+    } else {
+      ++it;
     }
   }
   return true;

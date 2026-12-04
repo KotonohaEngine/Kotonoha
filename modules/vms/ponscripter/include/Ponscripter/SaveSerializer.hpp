@@ -55,7 +55,10 @@ struct SlotSaveData {
 
   TaggedImageSpec bg;
   std::array<StandingSlot, 3> standing;
+  std::array<int, 3> standingDrawOrder{{0, 1, 2}};
   std::map<int, SpriteSlot> sprites;
+  std::map<int, SpriteSlot> secondarySprites;
+  int standingZOrder = 499;
   bool allSpritesHidden = false;
   bool allSprites2Hidden = false;
   bool manualFrameVisible = false;
@@ -69,17 +72,27 @@ struct SlotSaveData {
   int negativeMode = 0;
   WindowSpec window;
   bool textWindowVisible = false;
+  bool textHidden = false;
   std::vector<TextSpan> pageSpans;
   std::string pagePlainText;
   std::vector<std::string> backlog;
 
   std::string activeBgm;
   bool activeBgmLoop = false;
+  std::string loopBgmIntro;
+  std::string loopBgmTrack;
   std::map<int, std::string> loopingWaves;
   std::map<int, std::string> loadedWaves;
   int buttonTimeoutMs = 0;
+  std::uint32_t buttonCaptureMask = 0;
+  bool buttonKeyDown = false;
+  bool buttonMouseDown = true;
+  bool spaceClick = false;
+  bool lastButtonDown = false;
 
   WaitState waitState = WaitState::WaitClickInline;
+  int autoClickMs = 0;
+  double autoWaitAccumMs = 0.0;
   double scriptTimerMs = 0.0;
   double buttonTimerMs = 0.0;
   double waitTargetMs = 0.0;
@@ -91,6 +104,8 @@ struct SlotSaveData {
   std::vector<SelectOption> selectOptions;
   std::vector<SelectOption> cselOptions;
   std::size_t pendingPretextStatementIndex = static_cast<std::size_t>(-1);
+  std::size_t consumedTagPc = static_cast<std::size_t>(-1);
+  std::size_t lastTildePc = static_cast<std::size_t>(-1);
   bool textGosubPagePending = false;
   // Optional metadata, so V1 slot files remain readable without this line.
   int selectionMode = 0; // 0=select/csel, 1=selgosub, 2=selnum

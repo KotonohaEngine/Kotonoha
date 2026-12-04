@@ -23,6 +23,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <climits>
 #include <cstdio>
 #include <ctime>
 #include <filesystem>
@@ -395,6 +396,11 @@ struct PonscripterRuntime::Impl final : public HostCallbacks {
 
   // Audio players
   Kotonoha::PcmPlayer bgmPlayer;
+  Kotonoha::PcmPlayer loopBgmPlayer;
+  double bgmFadeRemainingMs = 0.0;
+  double bgmFadeDurationMs = 0.0;
+  float bgmFadeFactor = 1.0f;
+  float bgmFadeStart = 1.0f;
   std::array<Kotonoha::PcmPlayer, 50> wavePlayers;
   int bgmVol = 100;
   int seVol = 100;
@@ -408,7 +414,7 @@ struct PonscripterRuntime::Impl final : public HostCallbacks {
   Kotonoha::HeldSkipInput heldSkip;
 
   // Fonts mapped via h_mapfont
-  std::array<std::unique_ptr<Kotonoha::UI>, 2> mappedUiFonts;
+  std::array<std::unique_ptr<Kotonoha::UI>, 8> mappedUiFonts;
 
   // System menu state (rmenu / save / load / lookback)
   int systemMenuHoverIndex = -1;
@@ -820,60 +826,109 @@ struct PonscripterRuntime::Impl final : public HostCallbacks {
     return it == imageCache.end() ? nullptr : &it->second;
   }
 
-  void playClipOnPlayer(Kotonoha::PcmPlayer &player,
-                        const std::string &channelName, const std::string &path,
-                        bool loop, float gain) {
-    if (!engine || !assets || path.empty())
-      return;
+  bool decodePcm(const std::string &path, Kotonoha::PcmPlayer::Clip &pcm,
+                 int channels = 0, int rate = 0) {
+    if (!assets || path.empty())
+      return false;
     const std::string resolved = assets->resolveActualPath(path);
     if (resolved.empty())
-      return;
+      return false;
     try {
       auto audioClip = assets->loadAudio(resolved);
-      if (audioClip.data.empty())
-        return;
-
+      if (audioClip.data.empty() ||
+          audioClip.data.size() > static_cast<std::size_t>(INT_MAX))
+        return false;
       SDL_AudioSpec targetSpec{};
       targetSpec.format = SDL_AUDIO_S16;
-      targetSpec.channels = std::clamp(audioClip.spec.channels, 1, 2);
-      targetSpec.freq = audioClip.spec.freq > 0 ? audioClip.spec.freq : 44100;
-
+      targetSpec.channels = channels > 0 ? channels : std::clamp(audioClip.spec.channels, 1, 2);
+      targetSpec.freq = rate > 0 ? rate : (audioClip.spec.freq > 0 ? audioClip.spec.freq : 44100);
       Uint8 *dstData = nullptr;
       int dstLen = 0;
       if (!SDL_ConvertAudioSamples(&audioClip.spec, audioClip.data.data(),
                                    static_cast<int>(audioClip.data.size()),
-                                   &targetSpec, &dstData, &dstLen)) {
-        return;
-      }
-
-      Kotonoha::PcmPlayer::Clip pcm;
+                                   &targetSpec, &dstData, &dstLen))
+        return false;
+      std::unique_ptr<Uint8, decltype(&SDL_free)> converted(dstData, SDL_free);
+      if (dstLen <= 0)
+        return false;
       pcm.channels = targetSpec.channels;
       pcm.rate = targetSpec.freq;
-      pcm.loop = loop;
-      pcm.gain = std::clamp(gain, 0.0f, 1.0f);
-      const std::size_t sampleCount =
-          static_cast<std::size_t>(dstLen) / sizeof(std::int16_t);
-      pcm.samples.resize(sampleCount);
-      std::copy_n(reinterpret_cast<const std::int16_t *>(dstData), sampleCount,
+      const std::size_t count = static_cast<std::size_t>(dstLen) / sizeof(std::int16_t);
+      pcm.samples.resize(count);
+      std::copy_n(reinterpret_cast<const std::int16_t *>(converted.get()), count,
                   pcm.samples.data());
-      SDL_free(dstData);
-
-      auto ch = engine->GetAudio().channel(channelName);
-      player.Play(ch, std::move(pcm));
+      return !pcm.samples.empty();
     } catch (...) {
+      return false;
     }
+  }
+
+  void playClipOnPlayer(Kotonoha::PcmPlayer &player,
+                        const std::string &channelName, const std::string &path,
+                        bool loop, float gain) {
+    if (!engine)
+      return;
+    Kotonoha::PcmPlayer::Clip pcm;
+    if (!decodePcm(path, pcm))
+      return;
+    pcm.loop = loop;
+    pcm.gain = std::clamp(gain, 0.0f, 1.0f);
+    player.Play(engine->GetAudio().channel(channelName), std::move(pcm));
   }
 
   void onPlayBgm(const std::string &path, bool loop, int fadeInMs) override {
     (void)fadeInMs;
-    const float gain = static_cast<float>(bgmVol) / 100.0f;
-    playClipOnPlayer(bgmPlayer, "bgm", path, loop, gain);
+    bgmFadeRemainingMs = bgmFadeDurationMs = 0.0;
+    bgmFadeFactor = 1.0f;
+    bgmPlayer.Stop();
+    playClipOnPlayer(bgmPlayer, "bgm", path, loop,
+                     static_cast<float>(bgmVol) / 100.0f);
   }
 
   void onStopBgm(int fadeOutMs) override {
-    (void)fadeOutMs;
-    bgmPlayer.Stop();
+    if (fadeOutMs > 0 && bgmPlayer.Playing()) {
+      bgmFadeRemainingMs = bgmFadeDurationMs = fadeOutMs;
+      bgmFadeStart = bgmFadeFactor;
+    } else {
+      bgmFadeRemainingMs = bgmFadeDurationMs = 0.0;
+      bgmFadeFactor = 1.0f;
+      bgmPlayer.Stop();
+    }
   }
+
+  void updateBgmFade(double dtMs) {
+    if (bgmFadeRemainingMs <= 0.0)
+      return;
+    bgmFadeRemainingMs = std::max(0.0, bgmFadeRemainingMs - dtMs);
+    bgmFadeFactor = bgmFadeStart *
+        static_cast<float>(bgmFadeRemainingMs / bgmFadeDurationMs);
+    bgmPlayer.SetGain(static_cast<float>(bgmVol) / 100.0f * bgmFadeFactor);
+    if (bgmFadeRemainingMs == 0.0)
+      onStopBgm(0);
+  }
+
+  void onPlayLoopBgm(const std::string &intro, const std::string &loop) override {
+    loopBgmPlayer.Stop();
+    if (!engine || loop.empty())
+      return;
+    Kotonoha::PcmPlayer::Clip repeated;
+    if (!decodePcm(loop, repeated))
+      return;
+    Kotonoha::PcmPlayer::Clip clip;
+    if (intro.empty()) {
+      clip = std::move(repeated);
+    } else {
+      if (!decodePcm(intro, clip, repeated.channels, repeated.rate))
+        return;
+      clip.loopStart = clip.samples.size() / static_cast<std::size_t>(clip.channels);
+      clip.samples.insert(clip.samples.end(), repeated.samples.begin(), repeated.samples.end());
+    }
+    clip.loop = true;
+    clip.gain = static_cast<float>(bgmVol) / 100.0f;
+    loopBgmPlayer.Play(engine->GetAudio().channel("bgm"), std::move(clip));
+  }
+
+  void onStopLoopBgm() override { loopBgmPlayer.Stop(); }
 
   void onPlayWave(int channel, const std::string &path, bool loop) override {
     if (channel < 0 || channel >= static_cast<int>(wavePlayers.size()))
@@ -902,7 +957,8 @@ struct PonscripterRuntime::Impl final : public HostCallbacks {
     bgmVol = bVol;
     seVol = sVol;
     voiceVol = vVol;
-    bgmPlayer.SetGain(static_cast<float>(bgmVol) / 100.0f);
+    bgmPlayer.SetGain(static_cast<float>(bgmVol) / 100.0f * bgmFadeFactor);
+    loopBgmPlayer.SetGain(static_cast<float>(bgmVol) / 100.0f);
     wavePlayers[0].SetGain(static_cast<float>(voiceVol) / 100.0f);
     for (std::size_t i = 1; i < wavePlayers.size(); ++i)
       wavePlayers[i].SetGain(static_cast<float>(seVol) / 100.0f);
@@ -1015,7 +1071,8 @@ void PonscripterRuntime::shutdown() {
     impl_->videoPlayer->stop();
     impl_->videoPlayer.reset();
   }
-  impl_->bgmPlayer.Stop();
+  impl_->onStopBgm(0);
+  impl_->onStopLoopBgm();
   for (auto &wp : impl_->wavePlayers)
     wp.Stop();
   ClearScenes();
@@ -1111,7 +1168,7 @@ void PonscripterRuntime::init(Kotonoha::Engine &engine) {
   impl_->buildKotonohaScriptIndex();
   impl_->loadPersistedGlobals();
 
-  for (int i = 0; i < 2; ++i) {
+  for (int i = 0; i < static_cast<int>(impl_->mappedUiFonts.size()); ++i) {
     const std::string &fontRel = vm_.mappedFont(i);
     if (!fontRel.empty() && assets_) {
       const std::string localFont = assets_->localPath(fontRel);
@@ -1163,7 +1220,9 @@ void PonscripterRuntime::update() {
   // engine's measured frame delta, bounded after a suspended browser tab.
   const double dt = impl_->engine ? impl_->engine->storyFrameDeltaSeconds()
                                   : 1.0 / 60.0;
-  vm_.tick(std::clamp(dt, 0.0, 0.25) * 1000.0);
+  const double elapsedMs = std::clamp(dt, 0.0, 0.25) * 1000.0;
+  impl_->updateBgmFade(elapsedMs);
+  vm_.tick(elapsedMs);
 
   if (vm_.isHalted()) {
     if (impl_->engine && !impl_->quitRequested) {
@@ -1172,7 +1231,8 @@ void PonscripterRuntime::update() {
         impl_->videoPlayer->stop();
         impl_->videoPlayer.reset();
       }
-      impl_->bgmPlayer.Stop();
+      impl_->onStopBgm(0);
+  impl_->onStopLoopBgm();
       for (auto &wp : impl_->wavePlayers)
         wp.Stop();
       SDL_Event quit{};
@@ -1200,6 +1260,7 @@ void PonscripterRuntime::update() {
 bool PonscripterRuntime::advanceStoryTime(double seconds) {
   if (seconds <= 0.0)
     return false;
+  impl_->updateBgmFade(seconds * 1000.0);
   vm_.tick(seconds * 1000.0);
   return true;
 }
@@ -1223,7 +1284,9 @@ void PonscripterRuntime::renderGameplay(Kotonoha::RendererRef renderer,
 
   auto &ui =
       impl_->engine ? impl_->engine->GetVNUI() : *impl_->mappedUiFonts[0];
-  auto pickFont = [&](bool italic) -> Kotonoha::UI & {
+  auto pickFont = [&](bool italic, int slot = 0) -> Kotonoha::UI & {
+    if (slot > 0 && slot < static_cast<int>(impl_->mappedUiFonts.size()) && impl_->mappedUiFonts[slot])
+      return *impl_->mappedUiFonts[slot];
     if (italic && impl_->mappedUiFonts[1])
       return *impl_->mappedUiFonts[1];
     if (impl_->mappedUiFonts[0])
@@ -1397,39 +1460,14 @@ void PonscripterRuntime::renderGameplay(Kotonoha::RendererRef renderer,
       }
     }
 
-    // 2. Character standing sprites (`ld l, c, r` in back-to-front order: l, r,
-    // c)
-    const auto &standing = vm_.standingSlots();
-    for (int idx : {0, 2, 1}) {
-      const auto &st = standing[idx];
-      if (!st.loaded || st.spec.imagePath.empty())
-        continue;
-      if (SDL_Texture *tex = impl_->getOrLoadTexture(renderer, st.spec)) {
-        SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_BLEND);
-        float tw = 0.0f, th = 0.0f;
-        SDL_GetTextureSize(tex, &tw, &th);
-        const auto *processed = impl_->getProcessedImage(st.spec);
-        const float logicalW =
-            processed ? static_cast<float>(processed->width) : tw;
-        const float logicalH =
-            processed ? static_cast<float>(processed->height) : th;
-        const int cells = std::max(1, st.spec.numCells);
-        const float cellW = tw / static_cast<float>(cells);
-        const float logicalCellW = logicalW / static_cast<float>(cells);
-        SDL_SetTextureAlphaMod(tex, static_cast<Uint8>(st.alpha));
-        SDL_FRect src{0.0f, 0.0f, cellW, th};
-        SDL_FRect dst{static_cast<float>(st.x), static_cast<float>(st.y),
-                      logicalCellW, logicalH};
-        SDL_RenderTexture(&renderer, tex, &src, &dst);
-      }
-    }
-
     // 3. Extended sprites (`lsp` 999 down to 0 — Sprite 0 is topmost!)
-    const auto &sprites = vm_.sprites();
-    for (int id = PonscripterVm::kMaxExtendedSprites - 1; id >= 0; --id) {
+    auto drawSprites = [&](bool secondary, int high, int low) {
+    const auto &sprites = vm_.sprites(secondary);
+    if (vm_.areSpritesHidden(secondary))
+      return;
+    for (int id = high; id >= low; --id) {
       const auto &sp = sprites[id];
-      if (!sp.loaded || !sp.visible || sp.alpha <= 0 ||
-          vm_.areSpritesHidden(sp.secondaryLayer))
+      if (!vm_.spriteShowing(sp) || sp.alpha <= 0)
         continue;
 
       if (sp.spec.trans == TransMode::String) {
@@ -1491,11 +1529,60 @@ void PonscripterRuntime::renderGameplay(Kotonoha::RendererRef renderer,
         const int cellIdx = std::clamp(sp.currentCell, 0, cells - 1);
         SDL_SetTextureAlphaMod(tex, static_cast<Uint8>(sp.alpha));
         SDL_FRect src{cellIdx * cellW, 0.0f, cellW, th};
-        SDL_FRect dst{static_cast<float>(sp.x), static_cast<float>(sp.y),
+        if (secondary) {
+          const float width = logicalCellW * std::abs(sp.scaleX) / 100.0f;
+          const float height = logicalH * std::abs(sp.scaleY) / 100.0f;
+          if (width < 0.01f || height < 0.01f)
+            continue;
+          SDL_FRect dst{static_cast<float>(sp.x) - width * 0.5f,
+                        static_cast<float>(sp.y) - height * 0.5f, width, height};
+          const SDL_FlipMode flip = static_cast<SDL_FlipMode>(
+              (sp.scaleX < 0 ? SDL_FLIP_HORIZONTAL : 0) |
+              (sp.scaleY < 0 ? SDL_FLIP_VERTICAL : 0));
+          SDL_RenderTextureRotated(&renderer, tex, &src, &dst,
+                                   -static_cast<double>(sp.rotation), nullptr, flip);
+        } else {
+          SDL_FRect dst{static_cast<float>(sp.x), static_cast<float>(sp.y),
+                        logicalCellW, logicalH};
+          SDL_RenderTexture(&renderer, tex, &src, &dst);
+        }
+      }
+    }
+
+    };
+
+    drawSprites(false, PonscripterVm::kMaxExtendedSprites - 1,
+                vm_.standingZOrder() + 1);
+    // 2. Character standing sprites in the script-defined back-to-front order.
+    const auto &standing = vm_.standingSlots();
+    for (int idx : vm_.standingDrawOrder()) {
+      if (idx < 0 || idx >= 3)
+        continue;
+      const auto &st = standing[idx];
+      if (!st.loaded || st.spec.imagePath.empty())
+        continue;
+      if (SDL_Texture *tex = impl_->getOrLoadTexture(renderer, st.spec)) {
+        SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_BLEND);
+        float tw = 0.0f, th = 0.0f;
+        SDL_GetTextureSize(tex, &tw, &th);
+        const auto *processed = impl_->getProcessedImage(st.spec);
+        const float logicalW =
+            processed ? static_cast<float>(processed->width) : tw;
+        const float logicalH =
+            processed ? static_cast<float>(processed->height) : th;
+        const int cells = std::max(1, st.spec.numCells);
+        const float cellW = tw / static_cast<float>(cells);
+        const float logicalCellW = logicalW / static_cast<float>(cells);
+        SDL_SetTextureAlphaMod(tex, static_cast<Uint8>(st.alpha));
+        SDL_FRect src{0.0f, 0.0f, cellW, th};
+        SDL_FRect dst{static_cast<float>(st.x), static_cast<float>(st.y),
                       logicalCellW, logicalH};
         SDL_RenderTexture(&renderer, tex, &src, &dst);
       }
     }
+
+    drawSprites(false, vm_.standingZOrder(), 0);
+    drawSprites(true, PonscripterVm::kMaxExtendedSprites - 1, 0);
 
     // 4. Bar gauges (`bar` 0..15)
     for (const auto &bar : vm_.bars()) {
@@ -1586,11 +1673,12 @@ void PonscripterRuntime::renderGameplay(Kotonoha::RendererRef renderer,
         SDL_SetRenderDrawColor(&renderer, c.r, c.g, c.b, c.a);
         SDL_FRect box{static_cast<float>(win.winX),
                       static_cast<float>(win.winY),
-                      static_cast<float>(win.textAreaWidth() + 40),
-                      static_cast<float>(win.textAreaHeight() + 40)};
+                      static_cast<float>(win.winW > 0 ? win.winW : win.textAreaWidth() + 40),
+                      static_cast<float>(win.winH > 0 ? win.winH : win.textAreaHeight() + 40)};
         SDL_RenderFillRect(&renderer, &box);
       }
 
+      if (!vm_.isTextHidden()) {
       const float startX = static_cast<float>(win.textX);
       const float maxX = startX + static_cast<float>(win.textAreaWidth());
       const float lineStep = static_cast<float>(win.fontH + win.pitchY);
@@ -1641,7 +1729,8 @@ void PonscripterRuntime::renderGameplay(Kotonoha::RendererRef renderer,
           continue;
 
         const std::string visibleRun = spanText.substr(0, revealLen);
-        auto &fontUi = pickFont(span.style.italic);
+        auto &fontUi = pickFont(span.style.italic, span.style.fontSlot);
+        const float runSize = span.style.fontSizePx > 0 ? static_cast<float>(span.style.fontSizePx) : fontSize;
         const SDL_Color fg = rgb24ToSdl(span.style.colorRgb, 255);
 
         std::size_t p = 0;
@@ -1654,16 +1743,18 @@ void PonscripterRuntime::renderGameplay(Kotonoha::RendererRef renderer,
                                                : (nextSpace + 1);
 
           const SDL_FPoint measured =
-              fontUi.measureSized(word, 2000.0f, fontSize);
+              fontUi.measureSized(word, 2000.0f, runSize);
           if (penX > startX && penX + measured.x > maxX) {
             penX = startX;
             penY += lineStep;
           }
           if (win.shadow) {
-            fontUi.textSized(renderer, word, penX + 1.0f, penY + 1.0f, 2000.0f,
-                             fontSize, SDL_Color{0, 0, 0, 255});
+            fontUi.textSized(renderer, word, penX + span.style.offsetX + 1.0f,
+                             penY + span.style.offsetY + 1.0f, 2000.0f,
+                             runSize, SDL_Color{0, 0, 0, 255});
           }
-          fontUi.textSized(renderer, word, penX, penY, 2000.0f, fontSize, fg);
+          fontUi.textSized(renderer, word, penX + span.style.offsetX,
+                           penY + span.style.offsetY, 2000.0f, runSize, fg);
           penX += measured.x;
         }
       }
@@ -1728,6 +1819,7 @@ void PonscripterRuntime::renderGameplay(Kotonoha::RendererRef renderer,
           }
         }
       }
+      } // text visible; backdrop remains visible for texthide
     }
   };
 
@@ -1992,15 +2084,19 @@ bool PonscripterRuntime::onEvent(Kotonoha::EventRef rawEvent) {
       event.button.button == SDL_BUTTON_LEFT &&
       event.button.x >= 0 && event.button.y >= 0;
   const bool mouseClick =
-      event.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
-      event.button.which != SDL_TOUCH_MOUSEID;
+      (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN ||
+       event.type == SDL_EVENT_MOUSE_BUTTON_UP) &&
+      event.button.which != SDL_TOUCH_MOUSEID &&
+      (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN) ==
+          (vm_.waitState() != WaitState::WaitButton ||
+           vm_.buttonMouseActivatesOnDown());
   if (touchClick || mouseClick) {
     const int mx = static_cast<int>(std::lround(event.button.x));
     const int my = static_cast<int>(std::lround(event.button.y));
     vm_.updateMousePos(mx, my);
 
     if (event.button.button == SDL_BUTTON_RIGHT) {
-      return vm_.clickAt(mx, my, true);
+      return vm_.clickAt(mx, my, true, event.type == SDL_EVENT_MOUSE_BUTTON_DOWN);
     }
 
     if (event.button.button == SDL_BUTTON_LEFT) {
@@ -2108,10 +2204,13 @@ bool PonscripterRuntime::onEvent(Kotonoha::EventRef rawEvent) {
         return false;
       }
 
-      return vm_.clickAt(mx, my, false);
+      return vm_.clickAt(mx, my, false, event.type == SDL_EVENT_MOUSE_BUTTON_DOWN);
     }
   }
 
+  if (event.type == SDL_EVENT_MOUSE_WHEEL &&
+      vm_.handleButtonWheel(event.wheel.y > 0 ? 1 : event.wheel.y < 0 ? -1 : 0))
+    return true;
   if (event.type == SDL_EVENT_MOUSE_WHEEL &&
       vm_.waitState() == WaitState::WaitSystemCall &&
       vm_.activeSystemCall() == "lookback") {
@@ -2125,6 +2224,32 @@ bool PonscripterRuntime::onEvent(Kotonoha::EventRef rawEvent) {
             static_cast<int>(pages.size()) - 1, impl_->backlogScrollOffset + 1);
     }
     return true;
+  }
+
+  if (event.type == SDL_EVENT_KEY_DOWN || event.type == SDL_EVENT_KEY_UP) {
+    int code = 0;
+    switch (event.key.key) {
+    case SDLK_ESCAPE: code = -10; break;
+    case SDLK_SPACE: code = -11; break;
+    case SDLK_PAGEUP: code = -12; break;
+    case SDLK_PAGEDOWN: code = -13; break;
+    case SDLK_RETURN: case SDLK_KP_ENTER: code = -19; break;
+    case SDLK_TAB: code = -20; break;
+    case SDLK_UP: code = -40; break;
+    case SDLK_RIGHT: code = -41; break;
+    case SDLK_DOWN: code = -42; break;
+    case SDLK_LEFT: code = -43; break;
+    case SDLK_INSERT: code = -50; break;
+    case SDLK_Z: code = -51; break;
+    case SDLK_X: code = -52; break;
+    case SDLK_C: code = -53; break;
+    default:
+      if (event.key.key >= SDLK_F1 && event.key.key <= SDLK_F12)
+        code = -21 - static_cast<int>(event.key.key - SDLK_F1);
+      break;
+    }
+    if (code && vm_.handleButtonKey(code, event.type == SDL_EVENT_KEY_DOWN))
+      return true;
   }
 
   if (event.type == SDL_EVENT_KEY_DOWN) {
@@ -2345,11 +2470,13 @@ std::vector<std::string> PonscripterRuntime::activeTranslationKeys() const {
         keys.push_back(opt.text);
     }
   }
-  for (const auto &sp : vm_.sprites()) {
-    if (sp.loaded && sp.visible && sp.spec.trans == TransMode::String &&
+  for (bool secondary : {false, true}) {
+  for (const auto &sp : vm_.sprites(secondary)) {
+    if (vm_.spriteShowing(sp) && sp.spec.trans == TransMode::String &&
         !sp.spec.text.empty()) {
       keys.push_back(sp.spec.text);
     }
+  }
   }
   return keys;
 }

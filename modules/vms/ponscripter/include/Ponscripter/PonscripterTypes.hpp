@@ -72,6 +72,9 @@ struct SpriteSlot {
   bool visible = false;
   bool secondaryLayer = false; // lsp2/lsph2 separate hide-state group
   int blendMode = 0; // 0=alpha, 1=add, 2=reverse subtract
+  int scaleX = 100, scaleY = 100;
+  int rotation = 0;
+  int visibilityMode = 0; // 0=always, 1=auto, 2=manual
   TaggedImageSpec spec;
   int x = 0;
   int y = 0;
@@ -191,8 +194,10 @@ struct WindowSpec {
   int winW = 0;
   int winH = 0;
 
-  int textAreaWidth() const { return (fontW + pitchX) * cols; }
-  int textAreaHeight() const { return (fontH + pitchY) * rows; }
+  int pixelWidth = 0;
+  int pixelHeight = 0;
+  int textAreaWidth() const { return pixelWidth > 0 ? pixelWidth : (fontW + pitchX) * cols; }
+  int textAreaHeight() const { return pixelHeight > 0 ? pixelHeight : (fontH + pitchY) * rows; }
 };
 
 struct TextStyle {
@@ -278,6 +283,11 @@ public:
     (void)fadeInMs;
   }
   virtual void onStopBgm(int fadeOutMs = 0) { (void)fadeOutMs; }
+  virtual void onPlayLoopBgm(const std::string &intro, const std::string &loop) {
+    (void)intro;
+    (void)loop;
+  }
+  virtual void onStopLoopBgm() {}
   virtual void onPlayWave(int channel, const std::string &path, bool loop) {
     (void)channel;
     (void)path;

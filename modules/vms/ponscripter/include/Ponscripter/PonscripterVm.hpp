@@ -13,6 +13,7 @@
 #include <cstdint>
 #include <functional>
 #include <map>
+#include <memory>
 #include <set>
 #include <string>
 #include <string_view>
@@ -57,9 +58,12 @@ public:
   // Right-click / Escape action
   bool rightClick();
   // Click at logical (x, y) in viewport coordinates (0..width, 0..height)
-  bool clickAt(int x, int y, bool isRightClick = false);
+  bool clickAt(int x, int y, bool isRightClick = false, bool down = false);
+  bool handleButtonKey(int code, bool down);
+  bool handleButtonWheel(int direction);
+  bool buttonMouseActivatesOnDown() const { return buttonMouseDown_; }
   // Directly trigger a button ID when in WaitButton (for programmatic tests / UI)
-  bool selectButton(int buttonId);
+  bool selectButton(int buttonId, bool down = false);
   // Directly select an option index (0-based) when in WaitSelect
   bool selectChoice(int optionIndex);
   // Complete an active systemcall (save, load, rmenu, lookback, windowerase)
@@ -94,14 +98,22 @@ public:
   // Scene & Visual State
   const TaggedImageSpec &background() const { return bg_; }
   const std::array<StandingSlot, 3> &standingSlots() const { return standing_; }
-  const std::array<SpriteSlot, kMaxExtendedSprites> &sprites() const {
-    return sprites_;
+  const std::array<int, 3> &standingDrawOrder() const { return standingDrawOrder_; }
+  const std::array<SpriteSlot, kMaxExtendedSprites> &sprites(bool secondary = false) const {
+    return secondary ? *secondarySprites_ : sprites_;
+  }
+  int standingZOrder() const { return standingZOrder_; }
+  bool spriteShowing(const SpriteSlot &sp) const {
+    return sp.loaded && sp.visible &&
+        (sp.visibilityMode == 0 || (sp.visibilityMode == 1 && autoMode_) ||
+         (sp.visibilityMode == 2 && !autoMode_));
   }
   bool areSpritesHidden(bool secondaryLayer) const {
     return secondaryLayer ? allSprites2Hidden_ : allSpritesHidden_;
   }
-  SpriteSlot *mutableSprite(int id) {
-    return (id >= 0 && id < kMaxExtendedSprites) ? &sprites_[id] : nullptr;
+  SpriteSlot *mutableSprite(int id, bool secondary = false) {
+    return (id >= 0 && id < kMaxExtendedSprites)
+        ? &(secondary ? *secondarySprites_ : sprites_)[id] : nullptr;
   }
   const std::array<BarGauge, kMaxBars> &bars() const { return bars_; }
   const std::array<PrintedNumber, kMaxPrnums> &printedNumbers() const {
@@ -130,6 +142,7 @@ public:
   // Text & Window State
   const WindowSpec &windowSpec() const { return window_; }
   bool isTextWindowVisible() const { return textWindowVisible_; }
+  bool isTextHidden() const { return textHidden_; }
   const std::vector<TextSpan> &currentPageSpans() const { return pageSpans_; }
   const std::string &currentPagePlainText() const { return pagePlainText_; }
   const std::vector<std::string> &backlogPages() const { return backlog_; }
@@ -193,6 +206,8 @@ private:
 
   void executeStatement(const StatementSlice &stmt);
   void executeTextLine(std::string_view rawLine, std::size_t stmtIndex);
+  void seekStatement(std::size_t index);
+  std::pair<std::size_t, std::size_t> textTagRange(std::string_view text) const;
   void captureCallArguments(LineLexer &lexer, CallStackEntry &frame,
                             bool requireLeadingComma);
   bool isSubroutineActive(const std::string &label) const;
@@ -243,6 +258,7 @@ private:
   bool skipMode_ = false;
   bool autoMode_ = false;
   int autoModeTimeMs_ = 1000;
+  int autoClickMs_ = 0;
   double autoWaitAccumMs_ = 0.0;
   std::string caption_ = "Ponscripter";
   std::string versionStr1_;
@@ -271,7 +287,11 @@ private:
   int underlineValue_ = 599;
   TaggedImageSpec bg_;
   std::array<StandingSlot, 3> standing_;
+  std::array<int, 3> standingDrawOrder_{{0, 1, 2}};
   std::array<SpriteSlot, kMaxExtendedSprites> sprites_;
+  std::unique_ptr<std::array<SpriteSlot, kMaxExtendedSprites>> secondarySprites_ =
+      std::make_unique<std::array<SpriteSlot, kMaxExtendedSprites>>();
+  int standingZOrder_ = 499;
   bool allSpritesHidden_ = false;
   bool allSprites2Hidden_ = false;
   bool manualFrameVisible_ = false;
@@ -291,10 +311,24 @@ private:
   int mouseY_ = 0;
   int lastClickX_ = 0;
   int lastClickY_ = 0;
+  bool hasLastClick_ = false;
+  bool lastButtonDown_ = false;
+  bool buttonKeyDown_ = false;
+  bool buttonMouseDown_ = true; // preserve historical Kotonoha press default
+  bool useWheel_ = false;
+  bool useEscSpace_ = false;
+  bool spaceClick_ = false;
+  std::uint32_t buttonCaptureMask_ = 0;
+  enum CaptureMask : std::uint32_t {
+    CapturePageUp = 1, CapturePageDown = 2, CaptureEnter = 4, CaptureTab = 8,
+    CaptureFunction = 16, CaptureCursor = 32, CaptureInsert = 64, CaptureZxc = 128
+  };
 
   // Text & Window
   WindowSpec window_;
+  std::unordered_map<std::string, WindowSpec> namedWindows_;
   bool textWindowVisible_ = false;
+  bool textHidden_ = false;
   bool windowback_ = false;
   TextStyle currentTextStyle_;
   std::vector<TextSpan> pageSpans_;
@@ -304,11 +338,15 @@ private:
   std::size_t totalPageChars_ = 0;
   double typewriterAccumMs_ = 0.0;
   std::vector<std::string> backlog_;
+  std::size_t backlogLimit_ = 200;
   // Script-level text callbacks are invoked as gosubs and return to the
   // original script cursor. A pending pretext index avoids re-entry loops.
   std::string pretextGosubLabel_;
   std::string textGosubLabel_;
   std::size_t pendingPretextPc_ = ScriptBuffer::npos;
+  std::size_t consumedTagPc_ = ScriptBuffer::npos;
+  std::size_t lastTildePc_ = ScriptBuffer::npos;
+  bool fullWidthTag_ = false;
   bool textGosubPagePending_ = false;
   std::array<CursorSpec, 2> cursors_;
   std::array<TaggedImageSpec, 4> lookbackButtons_;
@@ -340,6 +378,8 @@ private:
   // Audio state
   std::string activeBgm_;
   bool activeBgmLoop_ = false;
+  std::string loopBgmIntro_;
+  std::string loopBgmTrack_;
   int bgmVol_ = 100;
   int seVol_ = 100;
   int voiceVol_ = 100;

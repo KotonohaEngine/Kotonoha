@@ -32,6 +32,19 @@ std::pair<int, int> PonscripterVm::quakeOffset() const {
 
 void PonscripterVm::clear() {
   reportedUnsupportedCommands_.clear();
+  namedWindows_.clear();
+  textHidden_ = false;
+  window_ = WindowSpec{};
+  useWheel_ = useEscSpace_ = false;
+  buttonCaptureMask_ = 0;
+  buttonKeyDown_ = spaceClick_ = lastButtonDown_ = hasLastClick_ = false;
+  buttonMouseDown_ = true;
+  fullWidthTag_ = false;
+  standingDrawOrder_ = {{0, 1, 2}};
+  standingZOrder_ = 499;
+  backlogLimit_ = 200;
+  autoClickMs_ = 0;
+  autoWaitAccumMs_ = 0.0;
   scriptTimerMs_ = 0.0;
   buttonTimerMs_ = 0.0;
   buttonTimeoutMs_ = 0;
@@ -55,6 +68,8 @@ void PonscripterVm::clear() {
     s = StandingSlot{};
   for (auto &sp : sprites_)
     sp = SpriteSlot{};
+  for (auto &sp : *secondarySprites_)
+    sp = SpriteSlot{};
   allSpritesHidden_ = false;
   allSprites2Hidden_ = false;
   manualFrameVisible_ = false;
@@ -73,6 +88,7 @@ void PonscripterVm::clear() {
   pretextGosubLabel_.clear();
   textGosubLabel_.clear();
   pendingPretextPc_ = ScriptBuffer::npos;
+  consumedTagPc_ = lastTildePc_ = ScriptBuffer::npos;
   textGosubPagePending_ = false;
   selectOptions_.clear();
   cselOptions_.clear();
@@ -80,6 +96,8 @@ void PonscripterVm::clear() {
   selectionNumberVariable_ = -1;
   rmenuEntries_.clear();
   activeBgm_.clear();
+  loopBgmIntro_.clear();
+  loopBgmTrack_.clear();
   loopingWaves_.clear();
   loadedWaves_.clear();
   lastVoicePath_.clear();
@@ -119,20 +137,27 @@ bool PonscripterVm::start() {
 }
 
 void PonscripterVm::resetToStart() {
+  buttonCaptureMask_ = 0;
+  buttonKeyDown_ = spaceClick_ = lastButtonDown_ = hasLastClick_ = false;
+  buttonMouseDown_ = true;
   scriptTimerMs_ = 0.0;
   buttonTimerMs_ = 0.0;
   buttonTimeoutMs_ = 0;
   vars_.resetLocals();
   if (callbacks_) {
     callbacks_->onStopBgm(0);
+    callbacks_->onStopLoopBgm();
     callbacks_->onStopWave(-1);
     callbacks_->onPersistGlobals();
   }
   activeBgm_.clear();
+  loopBgmIntro_.clear();
+  loopBgmTrack_.clear();
   activeBgmLoop_ = false;
   loopingWaves_.clear();
   loadedWaves_.clear();
   pendingPretextPc_ = ScriptBuffer::npos;
+  consumedTagPc_ = lastTildePc_ = ScriptBuffer::npos;
   textGosubPagePending_ = false;
   callStack_.clear();
   forStack_.clear();
@@ -146,6 +171,8 @@ void PonscripterVm::resetToStart() {
   for (auto &s : standing_)
     s = StandingSlot{};
   for (auto &sp : sprites_)
+    sp = SpriteSlot{};
+  for (auto &sp : *secondarySprites_)
     sp = SpriteSlot{};
   allSpritesHidden_ = false;
   allSprites2Hidden_ = false;
@@ -201,8 +228,16 @@ const std::string &PonscripterVm::mappedFont(int slot) const {
 void PonscripterVm::setSkipMode(bool enabled) { skipMode_ = enabled; }
 
 void PonscripterVm::setAutoMode(bool enabled) {
+  const bool changed = autoMode_ != enabled;
   autoMode_ = enabled;
+  if (enabled)
+    skipMode_ = false;
   autoWaitAccumMs_ = 0.0;
+  if (changed) {
+    updateButtonHover();
+    if (callbacks_)
+      callbacks_->onSceneDirty();
+  }
 }
 
 void PonscripterVm::enterTextDisplayMode() {
@@ -224,8 +259,9 @@ void PonscripterVm::leaveTextDisplayMode(bool forceHide) {
 void PonscripterVm::clearCurrentPage(bool pushBacklog) {
   if (pushBacklog && !pagePlainText_.empty()) {
     backlog_.push_back(pagePlainText_);
-    if (backlog_.size() > 200)
-      backlog_.erase(backlog_.begin());
+    if (backlog_.size() > backlogLimit_)
+      backlog_.erase(backlog_.begin(), backlog_.begin() +
+          static_cast<std::ptrdiff_t>(backlog_.size() - backlogLimit_));
   }
   pageSpans_.clear();
   pageLineKeys_.clear();
@@ -236,10 +272,39 @@ void PonscripterVm::clearCurrentPage(bool pushBacklog) {
   currentTextStyle_ = TextStyle{};
 }
 
+std::pair<std::size_t, std::size_t> PonscripterVm::textTagRange(std::string_view text) const {
+  std::size_t start = 0;
+  if (!text.empty() && (text.front() == '^' || text.front() == '\x60'))
+    ++start;
+  while (start < text.size() && (text[start] == ' ' || text[start] == '\t'))
+    ++start;
+  const std::string_view open = fullWidthTag_ ? "\xE3\x80\x90" : "[";
+  const std::string_view close = fullWidthTag_ ? "\xE3\x80\x91" : "]";
+  if (text.substr(start, open.size()) != open)
+    return {ScriptBuffer::npos, ScriptBuffer::npos};
+  const auto end = text.find(close, start + open.size());
+  if (end == std::string_view::npos)
+    return {ScriptBuffer::npos, ScriptBuffer::npos};
+  return {start, end + close.size()};
+}
+
 void PonscripterVm::executeTextLine(std::string_view rawLine,
                                     std::size_t stmtIndex) {
   enterTextDisplayMode();
   kidokuLines_.insert(stmtIndex);
+  std::string withoutTag;
+  if (consumedTagPc_ == stmtIndex) {
+    const auto range = textTagRange(rawLine);
+    if (range.first != ScriptBuffer::npos) {
+      withoutTag.assign(rawLine.substr(0, range.first));
+      auto end = range.second;
+      while (end < rawLine.size() && (rawLine[end] == ' ' || rawLine[end] == '\t'))
+        ++end;
+      withoutTag.append(rawLine.substr(end));
+      rawLine = withoutTag;
+    }
+    consumedTagPc_ = ScriptBuffer::npos;
+  }
 
   // Interpolation occurs in the VM, leaving menu and UI text formatting
   // unchanged. Do not interpret substituted values as formatting markup.
@@ -402,7 +467,25 @@ void PonscripterVm::captureCallArguments(LineLexer &lexer,
   }
 }
 
+void PonscripterVm::seekStatement(std::size_t index) {
+  const auto &statements = script_.statements();
+  pc_ = std::min(index, statements.size());
+  currentLabel_.clear();
+  currentSectionId_ = 0;
+  for (std::size_t i = pc_; i > 0; --i) {
+    if (statements[i - 1].isLabel) {
+      currentLabel_ = statements[i - 1].labelName;
+      currentSectionId_ = i - 1;
+      break;
+    }
+  }
+}
+
 void PonscripterVm::executeStatement(const StatementSlice &stmt) {
+  if (!stmt.isText && !stmt.isLabel && stmt.text == "~") {
+    lastTildePc_ = pc_;
+    return;
+  }
   if (stmt.isLabel) {
     currentLabel_ = stmt.labelName;
     currentSectionId_ = stmt.statementIndex;
@@ -484,8 +567,9 @@ void PonscripterVm::tick(double dtMs, std::size_t maxInstructions) {
     buttonTimerMs_ += dtMs;
 
   // 1. Advance multi-cell sprite animations (loopMode 0, 1, 2 only; never 3!)
-  for (auto &sp : sprites_) {
-    if (!sp.loaded || !sp.visible || sp.spec.numCells <= 1 ||
+  for (auto *bank : {&sprites_, secondarySprites_.get()}) {
+  for (auto &sp : *bank) {
+    if (!spriteShowing(sp) || sp.spec.numCells <= 1 ||
         sp.spec.loopMode == 3 || sp.spec.durationMs <= 0)
       continue;
     sp.animAccumMs += dtMs;
@@ -507,6 +591,8 @@ void PonscripterVm::tick(double dtMs, std::size_t maxInstructions) {
         }
       }
     }
+  }
+
   }
 
   // Advance cursor animations
@@ -576,9 +662,10 @@ void PonscripterVm::tick(double dtMs, std::size_t maxInstructions) {
       waitState_ == WaitState::WaitClickPage) {
     if (skipMode_) {
       advance();
-    } else if (autoMode_ && typewriterChars_ >= totalPageChars_) {
+    } else if ((autoMode_ || autoClickMs_ > 0) && typewriterChars_ >= totalPageChars_) {
       autoWaitAccumMs_ += dtMs;
-      if (autoWaitAccumMs_ >= static_cast<double>(autoModeTimeMs_)) {
+      const int delay = autoMode_ ? autoModeTimeMs_ : autoClickMs_;
+      if (autoWaitAccumMs_ >= static_cast<double>(delay)) {
         autoWaitAccumMs_ = 0.0;
         advance();
       } else {
@@ -591,7 +678,7 @@ void PonscripterVm::tick(double dtMs, std::size_t maxInstructions) {
 
   if (waitState_ == WaitState::WaitButton && buttonTimeoutMs_ > 0 &&
       buttonTimerMs_ >= static_cast<double>(buttonTimeoutMs_)) {
-    selectButton(autoMode_ ? 0 : -2);
+    selectButton(autoMode_ ? 0 : (useWheel_ ? -5 : -2));
   }
 
   // 4. Execute statements while Running
@@ -638,7 +725,7 @@ void PonscripterVm::updateButtonHover() {
       if (btn.spriteNo < 0 || btn.spriteNo >= kMaxExtendedSprites)
         continue;
       const auto &sp = sprites_[btn.spriteNo];
-      if (!sp.loaded || !sp.visible || areSpritesHidden(sp.secondaryLayer))
+      if (!spriteShowing(sp) || areSpritesHidden(false))
         continue;
       bx = sp.x;
       by = sp.y;
@@ -744,6 +831,7 @@ void PonscripterVm::enterSystemCall(const std::string &kind) {
     waitState_ = WaitState::Halted;
     if (callbacks_) {
       callbacks_->onStopBgm(0);
+      callbacks_->onStopLoopBgm();
       callbacks_->onStopWave(-1);
       callbacks_->onPersistGlobals();
     }
@@ -758,18 +846,65 @@ void PonscripterVm::enterSystemCall(const std::string &kind) {
     callbacks_->onSystemCall(kind);
 }
 
-bool PonscripterVm::clickAt(int x, int y, bool isRightClick) {
+bool PonscripterVm::clickAt(int x, int y, bool isRightClick, bool down) {
   updateMousePos(x, y);
   lastClickX_ = x;
   lastClickY_ = y;
+  hasLastClick_ = true;
+  if (waitState_ == WaitState::WaitButton)
+    return selectButton(isRightClick ? -1 : hoveredButtonId_, down);
   if (isRightClick)
     return rightClick();
   return advance();
 }
 
-bool PonscripterVm::selectButton(int buttonId) {
+bool PonscripterVm::handleButtonKey(int code, bool down) {
   if (waitState_ != WaitState::WaitButton)
     return false;
+  std::uint32_t mask = 0;
+  switch (code) {
+  case -12: mask = CapturePageUp; break;
+  case -13: mask = CapturePageDown; break;
+  case -19: mask = CaptureEnter; break;
+  case -20: mask = CaptureTab; break;
+  case -40: case -41: case -42: case -43: mask = CaptureCursor; break;
+  case -50: mask = CaptureInsert; break;
+  case -51: case -52: case -53: mask = CaptureZxc; break;
+  default:
+    if (code <= -21 && code >= -32)
+      mask = CaptureFunction;
+    break;
+  }
+  const bool escape = code == -10 && useEscSpace_;
+  const bool space = code == -11 && (useEscSpace_ || spaceClick_);
+  const bool wheelCursor = (code == -41 || code == -43) && useWheel_ &&
+                           !(buttonCaptureMask_ & CaptureCursor);
+  if (!(mask & buttonCaptureMask_) && !escape && !space && !wheelCursor)
+    return false;
+  if (down == buttonKeyDown_) {
+    if (space && spaceClick_)
+      code = hoveredButtonId_;
+    else if (wheelCursor)
+      code = code == -43 ? -2 : -3;
+    selectButton(code, down);
+  }
+  // Consume both phases so an engine shortcut cannot intercept a captured key.
+  return true;
+}
+
+bool PonscripterVm::handleButtonWheel(int direction) {
+  if (waitState_ != WaitState::WaitButton || !useWheel_ || direction == 0)
+    return false;
+  return selectButton(direction > 0 ? -2 : -3);
+}
+
+bool PonscripterVm::selectButton(int buttonId, bool down) {
+  if (waitState_ != WaitState::WaitButton)
+    return false;
+  lastButtonDown_ = down;
+  buttonCaptureMask_ = 0;
+  buttonKeyDown_ = spaceClick_ = false;
+  buttonMouseDown_ = true;
   buttonTimeoutMs_ = 0;
   if (btnwaitDestVar_ >= 0) {
     const bool globalChanged = vars_.setNum(btnwaitDestVar_, buttonId);
@@ -994,6 +1129,10 @@ SlotSaveData PonscripterVm::exportSlotSave() const {
   data.forStack = forStack_;
   data.bg = bg_;
   data.standing = standing_;
+  data.standingDrawOrder = standingDrawOrder_;
+  data.standingZOrder = standingZOrder_;
+  data.autoClickMs = autoClickMs_;
+  data.autoWaitAccumMs = autoWaitAccumMs_;
   data.allSpritesHidden = allSpritesHidden_;
   data.allSprites2Hidden = allSprites2Hidden_;
   data.activeEffect = activeEffect_;
@@ -1008,9 +1147,12 @@ SlotSaveData PonscripterVm::exportSlotSave() const {
   for (int i = 0; i < kMaxExtendedSprites; ++i) {
     if (sprites_[i].loaded)
       data.sprites[i] = sprites_[i];
+    if ((*secondarySprites_)[i].loaded)
+      data.secondarySprites[i] = (*secondarySprites_)[i];
   }
   data.window = window_;
   data.textWindowVisible = textWindowVisible_;
+  data.textHidden = textHidden_;
   data.pageSpans = pageSpans_;
   data.pagePlainText = pagePlainText_;
   data.backlog = backlog_;
@@ -1021,9 +1163,16 @@ SlotSaveData PonscripterVm::exportSlotSave() const {
   data.waitSkippable = waitSkippable_;
   data.activeBgm = activeBgm_;
   data.activeBgmLoop = activeBgmLoop_;
+  data.loopBgmIntro = loopBgmIntro_;
+  data.loopBgmTrack = loopBgmTrack_;
   data.loopingWaves = loopingWaves_;
   data.loadedWaves = loadedWaves_;
   data.buttonTimeoutMs = buttonTimeoutMs_;
+  data.buttonCaptureMask = buttonCaptureMask_;
+  data.buttonKeyDown = buttonKeyDown_;
+  data.buttonMouseDown = buttonMouseDown_;
+  data.spaceClick = spaceClick_;
+  data.lastButtonDown = lastButtonDown_;
   data.waitState = (waitState_ == WaitState::WaitSystemCall)
                        ? preSystemCallWaitState_
                        : waitState_;
@@ -1033,6 +1182,8 @@ SlotSaveData PonscripterVm::exportSlotSave() const {
   data.selectOptions = selectOptions_;
   data.cselOptions = cselOptions_;
   data.pendingPretextStatementIndex = pendingPretextPc_;
+  data.consumedTagPc = consumedTagPc_;
+  data.lastTildePc = lastTildePc_;
   data.textGosubPagePending = textGosubPagePending_;
   data.selectionMode = static_cast<int>(selectionMode_);
   data.selectionNumberVariable = selectionNumberVariable_;
@@ -1049,6 +1200,10 @@ void PonscripterVm::importSlotSave(const SlotSaveData &data) {
   forStack_ = data.forStack;
   bg_ = data.bg;
   standing_ = data.standing;
+  standingDrawOrder_ = data.standingDrawOrder;
+  standingZOrder_ = std::clamp(data.standingZOrder, -1, kMaxExtendedSprites - 1);
+  autoClickMs_ = data.autoClickMs;
+  autoWaitAccumMs_ = data.autoWaitAccumMs;
   allSpritesHidden_ = data.allSpritesHidden;
   allSprites2Hidden_ = data.allSprites2Hidden;
   activeEffect_ = data.activeEffect;
@@ -1066,14 +1221,26 @@ void PonscripterVm::importSlotSave(const SlotSaveData &data) {
   }
   for (auto &sp : sprites_)
     sp = SpriteSlot{};
+  for (auto &sp : *secondarySprites_)
+    sp = SpriteSlot{};
   for (const auto &[id, sp] : data.sprites) {
     if (id >= 0 && id < kMaxExtendedSprites) {
-      sprites_[id] = sp;
-      populateSpriteDimensions(sprites_[id]);
+      auto &slot = sp.secondaryLayer ? (*secondarySprites_)[id] : sprites_[id];
+      slot = sp;
+      populateSpriteDimensions(slot);
+    }
+  }
+  for (const auto &[id, sp] : data.secondarySprites) {
+    if (id >= 0 && id < kMaxExtendedSprites) {
+      auto &slot = (*secondarySprites_)[id];
+      slot = sp;
+      slot.secondaryLayer = true;
+      populateSpriteDimensions(slot);
     }
   }
   window_ = data.window;
   textWindowVisible_ = data.textWindowVisible;
+  textHidden_ = data.textHidden;
   pageSpans_ = data.pageSpans;
   pageLineKeys_.clear();
   for (const auto &s : pageSpans_) {
@@ -1082,6 +1249,8 @@ void PonscripterVm::importSlotSave(const SlotSaveData &data) {
   }
   pagePlainText_ = data.pagePlainText;
   backlog_ = data.backlog;
+  if (backlog_.size() > backlogLimit_)
+    backlog_.erase(backlog_.begin(), backlog_.end() - static_cast<std::ptrdiff_t>(backlogLimit_));
   scriptTimerMs_ = data.scriptTimerMs;
   buttonTimerMs_ = data.buttonTimerMs;
   waitTargetMs_ = data.waitTargetMs;
@@ -1094,9 +1263,16 @@ void PonscripterVm::importSlotSave(const SlotSaveData &data) {
 
   activeBgm_ = data.activeBgm;
   activeBgmLoop_ = data.activeBgmLoop;
+  loopBgmIntro_ = data.loopBgmIntro;
+  loopBgmTrack_ = data.loopBgmTrack;
   loopingWaves_ = data.loopingWaves;
   loadedWaves_ = data.loadedWaves;
   buttonTimeoutMs_ = std::max(0, data.buttonTimeoutMs);
+  buttonCaptureMask_ = data.buttonCaptureMask & 255u;
+  buttonKeyDown_ = data.buttonKeyDown;
+  buttonMouseDown_ = data.buttonMouseDown;
+  spaceClick_ = data.spaceClick;
+  lastButtonDown_ = data.lastButtonDown;
 
   btnwaitDestVar_ = data.btnwaitDestVar;
   btnwaitPreserveButtons_ = data.btnwaitPreserveButtons;
@@ -1104,6 +1280,8 @@ void PonscripterVm::importSlotSave(const SlotSaveData &data) {
   selectOptions_ = data.selectOptions;
   cselOptions_ = data.cselOptions;
   pendingPretextPc_ = data.pendingPretextStatementIndex;
+  consumedTagPc_ = data.consumedTagPc;
+  lastTildePc_ = data.lastTildePc;
   textGosubPagePending_ = data.textGosubPagePending;
   selectionMode_ = data.selectionMode == 1   ? SelectionMode::Subroutine
                    : data.selectionMode == 2 ? SelectionMode::Number
@@ -1116,6 +1294,10 @@ void PonscripterVm::importSlotSave(const SlotSaveData &data) {
       callbacks_->onPlayBgm(activeBgm_, activeBgmLoop_, 0);
     else
       callbacks_->onStopBgm(0);
+    callbacks_->onStopLoopBgm();
+    callbacks_->onStopLoopBgm();
+    if (!loopBgmTrack_.empty())
+      callbacks_->onPlayLoopBgm(loopBgmIntro_, loopBgmTrack_);
     callbacks_->onStopWave(-1);
     for (const auto &[ch, path] : loopingWaves_) {
       callbacks_->onPlayWave(ch, path, true);
