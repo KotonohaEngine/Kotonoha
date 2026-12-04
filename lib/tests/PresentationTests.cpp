@@ -896,10 +896,9 @@ void forcedSubtitleLocales(Engine &engine, TestRuntime &runtime) {
   symlinkError.clear();
   fs::create_directory_symlink(root / "pt-br", root / "it", symlinkError);
   if (!symlinkError) {
-    forced.setLocale("it");
-    forced.loadForNode("95001");
-    require(forced.activePath().empty(),
-            "Symlinked locale directory cannot redirect subtitle discovery");
+    rejects([&] { forced.setLocale("it"); },
+            "Symlinked locale directory must be rejected before subtitle discovery");
+    fs::remove(root / "it");
   }
 
   // Dumps share the language boundary: Portuguese never creates an English

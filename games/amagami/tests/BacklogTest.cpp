@@ -25,6 +25,7 @@ int main() {
     TestRuntime runtime;
     Kotonoha::EngineOptions options;
     options.persistSettings = false;
+    options.skipEngineSplash = true;
     options.rendererOverride = "software";
     Kotonoha::Engine engine(runtime, options);
     runtime.SetState(Kotonoha::GameState::Gameplay);

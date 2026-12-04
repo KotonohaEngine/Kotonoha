@@ -47,6 +47,7 @@ void testGenericRuntimeUsesLauncherTitleThenMetadataAndSubtitle() {
   Kotonoha::EngineOptions options;
   options.launcher = false;
   options.persistSettings = false;
+  options.skipEngineSplash = true;
   options.gameTitle = "AIR";
   options.settings.renderer = "software";
 
@@ -87,6 +88,7 @@ void testSingleGameRuntimePreservesCanonicalTitleOverFolderName() {
   Kotonoha::EngineOptions options;
   options.launcher = false;
   options.persistSettings = false;
+  options.skipEngineSplash = true;
   options.gameTitle = "sdhq_backup_v102";
   options.settings.renderer = "software";
 
@@ -109,6 +111,7 @@ void testInitialMetadataTitleBeforeWindowCreation() {
   Kotonoha::EngineOptions options;
   options.launcher = false;
   options.persistSettings = false;
+  options.skipEngineSplash = true;
   options.gameTitle = "clannad_folder";
   options.settings.renderer = "software";
 

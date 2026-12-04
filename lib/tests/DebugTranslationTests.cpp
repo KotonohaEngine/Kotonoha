@@ -37,6 +37,7 @@ int main() {
     NativeRuntime game;
     EngineOptions options;
     options.persistSettings = false;
+    options.skipEngineSplash = true;
     Engine engine(game, options);
     game.SetState(GameState::Gameplay);
     engine.GetDebug().trackActiveTranslation();

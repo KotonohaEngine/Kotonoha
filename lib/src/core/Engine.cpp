@@ -1820,6 +1820,18 @@ SDL_AppResult Engine::Event(EventPtr event) {
     }
     return SDL_APP_CONTINUE;
   }
+  // Advance the story clock before activation, so an expired timed choice
+  // cannot accept a late answer between rendered frames. Motion events must
+  // not repeatedly seek/decode media.
+  if (timeline->isPlaying() &&
+      (event->type == SDL_EVENT_KEY_DOWN ||
+       event->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN ||
+       event->type == SDL_EVENT_GAMEPAD_AXIS_MOTION ||
+       event->type == SDL_EVENT_MOUSE_BUTTON_DOWN ||
+       event->type == SDL_EVENT_MOUSE_BUTTON_UP ||
+       event->type == SDL_EVENT_FINGER_DOWN ||
+       event->type == SDL_EVENT_FINGER_UP))
+    synchronizeTimeline();
   if (event->type == SDL_EVENT_WINDOW_FOCUS_LOST)
     screenCapturedMouseButtons = 0;
 #if defined(__ANDROID__) || defined(ANDROID)
