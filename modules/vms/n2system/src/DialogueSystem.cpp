@@ -68,6 +68,20 @@ void DialogueSystem::setDialogue(std::string_view speaker,
   }
 }
 
+void DialogueSystem::appendBacklog(std::string_view text) {
+  if (text.empty()) return;
+  // The host already logs the active dialogue; avoid duplicate native entries.
+  if (!backlog_.empty() && text == text_ &&
+      backlog_.back().text == text && backlog_.back().speaker == speaker_ &&
+      backlog_.back().voicePath == voicePath_)
+    return;
+  if (text == text_)
+    backlog_.push_back({speaker_, std::string(text), voicePath_});
+  else
+    backlog_.push_back({{}, std::string(text), {}});
+  if (backlog_.size() > 500) backlog_.erase(backlog_.begin());
+}
+
 void DialogueSystem::restore(std::string speaker, std::string text,
                              std::string voice,
                              std::vector<DialogueBacklogEntry> backlog,

@@ -105,6 +105,65 @@ int main() {
     require(stopped.voicePath.empty() && stopped.text == "Done", "voice off");
   }
 
+  // Native system UI builtins (NSB magic table + NitroSharp dispatcher).
+  {
+    Bytes nsb, map;
+    addMap(map, 0, "chapter.main");
+    std::uint32_t line = 0;
+    auto emit = [&](std::uint16_t op, std::vector<std::string> args) {
+      addInsn(nsb, ++line, op, args);
+    };
+    emit(0x094, {"chapter.main"});
+    emit(0x0d1, {"$mx"});
+    emit(0x0d1, {"$my"});
+    emit(0x054, {"$mx", "$my"});
+    emit(0x08e, {});
+    emit(0x0d0, {"STRING", "slider"});
+    emit(0x0d1, {"$ex"});
+    emit(0x0d1, {"$ey"});
+    emit(0x053, {"slider", "$ex", "$ey"});
+    emit(0x08e, {});
+    emit(0x0d0, {"STRING", "slider"});
+    emit(0x0d0, {"INT", "75"});
+    emit(0x08a, {"slider", "75"});
+    emit(0x08e, {});
+    emit(0x0d0, {"STRING", "slider"});
+    emit(0x06b, {"slider"});
+    emit(0x0b0, {"$value"});
+    emit(0x08e, {});
+    emit(0x04a, {});
+    emit(0x0d0, {"STRING", "New history"});
+    emit(0x049, {"New history"});
+    emit(0x08e, {});
+    emit(0x066, {});
+    emit(0x0b0, {"$historyEnabled"});
+    emit(0x08e, {});
+    emit(0x0d4, {"chapter.main"});
+    N2System::NsbVm vm;
+    vm.setLoader([&](std::string_view, Bytes &out, Bytes &symbols) {
+      out = nsb; symbols = map; return true;
+    });
+    require(vm.boot("nss/0_boot.nss"), "native UI builtin boot");
+    vm.setMousePosition(123, 456);
+    auto *slider = vm.sceneGraph().createEntity("slider", N2System::EntityType::ScrollBar);
+    slider->x = 12; slider->y = 34;
+    vm.dialogueSystem().setDialogue("Speaker", "Old history");
+    vm.step(1024);
+    require(vm.findVar("$mx") && vm.findVar("$mx")->asInt() == 123 &&
+            vm.findVar("$my") && vm.findVar("$my")->asInt() == 456,
+            "cursor returns both coordinates by reference");
+    require(vm.findVar("$ex") && vm.findVar("$ex")->asInt() == 12 &&
+            vm.findVar("$ey") && vm.findVar("$ey")->asInt() == 34,
+            "entity position returns both coordinates by reference");
+    require(vm.findVar("$value") && vm.findVar("$value")->asInt() == 75,
+            "scrollbar value round-trip");
+    require(vm.dialogueSystem().backlog().size() == 1 &&
+            vm.dialogueSystem().backlog().front().text == "New history",
+            "clear and append native backlog");
+    require(vm.findVar("$historyEnabled") &&
+            vm.findVar("$historyEnabled")->asInt() == 1, "enable backlog result");
+  }
+
   // 3. Test .nsb bytecode execution: vars, arithmetic, texture, PreCreate,
   // WaitKey, Phone
   {

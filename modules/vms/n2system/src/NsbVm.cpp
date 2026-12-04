@@ -2246,9 +2246,38 @@ void NsbVm::execInstruction(Thread &t, const NsbInstruction &ins,
     t.stack.push_back(NsbValue::makeInt(found ? 1 : 0));
     break;
   }
-  case 0x054: { // GetMousePosition
-    (void)popArgs(t, args.size());
-    t.stack.push_back(NsbValue::makeInt(mouseX_));
+  case 0x053: // Position [query, xRef, yRef]
+  case 0x054: { // CursorPosition [xRef, yRef]
+    const auto a = popArgs(t, args.size());
+    const bool entityPosition = op == 0x053;
+    const std::size_t firstRef = entityPosition ? 1 : 0;
+    std::int64_t x = mouseX_, y = mouseY_;
+    if (entityPosition) {
+      x = y = 0;
+      if (!a.empty()) {
+        const auto entities = sceneGraph_.queryEntities(a.front().asString());
+        if (!entities.empty()) {
+          const auto coordinate = [](float v) -> std::int64_t {
+            return std::isfinite(v) ? static_cast<std::int64_t>(std::clamp(
+                static_cast<double>(v), -2147483648.0, 2147483647.0)) : 0;
+          };
+          x = coordinate(entities.front()->x);
+          y = coordinate(entities.front()->y);
+        }
+      }
+    }
+    if (a.size() >= firstRef + 2) {
+      const std::int64_t values[] = {x, y};
+      for (std::size_t i = 0; i < 2; ++i) {
+        const auto at = firstRef + i;
+        const auto &name = a[at].lvalueKey.empty() ? args[at] : a[at].lvalueKey;
+        if (!name.empty())
+          assignVar(t, name, NsbValue::makeInt(values[i]));
+      }
+    } else if (!entityPosition) {
+      // Retain compatibility with the previous single-result legacy call.
+      t.stack.push_back(NsbValue::makeInt(x));
+    }
     break;
   }
   case 0x056: { // DateTime [year,month,day,hour,minute,second refs]
@@ -2472,12 +2501,40 @@ void NsbVm::execInstruction(Thread &t, const NsbInstruction &ins,
     t.stack.push_back(NsbValue::makeInt(0));
     break;
   }
+  case 0x049: { // SetBacklog [text, optional metadata]
+    const auto a = popArgs(t, args.size());
+    if (!a.empty()) dialogueSystem_.appendBacklog(a[0].asString());
+    break;
+  }
+  case 0x04a: { // ClearBacklog
+    (void)popArgs(t, args.size());
+    dialogueSystem_.clearBacklog();
+    break;
+  }
+  case 0x066: { // EnableBacklog: returns true in NitroSharp
+    (void)popArgs(t, args.size());
+    t.stack.push_back(NsbValue::makeInt(1));
+    break;
+  }
+  case 0x08a: { // SetScrollBarValue [query, value]
+    const auto a = popArgs(t, args.size());
+    if (a.size() >= 2 && std::isfinite(a[1].asFloat())) {
+      const float value = static_cast<float>(std::clamp(a[1].asFloat(), 0.0, 100.0));
+      for (auto *e : sceneGraph_.queryEntities(a[0].asString()))
+        if (e->type == EntityType::ScrollBar) e->scrollValue = value;
+    }
+    break;
+  }
   case 0x06b: { // GetScrollBarValue [name]
     auto a = popArgs(t, args.size());
     std::int64_t val = 0;
     if (!a.empty()) {
-      if (const auto *e = sceneGraph_.findEntity(a[0].asString()))
-        val = static_cast<std::int64_t>(std::lround(e->scrollValue));
+      for (const auto *e : sceneGraph_.queryEntities(a[0].asString())) {
+        if (e->type == EntityType::ScrollBar) {
+          val = static_cast<std::int64_t>(std::lround(e->scrollValue));
+          break;
+        }
+      }
     }
     t.stack.push_back(NsbValue::makeInt(val));
     break;

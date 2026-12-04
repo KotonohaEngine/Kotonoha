@@ -45,6 +45,7 @@ public:
 
   const std::vector<DialogueBacklogEntry> &backlog() const { return backlog_; }
   void clearBacklog() { backlog_.clear(); }
+  void appendBacklog(std::string_view text);
   // Restore exactly, without adding a duplicate backlog entry or restarting
   // the typewriter from the beginning.
   void restore(std::string speaker, std::string text, std::string voice,
