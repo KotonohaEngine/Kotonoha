@@ -59,6 +59,27 @@ int main() {
     check(audio.bgmChannel().isPlaying, "AudioSystem playBgm");
     check(audio.bgmChannel().assetPath == "bgm01.ogg", "AudioSystem bgm path");
 
+    using N2System::AudioChannelKind;
+    audio.playBgm("bgm01.ogg", true, 1000);
+    audio.update(0.5f);
+    check(audio.bgmChannel().volume == 0.5f, "BGM fade-in starts from silence");
+    audio.update(0.5f);
+    audio.fadeVolume(AudioChannelKind::Bgm, 0, 1000);
+    audio.update(1.0f);
+    check(audio.bgmChannel().isPlaying && audio.bgmChannel().volume == 0 &&
+          audio.bgmChannel().assetPath == "bgm01.ogg", "mute does not stop music");
+    audio.fadeVolume(AudioChannelKind::Bgm, 1, 1000);
+    audio.update(0.5f);
+    check(audio.bgmChannel().volume == 0.5f, "unmute retains channel");
+    audio.stopBgm(500);
+    audio.update(0.5f);
+    check(!audio.bgmChannel().isPlaying, "explicit stop fades out");
+    audio.fadeVolume(AudioChannelKind::Voice, 0.5f, 1000);
+    check(!audio.voiceChannel().isPlaying, "volume does not start idle voice");
+    audio.fadeVolume(AudioChannelKind::Se, 0.25f, 1000);
+    audio.playSe("se.ogg");
+    check(audio.seChannels().at(0).volume == 0.25f, "idle SE master volume");
+
     // Test DialogueSystem
     N2System::DialogueSystem dialogue;
     dialogue.setDialogue("Okabe", "El Psy Kongroo", "voice01.ogg");

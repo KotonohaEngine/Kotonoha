@@ -397,6 +397,9 @@ int main() {
     require(vm.sceneGraph().compositeBezierMoveEntity("fx", path, 2000),
             "composite movement starts");
     vm.sceneGraph().update(0.5f);
+    vm.audioSystem().playBgm("test.ogg", true);
+    vm.audioSystem().fadeVolume(N2System::AudioChannelKind::Bgm, 0.25f, 1000);
+    vm.audioSystem().update(0.5f);
     auto saved = vm.saveState();
     N2System::NsbVm restored;
     restored.setLoader([&](std::string_view, Bytes &script, Bytes &symbols) {
@@ -415,6 +418,13 @@ int main() {
     restored.sceneGraph().update(1.0f);
     require(restoredEffect->x == 100 && restoredEffect->y == 50,
             "composite path resumes from saved elapsed time");
+    require(restored.audioSystem().bgmChannel().volume == 0.625f,
+            "audio ramp midpoint preserved");
+    require(restored.audioSystem().getVolume(N2System::AudioChannelKind::Bgm) == 0.25f,
+            "audio master volume preserved");
+    restored.audioSystem().update(0.25f);
+    require(restored.audioSystem().bgmChannel().volume == 0.4375f,
+            "audio ramp resumes without gain discontinuity");
   }
 
   // Save/Load/DeleteSaveFile must be emitted as deferred operations: the

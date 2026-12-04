@@ -26,6 +26,7 @@ struct AudioChannel {
   float fadeDuration = 0.0f;
   float fadeElapsed = 0.0f;
   bool isFading = false;
+  bool stopAfterFade = false;
 
   void update(float dtSeconds);
 };
@@ -58,7 +59,9 @@ public:
 
   void update(float dtSeconds);
   void restore(const AudioChannel &bgm, const AudioChannel &voice,
-               const std::unordered_map<int, AudioChannel> &se);
+               const std::unordered_map<int, AudioChannel> &se,
+               float bgmMaster = -1.0f, float voiceMaster = -1.0f,
+               float seMaster = -1.0f);
 
 private:
   AudioChannel bgmChannel_;

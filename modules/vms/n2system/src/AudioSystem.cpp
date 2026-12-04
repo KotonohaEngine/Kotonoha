@@ -1,11 +1,12 @@
 // Copyright 2026 Kotonoha contributors. SPDX-License-Identifier: MIT
 #include <N2System/AudioSystem.hpp>
 #include <algorithm>
+#include <cmath>
 
 namespace N2System {
 
 void AudioChannel::update(float dtSeconds) {
-  if (isFading && fadeDuration > 0.0f) {
+  if (isFading && fadeDuration > 0.0f && std::isfinite(dtSeconds) && dtSeconds > 0.0f) {
     fadeElapsed += dtSeconds;
     float t = std::min(1.0f, fadeElapsed / fadeDuration);
     // Interpolate from the captured start value; accumulating into the
@@ -14,10 +15,11 @@ void AudioChannel::update(float dtSeconds) {
     if (t >= 1.0f) {
       volume = targetVolume;
       isFading = false;
-      if (volume <= 0.001f) {
+      if (stopAfterFade) {
         isPlaying = false;
         assetPath.clear();
       }
+      stopAfterFade = false;
     }
   }
 }
@@ -31,12 +33,14 @@ void AudioSystem::playBgm(std::string_view path, bool loop, float fadeMs) {
   bgmChannel_.assetPath = std::string(path);
   bgmChannel_.isPlaying = true;
   bgmChannel_.loop = loop;
+  bgmChannel_.stopAfterFade = false;
 
   if (fadeMs <= 0.0f) {
     bgmChannel_.volume = masterBgmVolume_;
+    bgmChannel_.targetVolume = masterBgmVolume_;
     bgmChannel_.isFading = false;
   } else {
-    bgmChannel_.fadeFrom = bgmChannel_.volume;
+    bgmChannel_.fadeFrom = 0.0f;
     bgmChannel_.volume = 0.0f;
     bgmChannel_.targetVolume = masterBgmVolume_;
     bgmChannel_.fadeDuration = fadeMs / 1000.0f;
@@ -54,7 +58,9 @@ void AudioSystem::stopBgm(float fadeMs) {
     bgmChannel_.assetPath.clear();
     bgmChannel_.volume = 0.0f;
     bgmChannel_.isFading = false;
+    bgmChannel_.stopAfterFade = false;
   } else {
+    bgmChannel_.stopAfterFade = true;
     bgmChannel_.fadeFrom = bgmChannel_.volume;
     bgmChannel_.targetVolume = 0.0f;
     bgmChannel_.fadeDuration = fadeMs / 1000.0f;
@@ -69,11 +75,14 @@ void AudioSystem::playVoice(std::string_view path) {
   voiceChannel_.loop = false;
   voiceChannel_.volume = masterVoiceVolume_;
   voiceChannel_.isFading = false;
+  voiceChannel_.stopAfterFade = false;
 }
 
 void AudioSystem::stopVoice() {
   voiceChannel_.isPlaying = false;
   voiceChannel_.assetPath.clear();
+  voiceChannel_.isFading = false;
+  voiceChannel_.stopAfterFade = false;
 }
 
 void AudioSystem::playSe(std::string_view path, int channelIdx, bool loop) {
@@ -83,6 +92,7 @@ void AudioSystem::playSe(std::string_view path, int channelIdx, bool loop) {
   channel.loop = loop;
   channel.volume = masterSeVolume_;
   channel.isFading = false;
+  channel.stopAfterFade = false;
 }
 
 void AudioSystem::stopSe(int channelIdx) {
@@ -90,6 +100,8 @@ void AudioSystem::stopSe(int channelIdx) {
   if (it != seChannels_.end()) {
     it->second.isPlaying = false;
     it->second.assetPath.clear();
+    it->second.isFading = false;
+    it->second.stopAfterFade = false;
   }
 }
 
@@ -121,7 +133,9 @@ void AudioSystem::fadeVolume(AudioChannelKind kind, float volume,
   volume = std::max(0.0f, std::min(1.0f, volume));
   auto begin = [&](AudioChannel &channel, float &master) {
     master = volume;
-    if (fadeMs <= 0.0f) {
+    channel.stopAfterFade = false;
+    channel.targetVolume = volume;
+    if (fadeMs <= 0.0f || !std::isfinite(fadeMs) || !channel.isPlaying) {
       channel.volume = volume;
       channel.isFading = false;
       return;
@@ -131,8 +145,7 @@ void AudioSystem::fadeVolume(AudioChannelKind kind, float volume,
     channel.fadeDuration = fadeMs / 1000.0f;
     channel.fadeElapsed = 0.0f;
     channel.isFading = true;
-    // A fade to silence must not stop a channel that is still playing.
-    channel.isPlaying = true;
+    // A gain adjustment never starts or stops a playback channel.
   };
   switch (kind) {
   case AudioChannelKind::Bgm:
@@ -142,6 +155,7 @@ void AudioSystem::fadeVolume(AudioChannelKind kind, float volume,
     begin(voiceChannel_, masterVoiceVolume_);
     break;
   case AudioChannelKind::Se:
+    masterSeVolume_ = volume;
     for (auto &[idx, ch] : seChannels_) {
       (void)idx;
       begin(ch, masterSeVolume_);
@@ -163,7 +177,11 @@ float AudioSystem::getVolume(AudioChannelKind kind) const {
 }
 
 void AudioSystem::restore(const AudioChannel &bgm, const AudioChannel &voice,
-                          const std::unordered_map<int, AudioChannel> &se) {
+                          const std::unordered_map<int, AudioChannel> &se,
+                          float bgmMaster, float voiceMaster, float seMaster) {
+  if (bgmMaster >= 0.0f) masterBgmVolume_ = std::clamp(bgmMaster, 0.0f, 1.0f);
+  if (voiceMaster >= 0.0f) masterVoiceVolume_ = std::clamp(voiceMaster, 0.0f, 1.0f);
+  if (seMaster >= 0.0f) masterSeVolume_ = std::clamp(seMaster, 0.0f, 1.0f);
   bgmChannel_ = bgm;
   voiceChannel_ = voice;
   seChannels_ = se;

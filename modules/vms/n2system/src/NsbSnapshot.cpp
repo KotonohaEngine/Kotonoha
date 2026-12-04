@@ -12,7 +12,7 @@
 namespace N2System {
 namespace {
 constexpr uint32_t kMagic = 0x5352324eu; // "N2RS" in little endian
-constexpr uint32_t kVersion = 2;
+constexpr uint32_t kVersion = 3;
 constexpr uint32_t kMaxCount = 8192;
 constexpr size_t kMaxText = 1024u * 1024u;
 struct Writer {
@@ -190,11 +190,28 @@ void writeAudio(Writer &w, const AudioChannel &c) {
   w.f32(c.fadeDuration);
   w.f32(c.fadeElapsed);
   w.flag(c.isFading);
+  w.f32(c.fadeFrom);
+  w.flag(c.stopAfterFade);
 }
-bool readAudio(Reader &r, AudioChannel &c) {
-  return r.str(c.assetPath) && r.flag(c.isPlaying) && r.flag(c.loop) &&
-         r.f32(c.volume) && r.f32(c.targetVolume) && r.f32(c.fadeDuration) &&
-         r.f32(c.fadeElapsed) && r.flag(c.isFading);
+bool readAudio(Reader &r, AudioChannel &c, uint32_t version) {
+  if (!(r.str(c.assetPath) && r.flag(c.isPlaying) && r.flag(c.loop) &&
+        r.f32(c.volume) && r.f32(c.targetVolume) && r.f32(c.fadeDuration) &&
+        r.f32(c.fadeElapsed) && r.flag(c.isFading)))
+    return false;
+  if (version >= 3)
+    return r.f32(c.fadeFrom) && r.flag(c.stopAfterFade);
+  // Older versions did not save fadeFrom. Derive the ramp's origin from
+  // the current gain and normalized elapsed time when possible.
+  c.fadeFrom = c.volume;
+  if (c.isFading && c.fadeDuration > 0.0f) {
+    const float t = std::clamp(c.fadeElapsed / c.fadeDuration, 0.0f, 1.0f);
+    if (t < 1.0f)
+      c.fadeFrom = std::clamp((c.volume - c.targetVolume * t) / (1.0f - t),
+                              0.0f, 1.0f);
+    // Legacy zero-volume ramps always stopped playback.
+    c.stopAfterFade = c.targetVolume <= 0.001f;
+  }
+  return true;
 }
 void writeEntity(Writer &w, const Entity &e) {
   w.u32(static_cast<uint32_t>(e.type));
@@ -637,6 +654,9 @@ std::vector<uint8_t> NsbVm::writeRuntimeSnapshot() const {
     w.u32(uint32_t(id));
     writeAudio(w, channel);
   }
+  w.f32(audioSystem_.getVolume(AudioChannelKind::Bgm));
+  w.f32(audioSystem_.getVolume(AudioChannelKind::Voice));
+  w.f32(audioSystem_.getVolume(AudioChannelKind::Se));
   w.u32(uint32_t(preBlocks_.size()));
   for (const auto &[k, b] : preBlocks_) {
     w.str(k);
@@ -673,7 +693,7 @@ bool NsbVm::restoreRuntimeSnapshot(const std::vector<uint8_t> &snapshot) {
   Reader r{snapshot};
   uint32_t magic, version;
   if (!r.u32(magic) || !r.u32(version) || magic != kMagic ||
-      (version != 1 && version != kVersion))
+      (version < 1 || version > kVersion))
     return false;
   double elapsed;
   uint64_t executed;
@@ -801,15 +821,22 @@ bool NsbVm::restoreRuntimeSnapshot(const std::vector<uint8_t> &snapshot) {
     backlog.push_back(std::move(entry));
   }
   AudioChannel bgm, audioVoice;
-  if (!readAudio(r, bgm) || !readAudio(r, audioVoice) || !r.count(count))
+  if (!readAudio(r, bgm, version) || !readAudio(r, audioVoice, version) || !r.count(count))
     return false;
   std::unordered_map<int, AudioChannel> se;
   for (uint32_t i = 0; i < count; ++i) {
     uint32_t id;
     AudioChannel channel;
-    if (!r.u32(id) || !readAudio(r, channel))
+    if (!r.u32(id) || !readAudio(r, channel, version))
       return false;
     se.emplace(static_cast<int32_t>(id), std::move(channel));
+  }
+  float bgmMaster = -1.0f, voiceMaster = -1.0f, seMaster = -1.0f;
+  if (version >= 3) {
+    if (!r.f32(bgmMaster) || !r.f32(voiceMaster) || !r.f32(seMaster) ||
+        bgmMaster < 0 || bgmMaster > 1 || voiceMaster < 0 || voiceMaster > 1 ||
+        seMaster < 0 || seMaster > 1)
+      return false;
   }
   if (!r.count(count))
     return false;
@@ -899,7 +926,7 @@ bool NsbVm::restoreRuntimeSnapshot(const std::vector<uint8_t> &snapshot) {
       soundLoops_[name] = false;
     }
   }
-  audioSystem_.restore(bgm, audioVoice, se);
+  audioSystem_.restore(bgm, audioVoice, se, bgmMaster, voiceMaster, seMaster);
   dialogueSystem_.restore(std::move(speaker), std::move(text), std::move(voice),
                           std::move(backlog), size_t(visible), speed, typing,
                           waiting);
