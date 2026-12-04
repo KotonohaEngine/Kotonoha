@@ -2,6 +2,9 @@
 #include <Ponscripter/SaveSerializer.hpp>
 
 #include <algorithm>
+#include <cmath>
+#include <iomanip>
+#include <limits>
 #include <sstream>
 #include <string>
 
@@ -209,6 +212,12 @@ std::string SaveSerializer::serializeSlot(const SlotSaveData &data) {
   out << "WAIT\t" << static_cast<int>(data.waitState) << '\t'
       << data.btnwaitDestVar << '\t' << (data.btnwaitPreserveButtons ? 1 : 0)
       << '\n';
+  out << "TIMERSTATE\t" << std::setprecision(std::numeric_limits<double>::max_digits10)
+      << data.scriptTimerMs << '\t' << data.buttonTimerMs << '\t'
+      << data.waitTargetMs << '\t' << data.waitElapsedMs << '\t'
+      << (data.waitSkippable ? 1 : 0) << '\n';
+  for (const auto &page : data.backlog)
+    out << "BACKLOG\t" << escapeLine(page) << '\n';
   out << "SELMODE\t" << data.selectionMode << '\t'
       << data.selectionNumberVariable << '\n';
   if (data.pendingPretextStatementIndex != static_cast<std::size_t>(-1))
@@ -519,6 +528,24 @@ bool SaveSerializer::deserializeSlot(std::string_view text,
       ls >> ws >> outData.btnwaitDestVar >> preserve;
       outData.waitState = static_cast<WaitState>(ws);
       outData.btnwaitPreserveButtons = (preserve != 0);
+    } else if (kind == "TIMERSTATE") {
+      double script = 0.0, button = 0.0, target = 0.0, elapsed = 0.0;
+      int skippable = 1;
+      if (ls >> script >> button >> target >> elapsed >> skippable &&
+          std::isfinite(script) && std::isfinite(button) &&
+          std::isfinite(target) && std::isfinite(elapsed) &&
+          script >= 0.0 && button >= 0.0 && target >= 0.0 && elapsed >= 0.0) {
+        outData.scriptTimerMs = script;
+        outData.buttonTimerMs = button;
+        outData.waitTargetMs = target;
+        outData.waitElapsedMs = std::min(elapsed, target);
+        outData.waitSkippable = skippable != 0;
+      }
+    } else if (kind == "BACKLOG") {
+      std::string page;
+      std::getline(ls, page);
+      if (outData.backlog.size() < 200)
+        outData.backlog.push_back(unescapeLine(page));
     } else if (kind == "SELMODE") {
       ls >> outData.selectionMode >> outData.selectionNumberVariable;
       if (outData.selectionMode < 0 || outData.selectionMode > 2) {

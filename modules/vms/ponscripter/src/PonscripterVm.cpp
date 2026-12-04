@@ -992,6 +992,12 @@ SlotSaveData PonscripterVm::exportSlotSave() const {
   data.textWindowVisible = textWindowVisible_;
   data.pageSpans = pageSpans_;
   data.pagePlainText = pagePlainText_;
+  data.backlog = backlog_;
+  data.scriptTimerMs = scriptTimerMs_;
+  data.buttonTimerMs = buttonTimerMs_;
+  data.waitTargetMs = waitTargetMs_;
+  data.waitElapsedMs = waitElapsedMs_;
+  data.waitSkippable = waitSkippable_;
   data.activeBgm = activeBgm_;
   data.activeBgmLoop = activeBgmLoop_;
   data.loopingWaves = loopingWaves_;
@@ -1050,6 +1056,12 @@ void PonscripterVm::importSlotSave(const SlotSaveData &data) {
       pageLineKeys_.push_back(s.lineKey);
   }
   pagePlainText_ = data.pagePlainText;
+  backlog_ = data.backlog;
+  scriptTimerMs_ = data.scriptTimerMs;
+  buttonTimerMs_ = data.buttonTimerMs;
+  waitTargetMs_ = data.waitTargetMs;
+  waitElapsedMs_ = data.waitElapsedMs;
+  waitSkippable_ = data.waitSkippable;
   totalPageChars_ = 0;
   for (const auto &s : pageSpans_)
     totalPageChars_ += s.text.size();

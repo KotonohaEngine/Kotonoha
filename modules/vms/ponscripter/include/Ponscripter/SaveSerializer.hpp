@@ -68,12 +68,18 @@ struct SlotSaveData {
   bool textWindowVisible = false;
   std::vector<TextSpan> pageSpans;
   std::string pagePlainText;
+  std::vector<std::string> backlog;
 
   std::string activeBgm;
   bool activeBgmLoop = false;
   std::map<int, std::string> loopingWaves;
 
   WaitState waitState = WaitState::WaitClickInline;
+  double scriptTimerMs = 0.0;
+  double buttonTimerMs = 0.0;
+  double waitTargetMs = 0.0;
+  double waitElapsedMs = 0.0;
+  bool waitSkippable = true;
   int btnwaitDestVar = -1;
   bool btnwaitPreserveButtons = false;
   std::vector<ButtonDef> buttons;

@@ -977,8 +977,19 @@ int main() {
                 vars.getStr(15).empty(), "text speed and backlog queries");
       check(vars.getNum(16) == 0 && vars.getNum(17) == 0 &&
                 vars.getNum(18) == 0 && host.dirty > 0, "standing and repaint");
-      parity.tick(40);
-      check(vars.getNum(19) == 40, "timer elapsed");
+      parity.tick(20);
+      Ponscripter::SlotSaveData timerSave;
+      auto state = parity.exportSlotSave();
+      state.backlog = {"prior page\nsecond line"};
+      check(Ponscripter::SaveSerializer::deserializeSlot(
+                Ponscripter::SaveSerializer::serializeSlot(state), timerSave) &&
+                timerSave.backlog == state.backlog &&
+                timerSave.waitElapsedMs == 20.0 &&
+                timerSave.waitTargetMs == 40.0,
+            "timer and backlog survive slot serialization");
+      parity.importSlotSave(timerSave);
+      parity.tick(20);
+      check(vars.getNum(19) == 40, "timer elapsed after reload");
       parity.tick(59);
       check(parity.waitState() == Ponscripter::WaitState::WaitTimer,
             "absolute waittimer still pending");
