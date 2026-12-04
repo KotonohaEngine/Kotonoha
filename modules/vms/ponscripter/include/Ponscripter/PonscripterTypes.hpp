@@ -72,6 +72,9 @@ struct SpriteSlot {
   bool visible = false;
   bool secondaryLayer = false; // lsp2/lsph2 separate hide-state group
   int blendMode = 0; // 0=alpha, 1=add, 2=reverse subtract
+  int scaleX = 100, scaleY = 100;
+  int rotation = 0;
+  int visibilityMode = 0; // 0=always, 1=auto, 2=manual
   TaggedImageSpec spec;
   int x = 0;
   int y = 0;

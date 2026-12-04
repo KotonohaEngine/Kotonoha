@@ -183,23 +183,31 @@ std::string SaveSerializer::serializeSlot(const SlotSaveData &data) {
       out << "STALPHA\t" << i << '\t' << data.standing[i].alpha << '\n';
     }
   }
-  for (const auto &[id, sp] : data.sprites) {
-    if (sp.loaded) {
-      out << "SP\t" << id << '\t' << (sp.visible ? 1 : 0) << '\t' << sp.x
-          << '\t' << sp.y << '\t' << sp.alpha << '\t' << sp.currentCell << '\t'
-          << escapeLine(sp.spec.rawTag) << '\n';
+  auto writeSprites = [&](const auto &bank, bool secondary) {
+    const char *prefix = secondary ? "SP2" : "SP";
+    for (const auto &[id, sp] : bank) {
+      if (!sp.loaded)
+        continue;
+      out << prefix << '\t' << id << '\t' << (sp.visible ? 1 : 0) << '\t'
+          << sp.x << '\t' << sp.y << '\t' << sp.alpha << '\t'
+          << sp.currentCell << '\t' << escapeLine(sp.spec.rawTag) << '\n';
       if (sp.secondaryLayer || sp.blendMode != 0)
-        out << "SPLAYER\t" << id << '\t' << (sp.secondaryLayer ? 1 : 0) << '\t'
-            << sp.blendMode << '\n';
-      if (sp.spec.trans == TransMode::String) {
-        out << "SPTEXT\t" << id << '\t' << sp.spec.fontWidth << '\t'
-            << sp.spec.fontHeight << '\t' << sp.spec.fontSpacing << '\t'
-            << sp.spec.color << '\t' << sp.spec.hoverColor << '\t'
-            << (sp.spec.hasHoverColor ? 1 : 0) << '\t'
-            << escapeLine(sp.spec.text) << '\n';
-      }
+        out << (secondary ? "SP2LAYER" : "SPLAYER") << '\t' << id << '\t'
+            << (sp.secondaryLayer ? 1 : 0) << '\t' << sp.blendMode << '\n';
+      out << (secondary ? "SP2META" : "SPMETA") << '\t' << id << '\t'
+          << sp.scaleX << '\t' << sp.scaleY << '\t' << sp.rotation << '\t'
+          << sp.visibilityMode << '\n';
+      if (sp.spec.trans == TransMode::String)
+        out << (secondary ? "SP2TEXT" : "SPTEXT") << '\t' << id << '\t'
+            << sp.spec.fontWidth << '\t' << sp.spec.fontHeight << '\t'
+            << sp.spec.fontSpacing << '\t' << sp.spec.color << '\t'
+            << sp.spec.hoverColor << '\t' << (sp.spec.hasHoverColor ? 1 : 0)
+            << '\t' << escapeLine(sp.spec.text) << '\n';
     }
-  }
+  };
+  writeSprites(data.sprites, false);
+  writeSprites(data.secondarySprites, true);
+  out << "HUMANZ\t" << data.standingZOrder << '\n';
   out << "WIN\t" << (data.textWindowVisible ? 1 : 0) << '\t'
       << data.window.textX << '\t' << data.window.textY << '\t'
       << data.window.cols << '\t' << data.window.rows << '\t'
@@ -498,7 +506,7 @@ bool SaveSerializer::deserializeSlot(std::string_view text,
         outData.standing[idx].spec =
             parseTaggedString(unescapeLine(tag), TransMode::Alpha);
       }
-    } else if (kind == "SP") {
+    } else if (kind == "SP" || kind == "SP2") {
       int id = 0, vis = 0, x = 0, y = 0, alpha = 255, cell = 0;
       ls >> id >> vis >> x >> y >> alpha >> cell;
       if (ls.peek() == '\t')
@@ -513,16 +521,36 @@ bool SaveSerializer::deserializeSlot(std::string_view text,
       sp.alpha = alpha;
       sp.currentCell = cell;
       sp.spec = parseTaggedString(unescapeLine(tag), TransMode::Alpha);
-      outData.sprites[id] = std::move(sp);
-    } else if (kind == "SPLAYER") {
+      if (id >= 0 && id < 1000) {
+        sp.secondaryLayer = kind == "SP2";
+        (sp.secondaryLayer ? outData.secondarySprites : outData.sprites)[id] = std::move(sp);
+      }
+    } else if (kind == "SPLAYER" || kind == "SP2LAYER") {
       int id = -1, secondary = 0, blend = 0;
       ls >> id >> secondary >> blend;
-      const auto it = outData.sprites.find(id);
-      if (it != outData.sprites.end()) {
+      auto &bank = kind == "SP2LAYER" ? outData.secondarySprites : outData.sprites;
+      const auto it = bank.find(id);
+      if (it != bank.end()) {
         it->second.secondaryLayer = secondary != 0;
         it->second.blendMode = std::clamp(blend, 0, 2);
       }
-    } else if (kind == "SPTEXT") {
+    } else if (kind == "SPMETA" || kind == "SP2META") {
+      int id = -1, sx = 100, sy = 100, rotation = 0, visibility = 0;
+      auto &bank = kind == "SP2META" ? outData.secondarySprites : outData.sprites;
+      if (ls >> id >> sx >> sy >> rotation >> visibility) {
+        const auto it = bank.find(id);
+        if (it != bank.end()) {
+          it->second.scaleX = std::clamp(sx, -10000, 10000);
+          it->second.scaleY = std::clamp(sy, -10000, 10000);
+          it->second.rotation = rotation % 360;
+          it->second.visibilityMode = std::clamp(visibility, 0, 2);
+        }
+      }
+    } else if (kind == "HUMANZ") {
+      int z = 499;
+      if (ls >> z)
+        outData.standingZOrder = std::clamp(z, -1, 999);
+    } else if (kind == "SPTEXT" || kind == "SP2TEXT") {
       int id = -1, width = 0, height = 0, spacing = 0, hoverFlag = 0;
       std::uint32_t color = 0xFFFFFFu, hover = 0xFFFFFFu;
       ls >> id >> width >> height >> spacing >> color >> hover >> hoverFlag;
@@ -530,8 +558,9 @@ bool SaveSerializer::deserializeSlot(std::string_view text,
         ls.get();
       std::string caption;
       std::getline(ls, caption);
-      const auto it = outData.sprites.find(id);
-      if (it != outData.sprites.end()) {
+      auto &bank = kind == "SP2TEXT" ? outData.secondarySprites : outData.sprites;
+      const auto it = bank.find(id);
+      if (it != bank.end()) {
         auto &spec = it->second.spec;
         spec.trans = TransMode::String;
         spec.fontWidth = width;
@@ -706,6 +735,15 @@ bool SaveSerializer::deserializeSlot(std::string_view text,
       std::string p;
       std::getline(ls, p);
       outData.loopingWaves[ch] = unescapeLine(p);
+    }
+  }
+  // Older Kotonoha slots used a single bank with a secondary-layer flag.
+  for (auto it = outData.sprites.begin(); it != outData.sprites.end();) {
+    if (it->second.secondaryLayer) {
+      outData.secondarySprites.emplace(it->first, std::move(it->second));
+      it = outData.sprites.erase(it);
+    } else {
+      ++it;
     }
   }
   return true;

@@ -57,6 +57,8 @@ struct SlotSaveData {
   std::array<StandingSlot, 3> standing;
   std::array<int, 3> standingDrawOrder{{0, 1, 2}};
   std::map<int, SpriteSlot> sprites;
+  std::map<int, SpriteSlot> secondarySprites;
+  int standingZOrder = 499;
   bool allSpritesHidden = false;
   bool allSprites2Hidden = false;
   bool manualFrameVisible = false;

@@ -38,6 +38,7 @@ void PonscripterVm::clear() {
   buttonMouseDown_ = true;
   fullWidthTag_ = false;
   standingDrawOrder_ = {{0, 1, 2}};
+  standingZOrder_ = 499;
   backlogLimit_ = 200;
   autoClickMs_ = 0;
   autoWaitAccumMs_ = 0.0;
@@ -63,6 +64,8 @@ void PonscripterVm::clear() {
   for (auto &s : standing_)
     s = StandingSlot{};
   for (auto &sp : sprites_)
+    sp = SpriteSlot{};
+  for (auto &sp : *secondarySprites_)
     sp = SpriteSlot{};
   allSpritesHidden_ = false;
   allSprites2Hidden_ = false;
@@ -166,6 +169,8 @@ void PonscripterVm::resetToStart() {
     s = StandingSlot{};
   for (auto &sp : sprites_)
     sp = SpriteSlot{};
+  for (auto &sp : *secondarySprites_)
+    sp = SpriteSlot{};
   allSpritesHidden_ = false;
   allSprites2Hidden_ = false;
   manualFrameVisible_ = false;
@@ -220,8 +225,16 @@ const std::string &PonscripterVm::mappedFont(int slot) const {
 void PonscripterVm::setSkipMode(bool enabled) { skipMode_ = enabled; }
 
 void PonscripterVm::setAutoMode(bool enabled) {
+  const bool changed = autoMode_ != enabled;
   autoMode_ = enabled;
+  if (enabled)
+    skipMode_ = false;
   autoWaitAccumMs_ = 0.0;
+  if (changed) {
+    updateButtonHover();
+    if (callbacks_)
+      callbacks_->onSceneDirty();
+  }
 }
 
 void PonscripterVm::enterTextDisplayMode() {
@@ -551,8 +564,9 @@ void PonscripterVm::tick(double dtMs, std::size_t maxInstructions) {
     buttonTimerMs_ += dtMs;
 
   // 1. Advance multi-cell sprite animations (loopMode 0, 1, 2 only; never 3!)
-  for (auto &sp : sprites_) {
-    if (!sp.loaded || !sp.visible || sp.spec.numCells <= 1 ||
+  for (auto *bank : {&sprites_, secondarySprites_.get()}) {
+  for (auto &sp : *bank) {
+    if (!spriteShowing(sp) || sp.spec.numCells <= 1 ||
         sp.spec.loopMode == 3 || sp.spec.durationMs <= 0)
       continue;
     sp.animAccumMs += dtMs;
@@ -574,6 +588,8 @@ void PonscripterVm::tick(double dtMs, std::size_t maxInstructions) {
         }
       }
     }
+  }
+
   }
 
   // Advance cursor animations
@@ -706,7 +722,7 @@ void PonscripterVm::updateButtonHover() {
       if (btn.spriteNo < 0 || btn.spriteNo >= kMaxExtendedSprites)
         continue;
       const auto &sp = sprites_[btn.spriteNo];
-      if (!sp.loaded || !sp.visible || areSpritesHidden(sp.secondaryLayer))
+      if (!spriteShowing(sp) || areSpritesHidden(false))
         continue;
       bx = sp.x;
       by = sp.y;
@@ -1111,6 +1127,7 @@ SlotSaveData PonscripterVm::exportSlotSave() const {
   data.bg = bg_;
   data.standing = standing_;
   data.standingDrawOrder = standingDrawOrder_;
+  data.standingZOrder = standingZOrder_;
   data.autoClickMs = autoClickMs_;
   data.autoWaitAccumMs = autoWaitAccumMs_;
   data.allSpritesHidden = allSpritesHidden_;
@@ -1127,6 +1144,8 @@ SlotSaveData PonscripterVm::exportSlotSave() const {
   for (int i = 0; i < kMaxExtendedSprites; ++i) {
     if (sprites_[i].loaded)
       data.sprites[i] = sprites_[i];
+    if ((*secondarySprites_)[i].loaded)
+      data.secondarySprites[i] = (*secondarySprites_)[i];
   }
   data.window = window_;
   data.textWindowVisible = textWindowVisible_;
@@ -1178,6 +1197,7 @@ void PonscripterVm::importSlotSave(const SlotSaveData &data) {
   bg_ = data.bg;
   standing_ = data.standing;
   standingDrawOrder_ = data.standingDrawOrder;
+  standingZOrder_ = std::clamp(data.standingZOrder, -1, kMaxExtendedSprites - 1);
   autoClickMs_ = data.autoClickMs;
   autoWaitAccumMs_ = data.autoWaitAccumMs;
   allSpritesHidden_ = data.allSpritesHidden;
@@ -1197,10 +1217,21 @@ void PonscripterVm::importSlotSave(const SlotSaveData &data) {
   }
   for (auto &sp : sprites_)
     sp = SpriteSlot{};
+  for (auto &sp : *secondarySprites_)
+    sp = SpriteSlot{};
   for (const auto &[id, sp] : data.sprites) {
     if (id >= 0 && id < kMaxExtendedSprites) {
-      sprites_[id] = sp;
-      populateSpriteDimensions(sprites_[id]);
+      auto &slot = sp.secondaryLayer ? (*secondarySprites_)[id] : sprites_[id];
+      slot = sp;
+      populateSpriteDimensions(slot);
+    }
+  }
+  for (const auto &[id, sp] : data.secondarySprites) {
+    if (id >= 0 && id < kMaxExtendedSprites) {
+      auto &slot = (*secondarySprites_)[id];
+      slot = sp;
+      slot.secondaryLayer = true;
+      populateSpriteDimensions(slot);
     }
   }
   window_ = data.window;

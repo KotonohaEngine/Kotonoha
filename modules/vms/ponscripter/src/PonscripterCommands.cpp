@@ -114,7 +114,7 @@ void PonscripterVm::registerCommands() {
         "blt",         "draw",       "drawbg",       "drawbg2",   "drawsp",
         "drawsp2",     "drawsp3",    "drawfill",     "drawclear", "drawtext",
         "monocro",     "nega",       "quake",        "quakex",    "quakey",
-        "tal", "repaint", "humanorder"}) {
+        "tal", "repaint", "humanorder", "vsp_when", "vsp2_when"}) {
     registerCommand(c, &PonscripterVm::cmdGraphics);
   }
 
@@ -258,6 +258,12 @@ void PonscripterVm::cmdLifecycle(LineLexer &lexer, const std::string &cmd) {
     versionStr1_ = lexer.parseStringExpr();
     if (lexer.consumeComma())
       versionStr2_ = lexer.parseStringExpr();
+    return;
+  }
+  if (cmd == "humanz") {
+    standingZOrder_ = std::clamp(lexer.parseIntExpr(), -1, kMaxExtendedSprites - 1);
+    if (callbacks_)
+      callbacks_->onSceneDirty();
     return;
   }
   if (cmd == "underline") {
@@ -1340,6 +1346,32 @@ void PonscripterVm::cmdGraphics(LineLexer &lexer, const std::string &cmd) {
         background.spec = bg_;
         captured.push_back(std::move(background));
       }
+      auto captureSprites = [&](bool secondary, int high, int low) {
+        const auto &bank = sprites(secondary);
+        if (areSpritesHidden(secondary))
+          return;
+        for (int i = high; i >= low; --i) {
+          const auto &sprite = bank[i];
+          if (!spriteShowing(sprite) || sprite.alpha <= 0)
+            continue;
+          ManualDrawOp op;
+          op.kind = ManualDrawOp::Kind::Sprite;
+          op.spec = sprite.spec;
+          op.x = sprite.x;
+          op.y = sprite.y;
+          op.cell = sprite.currentCell;
+          op.alpha = sprite.alpha;
+          if (secondary) {
+            op.scaleX = sprite.scaleX;
+            op.scaleY = sprite.scaleY;
+            op.rotation = -sprite.rotation;
+            op.x -= static_cast<int>(static_cast<std::int64_t>(sprite.cellWidth) * std::abs(sprite.scaleX) / 200);
+            op.y -= static_cast<int>(static_cast<std::int64_t>(sprite.cellHeight) * std::abs(sprite.scaleY) / 200);
+          }
+          captured.push_back(std::move(op));
+        }
+      };
+      captureSprites(false, kMaxExtendedSprites - 1, standingZOrder_ + 1);
       for (int i : standingDrawOrder_) {
         if (i < 0 || i >= 3)
           continue;
@@ -1354,20 +1386,8 @@ void PonscripterVm::cmdGraphics(LineLexer &lexer, const std::string &cmd) {
         op.alpha = stand.alpha;
         captured.push_back(std::move(op));
       }
-      for (int i = kMaxExtendedSprites - 1; i >= 0; --i) {
-        const auto &sprite = sprites_[i];
-        if (!sprite.loaded || !sprite.visible || sprite.alpha <= 0 ||
-            areSpritesHidden(sprite.secondaryLayer))
-          continue;
-        ManualDrawOp op;
-        op.kind = ManualDrawOp::Kind::Sprite;
-        op.spec = sprite.spec;
-        op.x = sprite.x;
-        op.y = sprite.y;
-        op.cell = sprite.currentCell;
-        op.alpha = sprite.alpha;
-        captured.push_back(std::move(op));
-      }
+      captureSprites(false, standingZOrder_, 0);
+      captureSprites(true, kMaxExtendedSprites - 1, 0);
       for (const auto &bar : bars_) {
         if (!bar.active || bar.value <= 0 || bar.width <= 0 || bar.height <= 0)
           continue;
@@ -1779,32 +1799,33 @@ void PonscripterVm::cmdGraphics(LineLexer &lexer, const std::string &cmd) {
   if (cmd == "lsp" || cmd == "lsph" || cmd == "lsp2" || cmd == "lsph2" ||
       cmd == "lsp2add" || cmd == "lsp2sub" || cmd == "lsph2add" ||
       cmd == "lsph2sub") {
+    leaveTextDisplayMode(false);
     const int id = lexer.parseIntExpr();
     lexer.consumeComma();
     const std::string tagStr = lexer.parseStringExpr();
-    int x = 0, y = 0, alpha = 255;
-    if (lexer.consumeComma())
-      x = lexer.parseIntExpr();
-    if (lexer.consumeComma())
-      y = lexer.parseIntExpr();
-    if (lexer.consumeComma())
-      alpha = std::clamp(lexer.parseIntExpr(), 0, 255);
-
-    if (id >= 0 && id < kMaxExtendedSprites) {
-      auto &sp = sprites_[id];
+    const bool secondary = cmd.find('2') != std::string::npos;
+    int x = 0, y = 0, alpha = 255, sx = 100, sy = 100, rotation = 0;
+    if (lexer.consumeComma()) x = lexer.parseIntExpr();
+    if (lexer.consumeComma()) y = lexer.parseIntExpr();
+    if (secondary) {
+      if (lexer.consumeComma()) sx = std::clamp(lexer.parseIntExpr(), -10000, 10000);
+      if (lexer.consumeComma()) sy = std::clamp(lexer.parseIntExpr(), -10000, 10000);
+      if (lexer.consumeComma()) rotation = lexer.parseIntExpr() % 360;
+    }
+    if (lexer.consumeComma()) alpha = std::clamp(lexer.parseIntExpr(), 0, 255);
+    if (auto *slot = mutableSprite(id, secondary)) {
+      auto &sp = *slot;
+      const int visibilityMode = sp.visibilityMode;
+      sp = SpriteSlot{};
       sp.loaded = true;
-      sp.visible = (cmd.rfind("lsph", 0) != 0);
-      sp.secondaryLayer = (cmd.find('2') != std::string::npos);
-      sp.blendMode = cmd.find("add") != std::string::npos   ? 1
-                     : cmd.find("sub") != std::string::npos ? 2
-                                                            : 0;
+      sp.visible = cmd.rfind("lsph", 0) != 0;
+      sp.secondaryLayer = secondary;
+      sp.visibilityMode = visibilityMode;
+      sp.blendMode = cmd.find("add") != std::string::npos ? 1 :
+                     cmd.find("sub") != std::string::npos ? 2 : 0;
       sp.spec = parseTaggedString(tagStr, TransMode::Alpha);
-      sp.x = x;
-      sp.y = y;
-      sp.alpha = alpha;
-      sp.currentCell = 0;
-      sp.animDir = 1;
-      sp.animAccumMs = 0.0;
+      sp.x = x; sp.y = y; sp.alpha = alpha;
+      sp.scaleX = sx; sp.scaleY = sy; sp.rotation = rotation;
       populateSpriteDimensions(sp);
       if (callbacks_)
         callbacks_->onSceneDirty();
@@ -1817,19 +1838,12 @@ void PonscripterVm::cmdGraphics(LineLexer &lexer, const std::string &cmd) {
     const bool secondary = cmd == "csp2";
     int first = lexer.parseIntExpr();
     int last = lexer.consumeComma() ? lexer.parseIntExpr() : first;
-    if (last < first)
-      std::swap(first, last);
-    if (first == -1) {
-      first = 0;
-      last = kMaxExtendedSprites - 1;
-    }
+    if (last < first) std::swap(first, last);
+    if (first == -1) { first = 0; last = kMaxExtendedSprites - 1; }
     first = std::max(0, first);
     last = std::min(last, kMaxExtendedSprites - 1);
     for (int id = first; id <= last; ++id) {
-      auto &sprite = sprites_[id];
-      if (!sprite.loaded || sprite.secondaryLayer != secondary)
-        continue;
-      sprite = SpriteSlot{};
+      *mutableSprite(id, secondary) = SpriteSlot{};
       if (!secondary)
         buttons_.erase(std::remove_if(buttons_.begin(), buttons_.end(),
             [id](const ButtonDef &button) {
@@ -1838,70 +1852,80 @@ void PonscripterVm::cmdGraphics(LineLexer &lexer, const std::string &cmd) {
             }), buttons_.end());
     }
     updateButtonHover();
-    if (callbacks_)
-      callbacks_->onSceneDirty();
+    if (callbacks_) callbacks_->onSceneDirty();
     return;
   }
 
-  if (cmd == "vsp" || cmd == "vsp2") {
-    leaveTextDisplayMode(false);
-    int first = lexer.parseIntExpr();
-    if (!lexer.consumeComma())
-      return;
-    int last = first;
-    int visible = lexer.parseIntExpr();
-    if (lexer.consumeComma()) {
-      last = visible;
-      visible = lexer.parseIntExpr();
+  if (cmd == "vsp" || cmd == "vsp2" || cmd == "vsp_when" || cmd == "vsp2_when") {
+    const bool conditional = cmd.find("_when") != std::string::npos;
+    const bool secondary = cmd.find('2') != std::string::npos;
+    int mode = 0;
+    if (conditional) {
+      const std::string when = lexer.parseStringExpr();
+      if (when == "auto") mode = 1;
+      else if (when == "manual") mode = 2;
+      else if (when != "always") return;
+      if (!lexer.consumeComma()) return;
+    } else {
+      leaveTextDisplayMode(false);
     }
-    if (last < first)
-      std::swap(first, last);
+    int first = lexer.parseIntExpr(), last = first, visible = 1;
+    if (conditional) {
+      if (lexer.consumeComma()) last = lexer.parseIntExpr();
+    } else {
+      if (!lexer.consumeComma()) return;
+      visible = lexer.parseIntExpr();
+      if (lexer.consumeComma()) {
+        last = visible;
+        visible = lexer.parseIntExpr();
+      }
+    }
+    if (last < first) std::swap(first, last);
     first = std::max(0, first);
     last = std::min(last, kMaxExtendedSprites - 1);
     for (int id = first; id <= last; ++id) {
-      auto &sprite = sprites_[id];
-      if (sprite.loaded && sprite.secondaryLayer == (cmd == "vsp2"))
-        sprite.visible = visible != 0;
+      auto &sprite = *mutableSprite(id, secondary);
+      if (conditional) sprite.visibilityMode = mode;
+      else sprite.visible = visible != 0;
     }
     updateButtonHover();
-    if (callbacks_)
-      callbacks_->onSceneDirty();
+    if (callbacks_) callbacks_->onSceneDirty();
     return;
   }
 
-  if (cmd == "msp" || cmd == "msp2") {
+  if (cmd == "msp" || cmd == "msp2" || cmd == "amsp" || cmd == "amsp2") {
+    leaveTextDisplayMode(false);
+    const bool secondary = cmd.find('2') != std::string::npos;
+    const bool absolute = cmd.front() == 'a';
     const int id = lexer.parseIntExpr();
-    lexer.consumeComma();
-    const int dx = lexer.parseIntExpr();
-    lexer.consumeComma();
-    const int dy = lexer.parseIntExpr();
-    int dAlpha = 0;
-    if (lexer.consumeComma())
-      dAlpha = lexer.parseIntExpr();
-    if (id >= 0 && id < kMaxExtendedSprites) {
-      sprites_[id].x += dx;
-      sprites_[id].y += dy;
-      sprites_[id].alpha = std::clamp(sprites_[id].alpha + dAlpha, 0, 255);
-      if (callbacks_)
-        callbacks_->onSceneDirty();
+    if (!lexer.consumeComma()) return;
+    const int first = lexer.parseIntExpr();
+    auto *sp = mutableSprite(id, secondary);
+    if (!sp) return;
+    auto bounded = [](int old, int value, bool replace, int lo, int hi) {
+      const auto sum = replace ? static_cast<std::int64_t>(value)
+                               : static_cast<std::int64_t>(old) + value;
+      return static_cast<int>(std::clamp(sum, static_cast<std::int64_t>(lo),
+                                            static_cast<std::int64_t>(hi)));
+    };
+    if (!lexer.consumeComma()) {
+      sp->alpha = bounded(sp->alpha, first, absolute, 0, 255);
+    } else {
+      const int y = lexer.parseIntExpr();
+      sp->x = bounded(sp->x, first, absolute, INT_MIN, INT_MAX);
+      sp->y = bounded(sp->y, y, absolute, INT_MIN, INT_MAX);
+      if (secondary) {
+        if (lexer.consumeComma()) sp->scaleX = bounded(sp->scaleX, lexer.parseIntExpr(), absolute, -10000, 10000);
+        if (lexer.consumeComma()) sp->scaleY = bounded(sp->scaleY, lexer.parseIntExpr(), absolute, -10000, 10000);
+        if (lexer.consumeComma()) {
+          const int angle = lexer.parseIntExpr() % 360;
+          sp->rotation = (absolute ? angle : sp->rotation + angle) % 360;
+        }
+      }
+      if (lexer.consumeComma()) sp->alpha = bounded(sp->alpha, lexer.parseIntExpr(), absolute, 0, 255);
     }
-    return;
-  }
-
-  if (cmd == "amsp" || cmd == "amsp2") {
-    const int id = lexer.parseIntExpr();
-    lexer.consumeComma();
-    const int x = lexer.parseIntExpr();
-    lexer.consumeComma();
-    const int y = lexer.parseIntExpr();
-    if (id >= 0 && id < kMaxExtendedSprites) {
-      sprites_[id].x = x;
-      sprites_[id].y = y;
-      if (lexer.consumeComma())
-        sprites_[id].alpha = std::clamp(lexer.parseIntExpr(), 0, 255);
-      if (callbacks_)
-        callbacks_->onSceneDirty();
-    }
+    updateButtonHover();
+    if (callbacks_) callbacks_->onSceneDirty();
     return;
   }
 
@@ -1943,7 +1967,7 @@ void PonscripterVm::cmdGraphics(LineLexer &lexer, const std::string &cmd) {
     lexer.consumeComma();
     const int id = lexer.parseIntExpr();
     if (varId >= 0 && id >= 0 && id < kMaxExtendedSprites) {
-      vars_.setNum(varId, sprites_[id].visible ? 1 : 0);
+      vars_.setNum(varId, spriteShowing(sprites_[id]) ? 1 : 0);
     }
     return;
   }

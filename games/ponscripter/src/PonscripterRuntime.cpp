@@ -1458,40 +1458,14 @@ void PonscripterRuntime::renderGameplay(Kotonoha::RendererRef renderer,
       }
     }
 
-    // 2. Character standing sprites in the script-defined back-to-front order.
-    const auto &standing = vm_.standingSlots();
-    for (int idx : vm_.standingDrawOrder()) {
-      if (idx < 0 || idx >= 3)
-        continue;
-      const auto &st = standing[idx];
-      if (!st.loaded || st.spec.imagePath.empty())
-        continue;
-      if (SDL_Texture *tex = impl_->getOrLoadTexture(renderer, st.spec)) {
-        SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_BLEND);
-        float tw = 0.0f, th = 0.0f;
-        SDL_GetTextureSize(tex, &tw, &th);
-        const auto *processed = impl_->getProcessedImage(st.spec);
-        const float logicalW =
-            processed ? static_cast<float>(processed->width) : tw;
-        const float logicalH =
-            processed ? static_cast<float>(processed->height) : th;
-        const int cells = std::max(1, st.spec.numCells);
-        const float cellW = tw / static_cast<float>(cells);
-        const float logicalCellW = logicalW / static_cast<float>(cells);
-        SDL_SetTextureAlphaMod(tex, static_cast<Uint8>(st.alpha));
-        SDL_FRect src{0.0f, 0.0f, cellW, th};
-        SDL_FRect dst{static_cast<float>(st.x), static_cast<float>(st.y),
-                      logicalCellW, logicalH};
-        SDL_RenderTexture(&renderer, tex, &src, &dst);
-      }
-    }
-
     // 3. Extended sprites (`lsp` 999 down to 0 — Sprite 0 is topmost!)
-    const auto &sprites = vm_.sprites();
-    for (int id = PonscripterVm::kMaxExtendedSprites - 1; id >= 0; --id) {
+    auto drawSprites = [&](bool secondary, int high, int low) {
+    const auto &sprites = vm_.sprites(secondary);
+    if (vm_.areSpritesHidden(secondary))
+      return;
+    for (int id = high; id >= low; --id) {
       const auto &sp = sprites[id];
-      if (!sp.loaded || !sp.visible || sp.alpha <= 0 ||
-          vm_.areSpritesHidden(sp.secondaryLayer))
+      if (!vm_.spriteShowing(sp) || sp.alpha <= 0)
         continue;
 
       if (sp.spec.trans == TransMode::String) {
@@ -1553,11 +1527,60 @@ void PonscripterRuntime::renderGameplay(Kotonoha::RendererRef renderer,
         const int cellIdx = std::clamp(sp.currentCell, 0, cells - 1);
         SDL_SetTextureAlphaMod(tex, static_cast<Uint8>(sp.alpha));
         SDL_FRect src{cellIdx * cellW, 0.0f, cellW, th};
-        SDL_FRect dst{static_cast<float>(sp.x), static_cast<float>(sp.y),
+        if (secondary) {
+          const float width = logicalCellW * std::abs(sp.scaleX) / 100.0f;
+          const float height = logicalH * std::abs(sp.scaleY) / 100.0f;
+          if (width < 0.01f || height < 0.01f)
+            continue;
+          SDL_FRect dst{static_cast<float>(sp.x) - width * 0.5f,
+                        static_cast<float>(sp.y) - height * 0.5f, width, height};
+          const SDL_FlipMode flip = static_cast<SDL_FlipMode>(
+              (sp.scaleX < 0 ? SDL_FLIP_HORIZONTAL : 0) |
+              (sp.scaleY < 0 ? SDL_FLIP_VERTICAL : 0));
+          SDL_RenderTextureRotated(&renderer, tex, &src, &dst,
+                                   -static_cast<double>(sp.rotation), nullptr, flip);
+        } else {
+          SDL_FRect dst{static_cast<float>(sp.x), static_cast<float>(sp.y),
+                        logicalCellW, logicalH};
+          SDL_RenderTexture(&renderer, tex, &src, &dst);
+        }
+      }
+    }
+
+    };
+
+    drawSprites(false, PonscripterVm::kMaxExtendedSprites - 1,
+                vm_.standingZOrder() + 1);
+    // 2. Character standing sprites in the script-defined back-to-front order.
+    const auto &standing = vm_.standingSlots();
+    for (int idx : vm_.standingDrawOrder()) {
+      if (idx < 0 || idx >= 3)
+        continue;
+      const auto &st = standing[idx];
+      if (!st.loaded || st.spec.imagePath.empty())
+        continue;
+      if (SDL_Texture *tex = impl_->getOrLoadTexture(renderer, st.spec)) {
+        SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_BLEND);
+        float tw = 0.0f, th = 0.0f;
+        SDL_GetTextureSize(tex, &tw, &th);
+        const auto *processed = impl_->getProcessedImage(st.spec);
+        const float logicalW =
+            processed ? static_cast<float>(processed->width) : tw;
+        const float logicalH =
+            processed ? static_cast<float>(processed->height) : th;
+        const int cells = std::max(1, st.spec.numCells);
+        const float cellW = tw / static_cast<float>(cells);
+        const float logicalCellW = logicalW / static_cast<float>(cells);
+        SDL_SetTextureAlphaMod(tex, static_cast<Uint8>(st.alpha));
+        SDL_FRect src{0.0f, 0.0f, cellW, th};
+        SDL_FRect dst{static_cast<float>(st.x), static_cast<float>(st.y),
                       logicalCellW, logicalH};
         SDL_RenderTexture(&renderer, tex, &src, &dst);
       }
     }
+
+    drawSprites(false, vm_.standingZOrder(), 0);
+    drawSprites(true, PonscripterVm::kMaxExtendedSprites - 1, 0);
 
     // 4. Bar gauges (`bar` 0..15)
     for (const auto &bar : vm_.bars()) {
@@ -2440,11 +2463,13 @@ std::vector<std::string> PonscripterRuntime::activeTranslationKeys() const {
         keys.push_back(opt.text);
     }
   }
-  for (const auto &sp : vm_.sprites()) {
-    if (sp.loaded && sp.visible && sp.spec.trans == TransMode::String &&
+  for (bool secondary : {false, true}) {
+  for (const auto &sp : vm_.sprites(secondary)) {
+    if (vm_.spriteShowing(sp) && sp.spec.trans == TransMode::String &&
         !sp.spec.text.empty()) {
       keys.push_back(sp.spec.text);
     }
+  }
   }
   return keys;
 }

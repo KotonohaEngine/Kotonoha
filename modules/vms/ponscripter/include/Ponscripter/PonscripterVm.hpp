@@ -13,6 +13,7 @@
 #include <cstdint>
 #include <functional>
 #include <map>
+#include <memory>
 #include <set>
 #include <string>
 #include <string_view>
@@ -98,14 +99,21 @@ public:
   const TaggedImageSpec &background() const { return bg_; }
   const std::array<StandingSlot, 3> &standingSlots() const { return standing_; }
   const std::array<int, 3> &standingDrawOrder() const { return standingDrawOrder_; }
-  const std::array<SpriteSlot, kMaxExtendedSprites> &sprites() const {
-    return sprites_;
+  const std::array<SpriteSlot, kMaxExtendedSprites> &sprites(bool secondary = false) const {
+    return secondary ? *secondarySprites_ : sprites_;
+  }
+  int standingZOrder() const { return standingZOrder_; }
+  bool spriteShowing(const SpriteSlot &sp) const {
+    return sp.loaded && sp.visible &&
+        (sp.visibilityMode == 0 || (sp.visibilityMode == 1 && autoMode_) ||
+         (sp.visibilityMode == 2 && !autoMode_));
   }
   bool areSpritesHidden(bool secondaryLayer) const {
     return secondaryLayer ? allSprites2Hidden_ : allSpritesHidden_;
   }
-  SpriteSlot *mutableSprite(int id) {
-    return (id >= 0 && id < kMaxExtendedSprites) ? &sprites_[id] : nullptr;
+  SpriteSlot *mutableSprite(int id, bool secondary = false) {
+    return (id >= 0 && id < kMaxExtendedSprites)
+        ? &(secondary ? *secondarySprites_ : sprites_)[id] : nullptr;
   }
   const std::array<BarGauge, kMaxBars> &bars() const { return bars_; }
   const std::array<PrintedNumber, kMaxPrnums> &printedNumbers() const {
@@ -280,6 +288,9 @@ private:
   std::array<StandingSlot, 3> standing_;
   std::array<int, 3> standingDrawOrder_{{0, 1, 2}};
   std::array<SpriteSlot, kMaxExtendedSprites> sprites_;
+  std::unique_ptr<std::array<SpriteSlot, kMaxExtendedSprites>> secondarySprites_ =
+      std::make_unique<std::array<SpriteSlot, kMaxExtendedSprites>>();
+  int standingZOrder_ = 499;
   bool allSpritesHidden_ = false;
   bool allSprites2Hidden_ = false;
   bool manualFrameVisible_ = false;

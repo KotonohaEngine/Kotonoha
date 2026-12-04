@@ -597,7 +597,7 @@ int main() {
       check(gfx.standingSlots()[0].alpha == 127 &&
                 gfx.areSpritesHidden(false) && !gfx.areSpritesHidden(true),
             "tal must change standing opacity and allsphide only main layer");
-      check(gfx.sprites()[2].secondaryLayer && !gfx.sprites()[1].secondaryLayer,
+      check(gfx.sprites(true)[2].secondaryLayer && !gfx.sprites()[1].secondaryLayer,
             "lsp and lsp2 must have independent layer classification");
       check(gfx.sprites()[10].spec.trans == Ponscripter::TransMode::String &&
                 gfx.sprites()[10].spec.text == "Ação" &&
@@ -612,7 +612,7 @@ int main() {
           "graphics save roundtrip must deserialize");
       check(copy.allSpritesHidden && !copy.allSprites2Hidden &&
                 copy.standing[0].alpha == 127 &&
-                copy.sprites[2].secondaryLayer &&
+                copy.secondarySprites[2].secondaryLayer &&
                 copy.sprites[10].spec.text == "Ação",
             "graphics snapshots must retain layered state, alpha and text");
       Ponscripter::PonscripterVm resumed;
@@ -1087,12 +1087,12 @@ int main() {
       check(controls.start(), "sprite range fixture starts");
       controls.tick(0);
       check(controls.sprites()[1].visible && !controls.sprites()[2].loaded &&
-                controls.sprites()[3].loaded && controls.sprites()[3].visible,
+                controls.sprites(true)[3].loaded && controls.sprites(true)[3].visible,
             "range commands respect sprite layers");
       check(controls.windowSpec().backdrop.color == 0x123456u,
             "setwindow2 changes backdrop");
       controls.tick(10);
-      check(controls.sprites()[1].loaded && !controls.sprites()[3].loaded,
+      check(controls.sprites()[1].loaded && !controls.sprites(true)[3].loaded,
             "csp2 only clears secondary sprites");
     }
 
@@ -1280,6 +1280,49 @@ int main() {
       keys.tick(0);
       check(keys.isHalted() && keys.variables().getNum(6) == -10,
             "useescspc reports escape");
+    }
+
+    {
+      Ponscripter::PonscripterVm banks;
+      banks.appendScriptFile("0.utf",
+          "*define\n"
+          "humanz 400\n"
+          "game\n"
+          "*start\n"
+          "lsp 7,\"primary.png\",5,6\n"
+          "lsp2 7,\"secondary.png\",50,60,120,-80,30,200\n"
+          "msp2 7,10,20,5,10,15,-20\n"
+          "vsp_when \"manual\",7\n"
+          "vsp2_when \"auto\",7\n"
+          "wait 10\n"
+          "csp -1\n"
+          "end\n");
+      check(banks.start(), "independent sprite bank fixture starts");
+      banks.tick(0);
+      const auto &primary = banks.sprites()[7];
+      const auto &secondary = banks.sprites(true)[7];
+      check(primary.loaded && primary.spec.imagePath == "primary.png" &&
+                primary.x == 5 && secondary.loaded &&
+                secondary.spec.imagePath == "secondary.png" &&
+                secondary.x == 60 && secondary.y == 80 &&
+                secondary.scaleX == 125 && secondary.scaleY == -70 &&
+                secondary.rotation == 45 && secondary.alpha == 180,
+            "same sprite ID in both banks and affine relative motion");
+      check(banks.spriteShowing(primary) && !banks.spriteShowing(secondary),
+            "manual-only sprite visibility");
+      banks.setAutoMode(true);
+      check(!banks.spriteShowing(primary) && banks.spriteShowing(secondary),
+            "auto-only sprite visibility");
+      Ponscripter::SlotSaveData saved;
+      check(Ponscripter::SaveSerializer::deserializeSlot(
+                Ponscripter::SaveSerializer::serializeSlot(banks.exportSlotSave()),
+                saved) && saved.sprites.count(7) && saved.secondarySprites.count(7) &&
+                saved.secondarySprites.at(7).scaleY == -70 &&
+                saved.standingZOrder == 400, "both banks and affine metadata in slots");
+      banks.importSlotSave(saved);
+      banks.tick(10);
+      check(!banks.sprites()[7].loaded && banks.sprites(true)[7].loaded,
+            "clearing primary bank leaves secondary bank intact");
     }
 
     std::cout << "Ponscripter.VmFlowAndMenu passed\n";
