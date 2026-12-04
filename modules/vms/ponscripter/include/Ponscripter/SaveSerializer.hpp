@@ -76,6 +76,8 @@ struct SlotSaveData {
 
   std::string activeBgm;
   bool activeBgmLoop = false;
+  std::string loopBgmIntro;
+  std::string loopBgmTrack;
   std::map<int, std::string> loopingWaves;
   std::map<int, std::string> loadedWaves;
   int buttonTimeoutMs = 0;

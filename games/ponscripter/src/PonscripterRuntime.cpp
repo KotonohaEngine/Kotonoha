@@ -23,6 +23,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <climits>
 #include <cstdio>
 #include <ctime>
 #include <filesystem>
@@ -395,6 +396,11 @@ struct PonscripterRuntime::Impl final : public HostCallbacks {
 
   // Audio players
   Kotonoha::PcmPlayer bgmPlayer;
+  Kotonoha::PcmPlayer loopBgmPlayer;
+  double bgmFadeRemainingMs = 0.0;
+  double bgmFadeDurationMs = 0.0;
+  float bgmFadeFactor = 1.0f;
+  float bgmFadeStart = 1.0f;
   std::array<Kotonoha::PcmPlayer, 50> wavePlayers;
   int bgmVol = 100;
   int seVol = 100;
@@ -820,60 +826,109 @@ struct PonscripterRuntime::Impl final : public HostCallbacks {
     return it == imageCache.end() ? nullptr : &it->second;
   }
 
-  void playClipOnPlayer(Kotonoha::PcmPlayer &player,
-                        const std::string &channelName, const std::string &path,
-                        bool loop, float gain) {
-    if (!engine || !assets || path.empty())
-      return;
+  bool decodePcm(const std::string &path, Kotonoha::PcmPlayer::Clip &pcm,
+                 int channels = 0, int rate = 0) {
+    if (!assets || path.empty())
+      return false;
     const std::string resolved = assets->resolveActualPath(path);
     if (resolved.empty())
-      return;
+      return false;
     try {
       auto audioClip = assets->loadAudio(resolved);
-      if (audioClip.data.empty())
-        return;
-
+      if (audioClip.data.empty() ||
+          audioClip.data.size() > static_cast<std::size_t>(INT_MAX))
+        return false;
       SDL_AudioSpec targetSpec{};
       targetSpec.format = SDL_AUDIO_S16;
-      targetSpec.channels = std::clamp(audioClip.spec.channels, 1, 2);
-      targetSpec.freq = audioClip.spec.freq > 0 ? audioClip.spec.freq : 44100;
-
+      targetSpec.channels = channels > 0 ? channels : std::clamp(audioClip.spec.channels, 1, 2);
+      targetSpec.freq = rate > 0 ? rate : (audioClip.spec.freq > 0 ? audioClip.spec.freq : 44100);
       Uint8 *dstData = nullptr;
       int dstLen = 0;
       if (!SDL_ConvertAudioSamples(&audioClip.spec, audioClip.data.data(),
                                    static_cast<int>(audioClip.data.size()),
-                                   &targetSpec, &dstData, &dstLen)) {
-        return;
-      }
-
-      Kotonoha::PcmPlayer::Clip pcm;
+                                   &targetSpec, &dstData, &dstLen))
+        return false;
+      std::unique_ptr<Uint8, decltype(&SDL_free)> converted(dstData, SDL_free);
+      if (dstLen <= 0)
+        return false;
       pcm.channels = targetSpec.channels;
       pcm.rate = targetSpec.freq;
-      pcm.loop = loop;
-      pcm.gain = std::clamp(gain, 0.0f, 1.0f);
-      const std::size_t sampleCount =
-          static_cast<std::size_t>(dstLen) / sizeof(std::int16_t);
-      pcm.samples.resize(sampleCount);
-      std::copy_n(reinterpret_cast<const std::int16_t *>(dstData), sampleCount,
+      const std::size_t count = static_cast<std::size_t>(dstLen) / sizeof(std::int16_t);
+      pcm.samples.resize(count);
+      std::copy_n(reinterpret_cast<const std::int16_t *>(converted.get()), count,
                   pcm.samples.data());
-      SDL_free(dstData);
-
-      auto ch = engine->GetAudio().channel(channelName);
-      player.Play(ch, std::move(pcm));
+      return !pcm.samples.empty();
     } catch (...) {
+      return false;
     }
+  }
+
+  void playClipOnPlayer(Kotonoha::PcmPlayer &player,
+                        const std::string &channelName, const std::string &path,
+                        bool loop, float gain) {
+    if (!engine)
+      return;
+    Kotonoha::PcmPlayer::Clip pcm;
+    if (!decodePcm(path, pcm))
+      return;
+    pcm.loop = loop;
+    pcm.gain = std::clamp(gain, 0.0f, 1.0f);
+    player.Play(engine->GetAudio().channel(channelName), std::move(pcm));
   }
 
   void onPlayBgm(const std::string &path, bool loop, int fadeInMs) override {
     (void)fadeInMs;
-    const float gain = static_cast<float>(bgmVol) / 100.0f;
-    playClipOnPlayer(bgmPlayer, "bgm", path, loop, gain);
+    bgmFadeRemainingMs = bgmFadeDurationMs = 0.0;
+    bgmFadeFactor = 1.0f;
+    bgmPlayer.Stop();
+    playClipOnPlayer(bgmPlayer, "bgm", path, loop,
+                     static_cast<float>(bgmVol) / 100.0f);
   }
 
   void onStopBgm(int fadeOutMs) override {
-    (void)fadeOutMs;
-    bgmPlayer.Stop();
+    if (fadeOutMs > 0 && bgmPlayer.Playing()) {
+      bgmFadeRemainingMs = bgmFadeDurationMs = fadeOutMs;
+      bgmFadeStart = bgmFadeFactor;
+    } else {
+      bgmFadeRemainingMs = bgmFadeDurationMs = 0.0;
+      bgmFadeFactor = 1.0f;
+      bgmPlayer.Stop();
+    }
   }
+
+  void updateBgmFade(double dtMs) {
+    if (bgmFadeRemainingMs <= 0.0)
+      return;
+    bgmFadeRemainingMs = std::max(0.0, bgmFadeRemainingMs - dtMs);
+    bgmFadeFactor = bgmFadeStart *
+        static_cast<float>(bgmFadeRemainingMs / bgmFadeDurationMs);
+    bgmPlayer.SetGain(static_cast<float>(bgmVol) / 100.0f * bgmFadeFactor);
+    if (bgmFadeRemainingMs == 0.0)
+      onStopBgm(0);
+  }
+
+  void onPlayLoopBgm(const std::string &intro, const std::string &loop) override {
+    loopBgmPlayer.Stop();
+    if (!engine || loop.empty())
+      return;
+    Kotonoha::PcmPlayer::Clip repeated;
+    if (!decodePcm(loop, repeated))
+      return;
+    Kotonoha::PcmPlayer::Clip clip;
+    if (intro.empty()) {
+      clip = std::move(repeated);
+    } else {
+      if (!decodePcm(intro, clip, repeated.channels, repeated.rate))
+        return;
+      clip.loopStart = clip.samples.size() / static_cast<std::size_t>(clip.channels);
+      clip.samples.insert(clip.samples.end(), repeated.samples.begin(), repeated.samples.end());
+    }
+    clip.loop = true;
+    clip.gain = static_cast<float>(bgmVol) / 100.0f;
+    loopBgmPlayer.Play(engine->GetAudio().channel("bgm"), std::move(clip));
+  }
+
+  void onStopLoopBgm() override { loopBgmPlayer.Stop(); }
 
   void onPlayWave(int channel, const std::string &path, bool loop) override {
     if (channel < 0 || channel >= static_cast<int>(wavePlayers.size()))
@@ -902,7 +957,8 @@ struct PonscripterRuntime::Impl final : public HostCallbacks {
     bgmVol = bVol;
     seVol = sVol;
     voiceVol = vVol;
-    bgmPlayer.SetGain(static_cast<float>(bgmVol) / 100.0f);
+    bgmPlayer.SetGain(static_cast<float>(bgmVol) / 100.0f * bgmFadeFactor);
+    loopBgmPlayer.SetGain(static_cast<float>(bgmVol) / 100.0f);
     wavePlayers[0].SetGain(static_cast<float>(voiceVol) / 100.0f);
     for (std::size_t i = 1; i < wavePlayers.size(); ++i)
       wavePlayers[i].SetGain(static_cast<float>(seVol) / 100.0f);
@@ -1015,7 +1071,8 @@ void PonscripterRuntime::shutdown() {
     impl_->videoPlayer->stop();
     impl_->videoPlayer.reset();
   }
-  impl_->bgmPlayer.Stop();
+  impl_->onStopBgm(0);
+  impl_->onStopLoopBgm();
   for (auto &wp : impl_->wavePlayers)
     wp.Stop();
   ClearScenes();
@@ -1163,7 +1220,9 @@ void PonscripterRuntime::update() {
   // engine's measured frame delta, bounded after a suspended browser tab.
   const double dt = impl_->engine ? impl_->engine->storyFrameDeltaSeconds()
                                   : 1.0 / 60.0;
-  vm_.tick(std::clamp(dt, 0.0, 0.25) * 1000.0);
+  const double elapsedMs = std::clamp(dt, 0.0, 0.25) * 1000.0;
+  impl_->updateBgmFade(elapsedMs);
+  vm_.tick(elapsedMs);
 
   if (vm_.isHalted()) {
     if (impl_->engine && !impl_->quitRequested) {
@@ -1172,7 +1231,8 @@ void PonscripterRuntime::update() {
         impl_->videoPlayer->stop();
         impl_->videoPlayer.reset();
       }
-      impl_->bgmPlayer.Stop();
+      impl_->onStopBgm(0);
+  impl_->onStopLoopBgm();
       for (auto &wp : impl_->wavePlayers)
         wp.Stop();
       SDL_Event quit{};
@@ -1200,6 +1260,7 @@ void PonscripterRuntime::update() {
 bool PonscripterRuntime::advanceStoryTime(double seconds) {
   if (seconds <= 0.0)
     return false;
+  impl_->updateBgmFade(seconds * 1000.0);
   vm_.tick(seconds * 1000.0);
   return true;
 }

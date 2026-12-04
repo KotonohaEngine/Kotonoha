@@ -278,6 +278,11 @@ public:
     (void)fadeInMs;
   }
   virtual void onStopBgm(int fadeOutMs = 0) { (void)fadeOutMs; }
+  virtual void onPlayLoopBgm(const std::string &intro, const std::string &loop) {
+    (void)intro;
+    (void)loop;
+  }
+  virtual void onStopLoopBgm() {}
   virtual void onPlayWave(int channel, const std::string &path, bool loop) {
     (void)channel;
     (void)path;

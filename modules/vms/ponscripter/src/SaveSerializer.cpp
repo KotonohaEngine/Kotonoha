@@ -254,6 +254,9 @@ std::string SaveSerializer::serializeSlot(const SlotSaveData &data) {
   }
   out << "BGM\t" << (data.activeBgmLoop ? 1 : 0) << '\t'
       << escapeLine(data.activeBgm) << '\n';
+  if (!data.loopBgmTrack.empty())
+    out << "LOOPBGM\t" << escapeLine(data.loopBgmIntro) << '\t'
+        << escapeLine(data.loopBgmTrack) << '\n';
   out << "BTNTIME\t" << data.buttonTimeoutMs << '\n';
   for (const auto &[ch, path] : data.loadedWaves)
     out << "DWAVELOAD\t" << ch << '\t' << escapeLine(path) << '\n';
@@ -655,6 +658,12 @@ bool SaveSerializer::deserializeSlot(std::string_view text,
       std::getline(ls, p);
       outData.activeBgmLoop = (loop != 0);
       outData.activeBgm = unescapeLine(p);
+    } else if (kind == "LOOPBGM") {
+      std::string intro, loop;
+      std::getline(ls, intro, '\t');
+      std::getline(ls, loop);
+      outData.loopBgmIntro = unescapeLine(intro);
+      outData.loopBgmTrack = unescapeLine(loop);
     } else if (kind == "BTNTIME") {
       int timeout = 0;
       if (ls >> timeout)

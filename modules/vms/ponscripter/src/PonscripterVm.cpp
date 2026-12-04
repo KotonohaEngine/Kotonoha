@@ -84,6 +84,8 @@ void PonscripterVm::clear() {
   selectionNumberVariable_ = -1;
   rmenuEntries_.clear();
   activeBgm_.clear();
+  loopBgmIntro_.clear();
+  loopBgmTrack_.clear();
   loopingWaves_.clear();
   loadedWaves_.clear();
   lastVoicePath_.clear();
@@ -129,10 +131,13 @@ void PonscripterVm::resetToStart() {
   vars_.resetLocals();
   if (callbacks_) {
     callbacks_->onStopBgm(0);
+    callbacks_->onStopLoopBgm();
     callbacks_->onStopWave(-1);
     callbacks_->onPersistGlobals();
   }
   activeBgm_.clear();
+  loopBgmIntro_.clear();
+  loopBgmTrack_.clear();
   activeBgmLoop_ = false;
   loopingWaves_.clear();
   loadedWaves_.clear();
@@ -750,6 +755,7 @@ void PonscripterVm::enterSystemCall(const std::string &kind) {
     waitState_ = WaitState::Halted;
     if (callbacks_) {
       callbacks_->onStopBgm(0);
+      callbacks_->onStopLoopBgm();
       callbacks_->onStopWave(-1);
       callbacks_->onPersistGlobals();
     }
@@ -1030,6 +1036,8 @@ SlotSaveData PonscripterVm::exportSlotSave() const {
   data.waitSkippable = waitSkippable_;
   data.activeBgm = activeBgm_;
   data.activeBgmLoop = activeBgmLoop_;
+  data.loopBgmIntro = loopBgmIntro_;
+  data.loopBgmTrack = loopBgmTrack_;
   data.loopingWaves = loopingWaves_;
   data.loadedWaves = loadedWaves_;
   data.buttonTimeoutMs = buttonTimeoutMs_;
@@ -1108,6 +1116,8 @@ void PonscripterVm::importSlotSave(const SlotSaveData &data) {
 
   activeBgm_ = data.activeBgm;
   activeBgmLoop_ = data.activeBgmLoop;
+  loopBgmIntro_ = data.loopBgmIntro;
+  loopBgmTrack_ = data.loopBgmTrack;
   loopingWaves_ = data.loopingWaves;
   loadedWaves_ = data.loadedWaves;
   buttonTimeoutMs_ = std::max(0, data.buttonTimeoutMs);
@@ -1130,6 +1140,10 @@ void PonscripterVm::importSlotSave(const SlotSaveData &data) {
       callbacks_->onPlayBgm(activeBgm_, activeBgmLoop_, 0);
     else
       callbacks_->onStopBgm(0);
+    callbacks_->onStopLoopBgm();
+    callbacks_->onStopLoopBgm();
+    if (!loopBgmTrack_.empty())
+      callbacks_->onPlayLoopBgm(loopBgmIntro_, loopBgmTrack_);
     callbacks_->onStopWave(-1);
     for (const auto &[ch, path] : loopingWaves_) {
       callbacks_->onPlayWave(ch, path, true);

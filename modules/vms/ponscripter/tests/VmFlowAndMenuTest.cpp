@@ -1166,6 +1166,47 @@ int main() {
                 vars.getNum(15) == 8, "legacy five-output savetime");
     }
 
+    {
+      struct MusicHost final : Ponscripter::HostCallbacks {
+        std::string intro, track;
+        int fade = 0;
+        bool looping = true;
+        void onPlayLoopBgm(const std::string &i, const std::string &t) override {
+          intro = i; track = t;
+        }
+        void onStopLoopBgm() override { intro.clear(); track.clear(); }
+        void onPlayBgm(const std::string &, bool loop, int) override { looping = loop; }
+        void onStopBgm(int ms) override { fade = ms; }
+      } host;
+      Ponscripter::PonscripterVm music(&host);
+      music.appendScriptFile("0.utf",
+          "*define\n"
+          "game\n"
+          "*start\n"
+          "loopbgm \"intro.ogg\",\"loop.ogg\"\n"
+          "mp3save \"music.ogg\"\n"
+          "wait 10\n"
+          "mp3fadeout 30\n"
+          "loopbgmstop\n"
+          "end\n");
+      check(music.start(), "music fixture starts");
+      music.tick(0);
+      check(host.intro == "intro.ogg" && host.track == "loop.ogg" &&
+                !host.looping, "loopbgm paths and mp3save nonloop playback");
+      Ponscripter::SlotSaveData restored;
+      check(Ponscripter::SaveSerializer::deserializeSlot(
+                Ponscripter::SaveSerializer::serializeSlot(music.exportSlotSave()),
+                restored) && restored.loopBgmTrack == "loop.ogg",
+            "loopbgm paths survive slot round trip");
+      music.tick(10);
+      check(host.fade == 30 && music.waitState() == Ponscripter::WaitState::WaitTimer,
+            "mp3fadeout waits for requested duration");
+      music.tick(29);
+      check(!music.isHalted(), "fadeout remains pending");
+      music.tick(1);
+      check(music.isHalted() && host.track.empty(), "loopbgmstop clears loop");
+    }
+
     std::cout << "Ponscripter.VmFlowAndMenu passed\n";
     return 0;
   } catch (const std::exception &e) {

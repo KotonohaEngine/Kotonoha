@@ -344,6 +344,8 @@ private:
   // Audio state
   std::string activeBgm_;
   bool activeBgmLoop_ = false;
+  std::string loopBgmIntro_;
+  std::string loopBgmTrack_;
   int bgmVol_ = 100;
   int seVol_ = 100;
   int voiceVol_ = 100;

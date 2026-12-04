@@ -166,6 +166,8 @@ void PonscripterVm::registerCommands() {
                         "bgm",
                         "bgmonce",
                         "bgmstop",
+                        "loopbgm",
+                        "loopbgmstop",
                         "play",
                         "playonce",
                         "playstop",
@@ -226,6 +228,7 @@ void PonscripterVm::cmdLifecycle(LineLexer &lexer, const std::string &cmd) {
     waitState_ = WaitState::Halted;
     if (callbacks_) {
       callbacks_->onStopBgm(0);
+      callbacks_->onStopLoopBgm();
       callbacks_->onStopWave(-1);
       callbacks_->onPersistGlobals();
     }
@@ -2253,11 +2256,30 @@ void PonscripterVm::cmdAudioAndVideo(LineLexer &lexer, const std::string &cmd) {
     return p;
   };
 
+  if (cmd == "loopbgm") {
+    const std::string intro = normalizeAudioPath(lexer.parseStringExpr());
+    if (!lexer.consumeComma())
+      return;
+    const std::string loop = normalizeAudioPath(lexer.parseStringExpr());
+    loopBgmIntro_ = intro;
+    loopBgmTrack_ = loop;
+    if (callbacks_)
+      callbacks_->onPlayLoopBgm(intro, loop);
+    return;
+  }
+  if (cmd == "loopbgmstop") {
+    loopBgmIntro_.clear();
+    loopBgmTrack_.clear();
+    if (callbacks_)
+      callbacks_->onStopLoopBgm();
+    return;
+  }
+
   if (cmd == "mp3" || cmd == "mp3loop" || cmd == "mp3save" || cmd == "bgm" ||
       cmd == "bgmonce" || cmd == "play" || cmd == "playonce") {
     const std::string path = normalizeAudioPath(lexer.parseStringExpr());
     const bool loop =
-        (cmd == "mp3loop" || cmd == "mp3save" || cmd == "bgm" || cmd == "play");
+        (cmd == "mp3loop" || cmd == "bgm" || cmd == "play");
     activeBgm_ = path;
     activeBgmLoop_ = loop;
     if (callbacks_)
@@ -2274,6 +2296,12 @@ void PonscripterVm::cmdAudioAndVideo(LineLexer &lexer, const std::string &cmd) {
     activeBgmLoop_ = false;
     if (callbacks_)
       callbacks_->onStopBgm(fadeOut);
+    if (cmd == "mp3fadeout" && fadeOut > 0) {
+      waitTargetMs_ = fadeOut;
+      waitElapsedMs_ = 0.0;
+      waitSkippable_ = false;
+      waitState_ = WaitState::WaitTimer;
+    }
     return;
   }
 
@@ -2355,8 +2383,11 @@ void PonscripterVm::cmdAudioAndVideo(LineLexer &lexer, const std::string &cmd) {
     activeBgmLoop_ = false;
     loopingWaves_.clear();
     loadedWaves_.clear();
+    loopBgmIntro_.clear();
+    loopBgmTrack_.clear();
     if (callbacks_) {
       callbacks_->onStopBgm(0);
+      callbacks_->onStopLoopBgm();
       callbacks_->onStopWave(-1);
     }
     return;
