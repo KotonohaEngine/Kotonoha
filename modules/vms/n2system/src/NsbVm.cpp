@@ -1,5 +1,6 @@
 // Copyright 2026 Kotonoha contributors. SPDX-License-Identifier: MIT
 #include <N2System/NsbVm.hpp>
+#include <N2System/DialogueMarkup.hpp>
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -27,29 +28,6 @@ std::string normalizeAssetPath(std::string_view raw) {
   while (!out.empty() && out.front() == '/')
     out.erase(out.begin());
   return out;
-}
-
-std::string extractXmlAttr(std::string_view tag, std::string_view attrName) {
-  const std::string needle = std::string(attrName) + "=";
-  std::size_t pos = tag.find(needle);
-  if (pos == std::string_view::npos)
-    return {};
-  pos += needle.size();
-  if (pos >= tag.size())
-    return {};
-  const char quote = tag[pos];
-  if (quote == '"' || quote == '\'') {
-    ++pos;
-    const auto end = tag.find(quote, pos);
-    if (end != std::string_view::npos)
-      return std::string(tag.substr(pos, end - pos));
-  } else {
-    auto end = tag.find_first_of(" \t>", pos);
-    if (end == std::string_view::npos)
-      end = tag.size();
-    return std::string(tag.substr(pos, end - pos));
-  }
-  return {};
 }
 
 bool parseNumber(std::string_view s, std::int64_t &outInt, double &outFloat,
@@ -197,63 +175,30 @@ PreDialogueBlock NsbVm::parsePreBlock(std::string_view id,
   block.boxName = std::string(boxName);
   block.rawXml = std::string(rawXml);
 
-  std::string out;
-  out.reserve(rawXml.size());
-  std::size_t i = 0;
-  while (i < rawXml.size()) {
-    if (rawXml[i] == '<') {
-      const auto close = rawXml.find('>', i + 1);
-      if (close == std::string_view::npos) {
-        out.push_back(rawXml[i++]);
-        continue;
-      }
-      const auto tag = rawXml.substr(i + 1, close - i - 1);
-      const auto lower = toLowerAscii(tag);
-      if (lower.compare(0, 5, "voice") == 0) {
-        const auto name = extractXmlAttr(tag, "name");
-        const auto src = extractXmlAttr(tag, "src");
-        if (!name.empty())
-          block.speaker = name;
-        if (!src.empty()) {
-          std::string vp = normalizeAssetPath(src);
-          if (vp.size() < 4 || vp.compare(vp.size() - 4, 4, ".ogg") != 0)
-            vp += ".ogg";
-          block.voicePath = std::move(vp);
-        }
-      } else if (lower == "br" || lower == "br/" || lower == "br /") {
-        out.push_back('\n');
-      } else if (lower == "k" || lower == "k/") {
-        if (!out.empty() && out.back() != '\n')
-          out.push_back(' ');
-      }
-      i = close + 1;
+  auto markup = parseDialogueMarkup(rawXml, true);
+  for (const auto &command : markup.commands) {
+    if (command.kind != "voice") continue;
+    const auto &attrs = command.attributes;
+    if (auto name = attrs.find("name"); name != attrs.end() && !name->second.empty())
+      block.speaker = name->second;
+    const auto mode = attrs.find("mode");
+    if (mode != attrs.end() && toLowerAscii(mode->second) == "off") {
+      block.voicePath.clear();
       continue;
     }
-    // Strip leading [textNNNNN] block header marker
-    if (rawXml[i] == '[' && i + 5 < rawXml.size() &&
-        rawXml.compare(i + 1, 4, "text") == 0) {
-      const auto close = rawXml.find(']', i + 1);
-      if (close != std::string_view::npos && close - i < 24) {
-        i = close + 1;
-        while (i < rawXml.size() && (rawXml[i] == '\r' || rawXml[i] == '\n'))
-          ++i;
-        continue;
-      }
+    if (auto src = attrs.find("src"); src != attrs.end() && !src->second.empty()) {
+      auto path = normalizeAssetPath(src->second);
+      if (path.size() < 4 || toLowerAscii(std::string_view(path).substr(path.size() - 4)) != ".ogg")
+        path += ".ogg";
+      block.voicePath = std::move(path);
     }
-    if (rawXml[i] == '\r') {
-      ++i;
-      continue;
-    }
-    out.push_back(rawXml[i++]);
   }
-
-  // Trim leading/trailing newlines
-  while (!out.empty() && (out.front() == '\n' || out.front() == ' '))
-    out.erase(out.begin());
-  while (!out.empty() && (out.back() == '\n' || out.back() == ' '))
-    out.pop_back();
-
-  block.text = std::move(out);
+  // The existing presentation consumes plain text. Style ranges and timed
+  // commands remain available from rawXml for future renderer integration.
+  auto &text = markup.text;
+  const auto first = text.find_first_not_of(" \n\r");
+  if (first != std::string::npos)
+    block.text = text.substr(first, text.find_last_not_of(" \n\r") - first + 1);
   return block;
 }
 

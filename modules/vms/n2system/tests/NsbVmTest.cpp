@@ -1,6 +1,7 @@
 // Copyright 2026 Kotonoha contributors. SPDX-License-Identifier: MIT
 #include <N2System/NsbScript.hpp>
 #include <N2System/NsbVm.hpp>
+#include <N2System/DialogueMarkup.hpp>
 #include <algorithm>
 #include <cstdint>
 #include <iostream>
@@ -80,6 +81,28 @@ int main() {
     require(blk.speaker == "Rintaro", "speaker mismatch");
     require(blk.voicePath == "voice/OKA_0102.ogg", "voicePath mismatch");
     require(blk.text == "\"El Psy Kongroo.\"\nDone.", "pre text mismatch");
+  }
+
+  // Structured markup preserves style/annotation ranges and command positions.
+  {
+    const auto doc = N2System::parseDialogueMarkup(
+        R"MARK(<FONT size="24" incolor="#ff0000"><i>A</i><RUBY text="reading">B</RUBY></FONT><br><voice NAME = "Speaker" src="a>b" mode="on"><k><SPAN value=12>C</SPAN><PRE><literal></PRE>)MARK");
+    require(doc.text == "AB\nC<literal>", "markup flattened text");
+    require(doc.ranges.size() == 4, "markup range count");
+    require(doc.ranges[0].kind == "font" && doc.ranges[0].begin == 0 &&
+            doc.ranges[0].end == 2, "font range");
+    require(doc.ranges[2].kind == "ruby" &&
+            doc.ranges[2].attributes.at("text") == "reading", "ruby annotation");
+    require(doc.commands.size() == 2 && doc.commands[0].offset == 3 &&
+            doc.commands[0].attributes.at("src") == "a>b", "quoted attribute and voice offset");
+    require(doc.commands[1].kind == "k", "halt command");
+    require(doc.diagnostics.empty(), "valid markup diagnostic");
+    const auto malformed = N2System::parseDialogueMarkup("<FONT size=22>A<unknown>B");
+    require(malformed.text == "AB" && malformed.diagnostics.size() == 2,
+            "malformed markup recovery");
+    const auto stopped = N2System::NsbVm::parsePreBlock("text1", "@box",
+        "<PRE @box>[text1]\n<voice name='A' src='clip.OGG'><voice name='A' src='clip.OGG' mode='off'>Done</PRE>");
+    require(stopped.voicePath.empty() && stopped.text == "Done", "voice off");
   }
 
   // 3. Test .nsb bytecode execution: vars, arithmetic, texture, PreCreate,
