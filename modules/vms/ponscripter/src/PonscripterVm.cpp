@@ -32,6 +32,10 @@ std::pair<int, int> PonscripterVm::quakeOffset() const {
 
 void PonscripterVm::clear() {
   reportedUnsupportedCommands_.clear();
+  standingDrawOrder_ = {{0, 1, 2}};
+  backlogLimit_ = 200;
+  autoClickMs_ = 0;
+  autoWaitAccumMs_ = 0.0;
   scriptTimerMs_ = 0.0;
   buttonTimerMs_ = 0.0;
   buttonTimeoutMs_ = 0;
@@ -224,8 +228,9 @@ void PonscripterVm::leaveTextDisplayMode(bool forceHide) {
 void PonscripterVm::clearCurrentPage(bool pushBacklog) {
   if (pushBacklog && !pagePlainText_.empty()) {
     backlog_.push_back(pagePlainText_);
-    if (backlog_.size() > 200)
-      backlog_.erase(backlog_.begin());
+    if (backlog_.size() > backlogLimit_)
+      backlog_.erase(backlog_.begin(), backlog_.begin() +
+          static_cast<std::ptrdiff_t>(backlog_.size() - backlogLimit_));
   }
   pageSpans_.clear();
   pageLineKeys_.clear();
@@ -576,9 +581,10 @@ void PonscripterVm::tick(double dtMs, std::size_t maxInstructions) {
       waitState_ == WaitState::WaitClickPage) {
     if (skipMode_) {
       advance();
-    } else if (autoMode_ && typewriterChars_ >= totalPageChars_) {
+    } else if ((autoMode_ || autoClickMs_ > 0) && typewriterChars_ >= totalPageChars_) {
       autoWaitAccumMs_ += dtMs;
-      if (autoWaitAccumMs_ >= static_cast<double>(autoModeTimeMs_)) {
+      const int delay = autoMode_ ? autoModeTimeMs_ : autoClickMs_;
+      if (autoWaitAccumMs_ >= static_cast<double>(delay)) {
         autoWaitAccumMs_ = 0.0;
         advance();
       } else {
@@ -994,6 +1000,9 @@ SlotSaveData PonscripterVm::exportSlotSave() const {
   data.forStack = forStack_;
   data.bg = bg_;
   data.standing = standing_;
+  data.standingDrawOrder = standingDrawOrder_;
+  data.autoClickMs = autoClickMs_;
+  data.autoWaitAccumMs = autoWaitAccumMs_;
   data.allSpritesHidden = allSpritesHidden_;
   data.allSprites2Hidden = allSprites2Hidden_;
   data.activeEffect = activeEffect_;
@@ -1049,6 +1058,9 @@ void PonscripterVm::importSlotSave(const SlotSaveData &data) {
   forStack_ = data.forStack;
   bg_ = data.bg;
   standing_ = data.standing;
+  standingDrawOrder_ = data.standingDrawOrder;
+  autoClickMs_ = data.autoClickMs;
+  autoWaitAccumMs_ = data.autoWaitAccumMs;
   allSpritesHidden_ = data.allSpritesHidden;
   allSprites2Hidden_ = data.allSprites2Hidden;
   activeEffect_ = data.activeEffect;
@@ -1082,6 +1094,8 @@ void PonscripterVm::importSlotSave(const SlotSaveData &data) {
   }
   pagePlainText_ = data.pagePlainText;
   backlog_ = data.backlog;
+  if (backlog_.size() > backlogLimit_)
+    backlog_.erase(backlog_.begin(), backlog_.end() - static_cast<std::ptrdiff_t>(backlogLimit_));
   scriptTimerMs_ = data.scriptTimerMs;
   buttonTimerMs_ = data.buttonTimerMs;
   waitTargetMs_ = data.waitTargetMs;

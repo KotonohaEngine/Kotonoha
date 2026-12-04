@@ -222,6 +222,11 @@ std::string SaveSerializer::serializeSlot(const SlotSaveData &data) {
   out << "WAIT\t" << static_cast<int>(data.waitState) << '\t'
       << data.btnwaitDestVar << '\t' << (data.btnwaitPreserveButtons ? 1 : 0)
       << '\n';
+  out << "STANDORDER\t" << data.standingDrawOrder[0] << '\t'
+      << data.standingDrawOrder[1] << '\t' << data.standingDrawOrder[2] << '\n';
+  out << "AUTOCLICK\t" << data.autoClickMs << '\t'
+      << std::setprecision(std::numeric_limits<double>::max_digits10)
+      << data.autoWaitAccumMs << '\n';
   out << "TIMERSTATE\t" << std::setprecision(std::numeric_limits<double>::max_digits10)
       << data.scriptTimerMs << '\t' << data.buttonTimerMs << '\t'
       << data.waitTargetMs << '\t' << data.waitElapsedMs << '\t'
@@ -575,6 +580,20 @@ bool SaveSerializer::deserializeSlot(std::string_view text,
       ls >> ws >> outData.btnwaitDestVar >> preserve;
       outData.waitState = static_cast<WaitState>(ws);
       outData.btnwaitPreserveButtons = (preserve != 0);
+    } else if (kind == "STANDORDER") {
+      std::array<int, 3> order{};
+      if (ls >> order[0] >> order[1] >> order[2] &&
+          std::all_of(order.begin(), order.end(),
+                      [](int i) { return i >= -1 && i < 3; }))
+        outData.standingDrawOrder = order;
+    } else if (kind == "AUTOCLICK") {
+      int delay = 0;
+      double elapsed = 0.0;
+      if (ls >> delay >> elapsed && delay >= 0 &&
+          std::isfinite(elapsed) && elapsed >= 0.0) {
+        outData.autoClickMs = delay;
+        outData.autoWaitAccumMs = elapsed;
+      }
     } else if (kind == "TIMERSTATE") {
       double script = 0.0, button = 0.0, target = 0.0, elapsed = 0.0;
       int skippable = 1;

@@ -94,6 +94,7 @@ public:
   // Scene & Visual State
   const TaggedImageSpec &background() const { return bg_; }
   const std::array<StandingSlot, 3> &standingSlots() const { return standing_; }
+  const std::array<int, 3> &standingDrawOrder() const { return standingDrawOrder_; }
   const std::array<SpriteSlot, kMaxExtendedSprites> &sprites() const {
     return sprites_;
   }
@@ -243,6 +244,7 @@ private:
   bool skipMode_ = false;
   bool autoMode_ = false;
   int autoModeTimeMs_ = 1000;
+  int autoClickMs_ = 0;
   double autoWaitAccumMs_ = 0.0;
   std::string caption_ = "Ponscripter";
   std::string versionStr1_;
@@ -271,6 +273,7 @@ private:
   int underlineValue_ = 599;
   TaggedImageSpec bg_;
   std::array<StandingSlot, 3> standing_;
+  std::array<int, 3> standingDrawOrder_{{0, 1, 2}};
   std::array<SpriteSlot, kMaxExtendedSprites> sprites_;
   bool allSpritesHidden_ = false;
   bool allSprites2Hidden_ = false;
@@ -304,6 +307,7 @@ private:
   std::size_t totalPageChars_ = 0;
   double typewriterAccumMs_ = 0.0;
   std::vector<std::string> backlog_;
+  std::size_t backlogLimit_ = 200;
   // Script-level text callbacks are invoked as gosubs and return to the
   // original script cursor. A pending pretext index avoids re-entry loops.
   std::string pretextGosubLabel_;

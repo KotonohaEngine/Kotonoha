@@ -55,6 +55,7 @@ struct SlotSaveData {
 
   TaggedImageSpec bg;
   std::array<StandingSlot, 3> standing;
+  std::array<int, 3> standingDrawOrder{{0, 1, 2}};
   std::map<int, SpriteSlot> sprites;
   bool allSpritesHidden = false;
   bool allSprites2Hidden = false;
@@ -80,6 +81,8 @@ struct SlotSaveData {
   int buttonTimeoutMs = 0;
 
   WaitState waitState = WaitState::WaitClickInline;
+  int autoClickMs = 0;
+  double autoWaitAccumMs = 0.0;
   double scriptTimerMs = 0.0;
   double buttonTimerMs = 0.0;
   double waitTargetMs = 0.0;

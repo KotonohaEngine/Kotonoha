@@ -1397,10 +1397,11 @@ void PonscripterRuntime::renderGameplay(Kotonoha::RendererRef renderer,
       }
     }
 
-    // 2. Character standing sprites (`ld l, c, r` in back-to-front order: l, r,
-    // c)
+    // 2. Character standing sprites in the script-defined back-to-front order.
     const auto &standing = vm_.standingSlots();
-    for (int idx : {0, 2, 1}) {
+    for (int idx : vm_.standingDrawOrder()) {
+      if (idx < 0 || idx >= 3)
+        continue;
       const auto &st = standing[idx];
       if (!st.loaded || st.spec.imagePath.empty())
         continue;

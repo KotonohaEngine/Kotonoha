@@ -1096,6 +1096,37 @@ int main() {
             "csp2 only clears secondary sprites");
     }
 
+    {
+      Ponscripter::PonscripterVm controls;
+      controls.appendScriptFile("0.utf",
+          "*define\n"
+          "maxkaisoupage 2\n"
+          "game\n"
+          "*start\n"
+          "humanorder \"lrc\"\n"
+          "autoclick 30\n"
+          "textspeed 0\n"
+          "^First\\\n"
+          "^Second\\\n"
+          "autoclick 0\n"
+          "^Third@\n"
+          "end\n");
+      check(controls.start(), "runtime controls fixture starts");
+      controls.tick(0);
+      check(controls.standingDrawOrder() == std::array<int,3>{{1,2,0}},
+            "humanorder front-to-back ordering");
+      controls.tick(30);
+      controls.tick(30);
+      check(controls.backlogPages().size() == 1 &&
+                controls.backlogPages().back().find("Second") != std::string::npos,
+            "autoclick and bounded backlog");
+      Ponscripter::SlotSaveData restored;
+      check(Ponscripter::SaveSerializer::deserializeSlot(
+                Ponscripter::SaveSerializer::serializeSlot(controls.exportSlotSave()),
+                restored) && restored.standingDrawOrder == controls.standingDrawOrder(),
+            "standing order persists across slots");
+    }
+
     std::cout << "Ponscripter.VmFlowAndMenu passed\n";
     return 0;
   } catch (const std::exception &e) {

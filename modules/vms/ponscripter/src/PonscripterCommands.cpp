@@ -114,7 +114,7 @@ void PonscripterVm::registerCommands() {
         "blt",         "draw",       "drawbg",       "drawbg2",   "drawsp",
         "drawsp2",     "drawsp3",    "drawfill",     "drawclear", "drawtext",
         "monocro",     "nega",       "quake",        "quakex",    "quakey",
-        "tal", "repaint"}) {
+        "tal", "repaint", "humanorder"}) {
     registerCommand(c, &PonscripterVm::cmdGraphics);
   }
 
@@ -204,7 +204,7 @@ void PonscripterVm::registerCommands() {
   for (const char *c : {"savename",        "savenumber",     "rmenu",
                         "rmode",           "menusetwindow",  "menuselectcolor",
                         "selectcolor",     "lookbackbutton", "lookbackcolor",
-                        "lookbackflush",   "lookbacksp",     "systemcall",
+                        "lookbackflush",   "lookbacksp",     "systemcall", "maxkaisoupage",
                         "isfull",          "menu_window",    "menu_full",
                         "menu_automode",   "menu_click_def", "menu_click_page",
                         "menu_waveon",     "menu_waveoff",   "savegame",
@@ -1139,6 +1139,20 @@ void PonscripterVm::cmdVars(LineLexer &lexer, const std::string &cmd) {
 }
 
 void PonscripterVm::cmdGraphics(LineLexer &lexer, const std::string &cmd) {
+  if (cmd == "humanorder") {
+    leaveTextDisplayMode(false);
+    const std::string order = lexer.parseStringExpr();
+    for (std::size_t i = 0; i < standingDrawOrder_.size(); ++i) {
+      const char slot = i < order.size() ? order[i] : ' ';
+      standingDrawOrder_[2 - i] = slot == 'l' ? 0 : slot == 'c' ? 1 :
+                                  slot == 'r' ? 2 : -1;
+    }
+    if (!lexer.eof())
+      triggerEffect(resolveEffectSpec(lexer, true));
+    else if (callbacks_)
+      callbacks_->onSceneDirty();
+    return;
+  }
   if (cmd == "repaint") {
     if (callbacks_)
       callbacks_->onSceneDirty();
@@ -1256,7 +1270,9 @@ void PonscripterVm::cmdGraphics(LineLexer &lexer, const std::string &cmd) {
         background.spec = bg_;
         captured.push_back(std::move(background));
       }
-      for (int i : {0, 2, 1}) {
+      for (int i : standingDrawOrder_) {
+        if (i < 0 || i >= 3)
+          continue;
         const auto &stand = standing_[i];
         if (!stand.loaded || stand.alpha <= 0)
           continue;
@@ -2080,6 +2096,11 @@ void PonscripterVm::cmdTextAndWindow(LineLexer &lexer, const std::string &cmd) {
     return;
   }
 
+  if (cmd == "autoclick") {
+    autoClickMs_ = std::max(0, lexer.parseIntExpr());
+    autoWaitAccumMs_ = 0.0;
+    return;
+  }
   if (cmd == "automode_time") {
     autoModeTimeMs_ = std::max(0, lexer.parseIntExpr());
     return;
@@ -2481,6 +2502,13 @@ void PonscripterVm::cmdMenusAndSystem(LineLexer &lexer,
     return;
   }
 
+  if (cmd == "maxkaisoupage") {
+    backlogLimit_ = static_cast<std::size_t>(std::clamp(lexer.parseIntExpr(), 1, 201) - 1);
+    if (backlog_.size() > backlogLimit_)
+      backlog_.erase(backlog_.begin(),
+          backlog_.end() - static_cast<std::ptrdiff_t>(backlogLimit_));
+    return;
+  }
   if (cmd == "lookbackflush") {
     backlog_.clear();
     clearCurrentPage(false);
