@@ -23,19 +23,6 @@ uint16_t readU16(const std::vector<std::uint8_t> &data, size_t off) {
          (static_cast<uint16_t>(data[off + 1]) << 8);
 }
 
-// Collect printable, non-control Shift-JIS segments split on NUL bytes.
-bool isMeaningful(const std::string &text) {
-  if (text.size() < 2)
-    return false;
-  int letters = 0;
-  for (char c : text) {
-    if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
-        (c >= '0' && c <= '9') || static_cast<unsigned char>(c) >= 0x80)
-      ++letters;
-  }
-  return letters * 2 >= int(text.size());
-}
-
 std::string readUtf16String(const std::vector<std::uint8_t> &bytes,
                             size_t &cursor) {
   if (cursor + 2 > bytes.size())
