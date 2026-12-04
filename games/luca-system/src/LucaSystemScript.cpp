@@ -605,8 +605,8 @@ struct DialogueSpan {
 struct DialoguePair {
   DialogueSpan source, target;
 };
-std::optional<DialoguePair>
-profileDialogue(const ScriptInstruction &ins, const OpcodeTable &opcodes,
+std::vector<DialoguePair>
+profileDialogues(const ScriptInstruction &ins, const OpcodeTable &opcodes,
                 ScriptBranchProfile profile) {
   using P = ScriptBranchProfile;
   const auto op = opcodes.name(ins.opcode);
@@ -614,14 +614,14 @@ profileDialogue(const ScriptInstruction &ins, const OpcodeTable &opcodes,
   const bool log = op == "LOG_BEGIN", select = op == "SELECT";
   const bool battle = op == "BATTLE";
   if (op != "MESSAGE" && !log && !select && !battle)
-    return std::nullopt;
+    return {};
   const bool lb = profile == P::LittleBusters;
   const bool single = profile == P::Cartagra ||
                       profile == P::SummerPockets;
   if (log && (lb || profile == P::SummerPockets))
-    return std::nullopt;
+    return {};
   if (battle && !lb)
-    return std::nullopt;
+    return {};
   const auto field = [&](size_t begin, bool wide, bool length) {
     if (length)
       return DialogueSpan{begin, stringEnd(raw, begin, wide), wide, true};
@@ -638,7 +638,7 @@ profileDialogue(const ScriptInstruction &ins, const OpcodeTable &opcodes,
   if (battle) {
     const auto subtype = readU16(raw, prefix);
     if (subtype != 101 && subtype != 102 && subtype != 103)
-      return std::nullopt;
+      return {};
     begin = prefix + (subtype == 101 ? 4 : 2);
     if (subtype != 103 && readU16(raw, begin) == 0) {
       begin += 4;
@@ -651,27 +651,42 @@ profileDialogue(const ScriptInstruction &ins, const OpcodeTable &opcodes,
         const auto a = field(begin, true, false);
         const auto b = field(a.end, true, false);
         if (b.end >= raw.size() || raw[b.end] != '#')
-          return std::nullopt;
+          return {};
         const auto expr = field(b.end, false, false);
         const auto c = field(expr.end, true, false);
         const auto d = field(c.end, true, false);
         if (d.end != raw.size())
-          return std::nullopt;
-        return DialoguePair{a, b};
+          return {};
+        return {{a, b}, {c, d}};
       } catch (const std::runtime_error &) {
-        return std::nullopt;
+        return {};
       }
     }
   }
   const auto source = field(begin, true, !lb);
   if (single)
-    return DialoguePair{source, source};
+    return {{source, source}};
   if (source.end == source.begin + (lb ? 2 : 4))
-    return std::nullopt;
+    return {};
   const auto target = field(source.end, lb || log || select, !lb);
   if (target.begin < ins.fixedParam.size())
     throw std::runtime_error("Dialogue overlaps fixed operands");
-  return DialoguePair{source, target};
+  std::vector<DialoguePair> result{{source, target}};
+  if (battle && readU16(raw, prefix) == 102) {
+    size_t cursor = target.end;
+    while (cursor < raw.size()) {
+      // The documented repeating expression/Japanese/English layout.
+      // Unrecognized trailing operands must remain opaque, never be guessed.
+      if (raw[cursor] != '#')
+        break;
+      const auto expression = field(cursor, false, false);
+      const auto jp = field(expression.end, true, false);
+      const auto en = field(jp.end, true, false);
+      result.push_back({jp, en});
+      cursor = en.end;
+    }
+  }
+  return result;
 }
 std::string spanText(const Bytes &raw, const DialogueSpan &field) {
   const auto start = field.begin + (field.length ? 2 : 0);
@@ -685,57 +700,73 @@ std::string spanText(const Bytes &raw, const DialogueSpan &field) {
 }
 } // namespace
 
+std::vector<ProfileDialogue>
+ReadProfileDialogues(const ScriptInstruction &ins, const OpcodeTable &opcodes,
+                     ScriptBranchProfile profile) {
+  std::vector<ProfileDialogue> result;
+  for (const auto &pair : profileDialogues(ins, opcodes, profile))
+    result.push_back({spanText(ins.rawBytes, pair.source),
+                      spanText(ins.rawBytes, pair.target)});
+  return result;
+}
+
 std::optional<ProfileDialogue>
 ReadProfileDialogue(const ScriptInstruction &ins, const OpcodeTable &opcodes,
                     ScriptBranchProfile profile) {
-  const auto fields = profileDialogue(ins, opcodes, profile);
-  if (!fields)
+  auto fields = ReadProfileDialogues(ins, opcodes, profile);
+  if (fields.empty())
     return std::nullopt;
-  return ProfileDialogue{spanText(ins.rawBytes, fields->source),
-                         spanText(ins.rawBytes, fields->target)};
+  return std::move(fields.front());
 }
 
 std::map<std::string, std::vector<uint8_t>>
-PatchProfileText(const std::map<std::string, Script> &scripts,
-                 const AirMessageEdits &edits, const OpcodeTable &opcodes,
-                 ScriptBranchProfile profile) {
+PatchProfileFields(const std::map<std::string, Script> &scripts,
+                   const ProfileFieldEdits &edits, const OpcodeTable &opcodes,
+                   ScriptBranchProfile profile) {
   return patchScripts(
       scripts, edits,
-      [&](const ScriptInstruction &ins, const std::string &text) {
-        const auto fields = profileDialogue(ins, opcodes, profile);
-        if (!fields)
-          throw std::runtime_error("No verified dialogue field for profile");
-        const auto &field = fields->target;
-        if (field.begin < ins.fixedParam.size())
-          throw std::runtime_error("Dialogue overlaps fixed operands");
-        if (text.find('\0') != std::string::npos)
-          throw std::runtime_error("Dialogue contains a NUL byte");
-        const auto unicode = Kotonoha::Utf8ToUtf16(text);
-        if (Kotonoha::Utf16ToUtf8(unicode) != text)
-          throw std::runtime_error("Dialogue must be valid UTF-8");
-        const auto &raw = ins.rawBytes;
-        Bytes result(raw.begin(), raw.begin() + field.begin);
-        const auto word = [&](uint16_t n) {
-          result.push_back(static_cast<uint8_t>(n));
-          result.push_back(static_cast<uint8_t>(n >> 8));
-        };
-        if (field.wide) {
-          if (unicode.size() > (UINT16_MAX - 4) / 2)
-            throw std::runtime_error("UTF-16 dialogue exceeds instruction size");
-          if (field.length)
-            word(static_cast<uint16_t>(unicode.size()));
-          for (auto unit : unicode)
-            word(unit);
-          word(0);
-        } else {
-          if (text.size() > UINT16_MAX - 4)
-            throw std::runtime_error("UTF-8 dialogue exceeds instruction size");
-          if (field.length)
-            word(static_cast<uint16_t>(0u - text.size()));
-          result.insert(result.end(), text.begin(), text.end());
-          result.push_back(0);
+      [&](const ScriptInstruction &ins,
+          const std::map<size_t, std::string> &changes) {
+        const auto fields = profileDialogues(ins, opcodes, profile);
+        auto result = ins.rawBytes;
+        // Apply from right to left: original offsets for earlier fields
+        // remain valid regardless of the length of later replacements.
+        for (auto it = changes.rbegin(); it != changes.rend(); ++it) {
+          if (it->first >= fields.size())
+            throw std::runtime_error("No verified dialogue field for profile");
+          const auto &field = fields[it->first].target;
+          const auto &text = it->second;
+          if (field.begin < ins.fixedParam.size())
+            throw std::runtime_error("Dialogue overlaps fixed operands");
+          if (text.find('\0') != std::string::npos)
+            throw std::runtime_error("Dialogue contains a NUL byte");
+          const auto unicode = Kotonoha::Utf8ToUtf16(text);
+          if (Kotonoha::Utf16ToUtf8(unicode) != text)
+            throw std::runtime_error("Dialogue must be valid UTF-8");
+          Bytes encoded;
+          const auto word = [&](uint16_t n) {
+            encoded.push_back(static_cast<uint8_t>(n));
+            encoded.push_back(static_cast<uint8_t>(n >> 8));
+          };
+          if (field.wide) {
+            if (unicode.size() > (UINT16_MAX - 4) / 2)
+              throw std::runtime_error("UTF-16 dialogue exceeds instruction size");
+            if (field.length)
+              word(static_cast<uint16_t>(unicode.size()));
+            for (auto unit : unicode)
+              word(unit);
+            word(0);
+          } else {
+            if (text.size() > UINT16_MAX - 4)
+              throw std::runtime_error("UTF-8 dialogue exceeds instruction size");
+            if (field.length)
+              word(static_cast<uint16_t>(0u - text.size()));
+            encoded.insert(encoded.end(), text.begin(), text.end());
+            encoded.push_back(0);
+          }
+          result.erase(result.begin() + field.begin, result.begin() + field.end);
+          result.insert(result.begin() + field.begin, encoded.begin(), encoded.end());
         }
-        result.insert(result.end(), raw.begin() + field.end, raw.end());
         if (result.size() > UINT16_MAX - 4)
           throw std::runtime_error("Translated instruction exceeds 16-bit size");
         return result;
@@ -743,6 +774,17 @@ PatchProfileText(const std::map<std::string, Script> &scripts,
       [&](const auto &ins, auto name, auto visit) {
         visitProfileTargets(ins, name, opcodes, profile, visit);
       });
+}
+
+std::map<std::string, std::vector<uint8_t>>
+PatchProfileText(const std::map<std::string, Script> &scripts,
+                 const AirMessageEdits &edits, const OpcodeTable &opcodes,
+                 ScriptBranchProfile profile) {
+  ProfileFieldEdits fields;
+  for (const auto &[name, scenario] : edits)
+    for (const auto &[offset, text] : scenario)
+      fields[name][offset].emplace(0, text);
+  return PatchProfileFields(scripts, fields, opcodes, profile);
 }
 
 std::optional<std::size_t>

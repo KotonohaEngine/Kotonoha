@@ -143,6 +143,17 @@ PatchProfileRaw(const std::map<std::string, Script> &scripts,
 struct ProfileDialogue {
   std::string source, target;
 };
+// Returns all documented bilingual fields, in original operand order.
+std::vector<ProfileDialogue>
+ReadProfileDialogues(const ScriptInstruction &ins, const OpcodeTable &opcodes,
+                     ScriptBranchProfile profile);
+using ProfileFieldEdits = std::map<std::string,
+    std::map<uint32_t, std::map<size_t, std::string>>>;
+std::map<std::string, std::vector<uint8_t>>
+PatchProfileFields(const std::map<std::string, Script> &scripts,
+                   const ProfileFieldEdits &edits, const OpcodeTable &opcodes,
+                   ScriptBranchProfile profile);
+
 // Returns no field for unknown or non-text opcode variants.
 std::optional<ProfileDialogue>
 ReadProfileDialogue(const ScriptInstruction &ins, const OpcodeTable &opcodes,

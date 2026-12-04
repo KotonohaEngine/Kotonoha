@@ -93,21 +93,27 @@ void test() {
                                                      P::LittleBusters);
     const auto b = LucaSystem::ReadProfileDialogue(instructions[1], table,
                                                      P::LittleBusters);
+    const auto pairs = LucaSystem::ReadProfileDialogues(
+        instructions[1], table, P::LittleBusters);
     check(a && b && a->source == "J" && a->target == "E" &&
-              b->source == "J" && b->target == "E",
-          "SELECT and BATTLE first bilingual fields decode");
+              b->source == "J" && b->target == "E" && pairs.size() == 2 &&
+              pairs[1].source == "K" && pairs[1].target == "F",
+          "SELECT and BATTLE bilingual fields decode");
     const std::map<std::string, LucaSystem::Script> scripts{{"s", script}};
-    const auto result = LucaSystem::PatchProfileText(
-        scripts, {{"s", {{0, "choice"},
-                         {uint32_t(instructions[1].pos), "battle"}}}},
+    const auto result = LucaSystem::PatchProfileFields(
+        scripts, {{"s", {{0, {{0, "choice"}}},
+                         {uint32_t(instructions[1].pos),
+                          {{0, "battle"}, {1, "second translation"}}}}}},
         table, P::LittleBusters);
     const LucaSystem::Script patched("s", result.at("s"));
     check(LucaSystem::ReadProfileDialogue(patched.instructions()[0], table,
               P::LittleBusters)->target == "choice" &&
           LucaSystem::ReadProfileDialogue(patched.instructions()[1], table,
               P::LittleBusters)->target == "battle" &&
+          LucaSystem::ReadProfileDialogues(patched.instructions()[1], table,
+              P::LittleBusters)[1].target == "second translation" &&
           patched.instructions()[1].rawBytes.back() == 0,
-          "SELECT/BATTLE typed round trip");
+          "SELECT/BATTLE multi-field typed round trip");
   }
   {
     // Real scripts may have two fixed uint16s before the dialogue
