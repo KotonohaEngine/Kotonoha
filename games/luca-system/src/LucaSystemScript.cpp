@@ -1,5 +1,6 @@
 // Copyright 2026 Kotonoha contributors. SPDX-License-Identifier: MIT
 #include <LucaSystem/LucaSystemScript.hpp>
+#include <LucaSystem/OpcodeTable.hpp>
 
 #include <Kotonoha/localization/Encoding.hpp>
 #include <SDL3/SDL_stdinc.h>
@@ -380,6 +381,90 @@ void visitAirTargets(const ScriptInstruction &ins, std::string_view current,
   }
 }
 
+template <class Visit>
+void visitProfileTargets(const ScriptInstruction &ins, std::string_view current,
+                         const OpcodeTable &table, ScriptBranchProfile profile,
+                         Visit visit) {
+  const auto op = table.name(ins.opcode);
+  const auto &raw = ins.rawBytes;
+  using P = ScriptBranchProfile;
+  const bool cartagra = profile == P::Cartagra;
+  const bool lb = profile == P::LittleBusters;
+  const bool cstring = cartagra || lb || profile == P::SummerPockets;
+  size_t cursor = 0;
+  std::string_view destination = current;
+  const auto readString = [&]() -> std::string_view {
+    const auto begin = cursor + (cstring ? 0 : 2);
+    if (cstring) {
+      while (cursor < raw.size() && raw[cursor] != 0)
+        ++cursor;
+      if (cursor == raw.size())
+        throw std::runtime_error("unterminated profile string");
+      ++cursor;
+    } else {
+      cursor = stringEnd(raw, cursor, false);
+    }
+    return {reinterpret_cast<const char *>(raw.data() + begin),
+            cursor - begin - 1};
+  };
+  const auto branch = [&]() {
+    if (cursor > raw.size() || raw.size() - cursor < 4)
+      throw std::runtime_error("truncated profile branch target");
+    uint32_t target = 0;
+    for (size_t i = 0; i < 4; ++i)
+      target |= uint32_t(raw[cursor + i]) << (8 * i);
+    visit(cursor, destination, target);
+    cursor += 4;
+  };
+  if (ins.opcode >= table.size())
+    throw std::runtime_error("opcode outside selected title catalog");
+  if (op == "GOTO") {
+    branch();
+  } else if (op == "GOSUB") {
+    cursor = 2;
+    branch();
+  } else if (op == "IFY" || op == "IFN") {
+    cursor = cartagra ? 2 : 0;
+    (void)readString();
+    branch();
+  } else if (op == "JUMP" || op == "FARCALL") {
+    cursor = op == "FARCALL" || cartagra ? 2 : 0;
+    destination = readString();
+    if (destination.empty() ||
+        destination.find('\0') != std::string_view::npos)
+      throw std::runtime_error("invalid profile jump scenario");
+    if (op == "JUMP" && cursor == raw.size())
+      return;
+    branch();
+    if (lb && op == "FARCALL")
+      return; // reference preserves additional opaque call operands
+  } else if (op == "ONGOTO") {
+    cursor = cartagra ? 2 : 0;
+    (void)readString();
+    if (cartagra) {
+      while (cursor < raw.size()) {
+        (void)readU16(raw, cursor);
+        cursor += 2;
+        branch();
+      }
+    } else if (lb) {
+      while (cursor < raw.size())
+        branch();
+    } else if (profile == P::Air) {
+      const auto count = readU16(raw, cursor);
+      cursor += 2;
+      for (unsigned i = 0; i < count; ++i)
+        branch();
+    } else {
+      throw std::runtime_error("ONGOTO schema not verified for this profile");
+    }
+  } else {
+    return;
+  }
+  if (cursor != raw.size())
+    throw std::runtime_error("unexpected trailing profile branch operands");
+}
+
 struct Layout {
   const Script *script = nullptr;
   std::vector<uint32_t> offsets;
@@ -389,9 +474,10 @@ struct Layout {
 
 } // namespace
 
-std::map<std::string, std::vector<uint8_t>>
-PatchAirMessages(const std::map<std::string, Script> &scripts,
-                 const AirMessageEdits &edits) {
+template <class Edits, class MakePayload, class VisitTargets>
+static std::map<std::string, std::vector<uint8_t>>
+patchScripts(const std::map<std::string, Script> &scripts, const Edits &edits,
+             MakePayload makePayload, VisitTargets visitTargets) {
   std::map<std::string_view, Layout> layouts;
   std::map<std::string, Bytes> result;
   for (const auto &[name, changes] : edits) {
@@ -412,7 +498,7 @@ PatchAirMessages(const std::map<std::string, Script> &scripts,
           throw std::runtime_error(name + ": no instruction at byte " +
                                    std::to_string(offset));
         try {
-          auto bytes = patchMessage(instructions[*index], text);
+          auto bytes = makePayload(instructions[*index], text);
           if (bytes != instructions[*index].rawBytes)
             layout.payloads.emplace(*index, std::move(bytes));
         } catch (const std::exception &e) {
@@ -440,7 +526,7 @@ PatchAirMessages(const std::map<std::string, Script> &scripts,
     for (size_t i = 0; i < instructions.size(); ++i) {
       const auto &ins = instructions[i];
       try {
-        visitAirTargets(
+        visitTargets(
             ins, name,
             [&](size_t field, std::string_view dest, uint32_t original) {
               const auto target = layouts.find(dest);
@@ -486,6 +572,37 @@ PatchAirMessages(const std::map<std::string, Script> &scripts,
     }
   }
   return result;
+}
+
+std::map<std::string, std::vector<uint8_t>>
+PatchAirMessages(const std::map<std::string, Script> &scripts,
+                 const AirMessageEdits &edits) {
+  return patchScripts(scripts, edits, patchMessage,
+                      [](const auto &ins, auto name, auto visit) {
+                        visitAirTargets(ins, name, visit);
+                      });
+}
+
+std::map<std::string, std::vector<uint8_t>>
+PatchProfileRaw(const std::map<std::string, Script> &scripts,
+                const ProfileRawEdits &edits, const OpcodeTable &opcodes,
+                ScriptBranchProfile profile) {
+  return patchScripts(
+      scripts, edits,
+      [&](const ScriptInstruction &ins, const Bytes &raw) {
+        const auto op = opcodes.name(ins.opcode);
+        if (op != "MESSAGE" && op != "LOG_BEGIN")
+          throw std::runtime_error("profile edits require MESSAGE or LOG_BEGIN");
+        if (raw.size() > UINT16_MAX - 4 ||
+            raw.size() < ins.fixedParam.size() ||
+            !std::equal(ins.fixedParam.begin(), ins.fixedParam.end(),
+                        raw.begin()))
+          throw std::runtime_error("profile edit changed fixed operands or size");
+        return raw;
+      },
+      [&](const auto &ins, auto name, auto visit) {
+        visitProfileTargets(ins, name, opcodes, profile, visit);
+      });
 }
 
 std::optional<std::size_t>

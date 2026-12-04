@@ -26,6 +26,8 @@
 
 namespace LucaSystem {
 
+class OpcodeTable;
+
 // One decoded LucaSystem script instruction.
 struct ScriptInstruction {
   uint64_t pos = 0; // file offset of the instruction
@@ -127,5 +129,15 @@ using AirMessageEdits = std::map<std::string, std::map<uint32_t, std::string>>;
 std::map<std::string, std::vector<uint8_t>>
 PatchAirMessages(const std::map<std::string, Script> &scripts,
                  const AirMessageEdits &edits);
+
+// Raw variable-length dialogue replacement with explicit title-specific
+// branch schemas. Edits must preserve the original fixed parameter prefix.
+enum class ScriptBranchProfile { Air, Modern, SummerPockets, Cartagra, LittleBusters };
+using ProfileRawEdits = std::map<std::string,
+                                 std::map<uint32_t, std::vector<uint8_t>>>;
+std::map<std::string, std::vector<uint8_t>>
+PatchProfileRaw(const std::map<std::string, Script> &scripts,
+                const ProfileRawEdits &edits, const OpcodeTable &opcodes,
+                ScriptBranchProfile profile);
 
 } // namespace LucaSystem

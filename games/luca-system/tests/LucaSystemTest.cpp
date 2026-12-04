@@ -8,6 +8,7 @@
 #include <LucaSystem/LucaSystemAssets.hpp>
 #include <LucaSystem/LucaSystemRuntime.hpp>
 #include <LucaSystem/LucaSystemScript.hpp>
+#include <LucaSystem/OpcodeTable.hpp>
 #include <LucaSystem/SceneLayers.hpp>
 
 #include <Kotonoha/components/InGameMenu.hpp>
@@ -513,6 +514,37 @@ int main(int argc, char **argv) {
                  std::string_view::npos;
     }
     check(rejected, "AIR script import rejects branch into a payload");
+  }
+
+  {
+    // Non-AIR opcode numbering and both indexed branch layouts.
+    const auto table = LucaSystem::OpcodeTable::parse(
+        "MESSAGE\nONGOTO\nGOTO\nLOG_BEGIN\nRETURN\n");
+    using Bytes = std::vector<uint8_t>;
+    using P = LucaSystem::ScriptBranchProfile;
+    for (const auto profile : {P::Cartagra, P::LittleBusters}) {
+      Bytes bytes{5, 0, 0, 0, 1, 0}; // odd-sized MESSAGE plus alignment
+      const bool cartagra = profile == P::Cartagra;
+      Bytes operand = cartagra ? Bytes{0, 0, 'x', 0, 1, 0}
+                               : Bytes{'x', 0};
+      const uint32_t target = uint32_t(bytes.size() + 4 + operand.size() + 4);
+      const auto address = u32le(target);
+      operand.insert(operand.end(), address.begin(), address.end());
+      bytes.insert(bytes.end(), {uint8_t(4 + operand.size()), 0, 1, 0});
+      bytes.insert(bytes.end(), operand.begin(), operand.end());
+      bytes.insert(bytes.end(), {4, 0, 4, 0});
+      std::map<std::string, LucaSystem::Script> scripts;
+      scripts.try_emplace("s", "s", bytes);
+      const auto patched = LucaSystem::PatchProfileRaw(
+          scripts, {{"s", {{0, {1, 2, 3}}}}}, table, profile);
+      const LucaSystem::Script script("s", patched.at("s"));
+      const auto &ops = script.instructions();
+      const auto moved = u32le(target + 2);
+      check(script.valid() && ops.size() == 3 && ops[2].pos == target + 2 &&
+                std::equal(moved.begin(), moved.end(),
+                           ops[1].rawBytes.end() - 4),
+            "Profile relocation preserves Cartagra/LBEE indexed targets");
+    }
   }
 
   {

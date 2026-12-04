@@ -4,6 +4,7 @@
 #include <LucaSystem/CzImage.hpp>
 #include <LucaSystem/LucaSystemAssets.hpp>
 #include <LucaSystem/LucaSystemScript.hpp>
+#include <LucaSystem/OpcodeTable.hpp>
 
 #include <algorithm>
 #include <charconv>
@@ -180,6 +181,49 @@ std::map<uint32_t, fs::path> patchRaw(const LucaSystem::PakArchive &archive,
   return replacements;
 }
 
+std::map<uint32_t, fs::path>
+patchProfile(const LucaSystem::PakArchive &archive, Staging &staging,
+             int argc, char **argv) {
+  using P = LucaSystem::ScriptBranchProfile;
+  const std::string_view name(argv[4]);
+  const auto profile = name == "air" ? P::Air
+                     : name == "modern" ? P::Modern
+                     : name == "sp" ? P::SummerPockets
+                     : name == "cartagra" ? P::Cartagra
+                     : name == "lbee" ? P::LittleBusters
+                     : throw std::runtime_error("Unknown script profile");
+  const auto catalog = Kotonoha::Filesystem::readLocalFile(argv[5], 65536);
+  const auto opcodes = LucaSystem::OpcodeTable::parse(
+      std::string(catalog.begin(), catalog.end()));
+  if (!archive.named())
+    throw std::runtime_error("Profile relocation requires named scripts");
+  LucaSystem::ProfileRawEdits edits;
+  for (int i = 6; i < argc; i += 3) {
+    const auto &entry = select(archive, argv[i]);
+    const auto offset = parseNumber<uint32_t>(argv[i + 1]);
+    auto payload = Kotonoha::Filesystem::readLocalFile(argv[i + 2], 65535);
+    if (!edits[entry.name].emplace(offset, std::move(payload)).second)
+      throw std::runtime_error("Duplicate profile edit");
+  }
+  std::map<std::string, LucaSystem::Script> scripts;
+  for (const auto &entry : archive.entries()) {
+    if (entry.name.empty() ||
+        !scripts.try_emplace(entry.name, entry.name, archive.read(entry)).second)
+      throw std::runtime_error("Missing or duplicate script name");
+  }
+  const auto patched = LucaSystem::PatchProfileRaw(scripts, edits, opcodes,
+                                                   profile);
+  std::map<uint32_t, fs::path> replacements;
+  for (const auto &[scenario, bytes] : patched) {
+    const auto id = archive.findByName(scenario)->id;
+    const auto path = staging.directory / ("profile-" + std::to_string(id));
+    staging.payloads.push_back(path);
+    writePayload(path, bytes);
+    replacements.emplace(id, path);
+  }
+  return replacements;
+}
+
 void changeGlyph(char **argv, bool add) {
   const LucaSystem::PakArchive atlas(argv[2]);
   const auto &atlasEntry = select(atlas, argv[3]);
@@ -331,6 +375,8 @@ void usage(std::ostream &output) {
             " [name:NAME|id:ID FILE]...\n"
             "       LucaPak patch-air SCRIPT.PAK OUTPUT.pak"
             " {name:SCENARIO|id:ID OFFSET UTF8_FILE}...\n"
+            "       LucaPak patch-profile SCRIPT.PAK OUTPUT.pak PROFILE OPCODE.txt"
+            " {SELECTOR OFFSET RAW_PAYLOAD_FILE}...\n"
             "       LucaPak patch-raw SCRIPT.PAK OUTPUT.pak"
             " {name:SCENARIO|id:ID OFFSET RAW_PAYLOAD_FILE}...\n"
             "       LucaPak {edit-glyph|add-glyph} ATLAS.pak SELECTOR"
@@ -354,10 +400,12 @@ int main(int argc, char **argv) {
   const bool repack = command == "repack" && argc >= 4 && (argc - 4) % 2 == 0;
   const bool patch = command == "patch-air" && argc >= 7 && (argc - 4) % 3 == 0;
   const bool raw = command == "patch-raw" && argc >= 7 && (argc - 4) % 3 == 0;
+  const bool profile = command == "patch-profile" && argc >= 9 &&
+                       (argc - 6) % 3 == 0;
   const bool glyph =
       (command == "edit-glyph" || command == "add-glyph") && argc == 13;
   if (!list && !repack && !patch && !raw && !glyph && !movie && !image &&
-      !audio && !alias) {
+      !audio && !alias && !profile) {
     usage(std::cerr);
     return 2;
   }
@@ -398,6 +446,7 @@ int main(int argc, char **argv) {
     Staging staging(destination.parent_path());
     auto replacements = patch ? patchAir(archive, staging, argc, argv)
                         : raw ? patchRaw(archive, staging, argc, argv)
+                        : profile ? patchProfile(archive, staging, argc, argv)
                               : std::map<uint32_t, fs::path>{};
     for (int i = 4; repack && i < argc; i += 2) {
       const auto &entry = select(archive, argv[i]);
