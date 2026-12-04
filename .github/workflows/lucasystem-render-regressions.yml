@@ -8,6 +8,10 @@ on:
       - 'games/luca-system/include/LucaSystem/SceneLayers.hpp'
       - 'games/luca-system/tests/SceneLayersTest.cpp'
       - 'games/luca-system/tests/CzImageParityTest.cpp'
+      - 'games/luca-system/tests/ScriptProfileTest.cpp'
+      - 'games/luca-system/src/LucaSystemScript.cpp'
+      - 'games/luca-system/include/LucaSystem/LucaSystemScript.hpp'
+      - 'games/luca-system/include/LucaSystem/OpcodeTable.hpp'
       - 'modules/formats/image/cz/**'
       - 'games/luca-system/tests/GpuSceneTest.cpp'
       - 'games/luca-system/CMakeLists.txt'
@@ -20,6 +24,10 @@ on:
       - 'games/luca-system/include/LucaSystem/SceneLayers.hpp'
       - 'games/luca-system/tests/SceneLayersTest.cpp'
       - 'games/luca-system/tests/CzImageParityTest.cpp'
+      - 'games/luca-system/tests/ScriptProfileTest.cpp'
+      - 'games/luca-system/src/LucaSystemScript.cpp'
+      - 'games/luca-system/include/LucaSystem/LucaSystemScript.hpp'
+      - 'games/luca-system/include/LucaSystem/OpcodeTable.hpp'
       - 'modules/formats/image/cz/**'
       - 'games/luca-system/tests/GpuSceneTest.cpp'
       - 'games/luca-system/CMakeLists.txt'
@@ -62,3 +70,15 @@ jobs:
             -o /tmp/kotonoha-cz-parity
       - name: Validate CZ3 RGB24 and CZ4 split alpha pixels
         run: /tmp/kotonoha-cz-parity
+
+      - name: Compile title-specific bytecode relocation regressions
+        run: |
+          g++ -std=c++17 -Wall -Wextra -Werror -pedantic \
+            -Igames/luca-system/include -Ilib/include \
+            games/luca-system/src/LucaSystemScript.cpp \
+            lib/src/localization/Encoding.cpp \
+            games/luca-system/tests/ScriptProfileTest.cpp \
+            $(pkg-config --cflags --libs sdl3) \
+            -o /tmp/kotonoha-luca-script-profiles
+      - name: Verify profile relocation and malformed operand rejection
+        run: /tmp/kotonoha-luca-script-profiles

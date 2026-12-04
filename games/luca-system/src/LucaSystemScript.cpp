@@ -394,6 +394,8 @@ void visitProfileTargets(const ScriptInstruction &ins, std::string_view current,
   size_t cursor = 0;
   std::string_view destination = current;
   const auto readString = [&]() -> std::string_view {
+    if (cursor >= raw.size())
+      throw std::runtime_error("truncated profile string");
     const auto begin = cursor + (cstring ? 0 : 2);
     if (cstring) {
       while (cursor < raw.size() && raw[cursor] != 0)
@@ -482,7 +484,7 @@ patchScripts(const std::map<std::string, Script> &scripts, const Edits &edits,
   std::map<std::string, Bytes> result;
   for (const auto &[name, changes] : edits) {
     if (!scripts.count(name))
-      throw std::runtime_error("Unknown AIR scenario: " + name);
+      throw std::runtime_error("Unknown script scenario: " + name);
   }
   for (const auto &[name, script] : scripts) {
     if (!script.valid())
