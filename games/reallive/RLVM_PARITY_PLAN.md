@@ -54,3 +54,7 @@ Implemented separate bounded timer banks, timeC/timeExC, waitC, GetClick/WaitCli
 ### System state and stack contracts
 
 Added title/default graphic names to serialized VM state, true Gameexe default queries and window attributes, font shadow state, runtime volume/mute side effects, and bounded stack depth/pop. Native timing and other title-specific contracts remain open.
+
+### Numeric opcode contracts
+
+Sys 1003, 1004, 1005, 1006 and 1010 now implement power, scaled sine, coordinate ratios and scaled cosine rather than returning unrelated arithmetic or zero. Nonfinite/overflow inputs are handled deterministically. KOTONOHA_LEGACY_SYS_MATH retains the old negate/modulo semantics for 1003/1004 when explicitly selected. Added independent numerical regression vectors; compare exact original RealLive arithmetic edge cases when retail traces are available.

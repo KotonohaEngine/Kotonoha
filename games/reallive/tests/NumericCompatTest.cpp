@@ -50,6 +50,20 @@ int main() {
     require(safePercent(INT_MIN, -1) == 0,
             "large percentage values follow 32-bit wrapping semantics");
 
+    require(RealLive::scriptPower(-3, 2) == 9 &&
+                RealLive::scriptPower(2, 5) == 32 &&
+                RealLive::scriptPower(2, -1) == 0,
+            "power operations");
+    require(RealLive::scriptTrig(90, 1, false) == 32640 &&
+                RealLive::scriptTrig(0, 2, true) == 16320 &&
+                RealLive::scriptTrig(-90, 1, false) == -32640 &&
+                RealLive::scriptTrig(30, 0, false) == 0,
+            "scaled degree trigonometry");
+    require(RealLive::scriptCoordinateRatio(10, 7, 2, 3) == 2 &&
+                RealLive::scriptCoordinateRatio(INT_MAX, 1, INT_MIN, 0) == -1 &&
+                RealLive::scriptCoordinateRatio(10, 7, 2, 7) == 0,
+            "coordinate ratio with overflow and zero handling");
+
     int calls = 0;
     auto zero = [&] {
       ++calls;

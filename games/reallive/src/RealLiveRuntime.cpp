@@ -3560,15 +3560,25 @@ bool RealLiveRuntime::Impl::command(const libreallive::CommandElement &c) {
           static_cast<int>(std::min(v < 0 ? -v : v, 2147483647LL)));
       return true;
     }
-    case 1003:
-      machine.set_store_register(safeNegate(value(c, 0, 0)));
+    case 1003: case 1004: case 1010: {
+      if (over > 1 || c.GetParamCount() < 1u || c.GetParamCount() > 2u)
+        return false;
+      const bool legacy =
+          assets->settings().integer("KOTONOHA_LEGACY_SYS_MATH", 0) != 0;
+      const int arg = value(c, 0);
+      const int optionalArg = value(c, 1, op == 1003 ? 2 : 1);
+      const int result =
+          legacy && op == 1003 ? safeNegate(arg) :
+          legacy && op == 1004 ? safeMod(arg, optionalArg) :
+          op == 1003 ? scriptPower(arg, optionalArg) :
+                       scriptTrig(arg, optionalArg, op == 1010);
+      machine.set_store_register(result);
       return true;
-    case 1004:
-      machine.set_store_register(safeMod(value(c, 0, 0), value(c, 1, 1)));
-      return true;
-    case 1005:
-    case 1006:
-      machine.set_store_register(0);
+    }
+    case 1005: case 1006:
+      if (over != 0 || c.GetParamCount() != 4) return false;
+      machine.set_store_register(scriptCoordinateRatio(
+          value(c, 0), value(c, 1), value(c, 2), value(c, 3)));
       return true;
     case 1500: case 1501: case 1502: case 1503: case 1504: {
       if (over != 0 || c.GetParamCount() != (op >= 1503 ? 1u : 0u))
@@ -3661,7 +3671,7 @@ bool RealLiveRuntime::Impl::command(const libreallive::CommandElement &c) {
                          }))
         return false;
       if (engine) {
-        if (((op >= 2230 && op <= 2233) || (op >= 2240 && op <= 2243))) {
+        if ((op >= 2230 && op <= 2233) || (op >= 2240 && op <= 2243)) {
           struct Bank {
             const char *channel;
             int volume, enabled;
@@ -3693,7 +3703,7 @@ bool RealLiveRuntime::Impl::command(const libreallive::CommandElement &c) {
               value(c, 0) ? WindowMode::Borderless : WindowMode::Windowed;
           engine->applySettings(display);
         }
-          }
+      }
       return true;
     }
   }

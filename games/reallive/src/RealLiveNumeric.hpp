@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <cmath>
 #include <limits>
 #include <stdexcept>
 
@@ -36,6 +37,41 @@ inline int safePercent(int numerator, int denominator) noexcept {
     return 0;
   return wrapInteger32(static_cast<std::int64_t>(numerator) * 100 /
                        denominator);
+}
+
+// Deterministic math for the reference Sys numeric contracts.
+inline int truncatedVmNumber(long double number) noexcept {
+  if (std::isnan(number)) return 0;
+  const auto lo = static_cast<long double>(std::numeric_limits<int>::min());
+  const auto hi = static_cast<long double>(std::numeric_limits<int>::max());
+  return static_cast<int>(std::clamp(number, lo, hi));
+}
+inline int scriptPower(int base, int exponent) noexcept {
+  if (exponent < 0)
+    return base == 1 ? 1 : base == -1 ? (exponent % 2 ? -1 : 1) : 0;
+  if (exponent == 2)
+    return wrapInteger32(static_cast<std::int64_t>(base) * base);
+  return truncatedVmNumber(std::pow(static_cast<long double>(base), exponent));
+}
+inline int scriptTrig(int degrees, int divisor, bool cosine) noexcept {
+  if (!divisor) return 0;
+  constexpr long double pi = 3.1415926535897932384626433832795L;
+  const int reduced = degrees % 360;
+  const auto angle = static_cast<long double>(reduced) * pi / 180;
+  // Exact cardinal angles avoid tiny floating-point discrepancies.
+  const int cardinal = (reduced + 360) % 360;
+  if (cardinal % 90 == 0) {
+    constexpr int sinValues[] = {0, 32640, 0, -32640};
+    constexpr int cosValues[] = {32640, 0, -32640, 0};
+    return (cosine ? cosValues : sinValues)[cardinal / 90] / divisor;
+  }
+  return truncatedVmNumber((cosine ? std::cos(angle) : std::sin(angle)) *
+                           32640 / divisor);
+}
+inline int scriptCoordinateRatio(int a, int b, int c, int d) noexcept {
+  const auto denominator = static_cast<std::int64_t>(b) - d;
+  if (!denominator) return 0;
+  return wrapInteger32((static_cast<std::int64_t>(a) - c) / denominator);
 }
 
 // Unbiased uniform range sampling using only the host's existing rand()
