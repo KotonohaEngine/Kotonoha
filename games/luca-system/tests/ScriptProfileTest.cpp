@@ -109,6 +109,37 @@ void test() {
           patched.instructions()[1].rawBytes.back() == 0,
           "SELECT/BATTLE typed round trip");
   }
+  {
+    // Real scripts may have two fixed uint16s before the dialogue
+    // or a single fixed uint16 before a GOTO address.
+    Bytes code;
+    append(code, 0, {0x11, 0x22, 0x33, 0x44, 0, 0, 1, 0, 'J', 0, 0, 0,
+                     255, 255, 'E', 0, 0, 0, 0, 0});
+    code[3] = 2;
+    const size_t jump = code.size();
+    const auto target = uint32_t(jump + 10);
+    Bytes operand{0x55, 0x66};
+    const auto address = addr(target);
+    operand.insert(operand.end(), address.begin(), address.end());
+    append(code, 2, operand);
+    code[jump + 3] = 1;
+    append(code, 4, {});
+    const std::map<std::string, LucaSystem::Script> scripts{
+        {"s", LucaSystem::Script("s", code)}};
+    const auto text = LucaSystem::ReadProfileDialogue(
+        scripts.at("s").instructions()[0], table, P::Air);
+    check(text && text->source == "J" && text->target == "E",
+          "Dialogue decoder skips fixed operands");
+    const auto edits = LucaSystem::PatchProfileText(
+        scripts, {{"s", {{0, "long"}}}}, table, P::Air);
+    const LucaSystem::Script patched("s", edits.at("s"));
+    const auto &ops = patched.instructions();
+    const auto moved = addr(uint32_t(ops[2].pos));
+    check(ops[0].fixedParam == Bytes({0x11, 0x22, 0x33, 0x44}) &&
+          ops[1].fixedParam == Bytes({0x55, 0x66}) &&
+          std::equal(moved.begin(), moved.end(), ops[1].paramBytes.begin()),
+          "Relocation retains fixed words and updates only branch address");
+  }
   Bytes a, b;
   append(a, 0, {1});
   append(a, 4, {});

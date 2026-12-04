@@ -378,7 +378,9 @@ void visitProfileTargets(const ScriptInstruction &ins, std::string_view current,
   const bool cartagra = profile == P::Cartagra;
   const bool lb = profile == P::LittleBusters;
   const bool cstring = cartagra || lb || profile == P::SummerPockets;
-  size_t cursor = 0;
+  // FixedFlag operands precede the profile-specific parameter stream.
+  const size_t prefix = ins.fixedParam.size();
+  size_t cursor = prefix;
   std::string_view destination = current;
   const auto readString = [&]() -> std::string_view {
     if (cursor >= raw.size())
@@ -410,14 +412,15 @@ void visitProfileTargets(const ScriptInstruction &ins, std::string_view current,
   if (op == "GOTO") {
     branch();
   } else if (op == "GOSUB") {
-    cursor = 2;
+    // Some AIR variants keep the call index in the fixed prefix.
+    cursor += raw.size() - cursor == 4 && profile == P::Air ? 0 : 2;
     branch();
   } else if (op == "IFY" || op == "IFN") {
-    cursor = cartagra ? 2 : 0;
+    cursor += cartagra ? 2 : 0;
     (void)readString();
     branch();
   } else if (op == "JUMP" || op == "FARCALL") {
-    cursor = op == "FARCALL" || cartagra ? 2 : 0;
+    cursor += (op == "FARCALL" && profile != P::Air) || cartagra ? 2 : 0;
     destination = readString();
     if (destination.empty() ||
         destination.find('\0') != std::string_view::npos)
@@ -428,7 +431,7 @@ void visitProfileTargets(const ScriptInstruction &ins, std::string_view current,
     if (lb && op == "FARCALL")
       return; // reference preserves additional opaque call operands
   } else if (op == "ONGOTO") {
-    cursor = cartagra ? 2 : 0;
+    cursor += cartagra ? 2 : 0;
     (void)readString();
     if (cartagra) {
       while (cursor < raw.size()) {
@@ -630,12 +633,13 @@ profileDialogue(const ScriptInstruction &ins, const OpcodeTable &opcodes,
     }
     throw std::runtime_error("Unterminated dialogue field");
   };
-  size_t begin = select ? 8 : log ? 3 : 2;
+  const auto prefix = ins.fixedParam.size();
+  size_t begin = prefix + (select ? 8 : log ? 3 : 2);
   if (battle) {
-    const auto subtype = readU16(raw, 0);
+    const auto subtype = readU16(raw, prefix);
     if (subtype != 101 && subtype != 102 && subtype != 103)
       return std::nullopt;
-    begin = subtype == 101 ? 4 : 2;
+    begin = prefix + (subtype == 101 ? 4 : 2);
     if (subtype != 103 && readU16(raw, begin) == 0) {
       begin += 4;
       begin = field(begin, false, false).end;
