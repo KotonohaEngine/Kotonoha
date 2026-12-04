@@ -57,7 +57,46 @@ bool rejects(const std::vector<std::uint8_t> &bytes) {
     return true;
   }
 }
+void testCz2Length() {
+  constexpr size_t header = 18;
+  constexpr size_t table = header + 1024;
+  constexpr size_t payload = table + 12;
+  // 32 literal zero indices encoded as 16-bit codes. The second palette
+  // entry is opaque; changing all pixels compresses the repeated index.
+  std::vector<uint8_t> atlas(payload + 64 + 3, 0);
+  atlas[0] = 'C';
+  atlas[1] = 'Z';
+  atlas[2] = '2';
+  write32(atlas, 4, header);
+  write16(atlas, 8, 8);
+  write16(atlas, 10, 4);
+  write16(atlas, 12, 8);
+  atlas[header + 4 + 3] = 255;
+  write32(atlas, table, 1);
+  write32(atlas, table + 4, 64);
+  write32(atlas, table + 8, 32);
+  atlas[payload + 64] = 0x7a;
+  atlas[payload + 65] = 0x2b;
+  atlas[payload + 66] = 0x91;
+  check(LucaSystem::PatchCz2Alpha(atlas, 0, 0, 8, 4,
+                                  std::vector<uint8_t>(32, 0)) == atlas,
+        "CZ2 unchanged pixels preserve every source byte");
+  const auto patched = LucaSystem::PatchCz2Alpha(
+      atlas, 0, 0, 8, 4, std::vector<uint8_t>(32, 255));
+  check(patched.size() == atlas.size() && patched[table + 4] < 64,
+        "CZ2 shrinking recompression retains original entry length");
+  const size_t compressed = patched[table + 4];
+  check(patched[payload + compressed] == 0x7a &&
+            patched[payload + compressed + 1] == 0x2b &&
+            patched[payload + compressed + 2] == 0x91,
+        "CZ2 opaque trailing bytes survive before added padding");
+  const auto decoded = LucaSystem::DecodeCzImage(patched);
+  check(decoded.rgba.size() == 32 * 4, "CZ2 pixel count retained");
+  for (size_t i = 3; i < decoded.rgba.size(); i += 4)
+    check(decoded.rgba[i] == 255, "CZ2 padded atlas retains edited alpha");
+}
 void test() {
+  testCz2Length();
   // 1x4 RGB: delta lines restart every ceil(4/3)=2 rows.
   const auto cz3 =
       sampleCz('3', 24, 1, 4, {10, 20, 30, 5, 6, 7, 1, 2, 3, 2, 3, 4});

@@ -51,3 +51,5 @@ LuckSystem CZ3 reference parity: 24-bit RGB delta images now decode to opaque RG
 
 
 Sprite lifecycle regression: IMAGELOAD now preserves transforms for existing non-background slots, prevents invalid assets from replacing valid sprites, and respects INIT clear barriers through DRAW; C++17 scene regressions added.
+
+Yoremi parity work: dedicated `movie:NAME_OR_ID` resources expose WebM/EBML payloads from MVT-wrapped movie PAK entries via bounded seekable streams; `LucaPak movie-extract GAME_DIR movie:NAME_OR_ID OUTPUT.webm` exports one entry. Movie PAKs are kept out of image/BGM resource maps. CZ2 alpha edits retain the original minimum entry length when recompression shrinks. Synthetic regressions are included; retail LOOPERS playback and Kanon preload remain unverified. See [parity plan](docs/YOREMI_PARITY_PLAN.md).

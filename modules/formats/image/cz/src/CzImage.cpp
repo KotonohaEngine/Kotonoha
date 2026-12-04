@@ -280,6 +280,11 @@ PatchCz2Alpha(const std::vector<std::uint8_t> &atlas, int x, int y, int width,
         }
       });
   result.insert(result.end(), atlas.begin() + tail, atlas.end());
+  // Retail font preload may cache the original entry byte count. Keep the
+  // original minimum length when recompression shrinks a block. Padding
+  // belongs after the complete payload, never in the next compressed block.
+  if (result.size() < atlas.size())
+    result.resize(atlas.size(), 0);
   return result;
 }
 
