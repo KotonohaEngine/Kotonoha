@@ -932,6 +932,10 @@ int main() {
           return path == "present.ogg";
         }
         int dirty = 0;
+        int unsupported = 0;
+        void onUnsupportedCommand(const std::string &, std::size_t, bool) override {
+          ++unsupported;
+        }
         void onSceneDirty() override { ++dirty; }
       } host;
       Ponscripter::PonscripterVm parity(&host);
@@ -954,6 +958,8 @@ int main() {
           "getlog $15,5\n"
           "tachistate %16,%17,%18\n"
           "repaint\n"
+          "effectblank 1\n"
+          "effectblank 1\n"
           "resettimer\n"
           "wait 40\n"
           "gettimer %19\n"
@@ -977,6 +983,7 @@ int main() {
                 vars.getStr(15).empty(), "text speed and backlog queries");
       check(vars.getNum(16) == 0 && vars.getNum(17) == 0 &&
                 vars.getNum(18) == 0 && host.dirty > 0, "standing and repaint");
+      check(host.unsupported == 1, "unimplemented command is reported once");
       parity.tick(20);
       Ponscripter::SlotSaveData timerSave;
       auto state = parity.exportSlotSave();

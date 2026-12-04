@@ -700,6 +700,14 @@ struct PonscripterRuntime::Impl final : public HostCallbacks {
     return false;
   }
 
+  void onUnsupportedCommand(const std::string &name, std::size_t statementIndex,
+                            bool registered) override {
+    SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
+                "Ponscripter: %s command '%s' at statement %zu",
+                registered ? "unimplemented" : "unknown", name.c_str(),
+                statementIndex);
+  }
+
   bool queryAssetExists(const std::string &path) const override {
     return assets && !path.empty() && assets->containsAsset(path);
   }

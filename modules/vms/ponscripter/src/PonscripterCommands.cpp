@@ -275,6 +275,7 @@ void PonscripterVm::cmdLifecycle(LineLexer &lexer, const std::string &cmd) {
     textGosubLabel_ = lexer.parseLabelTarget();
     return;
   }
+  reportUnsupportedCommand(cmd, true);
 }
 
 void PonscripterVm::cmdAlias(LineLexer &lexer, const std::string &cmd) {
@@ -373,6 +374,7 @@ void PonscripterVm::cmdAlias(LineLexer &lexer, const std::string &cmd) {
     }
     return;
   }
+  reportUnsupportedCommand(cmd, true);
 }
 
 void PonscripterVm::cmdFlow(LineLexer &lexer, const std::string &cmd) {
@@ -740,6 +742,7 @@ void PonscripterVm::cmdFlow(LineLexer &lexer, const std::string &cmd) {
     }
     return;
   }
+  reportUnsupportedCommand(cmd, true);
 }
 
 void PonscripterVm::cmdVars(LineLexer &lexer, const std::string &cmd) {
@@ -1132,6 +1135,7 @@ void PonscripterVm::cmdVars(LineLexer &lexer, const std::string &cmd) {
       vars_.setNum(minVar, ts.minute);
     return;
   }
+  reportUnsupportedCommand(cmd, true);
 }
 
 void PonscripterVm::cmdGraphics(LineLexer &lexer, const std::string &cmd) {
@@ -1894,6 +1898,7 @@ void PonscripterVm::cmdGraphics(LineLexer &lexer, const std::string &cmd) {
       callbacks_->onSceneDirty();
     return;
   }
+  reportUnsupportedCommand(cmd, true);
 }
 
 void PonscripterVm::cmdEffects(LineLexer &lexer, const std::string &cmd) {
@@ -1923,6 +1928,7 @@ void PonscripterVm::cmdEffects(LineLexer &lexer, const std::string &cmd) {
     triggerEffect(eff);
     return;
   }
+  reportUnsupportedCommand(cmd, true);
 }
 
 void PonscripterVm::cmdTextAndWindow(LineLexer &lexer, const std::string &cmd) {
@@ -2062,6 +2068,7 @@ void PonscripterVm::cmdTextAndWindow(LineLexer &lexer, const std::string &cmd) {
     executeTextLine(s, pc_ > 0 ? pc_ - 1 : 0);
     return;
   }
+  reportUnsupportedCommand(cmd, true);
 }
 
 void PonscripterVm::cmdButtonsAndInput(LineLexer &lexer,
@@ -2172,6 +2179,7 @@ void PonscripterVm::cmdButtonsAndInput(LineLexer &lexer,
     waitState_ = WaitState::WaitTimer;
     return;
   }
+  reportUnsupportedCommand(cmd, true);
 }
 
 void PonscripterVm::cmdAudioAndVideo(LineLexer &lexer, const std::string &cmd) {
@@ -2325,6 +2333,7 @@ void PonscripterVm::cmdAudioAndVideo(LineLexer &lexer, const std::string &cmd) {
       callbacks_->onPlayVideo(path, canCancel);
     return;
   }
+  reportUnsupportedCommand(cmd, true);
 }
 
 void PonscripterVm::cmdMenusAndSystem(LineLexer &lexer,
@@ -2490,11 +2499,12 @@ void PonscripterVm::cmdMenusAndSystem(LineLexer &lexer,
       callbacks_->onSaveScreenshot(path);
     return;
   }
+  reportUnsupportedCommand(cmd, true);
 }
 
 void PonscripterVm::cmdNoOp(LineLexer &lexer, const std::string &cmd) {
   (void)lexer;
-  (void)cmd;
+  reportUnsupportedCommand(cmd, true);
 }
 
 } // namespace Ponscripter

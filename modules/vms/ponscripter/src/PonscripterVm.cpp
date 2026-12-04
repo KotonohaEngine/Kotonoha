@@ -31,6 +31,7 @@ std::pair<int, int> PonscripterVm::quakeOffset() const {
 }
 
 void PonscripterVm::clear() {
+  reportedUnsupportedCommands_.clear();
   scriptTimerMs_ = 0.0;
   buttonTimerMs_ = 0.0;
   script_.clear();
@@ -447,7 +448,15 @@ void PonscripterVm::executeStatement(const StatementSlice &stmt) {
     captureCallArguments(lexer, frame, false);
     callStack_.push_back(std::move(frame));
     jumpToLabel(subIt->second);
+    return;
   }
+  reportUnsupportedCommand(cmd, false);
+}
+
+void PonscripterVm::reportUnsupportedCommand(const std::string &cmd,
+                                             bool registered) {
+  if (callbacks_ && reportedUnsupportedCommands_.insert(cmd).second)
+    callbacks_->onUnsupportedCommand(cmd, pc_ > 0 ? pc_ - 1 : 0, registered);
 }
 
 bool PonscripterVm::stepStatement() {

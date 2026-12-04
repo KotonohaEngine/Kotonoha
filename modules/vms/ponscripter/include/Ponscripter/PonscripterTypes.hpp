@@ -258,6 +258,14 @@ public:
     return false;
   }
 
+  // Report first occurrence of unsupported commands per loaded script.
+  virtual void onUnsupportedCommand(const std::string &name,
+                                    std::size_t statementIndex, bool registered) {
+    (void)name;
+    (void)statementIndex;
+    (void)registered;
+  }
+
   // Scene & transition hooks
   virtual void onSceneDirty() {}
   virtual void onBeginEffect(const ActiveEffect &effect) { (void)effect; }

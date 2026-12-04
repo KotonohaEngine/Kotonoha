@@ -218,6 +218,8 @@ private:
   void cmdAudioAndVideo(LineLexer &lexer, const std::string &cmd);
   void cmdMenusAndSystem(LineLexer &lexer, const std::string &cmd);
   void cmdNoOp(LineLexer &lexer, const std::string &cmd);
+  void reportUnsupportedCommand(const std::string &cmd, bool registered);
+  std::set<std::string> reportedUnsupportedCommands_;
 
   HostCallbacks *callbacks_ = nullptr;
   ScriptBuffer script_;
