@@ -57,6 +57,28 @@ void test() {
     rejects([&] { (void)LucaSystem::PatchProfileRaw(
         scripts, {{"s", {{6, {1, 2}}}}}, table, profile); });
   }
+  // Typed MESSAGE patches preserve the other language and opaque tail.
+  for (const auto profile : {P::Air, P::Cartagra, P::LittleBusters}) {
+    Bytes msg{0, 0};
+    if (profile == P::Air)
+      msg.insert(msg.end(), {1, 0, 'J', 0, 0, 0, 255, 255, 'E', 0,
+                             0, 0, 0, 0, 0xab});
+    else if (profile == P::Cartagra)
+      msg.insert(msg.end(), {1, 0, 'J', 0, 0, 0, 0xab});
+    else
+      msg.insert(msg.end(), {'J', 0, 0, 0, 'E', 0, 0, 0, 0xab});
+    Bytes code;
+    append(code, 0, msg);
+    append(code, 4, {});
+    std::map<std::string, LucaSystem::Script> scripts;
+    scripts.try_emplace("s", "s", code);
+    const auto result = LucaSystem::PatchProfileText(
+        scripts, {{"s", {{0, "long"}}}}, table, profile);
+    const LucaSystem::Script patched("s", result.at("s"));
+    check(patched.valid() && patched.instructions()[0].rawBytes.back() == 0xab &&
+              patched.instructions()[0].len > scripts.at("s").instructions()[0].len,
+          "typed MESSAGE grows and preserves opaque trailing bytes");
+  }
   Bytes a, b;
   append(a, 0, {1});
   append(a, 4, {});

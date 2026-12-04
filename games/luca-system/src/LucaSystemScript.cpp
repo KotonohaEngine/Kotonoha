@@ -607,6 +607,78 @@ PatchProfileRaw(const std::map<std::string, Script> &scripts,
       });
 }
 
+std::map<std::string, std::vector<uint8_t>>
+PatchProfileText(const std::map<std::string, Script> &scripts,
+                 const AirMessageEdits &edits, const OpcodeTable &opcodes,
+                 ScriptBranchProfile profile) {
+  return patchScripts(
+      scripts, edits,
+      [&](const ScriptInstruction &ins, const std::string &text) {
+        const auto op = opcodes.name(ins.opcode);
+        const auto &raw = ins.rawBytes;
+        using P = ScriptBranchProfile;
+        const bool log = op == "LOG_BEGIN";
+        if (op != "MESSAGE" && !log)
+          throw std::runtime_error("Expected MESSAGE or LOG_BEGIN");
+        if (log && (profile == P::LittleBusters ||
+                    profile == P::SummerPockets))
+          throw std::runtime_error("Unverified LOG_BEGIN text layout");
+        if (text.find('\0') != std::string::npos)
+          throw std::runtime_error("Dialogue contains a NUL byte");
+        const auto unicode = Kotonoha::Utf8ToUtf16(text);
+        if (Kotonoha::Utf16ToUtf8(unicode) != text)
+          throw std::runtime_error("Dialogue must be valid UTF-8");
+        const bool single = profile == P::Cartagra ||
+                            profile == P::SummerPockets;
+        const bool lb = profile == P::LittleBusters;
+        const bool utf16 = single || lb || log;
+        const auto nulWideEnd = [&](size_t start) {
+          for (size_t i = start; i + 1 < raw.size(); i += 2) {
+            if (raw[i] == 0 && raw[i + 1] == 0)
+              return i + 2;
+          }
+          throw std::runtime_error("Unterminated LBEE UTF-16 field");
+        };
+        size_t begin = log ? 3 : 2;
+        if (!single) {
+          const auto first = begin;
+          begin = lb ? nulWideEnd(begin) : stringEnd(raw, begin, true);
+          if (!lb && readU16(raw, first) == 0)
+            throw std::runtime_error("Empty source has no verified translation field");
+        }
+        const auto end = lb ? nulWideEnd(begin) : stringEnd(raw, begin, utf16);
+        if (begin < ins.fixedParam.size())
+          throw std::runtime_error("Dialogue overlaps fixed operands");
+        Bytes result(raw.begin(), raw.begin() + begin);
+        const auto word = [&](uint16_t n) {
+          result.push_back(static_cast<uint8_t>(n));
+          result.push_back(static_cast<uint8_t>(n >> 8));
+        };
+        if (utf16) {
+          if (unicode.size() > (UINT16_MAX - 4) / 2)
+            throw std::runtime_error("UTF-16 dialogue exceeds instruction size");
+          if (!lb)
+            word(static_cast<uint16_t>(unicode.size()));
+          for (auto unit : unicode)
+            word(unit);
+          word(0);
+        } else {
+          if (text.size() > UINT16_MAX - 4)
+            throw std::runtime_error("UTF-8 dialogue exceeds instruction size");
+          word(static_cast<uint16_t>(0u - text.size()));
+          result.insert(result.end(), text.begin(), text.end());
+          result.push_back(0);
+        }
+        result.insert(result.end(), raw.begin() + end, raw.end());
+        if (result.size() > UINT16_MAX - 4)
+          throw std::runtime_error("Translated instruction exceeds 16-bit size");
+        return result;
+      },
+      [&](const auto &ins, auto name, auto visit) {
+        visitProfileTargets(ins, name, opcodes, profile, visit);
+      });
+}
+
 std::optional<std::size_t>
 FindInstructionAtOffset(const std::vector<ScriptInstruction> &instructions,
                         std::uint64_t offset) {

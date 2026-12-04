@@ -140,4 +140,11 @@ PatchProfileRaw(const std::map<std::string, Script> &scripts,
                 const ProfileRawEdits &edits, const OpcodeTable &opcodes,
                 ScriptBranchProfile profile);
 
+// Replace the documented English field (or the sole dialogue field on SP
+// and Cartagra) from UTF-8 text, retaining all other operands verbatim.
+std::map<std::string, std::vector<uint8_t>>
+PatchProfileText(const std::map<std::string, Script> &scripts,
+                 const AirMessageEdits &edits, const OpcodeTable &opcodes,
+                 ScriptBranchProfile profile);
+
 } // namespace LucaSystem
