@@ -20,6 +20,8 @@ on:
       - 'games/reallive/tests/SaveQueryTest.cpp'
       - 'games/reallive/src/RealLiveEventLoopState.hpp'
       - 'games/reallive/tests/EventLoopTest.cpp'
+      - 'games/reallive/src/RealLiveObjectLifecycle.hpp'
+      - 'games/reallive/tests/ObjectLifecycleTest.cpp'
       - 'games/reallive/vendor/machine/reference.h'
       - 'games/reallive/include/RealLive/Cgm.hpp'
       - 'games/reallive/tests/CgmTest.cpp'
@@ -140,3 +142,9 @@ jobs:
             -Igames/reallive/src games/reallive/tests/EventLoopTest.cpp \
             -o /tmp/reallive-event-loop-test
           /tmp/reallive-event-loop-test
+      - name: Compile and run object lifecycle and wipe-copy regression
+        run: |
+          ${{ matrix.compiler }} -std=c++17 -O2 -Wall -Wextra -Werror -pedantic \
+            -Igames/reallive/src games/reallive/tests/ObjectLifecycleTest.cpp \
+            -o /tmp/reallive-object-lifecycle-test
+          /tmp/reallive-object-lifecycle-test

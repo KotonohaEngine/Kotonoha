@@ -210,6 +210,12 @@ if(BUILD_TESTING)
     add_test(NAME RealLive.EventLoop COMMAND RealLiveEventLoopTests)
     set_tests_properties(RealLive.EventLoop PROPERTIES LABELS synthetic)
 
+    add_executable(RealLiveObjectLifecycleTests tests/ObjectLifecycleTest.cpp)
+    target_include_directories(RealLiveObjectLifecycleTests PRIVATE src)
+    target_compile_features(RealLiveObjectLifecycleTests PRIVATE cxx_std_17)
+    add_test(NAME RealLive.ObjectLifecycle COMMAND RealLiveObjectLifecycleTests)
+    set_tests_properties(RealLive.ObjectLifecycle PROPERTIES LABELS synthetic)
+
     add_executable(RealLiveFrameCounterTests tests/FrameCounterTest.cpp)
     target_include_directories(RealLiveFrameCounterTests PRIVATE src)
     target_compile_features(RealLiveFrameCounterTests PRIVATE cxx_std_17)

@@ -10,6 +10,7 @@
 #include "RealLiveWait.hpp"
 #include "RealLiveSaveQueries.hpp"
 #include "RealLiveEventLoopState.hpp"
+#include "RealLiveObjectLifecycle.hpp"
 #include "RealLivePersistentHistory.hpp"
 #include "RealLiveReadProgress.hpp"
 #include "RealLiveSelectRules.hpp"
@@ -690,6 +691,7 @@ struct Object {
   std::string file, text;
   int x = 0, y = 0, pattern = 0, alpha = 255;
   bool visible = false;
+  bool wipeCopy = false;
   int width = 0, height = 0;
   SDL_Color colour{0, 0, 0, 0};
   bool clipped = false;
@@ -725,7 +727,38 @@ struct Object {
   };
   std::vector<DriftParticle> driftParticles;
   Uint64 driftLastSpawn = 0;
+  void freeData() {
+    file.clear();
+    text.clear();
+    width = height = 0;
+    anm.reset();
+    anmStart = 0;
+    anmSet = 0;
+    anmPlaying = false;
+    frameMs = 0;
+    animationElapsed = 0;
+    kind = Kind::Sprite;
+    driftParticles.clear();
+    driftLastSpawn = 0;
+  }
+  void initializeParameters() {
+    x = y = pattern = 0;
+    alpha = 255;
+    visible = wipeCopy = false;
+    colour = {0, 0, 0, 0};
+    clipped = false;
+    clip = {};
+    adjustments = {};
+    driftCount = 1;
+    driftUseAnimation = false;
+    driftStartPattern = driftEndPattern = driftAnimationTime = 0;
+    driftYSpeed = driftPeriod = driftAmplitude = driftDriftSpeed = 0;
+    driftUseDrift = false;
+    driftUnknown = 3;
+    driftArea = {-1, -1, -1, -1};
+  }
   size_t currentPattern(size_t count) const {
+    if (!count) return 0;
     return frameMs > 0 ? (animationElapsed / Uint64(frameMs)) % count
                        : size_t(std::clamp(pattern, 0, int(count - 1)));
   }
@@ -3967,8 +4000,7 @@ bool RealLiveRuntime::Impl::command(const libreallive::CommandElement &c) {
         blit(*g.surface, surface(0));
       machine.SetStringValue(kPresentationStringBank, kDefaultBgrString, name);
     }
-    fg = std::move(bg);
-    bg.clear();
+    promoteObjectLayer(fg, bg);
     textbox->hide();
     return true;
   }
@@ -4347,9 +4379,78 @@ bool RealLiveRuntime::Impl::command(const libreallive::CommandElement &c) {
       return true;
     }
   }
-  if (type == 1 && m == 60) {
-    if (op == 0 || op == 100 || op == 110)
+  if (type == 1 && (m == 60 || m == 61 || m == 62)) {
+    const bool legacy = assets->settings().integer(
+        "KOTONOHA_LEGACY_OBJECT_MANAGEMENT", 0) != 0;
+    auto &objects = m == 62 ? bg : fg;
+    auto apply = [&](Object &o, int operation) {
+      if (operation == 0 || operation == 11) o.freeData();
+      if (operation == 10 || operation == 11) o.initializeParameters();
+    };
+    auto applyId = [&](int id, int operation) {
+      apply(objects[id], operation);
+      if (m == 60) apply(bg[id], operation);
+    };
+    if (op == 100 || op == 110 || op == 111) {
+      if (over != 0 || c.GetParamCount() != 0) return false;
+      for (auto &[id, o] : objects) apply(o, op - 100);
+      if (m == 60)
+        for (auto &[id, o] : bg) apply(o, op - 100);
       return true;
+    }
+    if (op == 0 || op == 10 || op == 11) {
+      if (over > 1 || c.GetParamCount() != static_cast<std::size_t>(over + 1))
+        return false;
+      const int first = value(c, 0);
+      const int last = over == 1 ? value(c, 1) : first;
+      forObjectRange(first, last, [&](int id) {
+        if (legacy && m == 60 && op == 10) std::swap(fg[id], bg[id]);
+        else if (legacy && m != 60) objects[id] = Object{};
+        else applyId(id, op);
+      });
+      return true;
+    }
+    if (op == 1 && m == 60) {
+      if (over != 0 || c.GetParamCount() != 1) return false;
+      const int id = value(c, 0);
+      checkObjectIndex(id);
+      fg[id].wipeCopy = false;
+      return true;
+    }
+    if (op == 1 && m != 60) {
+      // Older Kotonoha editions use a reset alias that is not in RLVM.
+      if (over > 1 || c.GetParamCount() != static_cast<std::size_t>(over + 1))
+        return false;
+      const int first = value(c, 0);
+      forObjectRange(first, over ? value(c, 1) : first,
+                     [&](int id) { objects[id] = Object{}; });
+      return true;
+    }
+    if (op == 2 && m == 60) {
+      if (over > 1 || c.GetParamCount() != static_cast<std::size_t>(over + 1))
+        return false;
+      const int first = value(c, 0);
+      forObjectRange(first, over ? value(c, 1) : first,
+                     [&](int id) { bg[id] = fg[id]; });
+      return true;
+    }
+    if ((op == 2 || op == 3) && m != 60) {
+      if (over != 0 || c.GetParamCount() != 2) return false;
+      const int src = value(c, 0), dst = value(c, 1);
+      checkObjectIndex(src);
+      checkObjectIndex(dst);
+      auto &destination = op == 3 || (legacy && m == 61) ? bg : fg;
+      destination[dst] = objects[src];
+      return true;
+    }
+    if ((op == 4 || op == 5) && m != 60) {
+      if (over > 1 || c.GetParamCount() != static_cast<std::size_t>(over + 1))
+        return false;
+      forObjectCount(value(c, 0), over ? value(c, 1) : 1,
+                     [&](int id) { objects[id].wipeCopy = op == 4; });
+      return true;
+    }
+    return false;
   }
   if (type == 1 && (m == 73 || m == 74)) {
     if (op == 1006 && over == 0) {
@@ -4672,29 +4773,6 @@ bool RealLiveRuntime::Impl::command(const libreallive::CommandElement &c) {
     }
     return true;
   }
-  if (type == 1 && (m == 61 || m == 62)) {
-    auto &objects = m == 61 ? fg : bg;
-    int first = value(c, 0);
-    int last = (over == 1 && c.GetParamCount() >= 2) ? value(c, 1) : first;
-    if (first > last)
-      std::swap(first, last);
-    last = std::min(last, first + 1024);
-    if (op == 0 || op == 1 || op == 4 || op == 10) {
-      for (int id = first; id <= last; ++id)
-        objects[id] = Object{};
-      return true;
-    }
-    if (op == 2) {
-      auto &dest = m == 61 ? bg : fg;
-      dest[c.GetParamCount() > 1 ? value(c, 1) : first] = objects[first];
-      return true;
-    }
-    if (op == 11) {
-      for (int id = first; id <= last; ++id)
-        objects.erase(id);
-      return true;
-    }
-  }
   if (type == 2 && (m == 61 || m == 62)) {
     auto &objects = m == 61 ? fg : bg;
     int first = value(c, 0);
@@ -4872,35 +4950,6 @@ bool RealLiveRuntime::Impl::command(const libreallive::CommandElement &c) {
     }
     return true;
   }
-  if (type == 1 && m == 60 && op == 10) {
-    int id = value(c, 0);
-    std::swap(fg[id], bg[id]);
-    return true;
-  }
-  if (type == 1 && m == 60 && op == 2) {
-    const int first = value(c, 0);
-    const int last = c.GetParamCount() > 1 ? value(c, 1) : first;
-    if (first < 0 || last < 0 || first > 30000 || last > 30000)
-      throw std::out_of_range("REALLIVE object copy range");
-    for (int id = first; id <= last; ++id)
-      bg[id] = fg[id];
-    return true;
-  }
-  if (type == 1 && m == 60 && op == 1 && over == 0) {
-    // REALLIVE's objEraseWipeCopy(0) matches the port's default promotion
-    // behavior.
-    value(c, 0);
-    return true;
-  }
-  if (type == 1 && m == 60 && op == 111) {
-    fg.clear();
-    bg.clear();
-    return true;
-  }
-  if (type == 1 && m == 61 && op == 111) {
-    fg.clear(); // objFgFreeInitAll does not affect background objects.
-    return true;
-  }
   if (type == 1 && m == 30 && op == 31) {
     auto &image = surface(value(c, 2));
     Uint8 r = 0, g = 0, b = 0, a = 0;
@@ -4964,8 +5013,7 @@ bool RealLiveRuntime::Impl::command(const libreallive::CommandElement &c) {
         blit(*image.surface, surface(1), &source, &dest, value(c, 15), false);
       }
       blit(surface(1), surface(0), nullptr, nullptr, 255, false);
-      fg = std::move(bg);
-      bg.clear();
+      promoteObjectLayer(fg, bg);
       textbox->hide();
       wait(transitionMs);
       return true;
@@ -5044,8 +5092,7 @@ bool RealLiveRuntime::Impl::command(const libreallive::CommandElement &c) {
         blit(*image.surface, surface(1), &sr, &dst, alpha, true);
       }
       blit(surface(1), surface(0), nullptr, nullptr, 255, false);
-      fg = std::move(bg);
-      bg.clear();
+      promoteObjectLayer(fg, bg);
       textbox->hide();
       wait(transitionMs);
       return true;
@@ -5316,8 +5363,7 @@ bool RealLiveRuntime::Impl::command(const libreallive::CommandElement &c) {
           blit(*g.surface, surface(1), &sr, &dst, alpha, op == 74);
       }
       blit(surface(1), surface(0), nullptr, nullptr, 255, false);
-      fg = std::move(bg);
-      bg.clear();
+      promoteObjectLayer(fg, bg);
       textbox->hide();
       return true;
     }
@@ -5616,7 +5662,7 @@ void RealLiveRuntime::saveGame(const std::string &path) {
     throw std::runtime_error(
         "Salve durante uma fala, após terminar a transição.");
   std::ostringstream out;
-  out << "REALLIVE-PRESENTATION-7\n"
+  out << "REALLIVE-PRESENTATION-8\n"
       << std::quoted(i.vm.snapshot()) << '\n'
       << std::quoted(i.dialogue) << ' ' << std::quoted(i.speakerName) << ' '
       << i.pauseKind << '\n';
@@ -5648,7 +5694,7 @@ void RealLiveRuntime::saveGame(const std::string &path) {
           << o.frameMs << ' ' << o.animationElapsed;
       for (const auto &adjustment : o.adjustments)
         out << ' ' << adjustment.x << ' ' << adjustment.y;
-      out << '\n';
+      out << ' ' << int(o.wipeCopy) << '\n';
     }
   };
   objects(i.fg);
@@ -5733,7 +5779,7 @@ void RealLiveRuntime::loadGame(const std::string &path) {
        version != "REALLIVE-PRESENTATION-4" &&
        version != "REALLIVE-PRESENTATION-5" &&
        version != "REALLIVE-PRESENTATION-6" &&
-       version != "REALLIVE-PRESENTATION-7") ||
+       (version != "REALLIVE-PRESENTATION-7" && version != "REALLIVE-PRESENTATION-8")) ||
       (pauseKind != 17 && pauseKind != 205) || position < 0 ||
       (!std::isfinite(position) ||
        position > double(std::numeric_limits<std::int64_t>::max() / 1000)))
@@ -5771,16 +5817,21 @@ void RealLiveRuntime::loadGame(const std::string &path) {
            version == "REALLIVE-PRESENTATION-4" ||
            (version == "REALLIVE-PRESENTATION-5" ||
             version == "REALLIVE-PRESENTATION-6" ||
-            version == "REALLIVE-PRESENTATION-7")) &&
+            (version == "REALLIVE-PRESENTATION-7" || version == "REALLIVE-PRESENTATION-8"))) &&
           (!(in >> o.frameMs >> o.animationElapsed) || o.frameMs < 0))
         invalid();
       if (version == "REALLIVE-PRESENTATION-4" ||
           version == "REALLIVE-PRESENTATION-5" ||
           version == "REALLIVE-PRESENTATION-6" ||
-          version == "REALLIVE-PRESENTATION-7")
+          (version == "REALLIVE-PRESENTATION-7" || version == "REALLIVE-PRESENTATION-8"))
         for (auto &adjustment : o.adjustments)
           if (!(in >> adjustment.x >> adjustment.y))
             invalid();
+      if (version == "REALLIVE-PRESENTATION-8") {
+        int wipeCopy = -1;
+        if (!(in >> wipeCopy) || (wipeCopy != 0 && wipeCopy != 1)) invalid();
+        o.wipeCopy = wipeCopy != 0;
+      }
       if (!o.file.empty())
         i.graphic(o.file);
       if (!objects.emplace(id, std::move(o)).second)
@@ -5814,7 +5865,7 @@ void RealLiveRuntime::loadGame(const std::string &path) {
   in >> std::ws;
   if ((version == "REALLIVE-PRESENTATION-5" ||
        version == "REALLIVE-PRESENTATION-6" ||
-       version == "REALLIVE-PRESENTATION-7") &&
+       (version == "REALLIVE-PRESENTATION-7" || version == "REALLIVE-PRESENTATION-8")) &&
       in.eof())
     invalid();
   if (!in.eof()) {
@@ -5822,7 +5873,7 @@ void RealLiveRuntime::loadGame(const std::string &path) {
       invalid();
     if (version == "REALLIVE-PRESENTATION-5" ||
         version == "REALLIVE-PRESENTATION-6" ||
-        version == "REALLIVE-PRESENTATION-7") {
+        (version == "REALLIVE-PRESENTATION-7" || version == "REALLIVE-PRESENTATION-8")) {
       size_t count;
       if (!(in >> count) || count > 65536)
         invalid();
@@ -5885,10 +5936,10 @@ void RealLiveRuntime::loadGame(const std::string &path) {
       }
     }
     if ((version == "REALLIVE-PRESENTATION-6" ||
-         version == "REALLIVE-PRESENTATION-7") &&
+         (version == "REALLIVE-PRESENTATION-7" || version == "REALLIVE-PRESENTATION-8")) &&
         !(in >> restoredMouseCursor))
       invalid();
-    if (version == "REALLIVE-PRESENTATION-7") {
+    if ((version == "REALLIVE-PRESENTATION-7" || version == "REALLIVE-PRESENTATION-8")) {
       try {
         restoredProgress = readReadProgress(in);
       } catch (const std::exception &) {
@@ -5907,7 +5958,7 @@ void RealLiveRuntime::loadGame(const std::string &path) {
   if (version != "REALLIVE-PRESENTATION-4" &&
       version != "REALLIVE-PRESENTATION-5" &&
       version != "REALLIVE-PRESENTATION-6" &&
-      version != "REALLIVE-PRESENTATION-7") {
+      (version != "REALLIVE-PRESENTATION-7" && version != "REALLIVE-PRESENTATION-8")) {
     const auto restoreAdjustments = [&](std::map<int, Object> &objects) {
       for (auto &[id, o] : objects)
         for (size_t slot = 0; slot < o.adjustments.size(); ++slot) {
@@ -5945,7 +5996,7 @@ void RealLiveRuntime::loadGame(const std::string &path) {
   i.saveName = std::move(saveName);
   i.pause = true;
   i.pauseKind = pauseKind;
-  if (version == "REALLIVE-PRESENTATION-7") {
+  if ((version == "REALLIVE-PRESENTATION-7" || version == "REALLIVE-PRESENTATION-8")) {
     // Loading an older slot cannot undo pages read during this session.
     i.readPages.insert(restoredProgress.readPages.begin(),
                        restoredProgress.readPages.end());
@@ -6003,10 +6054,10 @@ void RealLiveRuntime::loadGame(const std::string &path) {
   i.audioTick = SDL_GetTicks();
   i.bgm.SetGain(gain);
   i.bgmScriptPaused =
-      version == "REALLIVE-PRESENTATION-7" && restoredProgress.bgmScriptPaused;
+      (version == "REALLIVE-PRESENTATION-7" || version == "REALLIVE-PRESENTATION-8") && restoredProgress.bgmScriptPaused;
   i.bgm.SetPaused(isStoryPaused() || i.bgmScriptPaused);
   i.selectMouseCursor(restoredMouseCursor);
-  if (version == "REALLIVE-PRESENTATION-7")
+  if ((version == "REALLIVE-PRESENTATION-7" || version == "REALLIVE-PRESENTATION-8"))
     i.persistReadHistory();
 }
 

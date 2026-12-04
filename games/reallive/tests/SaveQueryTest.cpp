@@ -39,7 +39,7 @@ int main() {
   std::ostringstream out;
   out << "REALLIVE-PRESENTATION-7 " << std::quoted(snapshot) << " remainder";
   check(presentationSaveSnapshot(out.str()) == snapshot, "binary snapshot prefix");
-  rejects([&]{ (void)presentationSaveSnapshot("REALLIVE-PRESENTATION-8 \"AIRSES02\""); });
+  rejects([&]{ (void)presentationSaveSnapshot("REALLIVE-PRESENTATION-9 \"AIRSES02\""); });
   rejects([&]{ (void)presentationSaveSnapshot("REALLIVE-PRESENTATION-7 AIRSES02"); });
   const auto stamp = saveFileCalendar(std::filesystem::file_time_type::clock::now());
   check(stamp[0] >= 1970 && stamp[1] >= 1 && stamp[1] <= 12, "file calendar");

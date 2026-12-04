@@ -66,3 +66,7 @@ Implemented Sys 1410–1414 for Kotonoha .vn slots, using an isolated Session to
 ### RealLiveMax EventLoop and G00 preloading
 
 Implemented EventLoop dialogue pause/page aliases, VM return aliases 300–302, cooperative yield, BGM loops with queued fade-out/fade-in, PCM playback with channel selection and fade-in, skip control, individual/all text-window visual overrides and interface toggle. Unsupported interrupts and unknown signatures now report unsupported rather than silently succeeding. G00 1000–1002 preload and clear explicit 256-slot registrations, warming the existing decoded/texture cache without unlocking CGs. Added independent tests. Multi-window page histories, object interface-hide tags, exact audio cross-transition timing, implicit cache eviction and persistence of queued audio remain verification gates.
+
+### Object management and promotion
+
+Separated resource release, parameter initialization and combined reset; implemented per-layer and both-layer lifecycle operations, inclusive ranges, same/cross-layer copies, wipe-copy count semantics, foreground retention during promotion and presentation v8 wipe-copy serialization with v1–v7 migration. KOTONOHA_LEGACY_OBJECT_MANAGEMENT restores older conflicting swap/reset/copy behavior when needed. Added synthetic promotion/range tests. Child-object hierarchy, visual transformations, original edition-specific opcode aliases and native route comparisons remain open.

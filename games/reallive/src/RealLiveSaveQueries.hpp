@@ -18,7 +18,7 @@ inline std::string presentationSaveSnapshot(const std::string &data) {
   std::string version, snapshot;
   if (!(in >> version) || version.size() != 23 ||
       version.compare(0, 22, "REALLIVE-PRESENTATION-") != 0 ||
-      version.back() < '1' || version.back() > '7')
+      version.back() < '1' || version.back() > '8')
     throw std::runtime_error("Invalid RealLive presentation save version");
   in >> std::ws;
   if (in.peek() != '"' || !(in >> std::quoted(snapshot)) ||
