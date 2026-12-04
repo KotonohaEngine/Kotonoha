@@ -1,5 +1,6 @@
 // Copyright 2026 Kotonoha contributors. SPDX-License-Identifier: MIT
 #include <N2System/NsbScript.hpp>
+#include <N2System/NsxModule.hpp>
 #include <N2System/NsbVm.hpp>
 #include <N2System/DialogueMarkup.hpp>
 #include <algorithm>
@@ -308,6 +309,91 @@ int main() {
             "WaitAction deadline resumes script before fade completes");
     require(restored.sceneGraph().findEntity("sprite")->isFading,
             "timed-out wait does not cancel animation");
+  }
+
+  // NSX container fixture follows the NitroSharp rebuild compiler's layout.
+  // No proprietary script or game data is needed to exercise the decoder.
+  {
+    auto str = [](Bytes &out, const std::string &s) {
+      put16(out, static_cast<uint16_t>(s.size()));
+      out.insert(out.end(), s.begin(), s.end());
+    };
+    Bytes file{'N','S','X',0};
+    put32(file, 123); put32(file, 0);
+    file.resize(40);
+    auto patch32 = [&](std::size_t p, uint32_t n) {
+      for (unsigned j=0;j<4;++j) file[p+j]=static_cast<uint8_t>(n>>(8*j));
+    };
+    auto section = [&](unsigned i, const char *name, Bytes data) {
+      patch32(12+4*i, static_cast<uint32_t>(file.size()));
+      file.insert(file.end(), name, name+3); file.push_back(0);
+      put32(file, static_cast<uint32_t>(data.size()+4));
+      file.insert(file.end(), data.begin(), data.end());
+      put32(file, 0xffffffffu);
+    };
+    Bytes sub; put16(sub,2); put32(sub,0); put32(sub,18);
+    section(0,"SUB",sub);
+    Bytes rti, info;
+    put16(rti,0);
+    info.push_back(0); str(info,"main"); put16(info,1);
+    str(info,"@box"); str(info,"line");
+    put16(rti,static_cast<uint16_t>(info.size()));
+    info.push_back(2); str(info,"helper"); put16(info,0);
+    info.push_back(1); str(info,"arg");
+    rti.insert(rti.end(),info.begin(),info.end());
+    section(1,"RTI",rti);
+    Bytes imp; put16(imp,1); str(imp,"common"); section(2,"IMP",imp);
+    Bytes strings; put16(strings,2); put32(strings,0); put32(strings,7);
+    section(3,"STR",strings);
+    Bytes debug; put16(debug,1); put32(debug,10); put32(debug,20);
+    put32(debug,6); put32(debug,3); section(4,"DBG",debug);
+    patch32(32,static_cast<uint32_t>(file.size()));
+    // Main: length 16, one dialogue offset, 4 executable bytes, 8 dialogue bytes.
+    put16(file,16); put16(file,1); put16(file,4);
+    file.insert(file.end(),{0x50,0,0,0x38});
+    // 3 dialogue parts: markup token, blank line, empty code block.
+    file.insert(file.end(),{3,0,0,0,1,2,0,0});
+    // Include the dialogue Return byte, adjusting main record and second offset.
+    file.push_back(0x38);
+    // Correct sizes for the 9-byte dialogue record.
+    const std::size_t codeStart = file.size()-19;
+    file[codeStart]=17;
+    // Locate second SUB entry (40 + 8 header + 2 count + 4 first offset).
+    patch32(54,19);
+    put16(file,3); put16(file,0); file.push_back(0x38);
+    put32(file,0xffffffffu);
+    patch32(36,static_cast<uint32_t>(file.size()));
+    str(file,"Hello"); str(file,"world");
+
+    std::string error;
+    auto parsed = N2System::NsxModule::parse(file,"fixture",error);
+    require(parsed && error.empty(), "NSX fixture parses");
+    require(parsed->sourceModificationTime == 123 &&
+            parsed->imports.size() == 1 && parsed->imports[0] == "common",
+            "NSX timestamp and imports");
+    require(parsed->getString(1) && *parsed->getString(1) == "world" &&
+            !parsed->getString(2), "NSX string tokens");
+    const auto *main = parsed->findSubroutine("main");
+    const auto *helper = parsed->findSubroutine("helper");
+    require(main && main->code.size() == 4 && main->dialogue.size() == 1 &&
+            main->dialogue[0].parts.size() == 3 &&
+            main->dialogue[0].parts[0].stringToken == 0 &&
+            helper && helper->parameters.size() == 1 &&
+            helper->parameters[0] == "arg",
+            "NSX subroutine and dialogue metadata");
+    require(parsed->sourceAt(7) && parsed->sourceAt(7)->sourceStart == 10 &&
+            !parsed->sourceAt(9), "NSX source mapping");
+    for (std::size_t n = 0; n < file.size(); ++n) {
+      Bytes truncated(file.begin(),file.begin()+n);
+      require(!N2System::NsxModule::parse(truncated,"bad",error) && !error.empty(),
+              "NSX truncated file rejected");
+    }
+    auto corrupt=file; corrupt[0]='X';
+    require(!N2System::NsxModule::parse(corrupt,"bad",error), "NSX bad magic rejected");
+    corrupt=file; corrupt[12]=0;
+    require(!N2System::NsxModule::parse(corrupt,"bad",error), "NSX bad offset rejected");
+    corrupt=file; corrupt[codeStart+11]=9;
+    require(!N2System::NsxModule::parse(corrupt,"bad",error), "NSX bad markup token rejected");
   }
 
   // 3. Test .nsb bytecode execution: vars, arithmetic, texture, PreCreate,
