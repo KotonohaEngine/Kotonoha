@@ -16,6 +16,9 @@ on:
       - 'games/reallive/tests/FrameCounterTest.cpp'
       - 'games/reallive/src/RealLiveWait.hpp'
       - 'games/reallive/tests/WaitTest.cpp'
+      - 'games/reallive/src/RealLiveSaveQueries.hpp'
+      - 'games/reallive/tests/SaveQueryTest.cpp'
+      - 'games/reallive/vendor/machine/reference.h'
       - 'games/reallive/include/RealLive/Cgm.hpp'
       - 'games/reallive/tests/CgmTest.cpp'
       - 'games/reallive/tests/StringOpsTest.cpp'
@@ -122,3 +125,10 @@ jobs:
             -Igames/reallive/src games/reallive/tests/WaitTest.cpp \
             -o /tmp/reallive-wait-test
           /tmp/reallive-wait-test
+      - name: Compile and run save metadata and flag copy regressions
+        run: |
+          ${{ matrix.compiler }} -std=c++17 -O2 -Wall -Wextra -Werror -pedantic \
+            -Igames/reallive/src -Igames/reallive/vendor \
+            -Imodules/vms/reallive/include games/reallive/tests/SaveQueryTest.cpp \
+            -o /tmp/reallive-save-query-test
+          /tmp/reallive-save-query-test

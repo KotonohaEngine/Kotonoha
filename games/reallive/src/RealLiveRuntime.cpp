@@ -8,6 +8,7 @@
 #include "RealLiveNumeric.hpp"
 #include "RealLiveFrameCounters.hpp"
 #include "RealLiveWait.hpp"
+#include "RealLiveSaveQueries.hpp"
 #include "RealLivePersistentHistory.hpp"
 #include "RealLiveReadProgress.hpp"
 #include "RealLiveSelectRules.hpp"
@@ -1059,6 +1060,26 @@ struct RealLiveRuntime::Impl {
   std::filesystem::path slotSavePath(int slot) const {
     return Kotonoha::saveDirectory() /
            ("slot_" + std::to_string(std::max(0, slot)) + ".vn");
+  }
+  std::unique_ptr<Session> readSlotState(int slot) {
+    if (slot < 0 || slot > 999) return {};
+    const auto path = slotSavePath(slot);
+    std::error_code ec;
+    if (!std::filesystem::is_regular_file(path, ec) || ec)
+      return {};
+    const auto size = std::filesystem::file_size(path, ec);
+    if (ec || size > 512u * 1024u * 1024u)
+      return {};
+    try {
+      auto data = VNSave::read(path.string());
+      auto saved = std::make_unique<Session>(archive, vm.scenario());
+      saved->restore(presentationSaveSnapshot(data.gameData));
+      return saved;
+    } catch (const std::exception &error) {
+      SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
+                  "REALLIVE save query: %s", error.what());
+      return {};
+    }
   }
   SurfaceRef surface(int n) {
     if (n < 0 || n > 15)
@@ -3390,9 +3411,9 @@ bool RealLiveRuntime::Impl::command(const libreallive::CommandElement &c) {
       machine.set_store_register(active);
       return true;
     }
-    case 3000:
-    case 3001:
-      openSaves(op == 3001);
+    case 3000: case 3001: case 3100: case 3101:
+      if (over != 0 || c.GetParamCount() != 0) return false;
+      openSaves(op == 3001 || op == 3101);
       refreshRequested = true;
       return true;
     case 3107: {
@@ -3469,44 +3490,93 @@ bool RealLiveRuntime::Impl::command(const libreallive::CommandElement &c) {
       return true;
     }
     case 1409: {
+      if (over != 0 || c.GetParamCount() != 1) return false;
       const int slot = value(c, 0);
       std::error_code ec;
-      machine.set_store_register(
-          std::filesystem::is_regular_file(slotSavePath(slot), ec) ? 1 : 0);
+      machine.set_store_register(slot >= 0 && slot <= 999 &&
+          std::filesystem::is_regular_file(slotSavePath(slot), ec) && !ec);
       return true;
     }
-    case 1413: {
+    case 1410: case 1411: case 1412: case 1413: {
+      const std::size_t count = op < 1412 ? 4 : 8;
+      if (over != 0 || c.GetParamCount() != count + 1 + (op == 1413))
+        return false;
       const int slot = value(c, 0);
-      const auto p = slotSavePath(slot);
-      std::error_code ec;
-      const bool exists = std::filesystem::is_regular_file(p, ec);
-      for (int i = 1; i <= 8 && static_cast<size_t>(i) < c.GetParamCount(); ++i)
-        assign(c, i, 0);
-      if (c.GetParamCount() >= 10) {
-        try {
-          auto param = Parameter(c, 9);
-          if (param.IsLValue())
-            param.SetStringValue(machine, "");
-        } catch (...) {
-        }
+      auto saved = readSlotState(slot);
+      if (!saved) {
+        machine.set_store_register(0);
+        return true;
       }
-      machine.set_store_register(exists ? 1 : 0);
+      std::error_code ec;
+      const auto stamp = std::filesystem::last_write_time(slotSavePath(slot), ec);
+      if (ec) {
+        machine.set_store_register(0);
+        return true;
+      }
+      const auto fields = saveFileCalendar(stamp);
+      std::vector<IntReferenceIterator> destinations;
+      for (std::size_t i = 0; i < count; ++i) {
+        auto dest = Parameter(c, static_cast<int>(i + 1))
+                        .GetIntegerReferenceIterator(machine);
+        checkedIntegerSequence(dest, 1, 1);
+        (void)static_cast<int>(*dest);
+        destinations.push_back(dest);
+      }
+      std::optional<StringReferenceIterator> title;
+      if (op == 1413) {
+        title.emplace(Parameter(c, 9).GetStringReferenceIterator(machine));
+        if (title->index() < 0)
+          throw std::out_of_range("Invalid REALLIVE save title reference");
+      }
+      for (std::size_t i = 0; i < count; ++i)
+        *destinations[i] = fields.at(i + (op == 1411 ? 4 : 0));
+      if (title)
+        **title = saved->machine().GetStringValue(kPresentationStringBank, kTitleString);
+      machine.set_store_register(1);
       return true;
     }
-    case 1414:
-      machine.set_store_register(0);
+    case 1414: {
+      if (over != 0 || c.GetParamCount() < 1) return false;
+      auto saved = readSlotState(value(c, 0));
+      if (!saved) {
+        machine.set_store_register(0);
+        return true;
+      }
+      SavedFlagCopies copies;
+      for (std::size_t i = 1; i < c.GetParamCount(); ++i) {
+        const auto raw = c.GetParam(static_cast<int>(i));
+        const char *source = raw.c_str();
+        const auto item = libreallive::GetData(source);
+        const auto &pieces = item.GetContainedPieces();
+        if (!item.IsSpecialParameter() || pieces.size() != 3)
+          throw std::runtime_error("Malformed REALLIVE GetSaveFlag");
+        const int count = pieces[2].GetIntegerValue(machine);
+        if (item.GetOverloadTag() == 0)
+          copies.addInteger(saved->machine().memory(),
+              pieces[0].GetIntegerReferenceIterator(machine),
+              pieces[1].GetIntegerReferenceIterator(machine), count);
+        else if (item.GetOverloadTag() == 1)
+          copies.addString(saved->machine().memory(),
+              pieces[0].GetStringReferenceIterator(machine),
+              pieces[1].GetStringReferenceIterator(machine), count);
+        else
+          throw std::runtime_error("Unknown REALLIVE GetSaveFlag type");
+      }
+      copies.apply();
+      machine.set_store_register(1);
       return true;
+    }
     case 1421: {
       int latestSlot = -1;
       std::filesystem::file_time_type latestTime{};
       std::error_code ec;
       const auto dir = Kotonoha::saveDirectory();
       if (std::filesystem::is_directory(dir, ec)) {
-        for (int s = 0; s < 100; ++s) {
+        for (int s = 0; s <= 999; ++s) {
           auto p = slotSavePath(s);
           if (std::filesystem::is_regular_file(p, ec)) {
             auto t = std::filesystem::last_write_time(p, ec);
-            if (latestSlot < 0 || t > latestTime) {
+            if (!ec && (latestSlot < 0 || t > latestTime)) {
               latestSlot = s;
               latestTime = t;
             }

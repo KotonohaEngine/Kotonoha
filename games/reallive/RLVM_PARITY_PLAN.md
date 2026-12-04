@@ -58,3 +58,7 @@ Added title/default graphic names to serialized VM state, true Gameexe default q
 ### Numeric opcode contracts
 
 Sys 1003, 1004, 1005, 1006 and 1010 now implement power, scaled sine, coordinate ratios and scaled cosine rather than returning unrelated arithmetic or zero. Nonfinite/overflow inputs are handled deterministically. KOTONOHA_LEGACY_SYS_MATH retains the old negate/modulo semantics for 1003/1004 when explicitly selected. Added independent numerical regression vectors; compare exact original RealLive arithmetic edge cases when retail traces are available.
+
+### Save slot queries
+
+Implemented Sys 1410–1414 for Kotonoha .vn slots, using an isolated Session to read validated VM snapshots without changing the running game, file modification timestamps as legacy metadata, saved title bytes, bounded staged integer/packed/string copies, and menu aliases 3100/3101. Missing/invalid slots return zero without overwriting outputs. Original AVG/RealLive save import/export, native savepoint behavior, and native slot UI remain open. Added portable regressions for binary snapshot extraction and saved flag copies.

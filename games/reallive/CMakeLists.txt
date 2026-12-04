@@ -197,6 +197,13 @@ if(BUILD_TESTING)
     add_test(NAME RealLive.Wait COMMAND RealLiveWaitTests)
     set_tests_properties(RealLive.Wait PROPERTIES LABELS synthetic)
 
+    add_executable(RealLiveSaveQueryTests tests/SaveQueryTest.cpp)
+    target_include_directories(RealLiveSaveQueryTests PRIVATE src vendor
+        "${CMAKE_CURRENT_SOURCE_DIR}/../../modules/vms/reallive/include")
+    target_compile_features(RealLiveSaveQueryTests PRIVATE cxx_std_17)
+    add_test(NAME RealLive.SaveQueries COMMAND RealLiveSaveQueryTests)
+    set_tests_properties(RealLive.SaveQueries PROPERTIES LABELS synthetic)
+
     add_executable(RealLiveFrameCounterTests tests/FrameCounterTest.cpp)
     target_include_directories(RealLiveFrameCounterTests PRIVATE src)
     target_compile_features(RealLiveFrameCounterTests PRIVATE cxx_std_17)

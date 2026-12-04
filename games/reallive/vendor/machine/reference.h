@@ -103,6 +103,8 @@ class StringReferenceIterator {
 public:
   StringReferenceIterator(RLMemory *m, int b, int i)
       : memory_(m), bank_(b), index_(i) {}
+  int bank() const { return bank_; }
+  int index() const { return index_; }
   std::string &operator*() const { return memory_->strings[{bank_, index_}]; }
   StringReferenceIterator &operator++() {
     ++index_;
