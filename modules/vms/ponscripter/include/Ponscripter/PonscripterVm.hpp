@@ -249,6 +249,8 @@ private:
   std::string emptyFont_;
 
   // Timer state
+  double scriptTimerMs_ = 0.0;
+  double buttonTimerMs_ = 0.0;
   double waitTargetMs_ = 0.0;
   double waitElapsedMs_ = 0.0;
   bool waitSkippable_ = true;

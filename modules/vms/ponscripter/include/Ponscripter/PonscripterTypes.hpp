@@ -241,6 +241,12 @@ class HostCallbacks {
 public:
   virtual ~HostCallbacks() = default;
 
+  // Query logical asset existence without decoding an image.
+  virtual bool queryAssetExists(const std::string &path) const {
+    (void)path;
+    return false;
+  }
+
   // Query image pixel dimensions (raw image size before cell splitting).
   // Returns true if asset exists and dimensions were populated.
   virtual bool queryImageSize(const std::string &path, int &outW, int &outH,

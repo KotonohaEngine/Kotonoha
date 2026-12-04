@@ -63,6 +63,7 @@ void PonscripterVm::registerCommands() {
                         "humanz",
                         "underline",
                         "windowback",
+                        "roff",
                         "filelog",
                         "labellog",
                         "kidokuskip",
@@ -95,7 +96,9 @@ void PonscripterVm::registerCommands() {
         "mov9", "mov10",    "movl",  "movz", "inc",      "dec",      "add",
         "sub",  "mul",      "div",   "mod",  "rnd",      "rnd2",     "cmp",
         "atoi", "itoa",     "itoa2", "len",  "mid",      "sin",      "cos",
-        "tan",  "intlimit", "date",  "time", "savetime", "fileexist"}) {
+        "tan",  "intlimit", "date",  "time", "savetime", "fileexist",
+        "split", "isskip", "gettextspeed", "gettext", "getlog", "checkpage",
+        "ispage", "tachistate"}) {
     registerCommand(c, &PonscripterVm::cmdVars);
   }
 
@@ -111,7 +114,7 @@ void PonscripterVm::registerCommands() {
         "blt",         "draw",       "drawbg",       "drawbg2",   "drawsp",
         "drawsp2",     "drawsp3",    "drawfill",     "drawclear", "drawtext",
         "monocro",     "nega",       "quake",        "quakex",    "quakey",
-        "tal"}) {
+        "tal", "repaint"}) {
     registerCommand(c, &PonscripterVm::cmdGraphics);
   }
 
@@ -254,6 +257,10 @@ void PonscripterVm::cmdLifecycle(LineLexer &lexer, const std::string &cmd) {
   }
   if (cmd == "underline") {
     underlineValue_ = lexer.parseIntExpr();
+    return;
+  }
+  if (cmd == "roff") {
+    rmode_ = false;
     return;
   }
   if (cmd == "windowback") {
@@ -740,6 +747,1756 @@ void PonscripterVm::cmdVars(LineLexer &lexer, const std::string &cmd) {
     if (globalChanged && callbacks_)
       callbacks_->onPersistGlobals();
   };
+
+  if (cmd == "isskip" || cmd == "gettextspeed" || cmd == "ispage") {
+    const int dest = lexer.parseVarRef();
+    const int result = cmd == "isskip" ? (autoMode_ ? 2 : (skipMode_ ? 1 : 0))
+        : cmd == "gettextspeed" ? window_.textSpeed
+        : (textGosubPagePending_ ? 1 : 0);
+    if (dest >= 0)
+      notifyIfGlobal(vars_.setNum(dest, result));
+    return;
+  }
+  if (cmd == "gettext") {
+    const int dest = lexer.parseStrVarRef();
+    std::string text = pagePlainText_;
+    text.erase(std::remove(text.begin(), text.end(), '\n'), text.end());
+    if (dest >= 0)
+      vars_.setStr(dest, text);
+    return;
+  }
+  if (cmd == "getlog" || cmd == "checkpage") {
+    const int dest = cmd == "getlog" ? lexer.parseStrVarRef() : lexer.parseVarRef();
+    if (!lexer.consumeComma())
+      return;
+    const auto page = static_cast<std::size_t>(std::max(0, lexer.parseIntExpr()));
+    if (dest >= 0) {
+      if (cmd == "checkpage")
+        notifyIfGlobal(vars_.setNum(dest, page <= backlog_.size() ? 1 : 0));
+      else
+        vars_.setStr(dest, page == 0 ? pagePlainText_
+            : page <= backlog_.size() ? backlog_[backlog_.size() - page]
+                                      : std::string{});
+    }
+    return;
+  }
+  if (cmd == "tachistate") {
+    bool changed = false;
+    for (std::size_t i = 0; i < standing_.size(); ++i) {
+      if (i != 0 && !lexer.consumeComma())
+        break;
+      const int dest = lexer.parseVarRef();
+      if (dest >= 0)
+        changed = vars_.setNum(dest, standing_[i].loaded &&
+            !standing_[i].spec.imagePath.empty() ? 1 : 0) || changed;
+    }
+    notifyIfGlobal(changed);
+    return;
+  }
+  if (cmd == "fileexist") {
+    const int dest = lexer.parseVarRef();
+    if (!lexer.consumeComma())
+      return;
+    const std::string path = lexer.parseStringExpr();
+    if (dest >= 0)
+      notifyIfGlobal(vars_.setNum(dest, callbacks_ &&
+          callbacks_->queryAssetExists(path) ? 1 : 0));
+    return;
+  }
+  if (cmd == "sin" || cmd == "cos" || cmd == "tan") {
+    const int dest = lexer.parseVarRef();
+    if (!lexer.consumeComma())
+      return;
+    constexpr double pi = 3.14159265358979323846;
+    const double radians = (lexer.parseIntExpr() % 360) * pi / 180.0;
+    const double value = 1000.0 * (cmd == "sin" ? std::sin(radians)
+        : cmd == "cos" ? std::cos(radians) : std::tan(radians));
+    // Avoid undefined floating-to-int conversion near tangent poles.
+    const int result = static_cast<int>(std::clamp(value,
+        static_cast<double>(INT_MIN), static_cast<double>(INT_MAX)));
+    if (dest >= 0)
+      notifyIfGlobal(vars_.setNum(dest, result));
+    return;
+  }
+  if (cmd == "split") {
+    const std::string source = lexer.parseStringExpr();
+    if (!lexer.consumeComma())
+      return;
+    std::string delimiter = lexer.parseStringExpr();
+    delimiter.resize(utf8Offset(delimiter, 1));
+    std::size_t cursor = 0;
+    bool changed = false;
+    while (lexer.consumeComma()) {
+      std::string field;
+      if (cursor != std::string::npos) {
+        const auto next = delimiter.empty() ? std::string::npos
+                                           : source.find(delimiter, cursor);
+        field = source.substr(cursor, next == std::string::npos
+            ? std::string::npos : next - cursor);
+        cursor = next == std::string::npos ? next : next + delimiter.size();
+      }
+      lexer.skipWhitespace();
+      if (lexer.peek() == '
+    const int dest = lexer.parseVarRef();
+    if (!lexer.consumeComma())
+      return;
+    const std::string source = lexer.parseStringExpr();
+    if (dest >= 0)
+      notifyIfGlobal(vars_.setNum(
+          dest, static_cast<int>(std::min<std::size_t>(
+                    utf8Length(source), static_cast<std::size_t>(INT_MAX)))));
+    return;
+  }
+
+  if (cmd == "mid") {
+    const int dest = lexer.parseStrVarRef();
+    if (!lexer.consumeComma())
+      return;
+    const std::string source = lexer.parseStringExpr();
+    if (!lexer.consumeComma())
+      return;
+    const auto start =
+        static_cast<std::size_t>(std::max(0, lexer.parseIntExpr()));
+    if (!lexer.consumeComma())
+      return;
+    const auto count =
+        static_cast<std::size_t>(std::max(0, lexer.parseIntExpr()));
+    const std::size_t begin = utf8Offset(source, start);
+    const std::size_t length =
+        utf8Offset(std::string_view(source).substr(begin), count);
+    if (dest >= 0)
+      vars_.setStr(dest, source.substr(begin, length));
+    return;
+  }
+
+  if (cmd.rfind("mov", 0) == 0) {
+    lexer.skipWhitespace();
+    if (lexer.peek() == '$') {
+      const int strId = lexer.parseStrVarRef();
+      lexer.consumeComma();
+      vars_.setStr(strId, lexer.parseStringExpr());
+      return;
+    }
+    if (lexer.peek() == '?') {
+      lexer.get();
+      int arrId = 0;
+      const std::string tok = lexer.parseIdentifier();
+      if (!tok.empty() && std::isdigit(static_cast<unsigned char>(tok[0])))
+        arrId = std::stoi(tok);
+      else
+        vars_.findNumAlias(tok, arrId);
+      std::vector<int> indices;
+      while (lexer.peek() == '[') {
+        lexer.get();
+        indices.push_back(lexer.parseIntExpr());
+        lexer.skipWhitespace();
+        if (lexer.peek() == ']')
+          lexer.get();
+      }
+      const bool firstArgument = lexer.consumeComma();
+      if (cmd == "movl" || cmd == "movz") {
+        const int count = vars_.remainingArrayElements(arrId, indices);
+        if (count <= 0)
+          return;
+        const int start = indices.back();
+        bool argumentAvailable = firstArgument;
+        for (int i = 0; i < count; ++i) {
+          if (!argumentAvailable && cmd == "movl")
+            break;
+          indices.back() = start + i;
+          vars_.setArray(arrId, indices,
+                         argumentAvailable ? lexer.parseIntExpr() : 0);
+          if (argumentAvailable)
+            argumentAvailable = lexer.consumeComma();
+        }
+      } else if (firstArgument) {
+        vars_.setArray(arrId, indices, lexer.parseIntExpr());
+      }
+      return;
+    }
+
+    const int startVar = lexer.parseVarRef();
+    int offset = 0;
+    bool anyGlobal = false;
+    while (lexer.consumeComma()) {
+      const int val = lexer.parseIntExpr();
+      if (startVar >= 0) {
+        anyGlobal = vars_.setNum(startVar + offset, val) || anyGlobal;
+      }
+      ++offset;
+    }
+    notifyIfGlobal(anyGlobal);
+    return;
+  }
+
+  if (cmd == "inc" || cmd == "dec") {
+    const int varId = lexer.parseVarRef();
+    if (varId >= 0) {
+      const int delta = (cmd == "inc") ? 1 : -1;
+      notifyIfGlobal(vars_.setNum(varId, vars_.getNum(varId) + delta));
+    }
+    return;
+  }
+
+  if (cmd == "add") {
+    lexer.skipWhitespace();
+    if (lexer.peek() == '$') {
+      const int strId = lexer.parseStrVarRef();
+      lexer.consumeComma();
+      vars_.setStr(strId, vars_.getStr(strId) + lexer.parseStringExpr());
+      return;
+    }
+    const int varId = lexer.parseVarRef();
+    lexer.consumeComma();
+    const int rhs = lexer.parseIntExpr();
+    if (varId >= 0)
+      notifyIfGlobal(vars_.setNum(varId, vars_.getNum(varId) + rhs));
+    return;
+  }
+
+  if (cmd == "sub") {
+    const int varId = lexer.parseVarRef();
+    lexer.consumeComma();
+    const int rhs = lexer.parseIntExpr();
+    if (varId >= 0)
+      notifyIfGlobal(vars_.setNum(varId, vars_.getNum(varId) - rhs));
+    return;
+  }
+
+  if (cmd == "mul") {
+    const int varId = lexer.parseVarRef();
+    lexer.consumeComma();
+    const int rhs = lexer.parseIntExpr();
+    if (varId >= 0)
+      notifyIfGlobal(vars_.setNum(varId, vars_.getNum(varId) * rhs));
+    return;
+  }
+
+  if (cmd == "div" || cmd == "mod") {
+    const int varId = lexer.parseVarRef();
+    lexer.consumeComma();
+    const int rhs = lexer.parseIntExpr();
+    if (varId >= 0 && rhs != 0) {
+      const int cur = vars_.getNum(varId);
+      const int next = (cmd == "div") ? (cur / rhs) : (cur % rhs);
+      notifyIfGlobal(vars_.setNum(varId, next));
+    }
+    return;
+  }
+
+  if (cmd == "rnd") {
+    const int varId = lexer.parseVarRef();
+    lexer.consumeComma();
+    const int maxVal = std::max(1, lexer.parseIntExpr());
+    if (varId >= 0)
+      notifyIfGlobal(vars_.setNum(varId, std::rand() % maxVal));
+    return;
+  }
+
+  if (cmd == "rnd2") {
+    const int varId = lexer.parseVarRef();
+    lexer.consumeComma();
+    const int lo = lexer.parseIntExpr();
+    lexer.consumeComma();
+    const int hi = lexer.parseIntExpr();
+    if (varId >= 0) {
+      const int span = std::max(1, hi - lo + 1);
+      notifyIfGlobal(vars_.setNum(varId, lo + (std::rand() % span)));
+    }
+    return;
+  }
+
+  if (cmd == "cmp") {
+    const int varId = lexer.parseVarRef();
+    lexer.consumeComma();
+    const std::string a = lexer.parseStringExpr();
+    lexer.consumeComma();
+    const std::string b = lexer.parseStringExpr();
+    if (varId >= 0) {
+      const int res = (a == b) ? 0 : (a > b ? 1 : -1);
+      notifyIfGlobal(vars_.setNum(varId, res));
+    }
+    return;
+  }
+
+  if (cmd == "atoi") {
+    const int varId = lexer.parseVarRef();
+    lexer.consumeComma();
+    const std::string s = lexer.parseStringExpr();
+    if (varId >= 0)
+      notifyIfGlobal(vars_.setNum(varId, std::atoi(s.c_str())));
+    return;
+  }
+
+  if (cmd == "itoa" || cmd == "itoa2") {
+    const int strId = lexer.parseStrVarRef();
+    lexer.consumeComma();
+    const int val = lexer.parseIntExpr();
+    vars_.setStr(strId, std::to_string(val));
+    return;
+  }
+
+  if (cmd == "intlimit") {
+    const int varId = lexer.parseIntExpr();
+    lexer.consumeComma();
+    const int lo = lexer.parseIntExpr();
+    lexer.consumeComma();
+    const int hi = lexer.parseIntExpr();
+    if (varId >= 0)
+      notifyIfGlobal(
+          vars_.setNum(varId, std::clamp(vars_.getNum(varId), lo, hi)));
+    return;
+  }
+
+  if (cmd == "date") {
+    const std::time_t now = std::time(nullptr);
+    const std::tm *lt = std::localtime(&now);
+    const int yVar = lexer.parseVarRef();
+    lexer.consumeComma();
+    const int mVar = lexer.parseVarRef();
+    lexer.consumeComma();
+    const int dVar = lexer.parseVarRef();
+    if (lt) {
+      if (yVar >= 0)
+        vars_.setNum(yVar, (lt->tm_year + 1900) % 100);
+      if (mVar >= 0)
+        vars_.setNum(mVar, lt->tm_mon + 1);
+      if (dVar >= 0)
+        vars_.setNum(dVar, lt->tm_mday);
+    }
+    return;
+  }
+
+  if (cmd == "time") {
+    const std::time_t now = std::time(nullptr);
+    const std::tm *lt = std::localtime(&now);
+    const int hVar = lexer.parseVarRef();
+    lexer.consumeComma();
+    const int mVar = lexer.parseVarRef();
+    lexer.consumeComma();
+    const int sVar = lexer.parseVarRef();
+    if (lt) {
+      if (hVar >= 0)
+        vars_.setNum(hVar, lt->tm_hour);
+      if (mVar >= 0)
+        vars_.setNum(mVar, lt->tm_min);
+      if (sVar >= 0)
+        vars_.setNum(sVar, lt->tm_sec);
+    }
+    return;
+  }
+
+  if (cmd == "savetime") {
+    const int slot = lexer.parseIntExpr();
+    lexer.consumeComma();
+    const int exVar = lexer.parseVarRef();
+    int mVar = -1, dVar = -1, hVar = -1, minVar = -1;
+    if (lexer.consumeComma())
+      mVar = lexer.parseVarRef();
+    if (lexer.consumeComma())
+      dVar = lexer.parseVarRef();
+    if (lexer.consumeComma())
+      hVar = lexer.parseVarRef();
+    if (lexer.consumeComma())
+      minVar = lexer.parseVarRef();
+    SaveTimestamp ts;
+    if (callbacks_)
+      ts = callbacks_->querySaveSlot(slot);
+    if (exVar >= 0)
+      vars_.setNum(exVar, ts.exists ? 1 : 0);
+    if (mVar >= 0)
+      vars_.setNum(mVar, ts.month);
+    if (dVar >= 0)
+      vars_.setNum(dVar, ts.day);
+    if (hVar >= 0)
+      vars_.setNum(hVar, ts.hour);
+    if (minVar >= 0)
+      vars_.setNum(minVar, ts.minute);
+    return;
+  }
+}
+
+void PonscripterVm::cmdGraphics(LineLexer &lexer, const std::string &cmd) {
+  if (cmd == "repaint") {
+    if (callbacks_)
+      callbacks_->onSceneDirty();
+    return;
+  }
+  auto queueManual = [this](ManualDrawOp op) {
+    constexpr std::size_t kMaxDrawOps = 4096;
+    if (manualDraftOps_.size() < kMaxDrawOps)
+      manualDraftOps_.push_back(std::move(op));
+  };
+  if (cmd == "spstr") {
+    const std::string controls = lexer.parseStringExpr();
+    std::size_t pos = 0;
+    bool dirty = false;
+    auto readNumber = [&](int &value) {
+      const std::size_t start = pos;
+      if (pos < controls.size() && controls[pos] == '-')
+        ++pos;
+      const std::size_t firstDigit = pos;
+      while (pos < controls.size() &&
+             std::isdigit(static_cast<unsigned char>(controls[pos])))
+        ++pos;
+      if (pos == firstDigit) {
+        pos = start;
+        return false;
+      }
+      const auto result = std::from_chars(controls.data() + start,
+                                          controls.data() + pos, value);
+      return result.ec == std::errc{} && result.ptr == controls.data() + pos;
+    };
+    auto consume = [&](char delimiter) {
+      if (pos < controls.size() && controls[pos] == delimiter) {
+        ++pos;
+        return true;
+      }
+      return false;
+    };
+
+    // Cn[-m] hides a range, Pn[,cell] shows a cell, Mn,x,y moves a
+    // sprite, and Sn,(file) plays a sample through channel n.
+    while (pos < controls.size()) {
+      const char command = static_cast<char>(
+          std::tolower(static_cast<unsigned char>(controls[pos++])));
+      int slot = 0;
+      if (command == 'c') {
+        if (!readNumber(slot))
+          continue;
+        int end = slot;
+        if (consume('-') && !readNumber(end))
+          continue;
+        const int begin = std::max(0, slot);
+        end = std::min(end, kMaxExtendedSprites - 1);
+        if (begin > end)
+          continue;
+        for (int index = begin; index <= end; ++index) {
+          sprites_[index].visible = false;
+          dirty = true;
+        }
+      } else if (command == 'p') {
+        if (!readNumber(slot))
+          continue;
+        int cell = 0;
+        if (consume(',') && !readNumber(cell))
+          continue;
+        if (slot >= 0 && slot < kMaxExtendedSprites && sprites_[slot].loaded) {
+          auto &sprite = sprites_[slot];
+          sprite.visible = true;
+          sprite.currentCell =
+              std::clamp(cell, 0, std::max(0, sprite.spec.numCells - 1));
+          dirty = true;
+        }
+      } else if (command == 'm') {
+        int x = 0, y = 0;
+        if (!readNumber(slot) || !consume(',') || !readNumber(x) ||
+            !consume(',') || !readNumber(y))
+          continue;
+        if (slot >= 0 && slot < kMaxExtendedSprites && sprites_[slot].loaded) {
+          sprites_[slot].x = x;
+          sprites_[slot].y = y;
+          dirty = true;
+        }
+      } else if (command == 's') {
+        if (!readNumber(slot) || !consume(',') || !consume('('))
+          continue;
+        const std::size_t end = controls.find(')', pos);
+        if (end == std::string::npos)
+          break;
+        std::string path = controls.substr(pos, end - pos);
+        std::replace(path.begin(), path.end(), '\\', '/');
+        pos = end + 1;
+        if (!path.empty()) {
+          slot = std::clamp(slot, 0, 49);
+          lastSePath_ = path;
+          if (callbacks_)
+            callbacks_->onPlayWave(slot, path, false);
+        }
+      }
+    }
+    if (dirty && callbacks_)
+      callbacks_->onSceneDirty();
+    return;
+  }
+  if (cmd == "bgcopy" || cmd == "bgcpy") {
+    // Snapshot a scene description rather than reading back pixels every
+    // frame. These immutable layers remain valid when the live sprites move.
+    std::vector<ManualDrawOp> captured;
+    if (manualFrameVisible_) {
+      captured = manualDisplayOps_;
+    } else {
+      if (!backgroundCopyOps_.empty()) {
+        captured = backgroundCopyOps_;
+      } else {
+        ManualDrawOp background;
+        background.kind = ManualDrawOp::Kind::Background;
+        background.spec = bg_;
+        captured.push_back(std::move(background));
+      }
+      for (int i : {0, 2, 1}) {
+        const auto &stand = standing_[i];
+        if (!stand.loaded || stand.alpha <= 0)
+          continue;
+        ManualDrawOp op;
+        op.kind = ManualDrawOp::Kind::Sprite;
+        op.spec = stand.spec;
+        op.x = stand.x;
+        op.y = stand.y;
+        op.alpha = stand.alpha;
+        captured.push_back(std::move(op));
+      }
+      for (int i = kMaxExtendedSprites - 1; i >= 0; --i) {
+        const auto &sprite = sprites_[i];
+        if (!sprite.loaded || !sprite.visible || sprite.alpha <= 0 ||
+            areSpritesHidden(sprite.secondaryLayer))
+          continue;
+        ManualDrawOp op;
+        op.kind = ManualDrawOp::Kind::Sprite;
+        op.spec = sprite.spec;
+        op.x = sprite.x;
+        op.y = sprite.y;
+        op.cell = sprite.currentCell;
+        op.alpha = sprite.alpha;
+        captured.push_back(std::move(op));
+      }
+      for (const auto &bar : bars_) {
+        if (!bar.active || bar.value <= 0 || bar.width <= 0 || bar.height <= 0)
+          continue;
+        ManualDrawOp op;
+        op.kind = ManualDrawOp::Kind::Rect;
+        op.x = bar.x;
+        op.y = bar.y;
+        const int maxValue = std::max(1, bar.maxValue);
+        const std::int64_t filled = static_cast<std::int64_t>(bar.width) *
+                                    std::clamp(bar.value, 0, maxValue) /
+                                    maxValue;
+        op.width = static_cast<int>(std::clamp<std::int64_t>(
+            filled, 0, static_cast<std::int64_t>(INT_MAX)));
+        op.height = bar.height;
+        op.colorRgb = bar.colorRgb;
+        captured.push_back(std::move(op));
+      }
+      for (const auto &number : prnums_) {
+        if (!number.active)
+          continue;
+        ManualDrawOp op;
+        op.kind = ManualDrawOp::Kind::Text;
+        op.text = std::to_string(number.value);
+        op.x = number.x;
+        op.y = number.y;
+        op.width =
+            std::max(1, number.fontWidth * static_cast<int>(op.text.size()));
+        op.height = std::max(1, number.fontHeight);
+        op.colorRgb = number.colorRgb;
+        captured.push_back(std::move(op));
+      }
+      if (textWindowVisible_ &&
+          (!window_.backdrop.imagePath.empty() ||
+           window_.backdrop.trans == TransMode::DirectColor)) {
+        ManualDrawOp op;
+        op.kind = ManualDrawOp::Kind::Window;
+        op.spec = window_.backdrop;
+        op.x = window_.winX;
+        op.y = window_.winY;
+        op.width = std::max(1, window_.winW);
+        op.height = std::max(1, window_.winH);
+        captured.push_back(std::move(op));
+      }
+      if (textWindowVisible_ && !pagePlainText_.empty()) {
+        ManualDrawOp op;
+        op.kind = ManualDrawOp::Kind::Text;
+        op.text = pagePlainText_;
+        op.x = window_.textX;
+        op.y = window_.textY;
+        op.width = window_.textAreaWidth();
+        op.height = window_.fontH;
+        op.colorRgb = currentTextStyle_.colorRgb;
+        captured.push_back(std::move(op));
+      }
+    }
+    if (captured.size() > 4096)
+      captured.resize(4096);
+    backgroundCopyOps_ = std::move(captured);
+    if (callbacks_)
+      callbacks_->onSceneDirty();
+    return;
+  }
+  if (cmd == "drawclear" || cmd == "drawfill") {
+    ManualDrawOp op;
+    op.kind = cmd == "drawclear" ? ManualDrawOp::Kind::Clear
+                                 : ManualDrawOp::Kind::Fill;
+    if (cmd == "drawfill") {
+      const int r = std::clamp(lexer.parseIntExpr(), 0, 255);
+      lexer.consumeComma();
+      const int g = std::clamp(lexer.parseIntExpr(), 0, 255);
+      lexer.consumeComma();
+      const int b = std::clamp(lexer.parseIntExpr(), 0, 255);
+      op.colorRgb = (static_cast<std::uint32_t>(r) << 16) |
+                    (static_cast<std::uint32_t>(g) << 8) |
+                    static_cast<std::uint32_t>(b);
+    }
+    // A full-screen clear supersedes everything previously drawn on
+    // the accumulation buffer, but not the frame already being shown.
+    manualDraftOps_.clear();
+    queueManual(std::move(op));
+    return;
+  }
+  if (cmd == "drawbg" || cmd == "drawbg2") {
+    ManualDrawOp op;
+    op.kind = ManualDrawOp::Kind::Background;
+    op.spec = bg_;
+    if (cmd == "drawbg2") {
+      op.x = lexer.parseIntExpr();
+      lexer.consumeComma();
+      op.y = lexer.parseIntExpr();
+      lexer.consumeComma();
+      op.scaleX = std::clamp(lexer.parseIntExpr(), -10000, 10000);
+      lexer.consumeComma();
+      op.scaleY = std::clamp(lexer.parseIntExpr(), -10000, 10000);
+      lexer.consumeComma();
+      op.rotation = lexer.parseIntExpr();
+    }
+    queueManual(std::move(op));
+    return;
+  }
+  if (cmd == "drawsp" || cmd == "drawsp2" || cmd == "drawsp3") {
+    const int spriteNo = lexer.parseIntExpr();
+    if (!lexer.consumeComma())
+      return;
+    const int cellNo = lexer.parseIntExpr();
+    if (!lexer.consumeComma())
+      return;
+    const int opacity = std::clamp(lexer.parseIntExpr(), 0, 256);
+    if (!lexer.consumeComma())
+      return;
+    const int x = lexer.parseIntExpr();
+    if (!lexer.consumeComma())
+      return;
+    const int y = lexer.parseIntExpr();
+    if (spriteNo < 0 || spriteNo >= kMaxExtendedSprites ||
+        !sprites_[spriteNo].loaded)
+      return;
+    ManualDrawOp op;
+    op.kind = ManualDrawOp::Kind::Sprite;
+    op.spec = sprites_[spriteNo].spec;
+    op.x = x;
+    op.y = y;
+    op.cell = std::clamp(cellNo, 0, std::max(0, op.spec.numCells - 1));
+    op.alpha = (opacity * 255) / 256;
+    if (cmd == "drawsp2") {
+      if (!lexer.consumeComma())
+        return;
+      op.scaleX = std::clamp(lexer.parseIntExpr(), -10000, 10000);
+      if (!lexer.consumeComma())
+        return;
+      op.scaleY = std::clamp(lexer.parseIntExpr(), -10000, 10000);
+      if (!lexer.consumeComma())
+        return;
+      op.rotation = lexer.parseIntExpr();
+    } else if (cmd == "drawsp3") {
+      op.affine = true;
+      if (!lexer.consumeComma())
+        return;
+      op.transformA = lexer.parseIntExpr();
+      if (!lexer.consumeComma())
+        return;
+      op.transformB = lexer.parseIntExpr();
+      if (!lexer.consumeComma())
+        return;
+      op.transformC = lexer.parseIntExpr();
+      if (!lexer.consumeComma())
+        return;
+      op.transformD = lexer.parseIntExpr();
+    }
+    queueManual(std::move(op));
+    return;
+  }
+  if (cmd == "drawtext") {
+    ManualDrawOp op;
+    op.kind = ManualDrawOp::Kind::Text;
+    op.text = pagePlainText_;
+    op.x = window_.textX;
+    op.y = window_.textY;
+    op.width = window_.textAreaWidth();
+    op.height = window_.fontH;
+    op.colorRgb = currentTextStyle_.colorRgb;
+    queueManual(std::move(op));
+    return;
+  }
+  if (cmd == "blt") {
+    ManualDrawOp op;
+    op.kind = ManualDrawOp::Kind::Blit;
+    op.spec = btndefSpec_;
+    op.x = lexer.parseIntExpr();
+    lexer.consumeComma();
+    op.y = lexer.parseIntExpr();
+    lexer.consumeComma();
+    op.width = lexer.parseIntExpr();
+    lexer.consumeComma();
+    op.height = lexer.parseIntExpr();
+    lexer.consumeComma();
+    op.srcX = lexer.parseIntExpr();
+    lexer.consumeComma();
+    op.srcY = lexer.parseIntExpr();
+    lexer.consumeComma();
+    op.srcW = lexer.parseIntExpr();
+    lexer.consumeComma();
+    op.srcH = lexer.parseIntExpr();
+    if (!op.spec.imagePath.empty() && op.width > 0 && op.height > 0 &&
+        op.srcW > 0 && op.srcH > 0)
+      queueManual(std::move(op));
+    // blt is an immediate copy into the currently displayed image.
+    manualDisplayOps_ = manualDraftOps_;
+    manualFrameVisible_ = true;
+    if (callbacks_)
+      callbacks_->onSceneDirty();
+    return;
+  }
+  if (cmd == "draw") {
+    manualDisplayOps_ = manualDraftOps_;
+    manualFrameVisible_ = true;
+    if (callbacks_)
+      callbacks_->onSceneDirty();
+    return;
+  }
+  if (cmd == "monocro") {
+    const std::string arg = lexer.parseRawArg();
+    if (arg == "off") {
+      monochromeEnabled_ = false;
+    } else {
+      std::uint32_t rgb = 0xFFFFFFu;
+      if (arg == "black")
+        rgb = 0x000000u;
+      else if (arg == "white")
+        rgb = 0xFFFFFFu;
+      else if (!parseHexColor24(arg, rgb))
+        return;
+      monochromeColor_ = rgb;
+      monochromeEnabled_ = true;
+    }
+    if (callbacks_)
+      callbacks_->onSceneDirty();
+    return;
+  }
+  if (cmd == "nega") {
+    negativeMode_ = std::clamp(lexer.parseIntExpr(), 0, 2);
+    if (callbacks_)
+      callbacks_->onSceneDirty();
+    return;
+  }
+  if (cmd == "quake" || cmd == "quakex" || cmd == "quakey") {
+    const int amplitude = std::max(0, lexer.parseIntExpr());
+    if (!lexer.consumeComma())
+      return;
+    const int duration = std::max(0, lexer.parseIntExpr());
+    quakeAmplitude_ = amplitude;
+    EffectDef shake;
+    shake.builtinEffect = cmd == "quakey"   ? 10001
+                          : cmd == "quakex" ? 10002
+                                            : 10003;
+    shake.durationMs = std::max(duration, amplitude * 4);
+    triggerEffect(shake);
+    return;
+  }
+  if (cmd == "allsphide" || cmd == "allspresume" || cmd == "allsp2hide" ||
+      cmd == "allsp2resume") {
+    const bool hide = (cmd == "allsphide" || cmd == "allsp2hide");
+    if (cmd == "allsp2hide" || cmd == "allsp2resume")
+      allSprites2Hidden_ = hide;
+    else
+      allSpritesHidden_ = hide;
+    if (callbacks_)
+      callbacks_->onSceneDirty();
+    return;
+  }
+
+  if (cmd == "tal") {
+    const std::string position = lexer.parseIdentifier();
+    const int slot = position == "l"   ? 0
+                     : position == "c" ? 1
+                     : position == "r" ? 2
+                                       : -1;
+    if (!lexer.consumeComma())
+      return;
+    const int opacity = std::clamp(lexer.parseIntExpr(), 0, 256);
+    if (slot >= 0) {
+      standing_[slot].alpha = (opacity * 255) / 256;
+      if (lexer.consumeComma()) {
+        const EffectDef effect = resolveEffectSpec(lexer, false);
+        triggerEffect(effect);
+      } else if (callbacks_) {
+        callbacks_->onSceneDirty();
+      }
+    }
+    return;
+  }
+
+  if (cmd == "strsp" || cmd == "strsph") {
+    const int id = lexer.parseIntExpr();
+    if (!lexer.consumeComma())
+      return;
+    const std::string text = lexer.parseStringExpr();
+    if (!lexer.consumeComma())
+      return;
+    const int x = lexer.parseIntExpr();
+    if (!lexer.consumeComma())
+      return;
+    const int y = lexer.parseIntExpr();
+
+    // Size/spacing fields match strsp's dialogue font configuration.
+    int cols = 1, rows = 1;
+    int fontW = window_.fontW, fontH = window_.fontH;
+    int spacingX = window_.pitchX, spacingY = window_.pitchY;
+    if (lexer.consumeComma())
+      cols = std::max(1, lexer.parseIntExpr());
+    if (lexer.consumeComma())
+      rows = std::max(1, lexer.parseIntExpr());
+    if (lexer.consumeComma())
+      fontW = std::max(1, lexer.parseIntExpr());
+    if (lexer.consumeComma())
+      fontH = std::max(1, lexer.parseIntExpr());
+    if (lexer.consumeComma())
+      spacingX = lexer.parseIntExpr();
+    if (lexer.consumeComma())
+      spacingY = lexer.parseIntExpr();
+    if (lexer.consumeComma())
+      lexer.parseIntExpr(); // bold
+    if (lexer.consumeComma())
+      lexer.parseIntExpr(); // shadow
+
+    std::uint32_t color = 0xFFFFFFu;
+    if (lexer.consumeComma())
+      parseHexColor24(lexer.parseRawArg(), color);
+    if (id >= 0 && id < kMaxExtendedSprites) {
+      auto &slot = sprites_[id];
+      slot = SpriteSlot{};
+      slot.loaded = true;
+      slot.visible = cmd == "strsp";
+      slot.spec.trans = TransMode::String;
+      slot.spec.text = TextFormatter::formatUiLabel(text, true);
+      slot.spec.color = color;
+      slot.spec.fontWidth = fontW;
+      slot.spec.fontHeight = fontH;
+      slot.spec.fontSpacing = spacingX;
+      slot.x = x;
+      slot.y = y;
+      slot.cellWidth = std::max(1, cols * (fontW + spacingX));
+      slot.cellHeight = std::max(1, rows * (fontH + spacingY));
+      if (callbacks_)
+        callbacks_->onSceneDirty();
+    }
+    return;
+  }
+
+  if (cmd == "bg") {
+    backgroundCopyOps_.clear();
+    manualFrameVisible_ = false;
+    leaveTextDisplayMode(false);
+    const std::string rawArg = lexer.parseRawArg();
+    bg_ = parseTaggedString(rawArg, TransMode::Copy);
+    if (!bg_.imagePath.empty()) {
+      std::string lower = bg_.imagePath;
+      std::transform(
+          lower.begin(), lower.end(), lower.begin(),
+          [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+      seenFiles_.insert(lower);
+    }
+    if (!lexer.eof()) {
+      const EffectDef eff = resolveEffectSpec(lexer, true);
+      triggerEffect(eff);
+    } else if (callbacks_) {
+      callbacks_->onSceneDirty();
+    }
+    return;
+  }
+
+  if (cmd == "ld") {
+    leaveTextDisplayMode(false);
+    const std::string posStr = lexer.parseIdentifier();
+    int slotIdx = 1; // default center
+    if (posStr == "l")
+      slotIdx = 0;
+    else if (posStr == "c")
+      slotIdx = 1;
+    else if (posStr == "r")
+      slotIdx = 2;
+
+    lexer.consumeComma();
+    const std::string tagStr = lexer.parseStringExpr();
+    auto &slot = standing_[slotIdx];
+    slot.loaded = true;
+    slot.spec = parseTaggedString(tagStr, TransMode::Alpha);
+    populateStandingDimensions(slot, slotIdx);
+    if (!slot.spec.imagePath.empty()) {
+      std::string lower = slot.spec.imagePath;
+      std::transform(
+          lower.begin(), lower.end(), lower.begin(),
+          [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+      seenFiles_.insert(lower);
+    }
+
+    if (!lexer.eof()) {
+      const EffectDef eff = resolveEffectSpec(lexer, true);
+      triggerEffect(eff);
+    } else if (callbacks_) {
+      callbacks_->onSceneDirty();
+    }
+    return;
+  }
+
+  if (cmd == "cl") {
+    leaveTextDisplayMode(false);
+    const std::string posStr = lexer.parseIdentifier();
+    if (posStr == "a") {
+      for (auto &s : standing_)
+        s = StandingSlot{};
+    } else if (posStr == "l") {
+      standing_[0] = StandingSlot{};
+    } else if (posStr == "c") {
+      standing_[1] = StandingSlot{};
+    } else if (posStr == "r") {
+      standing_[2] = StandingSlot{};
+    }
+
+    if (!lexer.eof()) {
+      const EffectDef eff = resolveEffectSpec(lexer, true);
+      triggerEffect(eff);
+    } else if (callbacks_) {
+      callbacks_->onSceneDirty();
+    }
+    return;
+  }
+
+  if (cmd == "lsp" || cmd == "lsph" || cmd == "lsp2" || cmd == "lsph2" ||
+      cmd == "lsp2add" || cmd == "lsp2sub" || cmd == "lsph2add" ||
+      cmd == "lsph2sub") {
+    const int id = lexer.parseIntExpr();
+    lexer.consumeComma();
+    const std::string tagStr = lexer.parseStringExpr();
+    int x = 0, y = 0, alpha = 255;
+    if (lexer.consumeComma())
+      x = lexer.parseIntExpr();
+    if (lexer.consumeComma())
+      y = lexer.parseIntExpr();
+    if (lexer.consumeComma())
+      alpha = std::clamp(lexer.parseIntExpr(), 0, 255);
+
+    if (id >= 0 && id < kMaxExtendedSprites) {
+      auto &sp = sprites_[id];
+      sp.loaded = true;
+      sp.visible = (cmd.rfind("lsph", 0) != 0);
+      sp.secondaryLayer = (cmd.find('2') != std::string::npos);
+      sp.blendMode = cmd.find("add") != std::string::npos   ? 1
+                     : cmd.find("sub") != std::string::npos ? 2
+                                                            : 0;
+      sp.spec = parseTaggedString(tagStr, TransMode::Alpha);
+      sp.x = x;
+      sp.y = y;
+      sp.alpha = alpha;
+      sp.currentCell = 0;
+      sp.animDir = 1;
+      sp.animAccumMs = 0.0;
+      populateSpriteDimensions(sp);
+      if (callbacks_)
+        callbacks_->onSceneDirty();
+    }
+    return;
+  }
+
+  if (cmd == "csp" || cmd == "csp2") {
+    const int id = lexer.parseIntExpr();
+    if (id < 0) {
+      for (auto &sp : sprites_)
+        sp = SpriteSlot{};
+      buttons_.clear();
+      hoveredButtonId_ = 0;
+    } else if (id < kMaxExtendedSprites) {
+      sprites_[id] = SpriteSlot{};
+    }
+    if (callbacks_)
+      callbacks_->onSceneDirty();
+    return;
+  }
+
+  if (cmd == "vsp" || cmd == "vsp2") {
+    const int id = lexer.parseIntExpr();
+    lexer.consumeComma();
+    const int vis = lexer.parseIntExpr();
+    if (id >= 0 && id < kMaxExtendedSprites) {
+      sprites_[id].visible = (vis != 0);
+      if (callbacks_)
+        callbacks_->onSceneDirty();
+    }
+    return;
+  }
+
+  if (cmd == "msp" || cmd == "msp2") {
+    const int id = lexer.parseIntExpr();
+    lexer.consumeComma();
+    const int dx = lexer.parseIntExpr();
+    lexer.consumeComma();
+    const int dy = lexer.parseIntExpr();
+    int dAlpha = 0;
+    if (lexer.consumeComma())
+      dAlpha = lexer.parseIntExpr();
+    if (id >= 0 && id < kMaxExtendedSprites) {
+      sprites_[id].x += dx;
+      sprites_[id].y += dy;
+      sprites_[id].alpha = std::clamp(sprites_[id].alpha + dAlpha, 0, 255);
+      if (callbacks_)
+        callbacks_->onSceneDirty();
+    }
+    return;
+  }
+
+  if (cmd == "amsp" || cmd == "amsp2") {
+    const int id = lexer.parseIntExpr();
+    lexer.consumeComma();
+    const int x = lexer.parseIntExpr();
+    lexer.consumeComma();
+    const int y = lexer.parseIntExpr();
+    if (id >= 0 && id < kMaxExtendedSprites) {
+      sprites_[id].x = x;
+      sprites_[id].y = y;
+      if (lexer.consumeComma())
+        sprites_[id].alpha = std::clamp(lexer.parseIntExpr(), 0, 255);
+      if (callbacks_)
+        callbacks_->onSceneDirty();
+    }
+    return;
+  }
+
+  if (cmd == "cell") {
+    const int id = lexer.parseIntExpr();
+    lexer.consumeComma();
+    const int cellNo = lexer.parseIntExpr();
+    if (id >= 0 && id < kMaxExtendedSprites) {
+      sprites_[id].currentCell =
+          std::clamp(cellNo, 0, std::max(0, sprites_[id].spec.numCells - 1));
+      if (callbacks_)
+        callbacks_->onSceneDirty();
+    }
+    return;
+  }
+
+  if (cmd == "getspsize") {
+    const int id = lexer.parseIntExpr();
+    lexer.consumeComma();
+    const int wVar = lexer.parseVarRef();
+    lexer.consumeComma();
+    const int hVar = lexer.parseVarRef();
+    int cVar = -1;
+    if (lexer.consumeComma())
+      cVar = lexer.parseVarRef();
+    if (id >= 0 && id < kMaxExtendedSprites) {
+      if (wVar >= 0)
+        vars_.setNum(wVar, sprites_[id].cellWidth);
+      if (hVar >= 0)
+        vars_.setNum(hVar, sprites_[id].cellHeight);
+      if (cVar >= 0)
+        vars_.setNum(cVar, sprites_[id].spec.numCells);
+    }
+    return;
+  }
+
+  if (cmd == "getspmode") {
+    const int varId = lexer.parseVarRef();
+    lexer.consumeComma();
+    const int id = lexer.parseIntExpr();
+    if (varId >= 0 && id >= 0 && id < kMaxExtendedSprites) {
+      vars_.setNum(varId, sprites_[id].visible ? 1 : 0);
+    }
+    return;
+  }
+
+  if (cmd == "bar") {
+    const int id = lexer.parseIntExpr();
+    lexer.consumeComma();
+    const int val = lexer.parseIntExpr();
+    lexer.consumeComma();
+    const int x = lexer.parseIntExpr();
+    lexer.consumeComma();
+    const int y = lexer.parseIntExpr();
+    lexer.consumeComma();
+    const int w = lexer.parseIntExpr();
+    lexer.consumeComma();
+    const int h = lexer.parseIntExpr();
+    lexer.consumeComma();
+    const int maxVal = std::max(1, lexer.parseIntExpr());
+    std::uint32_t col = 0xFFFFFFu;
+    if (lexer.consumeComma()) {
+      const std::string rawCol = lexer.parseRawArg();
+      parseHexColor24(rawCol, col);
+    }
+    if (id >= 0 && id < kMaxBars) {
+      bars_[id] = BarGauge{true, val, x, y, w, h, maxVal, col};
+      if (callbacks_)
+        callbacks_->onSceneDirty();
+    }
+    return;
+  }
+
+  if (cmd == "barclear") {
+    for (auto &b : bars_)
+      b = BarGauge{};
+    if (callbacks_)
+      callbacks_->onSceneDirty();
+    return;
+  }
+
+  if (cmd == "prnum") {
+    const int id = lexer.parseIntExpr();
+    lexer.consumeComma();
+    const int val = lexer.parseIntExpr();
+    lexer.consumeComma();
+    const int x = lexer.parseIntExpr();
+    lexer.consumeComma();
+    const int y = lexer.parseIntExpr();
+    lexer.consumeComma();
+    const int fw = lexer.parseIntExpr();
+    lexer.consumeComma();
+    const int fh = lexer.parseIntExpr();
+    std::uint32_t col = 0xFFFFFFu;
+    if (lexer.consumeComma()) {
+      parseHexColor24(lexer.parseRawArg(), col);
+    }
+    if (id >= 0 && id < kMaxPrnums) {
+      prnums_[id] = PrintedNumber{true, val, x, y, fw, fh, col};
+      if (callbacks_)
+        callbacks_->onSceneDirty();
+    }
+    return;
+  }
+
+  if (cmd == "prnumclear") {
+    for (auto &p : prnums_)
+      p = PrintedNumber{};
+    if (callbacks_)
+      callbacks_->onSceneDirty();
+    return;
+  }
+}
+
+void PonscripterVm::cmdEffects(LineLexer &lexer, const std::string &cmd) {
+  if (cmd == "effect") {
+    EffectDef def;
+    def.id = lexer.parseIntExpr();
+    lexer.consumeComma();
+    def.builtinEffect = lexer.parseIntExpr();
+    if (lexer.consumeComma())
+      def.durationMs = std::max(0, lexer.parseIntExpr());
+    if (lexer.consumeComma())
+      def.maskPath = lexer.parseStringExpr();
+    userEffects_[def.id] = std::move(def);
+    return;
+  }
+  if (cmd == "effectcut") {
+    effectCut_ = true;
+    return;
+  }
+  if (cmd == "windoweffect") {
+    windowEffect_ = resolveEffectSpec(lexer, false);
+    return;
+  }
+  if (cmd == "print") {
+    manualFrameVisible_ = false;
+    const EffectDef eff = resolveEffectSpec(lexer, false);
+    triggerEffect(eff);
+    return;
+  }
+}
+
+void PonscripterVm::cmdTextAndWindow(LineLexer &lexer, const std::string &cmd) {
+  if (cmd == "h_mapfont" || cmd == "pmapfont") {
+    const int slot = lexer.parseIntExpr();
+    lexer.consumeComma();
+    std::string path = lexer.parseStringExpr();
+    std::replace(path.begin(), path.end(), '\\', '/');
+    if (slot >= 0 && slot < static_cast<int>(fontMap_.size())) {
+      fontMap_[slot] = std::move(path);
+    }
+    return;
+  }
+
+  if (cmd == "setwindow" || cmd == "setwindow3") {
+    // Clear current page and push to backlog before reconfiguring window
+    clearCurrentPage(true);
+
+    window_.textX = lexer.parseIntExpr();
+    lexer.consumeComma();
+    window_.textY = lexer.parseIntExpr();
+    lexer.consumeComma();
+    window_.cols = std::max(1, lexer.parseIntExpr());
+    lexer.consumeComma();
+    window_.rows = std::max(1, lexer.parseIntExpr());
+    lexer.consumeComma();
+    window_.fontW = std::max(8, lexer.parseIntExpr());
+    lexer.consumeComma();
+    window_.fontH = std::max(8, lexer.parseIntExpr());
+    lexer.consumeComma();
+    window_.pitchX = lexer.parseIntExpr();
+    lexer.consumeComma();
+    window_.pitchY = lexer.parseIntExpr();
+    lexer.consumeComma();
+    window_.textSpeed = lexer.parseIntExpr();
+    lexer.consumeComma();
+    window_.bold = (lexer.parseIntExpr() != 0);
+    lexer.consumeComma();
+    window_.shadow = (lexer.parseIntExpr() != 0);
+    if (lexer.consumeComma()) {
+      const std::string bgTag = lexer.parseRawArg();
+      window_.backdrop = parseTaggedString(bgTag, TransMode::Alpha);
+    }
+    if (lexer.consumeComma())
+      window_.winX = lexer.parseIntExpr();
+    if (lexer.consumeComma())
+      window_.winY = lexer.parseIntExpr();
+    if (lexer.consumeComma())
+      window_.winW = lexer.parseIntExpr() - window_.winX;
+    if (lexer.consumeComma())
+      window_.winH = lexer.parseIntExpr() - window_.winY;
+    if (callbacks_)
+      callbacks_->onSceneDirty();
+    return;
+  }
+
+  if (cmd == "setcursor" || cmd == "abssetcursor") {
+    const int idx = lexer.parseIntExpr();
+    lexer.consumeComma();
+    const std::string tagStr = lexer.parseStringExpr();
+    int ox = 0, oy = 0;
+    if (lexer.consumeComma())
+      ox = lexer.parseIntExpr();
+    if (lexer.consumeComma())
+      oy = lexer.parseIntExpr();
+    if (idx >= 0 && idx < 2) {
+      cursors_[idx].configured = true;
+      cursors_[idx].spec = parseTaggedString(tagStr, TransMode::Alpha);
+      cursors_[idx].offsetX = ox;
+      cursors_[idx].offsetY = oy;
+      cursors_[idx].absolute = (cmd == "abssetcursor");
+      cursors_[idx].currentCell = 0;
+      cursors_[idx].animAccumMs = 0.0;
+    }
+    return;
+  }
+
+  if (cmd == "br" || cmd == "br2") {
+    enterTextDisplayMode();
+    TextSpan brSpan;
+    brSpan.isLineBreak = true;
+    brSpan.text = "\n";
+    brSpan.style = currentTextStyle_;
+    pageSpans_.push_back(std::move(brSpan));
+    pagePlainText_.push_back('\n');
+    return;
+  }
+
+  if (cmd == "textoff" || cmd == "erasetextwindow") {
+    textWindowVisible_ = false;
+    if (callbacks_)
+      callbacks_->onSceneDirty();
+    return;
+  }
+
+  if (cmd == "texton") {
+    textWindowVisible_ = true;
+    if (callbacks_)
+      callbacks_->onSceneDirty();
+    return;
+  }
+
+  if (cmd == "textclear") {
+    clearCurrentPage(true);
+    if (callbacks_)
+      callbacks_->onSceneDirty();
+    return;
+  }
+
+  if (cmd == "textspeed") {
+    window_.textSpeed = lexer.parseIntExpr();
+    return;
+  }
+
+  if (cmd == "automode_time") {
+    autoModeTimeMs_ = std::max(0, lexer.parseIntExpr());
+    return;
+  }
+
+  if (cmd == "skipoff") {
+    skipMode_ = false;
+    return;
+  }
+
+  if (cmd == "texec") {
+    if (textGosubPagePending_) {
+      clearCurrentPage(true);
+      textGosubPagePending_ = false;
+      if (callbacks_)
+        callbacks_->onSceneDirty();
+    }
+    return;
+  }
+
+  if (cmd == "puttext") {
+    const std::string s = lexer.parseStringExpr();
+    executeTextLine(s, pc_ > 0 ? pc_ - 1 : 0);
+    return;
+  }
+}
+
+void PonscripterVm::cmdButtonsAndInput(LineLexer &lexer,
+                                       const std::string &cmd) {
+  if (cmd == "btndef") {
+    const std::string raw = lexer.parseRawArg();
+    if (raw == "clear" || raw.empty()) {
+      btndefSpec_ = TaggedImageSpec{};
+    } else {
+      btndefSpec_ = parseTaggedString(raw, TransMode::Alpha);
+    }
+    buttons_.clear();
+    hoveredButtonId_ = 0;
+    return;
+  }
+
+  if (cmd == "btn") {
+    ButtonDef b;
+    b.kind = ButtonDef::Kind::RectBtn;
+    b.id = lexer.parseIntExpr();
+    lexer.consumeComma();
+    b.x = lexer.parseIntExpr();
+    lexer.consumeComma();
+    b.y = lexer.parseIntExpr();
+    lexer.consumeComma();
+    b.w = lexer.parseIntExpr();
+    lexer.consumeComma();
+    b.h = lexer.parseIntExpr();
+    if (lexer.consumeComma())
+      b.srcX = lexer.parseIntExpr();
+    if (lexer.consumeComma())
+      b.srcY = lexer.parseIntExpr();
+
+    // Replace existing button with same ID or append
+    auto it = std::find_if(buttons_.begin(), buttons_.end(),
+                           [&](const ButtonDef &d) { return d.id == b.id; });
+    if (it != buttons_.end())
+      *it = b;
+    else
+      buttons_.push_back(b);
+    return;
+  }
+
+  if (cmd == "spbtn" || cmd == "exbtn") {
+    ButtonDef b;
+    b.kind = ButtonDef::Kind::SpriteBtn;
+    b.spriteNo = lexer.parseIntExpr();
+    lexer.consumeComma();
+    b.id = lexer.parseIntExpr();
+    if (cmd == "exbtn" && lexer.consumeComma())
+      b.exbtnControl = lexer.parseStringExpr();
+
+    auto it = std::find_if(buttons_.begin(), buttons_.end(),
+                           [&](const ButtonDef &d) { return d.id == b.id; });
+    if (it != buttons_.end())
+      *it = b;
+    else
+      buttons_.push_back(b);
+    return;
+  }
+
+  if (cmd == "btnwait" || cmd == "btnwait2") {
+    btnwaitDestVar_ = lexer.parseVarRef();
+    btnwaitPreserveButtons_ = (cmd == "btnwait2");
+    buttonTimerMs_ = 0.0;
+    updateButtonHover();
+    waitState_ = WaitState::WaitButton;
+    return;
+  }
+
+  if (cmd == "getmousepos") {
+    const int xVar = lexer.parseVarRef();
+    lexer.consumeComma();
+    const int yVar = lexer.parseVarRef();
+    if (xVar >= 0)
+      vars_.setNum(xVar, lastClickX_ > 0 ? lastClickX_ : mouseX_);
+    if (yVar >= 0)
+      vars_.setNum(yVar, lastClickY_ > 0 ? lastClickY_ : mouseY_);
+    return;
+  }
+
+  if (cmd == "click" || cmd == "lrclick") {
+    waitState_ = WaitState::WaitClickBare;
+    return;
+  }
+
+  if (cmd == "resettimer") {
+    scriptTimerMs_ = 0.0;
+    return;
+  }
+  if (cmd == "gettimer" || cmd == "getbtntimer") {
+    const int dest = lexer.parseVarRef();
+    const double ms = cmd == "gettimer" ? scriptTimerMs_ : buttonTimerMs_;
+    if (dest >= 0 && vars_.setNum(dest, static_cast<int>(std::min(
+            ms, static_cast<double>(INT_MAX)))) && callbacks_)
+      callbacks_->onPersistGlobals();
+    return;
+  }
+  if (cmd == "wait" || cmd == "delay" || cmd == "waittimer") {
+    const double requested = std::max(0, lexer.parseIntExpr());
+    const double ms = std::max(0.0, requested -
+        (cmd == "waittimer" ? scriptTimerMs_ : 0.0));
+    if (ms <= 0 || (skipMode_ && cmd == "delay"))
+      return;
+    waitTargetMs_ = static_cast<double>(ms);
+    waitElapsedMs_ = 0.0;
+    waitSkippable_ = (cmd == "delay");
+    waitState_ = WaitState::WaitTimer;
+    return;
+  }
+}
+
+void PonscripterVm::cmdAudioAndVideo(LineLexer &lexer, const std::string &cmd) {
+  auto normalizeAudioPath = [](std::string p) {
+    std::replace(p.begin(), p.end(), '\\', '/');
+    while (!p.empty() && p.front() == '/')
+      p.erase(p.begin());
+    return p;
+  };
+
+  if (cmd == "mp3" || cmd == "mp3loop" || cmd == "mp3save" || cmd == "bgm" ||
+      cmd == "bgmonce" || cmd == "play" || cmd == "playonce") {
+    const std::string path = normalizeAudioPath(lexer.parseStringExpr());
+    const bool loop =
+        (cmd == "mp3loop" || cmd == "mp3save" || cmd == "bgm" || cmd == "play");
+    activeBgm_ = path;
+    activeBgmLoop_ = loop;
+    if (callbacks_)
+      callbacks_->onPlayBgm(path, loop, 0);
+    return;
+  }
+
+  if (cmd == "mp3stop" || cmd == "mp3fadeout" || cmd == "bgmstop" ||
+      cmd == "playstop") {
+    int fadeOut = 0;
+    if (!lexer.eof())
+      fadeOut = std::max(0, lexer.parseIntExpr());
+    activeBgm_.clear();
+    activeBgmLoop_ = false;
+    if (callbacks_)
+      callbacks_->onStopBgm(fadeOut);
+    return;
+  }
+
+  if (cmd == "wave" || cmd == "waveloop") {
+    const std::string path = normalizeAudioPath(lexer.parseStringExpr());
+    const bool loop = (cmd == "waveloop");
+    if (loop)
+      loopingWaves_[0] = path;
+    else
+      loopingWaves_.erase(0);
+    if (callbacks_)
+      callbacks_->onPlayWave(0, path, loop);
+    return;
+  }
+
+  if (cmd == "wavestop") {
+    loopingWaves_.erase(0);
+    if (callbacks_)
+      callbacks_->onStopWave(0);
+    return;
+  }
+
+  if (cmd == "dwave" || cmd == "dwaveloop" || cmd == "dwaveload") {
+    const int ch = std::clamp(lexer.parseIntExpr(), 0, 49);
+    lexer.consumeComma();
+    const std::string path = normalizeAudioPath(lexer.parseStringExpr());
+    const bool loop = (cmd == "dwaveloop");
+    if (loop)
+      loopingWaves_[ch] = path;
+    else
+      loopingWaves_.erase(ch);
+    if (ch == 0 || path.rfind("voice/", 0) == 0)
+      lastVoicePath_ = path;
+    else
+      lastSePath_ = path;
+    if (cmd != "dwaveload" && callbacks_)
+      callbacks_->onPlayWave(ch, path, loop);
+    return;
+  }
+
+  if (cmd == "dwavestop") {
+    const int ch = lexer.eof() ? 0 : std::clamp(lexer.parseIntExpr(), 0, 49);
+    loopingWaves_.erase(ch);
+    if (callbacks_)
+      callbacks_->onStopWave(ch);
+    return;
+  }
+
+  if (cmd == "stop") {
+    activeBgm_.clear();
+    activeBgmLoop_ = false;
+    loopingWaves_.clear();
+    if (callbacks_) {
+      callbacks_->onStopBgm(0);
+      callbacks_->onStopWave(-1);
+    }
+    return;
+  }
+
+  if (cmd == "bgmvol" || cmd == "mp3vol" || cmd == "defmp3vol") {
+    bgmVol_ = std::clamp(lexer.parseIntExpr(), 0, 100);
+    if (callbacks_)
+      callbacks_->onVolumeChanged(bgmVol_, seVol_, voiceVol_);
+    return;
+  }
+
+  if (cmd == "sevol" || cmd == "defsevol") {
+    seVol_ = std::clamp(lexer.parseIntExpr(), 0, 100);
+    if (callbacks_)
+      callbacks_->onVolumeChanged(bgmVol_, seVol_, voiceVol_);
+    return;
+  }
+
+  if (cmd == "voicevol" || cmd == "defvoicevol") {
+    voiceVol_ = std::clamp(lexer.parseIntExpr(), 0, 100);
+    if (callbacks_)
+      callbacks_->onVolumeChanged(bgmVol_, seVol_, voiceVol_);
+    return;
+  }
+
+  if (cmd == "chvol") {
+    const int ch = std::clamp(lexer.parseIntExpr(), 0, 49);
+    lexer.consumeComma();
+    const int vol = std::clamp(lexer.parseIntExpr(), 0, 100);
+    if (callbacks_)
+      callbacks_->onChannelVolumeChanged(ch, vol);
+    return;
+  }
+
+  if (cmd == "getbgmvol" || cmd == "getmp3vol") {
+    const int varId = lexer.parseVarRef();
+    if (varId >= 0)
+      vars_.setNum(varId, bgmVol_);
+    return;
+  }
+
+  if (cmd == "getsevol") {
+    const int varId = lexer.parseVarRef();
+    if (varId >= 0)
+      vars_.setNum(varId, seVol_);
+    return;
+  }
+
+  if (cmd == "getvoicevol") {
+    const int varId = lexer.parseVarRef();
+    if (varId >= 0)
+      vars_.setNum(varId, voiceVol_);
+    return;
+  }
+
+  if (cmd == "mpegplay" || cmd == "avi" || cmd == "movie") {
+    const std::string path = normalizeAudioPath(lexer.parseStringExpr());
+    bool canCancel = true;
+    if (lexer.consumeComma())
+      canCancel = (lexer.parseIntExpr() != 0);
+    if (skipMode_)
+      return;
+    waitState_ = WaitState::WaitVideo;
+    if (callbacks_)
+      callbacks_->onPlayVideo(path, canCancel);
+    return;
+  }
+}
+
+void PonscripterVm::cmdMenusAndSystem(LineLexer &lexer,
+                                      const std::string &cmd) {
+  if (cmd == "savename") {
+    saveMenuTitle_ =
+        TextFormatter::formatUiLabel(lexer.parseStringExpr(), true);
+    if (lexer.consumeComma())
+      loadMenuTitle_ =
+          TextFormatter::formatUiLabel(lexer.parseStringExpr(), true);
+    if (lexer.consumeComma())
+      saveSlotPrefix_ =
+          TextFormatter::formatUiLabel(lexer.parseStringExpr(), true);
+    return;
+  }
+
+  if (cmd == "savenumber") {
+    saveNumberCount_ = std::clamp(lexer.parseIntExpr(), 1, 99);
+    return;
+  }
+
+  if (cmd == "rmenu") {
+    rmenuEntries_.clear();
+    // Parse pairs `"^label", command` (supporting empty spacer `"^",,` in
+    // `00.utf:121`!)
+    while (!lexer.eof()) {
+      lexer.skipWhitespace();
+      if (lexer.eof())
+        break;
+      RMenuEntry entry;
+      entry.label = TextFormatter::formatUiLabel(lexer.parseStringExpr(), true);
+      lexer.consumeComma();
+      lexer.skipWhitespace();
+      if (lexer.peek() == ',') {
+        // Empty target command (`"^",,`) -> non-selectable spacer!
+        entry.command.clear();
+      } else {
+        entry.command = lexer.parseIdentifier();
+      }
+      rmenuEntries_.push_back(std::move(entry));
+      if (!lexer.consumeComma())
+        break;
+    }
+    return;
+  }
+
+  if (cmd == "rmode") {
+    rmode_ = (lexer.parseIntExpr() != 0);
+    return;
+  }
+
+  if (cmd == "menuselectcolor") {
+    parseHexColor24(lexer.parseRawArg(), rmenuHoverColor_);
+    if (lexer.consumeComma())
+      parseHexColor24(lexer.parseRawArg(), rmenuIdleColor_);
+    if (lexer.consumeComma())
+      parseHexColor24(lexer.parseRawArg(), rmenuDisabledColor_);
+    return;
+  }
+
+  if (cmd == "selectcolor") {
+    parseHexColor24(lexer.parseRawArg(), selectHoverColor_);
+    if (lexer.consumeComma())
+      parseHexColor24(lexer.parseRawArg(), selectIdleColor_);
+    return;
+  }
+
+  if (cmd == "lookbackbutton") {
+    for (int i = 0; i < 4; ++i) {
+      if (i > 0 && !lexer.consumeComma())
+        break;
+      lookbackButtons_[i] =
+          parseTaggedString(lexer.parseStringExpr(), TransMode::Alpha);
+    }
+    return;
+  }
+
+  if (cmd == "lookbackflush") {
+    backlog_.clear();
+    return;
+  }
+
+  if (cmd == "systemcall") {
+    const std::string kind = lexer.parseIdentifier();
+    if (kind == "reset") {
+      resetToStart();
+      return;
+    }
+    if (kind == "end") {
+      waitState_ = WaitState::Halted;
+      if (callbacks_) {
+        callbacks_->onStopBgm(0);
+        callbacks_->onStopWave(-1);
+        callbacks_->onPersistGlobals();
+      }
+      return;
+    }
+    if (kind == "skip") {
+      skipMode_ = true;
+      return;
+    }
+    if (kind == "automode") {
+      autoMode_ = true;
+      return;
+    }
+    enterSystemCall(kind);
+    return;
+  }
+
+  if (cmd == "isfull") {
+    const int varId = lexer.parseVarRef();
+    if (varId >= 0) {
+      const bool full = callbacks_ ? callbacks_->queryFullscreen() : false;
+      vars_.setNum(varId, full ? 1 : 0);
+    }
+    return;
+  }
+
+  if (cmd == "menu_window") {
+    if (callbacks_)
+      callbacks_->onFullscreenChanged(false);
+    return;
+  }
+
+  if (cmd == "menu_full") {
+    if (callbacks_)
+      callbacks_->onFullscreenChanged(true);
+    return;
+  }
+
+  if (cmd == "savegame" || cmd == "savegame2") {
+    const int slot = lexer.parseIntExpr();
+    std::string customTitle;
+    if (lexer.consumeComma())
+      customTitle = lexer.parseStringExpr();
+    if (callbacks_)
+      callbacks_->onSaveSlot(slot, customTitle);
+    return;
+  }
+
+  if (cmd == "loadgame") {
+    const int slot = lexer.parseIntExpr();
+    if (callbacks_)
+      callbacks_->onLoadSlot(slot);
+    return;
+  }
+
+  if (cmd == "savefileexist") {
+    const int varId = lexer.parseVarRef();
+    lexer.consumeComma();
+    const int slot = lexer.parseIntExpr();
+    if (varId >= 0) {
+      const SaveTimestamp ts =
+          callbacks_ ? callbacks_->querySaveSlot(slot) : SaveTimestamp{};
+      vars_.setNum(varId, ts.exists ? 1 : 0);
+    }
+    return;
+  }
+
+  if (cmd == "savescreenshot" || cmd == "savescreenshot2") {
+    const std::string path = lexer.parseStringExpr();
+    if (callbacks_)
+      callbacks_->onSaveScreenshot(path);
+    return;
+  }
+}
+
+void PonscripterVm::cmdNoOp(LineLexer &lexer, const std::string &cmd) {
+  (void)lexer;
+  (void)cmd;
+}
+
+} // namespace Ponscripter
+) {
+        const int dest = lexer.parseStrVarRef();
+        if (dest >= 0)
+          vars_.setStr(dest, field);
+      } else {
+        const int dest = lexer.parseVarRef();
+        if (dest >= 0) {
+          const long parsed = std::strtol(field.c_str(), nullptr, 10);
+          const int value = static_cast<int>(std::clamp(parsed,
+              static_cast<long>(INT_MIN), static_cast<long>(INT_MAX)));
+          changed = vars_.setNum(dest, value) || changed;
+        }
+      }
+    }
+    notifyIfGlobal(changed);
+    return;
+  }
 
   if (cmd == "len") {
     const int dest = lexer.parseVarRef();

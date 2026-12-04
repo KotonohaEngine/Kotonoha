@@ -31,6 +31,8 @@ std::pair<int, int> PonscripterVm::quakeOffset() const {
 }
 
 void PonscripterVm::clear() {
+  scriptTimerMs_ = 0.0;
+  buttonTimerMs_ = 0.0;
   script_.clear();
   vars_.resetAll();
   userDefsubs_.clear();
@@ -114,6 +116,8 @@ bool PonscripterVm::start() {
 }
 
 void PonscripterVm::resetToStart() {
+  scriptTimerMs_ = 0.0;
+  buttonTimerMs_ = 0.0;
   vars_.resetLocals();
   if (callbacks_) {
     callbacks_->onStopBgm(0);
@@ -462,6 +466,9 @@ bool PonscripterVm::stepStatement() {
 void PonscripterVm::tick(double dtMs, std::size_t maxInstructions) {
   if (dtMs < 0.0)
     dtMs = 0.0;
+  scriptTimerMs_ += dtMs;
+  if (waitState_ == WaitState::WaitButton)
+    buttonTimerMs_ += dtMs;
 
   // 1. Advance multi-cell sprite animations (loopMode 0, 1, 2 only; never 3!)
   for (auto &sp : sprites_) {

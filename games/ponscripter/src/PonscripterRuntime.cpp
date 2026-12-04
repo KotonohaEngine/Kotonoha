@@ -700,6 +700,10 @@ struct PonscripterRuntime::Impl final : public HostCallbacks {
     return false;
   }
 
+  bool queryAssetExists(const std::string &path) const override {
+    return assets && !path.empty() && assets->containsAsset(path);
+  }
+
   bool queryImageSize(const std::string &path, int &outW, int &outH,
                       bool &outHasAlpha) override {
     if (!assets || path.empty())
