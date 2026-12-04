@@ -42,9 +42,9 @@ CI evidence: [port-contracts run 47247578944](https://github.com/Ruaneri-Portela
 
 ### Known unimplemented or incomplete execution paths
 
-- NSS grammar/AST, NSX generation/loading, function parameter and return semantics across processes, full builtin overloads.
+- NSS grammar/AST and NSX generation/loading have partial implementations (see NSX section below); multi-module source compilation, complete grammar, process-local parameter and return semantics, and full builtin overloads remain open.
 - NSB fallback dispatch now records the first module/line and count per unsupported opcode (`NsbVm::unsupportedOpcodes()`), while retaining permissive execution. Explicitly partial families include image/font/file loading, mask/camera/effect creation, render targets, shader and vertex operations, sound amplitude, loop region, pan, frequency, reset and console-specific operations.
-- Composite movement requires an authored script adapter; native text ranges/commands require a renderer and scheduler consumer.
+- Composite movement is supported as NSX typed stack data and by SceneGraph, but the curve source grammar and host dispatch still require integration; native text ranges/commands require a renderer and scheduler consumer.
 - Original UI still needs exact authored input/focus, scrollbar skin/attachment and save/load/backlog integration.
 - No claim of parity for original save formats, Japanese typography, GPU effects, media time synchronization, archive/profile variations or all target platforms.
 
@@ -59,3 +59,16 @@ Keep issue #83 open. Advance a subsystem to complete only after its acceptance t
 | Typed animation waits and deadlines | [88b50a6](https://github.com/Ruaneri-Portela/Kotonoha/commit/88b50a6cd063e0e4231db699ab09522ff0fc9f7e); N2RS v4 stores wait kind and remaining deadline, older snapshots retain legacy any-animation waits | New regression fixture covers independent move/fade and timeout restore; CI result pending at time of writing. Descendant propagation and all animation overloads remain incomplete. |
 
 Both completed port-contracts runs failed later in the shared Web frontend test (addEventListener), not in the targeted N2System executables. Do not count those workflows or cancelled full CTest runs as green. Keep issue #83 open; the complete compiler/NSX path, text and graphics integration, process scopes, media/persistence fidelity, and reference-title validation remain open.
+
+## NSX compiler, wire format, VM and host — incremental implementation
+
+| Change | Evidence | Remaining limitation |
+| --- | --- | --- |
+| Legacy NSS lexical boundaries and scene/return handling | [604e6f0](https://github.com/Ruaneri-Portela/Kotonoha/commit/604e6f09441068b6d5255912e50d9dcb087b17ee); [contracts](https://github.com/Ruaneri-Portela/Kotonoha/actions/runs/47249624053) targeted tests passed | Legacy parser is not the complete grammar; raw dialogue requires separate handling. |
+| NSX wire decoder and bounded section validation | [f7e024c](https://github.com/Ruaneri-Portela/Kotonoha/commit/f7e024c052e3c48abe65a02ed6e504338c99a935); [contracts](https://github.com/Ruaneri-Portela/Kotonoha/actions/runs/47250021243) targeted tests passed | Cross-check against actual compiler output and representative modules. |
+| NSX stack VM and typed builtin dispatch | [c5313cd](https://github.com/Ruaneri-Portela/Kotonoha/commit/c5313cd1a70510b47ac05f9f4ab2fcfd9ae67747); [contracts](https://github.com/Ruaneri-Portela/Kotonoha/actions/runs/47250491365) targeted tests passed | Scheduler, process state, save snapshots, and host integration are incomplete. |
+| NSX writer and global slot table | [89c0f26](https://github.com/Ruaneri-Portela/Kotonoha/commit/89c0f26c6f70b991a0060a43d37d01109ef49648); [contracts](https://github.com/Ruaneri-Portela/Kotonoha/actions/runs/47250900315) targeted tests passed | Cross-compiler byte-for-byte fixtures remain necessary. |
+| NSS AST/compiler to NSX | [420324f](https://github.com/Ruaneri-Portela/Kotonoha/commit/420324f7eb80b0d9defd683a105569d5691f92a1); [contracts](https://github.com/Ruaneri-Portela/Kotonoha/actions/runs/47251293849) targeted tests passed | Includes/import resolution, embedded PRE code, curve expressions and full grammar are incomplete. |
+| Typed NSX scene/input adapter | [ae2859b](https://github.com/Ruaneri-Portela/Kotonoha/commit/ae2859bd519e4938696c8f9ae80298f60bdf54f1); [contracts](https://github.com/Ruaneri-Portela/Kotonoha/actions/runs/47252030397) | Core adapter is standalone; native game runtime has not switched to NSX. Coordinates, request actions, text, animation and builtins are partial. Unsupported calls fault explicitly. |
+
+The new end-to-end synthetic test compiles NSS, encodes and decodes NSX, executes control flow, parameter slots, arithmetic, flags and choices. The host test additionally exercises scene entities, animation waits, position output references, effects, key input and choice selection. These tests establish functionality of the tested subset, not complete reference equivalence. Targeted tests in the completed contract runs listed above passed before the shared Web frontend failed with an addEventListener TypeError; full CTest cancellation is not a pass. The adapter's CI was still running at publication. No retail data or reference screenshots were available. Keep #83 open.
