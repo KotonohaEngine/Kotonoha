@@ -25,6 +25,12 @@ struct CzImage {
 // LucaSystem / AIR.
 CzImage DecodeCzImage(const std::vector<std::uint8_t> &data);
 
+// Replace a CZ3/CZ4 image at its original dimensions, keeping the complete
+// original header (including opaque extension bytes) and color depth.
+std::vector<std::uint8_t>
+ReplaceCzDeltaImage(const std::vector<std::uint8_t> &original,
+                    const CzImage &replacement);
+
 // Replace an alpha rectangle in an 8-bit CZ2 font atlas. Preserve the
 // original palette and block boundaries; only intersecting blocks are coded.
 // When recompression shrinks the atlas, pad to its original minimum length.

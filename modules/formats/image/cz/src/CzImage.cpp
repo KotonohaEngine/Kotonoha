@@ -554,4 +554,80 @@ CzImage DecodeCzImage(const std::vector<std::uint8_t> &data) {
   return image;
 }
 
+std::vector<std::uint8_t>
+ReplaceCzDeltaImage(const std::vector<std::uint8_t> &original,
+                    const CzImage &replacement) {
+  const auto previous = DecodeCzImage(original);
+  const auto kind = original[2];
+  if (kind != '3' && kind != '4')
+    throw std::runtime_error("CZ replacement requires CZ3 or CZ4");
+  if (replacement.width != previous.width ||
+      replacement.height != previous.height ||
+      replacement.rgba.size() != previous.rgba.size())
+    throw std::runtime_error("CZ replacement must match original dimensions");
+  if (replacement.rgba == previous.rgba)
+    return original;
+  const auto bits = u16(original, 12);
+  const auto width = size_t(previous.width);
+  const auto height = size_t(previous.height);
+  const auto pixels = width * height;
+  const auto channels = size_t(bits / 8);
+  const auto groupHeight = (height + 2) / 3;
+  std::vector<uint8_t> delta(pixels * channels);
+  for (size_t y = 0; y < height; ++y) {
+    for (size_t x = 0; x < width; ++x) {
+      const auto pixel = y * width + x;
+      if (bits == 24 && replacement.rgba[pixel * 4 + 3] != 255)
+        throw std::runtime_error("CZ3 RGB24 cannot represent transparency");
+      for (size_t channel = 0; channel < channels; ++channel) {
+        const auto value = replacement.rgba[pixel * 4 + channel];
+        const auto above = y % groupHeight
+                               ? replacement.rgba[(pixel - width) * 4 + channel]
+                               : 0;
+        const auto dest = kind == '4'
+                              ? (channel == 3 ? pixels * 3 + pixel
+                                              : pixel * 3 + channel)
+                              : pixel * channels + channel;
+        delta[dest] = static_cast<uint8_t>(value - above);
+      }
+    }
+  }
+  // Each independent LZW block begins with a literal. Code 256 is the
+  // decoder's initial duplicate entry; real dictionary pairs start at 257.
+  constexpr size_t chunkSize = 32768;
+  const auto header = u32(original, 4);
+  const auto blocks = (delta.size() + chunkSize - 1) / chunkSize;
+  std::vector<uint8_t> result(original.begin(), original.begin() + header);
+  result.resize(header + 4 + blocks * 8);
+  putLE(result, header, blocks, 4);
+  for (size_t block = 0; block < blocks; ++block) {
+    const auto begin = block * chunkSize;
+    const auto end = std::min(begin + chunkSize, delta.size());
+    std::unordered_map<uint32_t, uint32_t> dictionary;
+    uint32_t next = 257;
+    uint32_t prefix = delta[begin];
+    uint32_t count = 0;
+    const auto emit = [&](uint32_t code) {
+      result.push_back(static_cast<uint8_t>(code));
+      result.push_back(static_cast<uint8_t>(code >> 8));
+      ++count;
+    };
+    for (size_t i = begin + 1; i < end; ++i) {
+      const uint32_t key = (prefix << 8) | delta[i];
+      const auto found = dictionary.find(key);
+      if (found != dictionary.end()) {
+        prefix = found->second;
+        continue;
+      }
+      emit(prefix);
+      dictionary.emplace(key, next++);
+      prefix = delta[i];
+    }
+    emit(prefix);
+    putLE(result, header + 4 + block * 8, count, 4);
+    putLE(result, header + 8 + block * 8, end - begin, 4);
+  }
+  return result;
+}
+
 } // namespace LucaSystem

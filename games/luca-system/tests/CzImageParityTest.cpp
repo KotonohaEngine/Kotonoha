@@ -2,6 +2,7 @@
 // Exact synthetic CZ3/CZ4 byte-layout regressions against LuckSystem's
 // czimage/cz3.go, czimage/cz4.go and czimage/imagefix.go.
 #include <LucaSystem/CzImage.hpp>
+#include <algorithm>
 #include <cstdint>
 #include <iostream>
 #include <stdexcept>
@@ -122,6 +123,34 @@ void test() {
             std::vector<std::uint8_t>({10, 20, 30, 200, 17, 28, 39, 210, 1, 2,
                                        3, 100, 6, 8, 10, 120}),
         "CZ4 separate RGB and alpha planes match LuckSystem LineDiff4");
+  for (const auto *source : {&cz3, &cz3Rgba, &cz4}) {
+    auto image = LucaSystem::DecodeCzImage(*source);
+    check(LucaSystem::ReplaceCzDeltaImage(*source, image) == *source,
+          "Unedited delta images round-trip exactly");
+    image.rgba[0] = 231;
+    image.rgba[4] = 17;
+    const auto encoded = LucaSystem::ReplaceCzDeltaImage(*source, image);
+    check(std::equal(source->begin(), source->begin() + 28, encoded.begin()),
+          "CZ3/CZ4 original extended header retained");
+    check(LucaSystem::DecodeCzImage(encoded).rgba == image.rgba,
+          "CZ3/CZ4 replacement pixel round-trip");
+  }
+  auto large = sampleCz('4', 32, 128, 128, std::vector<uint8_t>(65536, 0));
+  auto replacement = LucaSystem::DecodeCzImage(large);
+  for (size_t i = 0; i < replacement.rgba.size(); ++i)
+    replacement.rgba[i] = static_cast<uint8_t>((i / 11) ^ (i >> 8));
+  const auto encoded = LucaSystem::ReplaceCzDeltaImage(large, replacement);
+  check(LucaSystem::DecodeCzImage(encoded).rgba == replacement.rgba,
+        "CZ4 multi-block replacement round-trip");
+  auto wrong = image;
+  wrong.width++;
+  bool rejected = false;
+  try {
+    (void)LucaSystem::ReplaceCzDeltaImage(cz3, wrong);
+  } catch (const std::runtime_error &) {
+    rejected = true;
+  }
+  check(rejected, "CZ replacement rejects incompatible dimensions");
   auto truncated = cz3;
   truncated.pop_back();
   check(rejects(truncated),
