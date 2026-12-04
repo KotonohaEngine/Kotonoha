@@ -701,4 +701,102 @@ AliasCz2FontAtlas(const std::vector<std::uint8_t> &source,
   return result;
 }
 
+std::vector<std::uint8_t>
+ReplaceCzImage(const std::vector<std::uint8_t> &original,
+               const CzImage &replacement) {
+  const auto old = DecodeCzImage(original);
+  if (old.width != replacement.width || old.height != replacement.height ||
+      old.rgba.size() != replacement.rgba.size())
+    throw std::runtime_error("CZ replacement must match original dimensions");
+  if (old.rgba == replacement.rgba)
+    return original;
+  const auto kind = original[2];
+  if (kind == '3' || kind == '4')
+    return ReplaceCzDeltaImage(original, replacement);
+  const auto header = u32(original, 4);
+  if (kind == '0') {
+    auto result = original;
+    std::copy(replacement.rgba.begin(), replacement.rgba.end(),
+              result.begin() + header);
+    return result;
+  }
+  auto bits = u16(original, 12);
+  if (bits > 32)
+    bits = 8;
+  const auto count = old.rgba.size() / 4;
+  size_t table = header;
+  std::vector<uint8_t> raw;
+  if (bits == 4 || bits == 8) {
+    const auto colors = size_t(1) << bits;
+    table += colors * 4;
+    const auto key = [](const uint8_t *p) {
+      return uint32_t(p[0]) | (uint32_t(p[1]) << 8) |
+             (uint32_t(p[2]) << 16) | (uint32_t(p[3]) << 24);
+    };
+    std::unordered_map<uint32_t, uint8_t> palette;
+    for (size_t i = 0; i < colors; ++i) {
+      const auto *p = original.data() + header + i * 4;
+      const uint8_t rgba[] = {kind == '2' ? p[2] : p[0], p[1],
+                              kind == '2' ? p[0] : p[2], p[3]};
+      palette.emplace(key(rgba), static_cast<uint8_t>(i));
+    }
+    raw.resize(bits == 4 ? (count + 1) / 2 : count);
+    for (size_t i = 0; i < count; ++i) {
+      const auto it = palette.find(key(replacement.rgba.data() + i * 4));
+      if (it == palette.end())
+        throw std::runtime_error("CZ replacement color not in original palette");
+      if (bits == 4)
+        raw[i / 2] |= uint8_t(it->second << ((i % 2) * 4));
+      else
+        raw[i] = it->second;
+    }
+  } else {
+    if (kind != '1' || (bits != 24 && bits != 32))
+      throw std::runtime_error("Unsupported CZ replacement color depth");
+    raw.reserve(count * (bits / 8));
+    for (size_t i = 0; i < count; ++i) {
+      const auto *pixel = replacement.rgba.data() + i * 4;
+      if (bits == 24 && pixel[3] != 255)
+        throw std::runtime_error("CZ1 RGB24 cannot represent transparency");
+      raw.insert(raw.end(), pixel, pixel + bits / 8);
+    }
+  }
+  const auto oldBlocks = u32(original, table);
+  size_t tail = table + 4 + size_t(oldBlocks) * 8;
+  for (size_t i = 0; i < oldBlocks; ++i) {
+    const auto n = uint64_t(u32(original, table + 4 + i * 8)) *
+                   (kind == '2' ? 1 : 2);
+    if (tail > original.size() || n > original.size() - tail)
+      throw std::runtime_error("CZ replacement: invalid source block");
+    tail += size_t(n);
+  }
+  constexpr size_t chunk = 32768;
+  const auto blocks = (raw.size() + chunk - 1) / chunk;
+  std::vector<uint8_t> result(original.begin(), original.begin() + table);
+  result.resize(table + 4 + blocks * 8);
+  putLE(result, table, blocks, 4);
+  for (size_t block = 0; block < blocks; ++block) {
+    const auto begin = block * chunk;
+    const auto end = std::min(begin + chunk, raw.size());
+    const auto row = table + 4 + block * 8;
+    putLE(result, row + 4, end - begin, 4);
+    if (kind == '2') {
+      const auto compressed = encodeLzw2(
+          std::vector<uint8_t>(raw.begin() + begin, raw.begin() + end));
+      putLE(result, row, compressed.size(), 4);
+      result.insert(result.end(), compressed.begin(), compressed.end());
+    } else {
+      putLE(result, row, end - begin, 4);
+      for (size_t i = begin; i < end; ++i) {
+        result.push_back(raw[i]);
+        result.push_back(0);
+      }
+    }
+  }
+  result.insert(result.end(), original.begin() + tail, original.end());
+  if (kind == '2' && result.size() < original.size())
+    result.resize(original.size(), 0);
+  return result;
+}
+
 } // namespace LucaSystem

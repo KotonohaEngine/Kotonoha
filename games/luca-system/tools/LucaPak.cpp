@@ -311,7 +311,7 @@ void replaceImage(char **argv) {
         static_cast<const uint8_t *>(rgba->pixels) + size_t(y) * rgba->pitch;
     image.rgba.insert(image.rgba.end(), row, row + size_t(rgba->w) * 4);
   }
-  const auto payload = LucaSystem::ReplaceCzDeltaImage(archive.read(entry), image);
+  const auto payload = LucaSystem::ReplaceCzImage(archive.read(entry), image);
   Staging staging(destination.parent_path());
   const auto path = staging.directory / "image.cz";
   staging.payloads.push_back(path);

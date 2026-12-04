@@ -123,7 +123,51 @@ void testFontAlias() {
             image.rgba[2 * 4 + 3] == 0 && image.rgba[4 * 4 + 3] == 0,
         "CZ2 alias regrids glyphs with transparent margins");
 }
+void testOtherEncoders() {
+  for (char kind : {'1', '2'}) {
+    for (unsigned bits : {4u, 8u}) {
+      constexpr size_t header = 16;
+      const auto table = header + (size_t(1) << bits) * 4;
+      const unsigned raw = bits == 4 ? 2 : 3;
+      std::vector<uint8_t> bytes(table + 12 + raw * 2, 0);
+      bytes[0] = 'C'; bytes[1] = 'Z'; bytes[2] = uint8_t(kind);
+      write32(bytes, 4, header);
+      write16(bytes, 8, 3);
+      write16(bytes, 10, 1);
+      write16(bytes, 12, bits);
+      bytes[header + 4] = 29;
+      bytes[header + 6] = 91;
+      bytes[header + 7] = 255;
+      write32(bytes, table, 1);
+      write32(bytes, table + 4, kind == '2' ? raw * 2 : raw);
+      write32(bytes, table + 8, raw);
+      auto image = LucaSystem::DecodeCzImage(bytes);
+      image.rgba[0] = kind == '2' ? 91 : 29;
+      image.rgba[2] = kind == '2' ? 29 : 91;
+      image.rgba[3] = 255;
+      const auto patched = LucaSystem::ReplaceCzImage(bytes, image);
+      check(LucaSystem::DecodeCzImage(patched).rgba == image.rgba,
+            "CZ1/CZ2 indexed replacement retains palette order");
+    }
+  }
+  auto cz1 = sampleCz('1', 32, 1, 1, {1, 2, 3, 4});
+  auto image = LucaSystem::DecodeCzImage(cz1);
+  image.rgba[3] = 255;
+  check(LucaSystem::DecodeCzImage(
+            LucaSystem::ReplaceCzImage(cz1, image)).rgba == image.rgba,
+        "CZ1 RGBA replacement");
+  std::vector<uint8_t> cz0(20, 0);
+  cz0[0] = 'C'; cz0[1] = 'Z'; cz0[2] = '0';
+  write32(cz0, 4, 16);
+  write16(cz0, 8, 1);
+  write16(cz0, 10, 1);
+  write16(cz0, 12, 32);
+  check(LucaSystem::DecodeCzImage(
+            LucaSystem::ReplaceCzImage(cz0, image)).rgba == image.rgba,
+        "CZ0 raw replacement");
+}
 void test() {
+  testOtherEncoders();
   testCz2Length();
   testFontAlias();
   // 1x4 RGB: delta lines restart every ceil(4/3)=2 rows.

@@ -25,6 +25,11 @@ struct CzImage {
 // LucaSystem / AIR.
 CzImage DecodeCzImage(const std::vector<std::uint8_t> &data);
 
+// Replace CZ0-CZ4 without changing original dimensions or palette.
+std::vector<std::uint8_t>
+ReplaceCzImage(const std::vector<std::uint8_t> &original,
+               const CzImage &replacement);
+
 // Replace a CZ3/CZ4 image at its original dimensions, keeping the complete
 // original header (including opaque extension bytes) and color depth.
 std::vector<std::uint8_t>
