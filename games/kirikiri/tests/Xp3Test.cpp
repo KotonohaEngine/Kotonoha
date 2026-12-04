@@ -2109,7 +2109,7 @@ int main() {
   // Execute a compiler-shaped TJS2100 top-level program, rather than
   // treating extracted string constants as executed instructions.
   {
-    const auto buildCompiled = [](bool invalidJump) {
+    const auto buildCompiled = [](bool invalidJump, bool withFunction = false) {
       std::vector<std::uint8_t> bytes{'T', 'J', 'S', '2', '1', '0', '0', 0};
       const auto put = [&](std::uint32_t v, unsigned n) {
         for (unsigned i = 0; i < n; ++i)
@@ -2129,14 +2129,14 @@ int main() {
       put(0, 4);
       put(2, 4); put(0x0503, 4); // signed byte constants: 3, 5
       for (int i = 0; i < 4; ++i) put(0, 4);
-      put(4, 4);
+      put(5, 4);
       putString("global"); putString("System"); putString("title");
-      putString("scenario/first.ks");
+      putString("scenario/first.ks"); putString("sum");
       put(0, 4); // octets
       patch(16, static_cast<std::uint32_t>(bytes.size() - 12));
       const auto objs = bytes.size();
       bytes.insert(bytes.end(), {'O', 'B', 'J', 'S'});
-      put(0, 4); put(0, 4); put(1, 4);
+      put(0, 4); put(0, 4); put(withFunction ? 2 : 1, 4);
       bytes.insert(bytes.end(), {'T', 'J', 'S', '2'});
       const auto recordSize = bytes.size(); put(0, 4);
       const std::int32_t fields[] = {-1, 0, 0, 0, 2, 4, 0, -1, -1, -1, -1, -1};
@@ -2145,25 +2145,48 @@ int main() {
       std::vector<std::int16_t> code = {
           124, 1, 103, 2, 1, 0, 1, 3, 2, 1, 4, 3,
           58, 3, 4, 104, 2, 1, 3, 119};
+      if (withFunction) {
+        // CONST/CHGTHIS/SPDS register a function in the global object.
+        code = {1, 1, 5, 123, 1, -1, 111, -1, 6, 1, 3, 1,
+                124, 1, 103, 2, 1, 0, 1, 3, 2, 1, 4, 3,
+                100, 3, -2, 6, 2, 3, 4, 104, 2, 1, 3, 119};
+      }
       if (invalidJump) code.insert(code.begin(), {17, 1});
       put(static_cast<std::uint32_t>(code.size()), 4);
       for (auto v : code) put(static_cast<std::uint16_t>(v), 2);
       if (code.size() % 2) put(0, 2);
-      put(5, 4);
+      put(withFunction ? 7 : 5, 4);
       for (const auto &pair : std::vector<std::pair<int, int>>{
                {3, 1}, {3, 2}, {6, 0}, {6, 1}, {3, 3}}) {
         put(pair.first, 2); put(pair.second, 2);
       }
+      if (withFunction) {
+        put(2, 2); put(1, 2); // compiled context reference
+        put(3, 2); put(4, 2); // function name
+      }
       put(0, 4); put(0, 4);
       patch(recordSize, static_cast<std::uint32_t>(bytes.size() - recordSize - 4));
+      if (withFunction) {
+        bytes.insert(bytes.end(), {'T', 'J', 'S', '2'});
+        const auto size = bytes.size(); put(0, 4);
+        const std::int32_t meta[] = {0, 4, 1, 2, 2, 1, 2, -1, -1, -1, -1, -1};
+        for (auto v : meta) put(static_cast<std::uint32_t>(v), 4);
+        put(0, 4); // debug
+        const std::int16_t body[] = {2, 1, -3, 58, 1, -4, 118, 1, 119};
+        put(9, 4);
+        for (auto v : body) put(static_cast<std::uint16_t>(v), 2);
+        put(0, 2); // align odd code word count
+        put(0, 4); put(0, 4); put(0, 4);
+        patch(size, static_cast<std::uint32_t>(bytes.size() - size - 4));
+      }
       patch(objs + 4, static_cast<std::uint32_t>(bytes.size() - objs));
       patch(8, static_cast<std::uint32_t>(bytes.size()));
       return bytes;
     };
     const auto dir = tempDir / "compiled-tjs-execution";
     std::filesystem::create_directories(dir);
-    const auto writeCompiled = [&](bool invalid) {
-      auto bytes = buildCompiled(invalid);
+    const auto writeCompiled = [&](bool invalid, bool withFunction = false) {
+      auto bytes = buildCompiled(invalid, withFunction);
       std::ofstream stream(dir / "startup.tjs", std::ios::binary);
       stream.write(reinterpret_cast<const char *>(bytes.data()),
                    static_cast<std::streamsize>(bytes.size()));
@@ -2175,6 +2198,19 @@ int main() {
       if (!run.subsetCompleted || !run.error.empty() || run.title != "8" ||
           !run.kagEntry.empty()) {
         std::printf("FAIL: TJS2100 executable top-level: %s\n", run.error.c_str());
+        ++failures;
+      }
+    }
+    writeCompiled(false, true);
+    {
+      Kotonoha::Providers::KirikiriAssets provider(dir);
+      auto run = Kotonoha::Providers::runTjsStartupSubset(provider);
+      if (!run.subsetCompleted || !run.error.empty() || run.title != "8" ||
+          !Kotonoha::Providers::executeTjsInlineSubset(
+              run, provider, "System.title = sum(4, 6);", "compiled-call.tjs") ||
+          run.title != "10") {
+        std::printf("FAIL: TJS2100 compiled function dispatch: %s\n",
+                    run.error.c_str());
         ++failures;
       }
     }

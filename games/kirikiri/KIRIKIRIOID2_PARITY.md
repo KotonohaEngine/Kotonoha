@@ -64,3 +64,7 @@ Added a bounded, typed TJS2100 DATA/OBJS reader and initial execution of single-
 ## Eighth implementation slice
 
 Source classes can inherit other registered source classes with a bounded, cycle-checked chain. Methods share one object receiver, derived definitions override inherited methods, and explicit super.method calls use the declaring class rather than redispatching to the override. Added synthetic three-level inheritance and cycle rejection cases. Implicit superclass initialization, native super dispatch, class-body expressions, properties and compiled classes remain unsupported.
+
+## Ninth implementation slice
+
+Compiled functions now retain their decoded program, bind receivers, register in the global namespace, take arguments in the TJS frame, return values and can be called from source or bytecode. Added CALL/CALLD/NEW, CHGTHIS, direct/indirect property opcodes and native object dispatch through the existing Window/Layer/Timer/collection bridge. Program retention and recursion are bounded. A two-context fixture checks compiler-shaped registration and function invocation. Compiled class/property contexts, lexical closures, implicit object-scope proxy semantics, expanded argument arrays and general exception opcodes are still pending.

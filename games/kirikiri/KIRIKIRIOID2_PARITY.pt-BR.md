@@ -64,3 +64,7 @@ Leitor tipado e limitado DATA/OBJS do TJS2100 e execução inicial de bytecode c
 ## Oitava etapa implementada
 
 Classes de fonte herdam outras classes registradas com cadeia limitada e verificação de ciclos. Métodos compartilham o mesmo objeto, definições derivadas sobrescrevem métodos herdados e super.method explícito usa a classe declarante sem redespachar para a sobrescrita. Casos sintéticos de três níveis e rejeição de ciclos adicionados. Inicialização implícita de superclasse, super nativo, expressões no corpo da classe, propriedades e classes compiladas continuam pendentes.
+
+## Nona etapa implementada
+
+Funções compiladas retêm o programa decodificado, vinculam receptores, registram-se no namespace global, recebem argumentos no frame TJS, retornam valores e são chamadas por fonte ou bytecode. Adicionados CALL/CALLD/NEW, CHGTHIS, opcodes de propriedades diretas/indiretas e despacho nativo pela ponte existente Window/Layer/Timer/coleções. Retenção de programas e recursão limitadas. Fixture de dois contextos verifica registro e chamada no formato do compilador. Classes/propriedades compiladas, closures léxicas, proxy de escopo implícito, argumentos expandidos e opcodes de exceções gerais permanecem pendentes.

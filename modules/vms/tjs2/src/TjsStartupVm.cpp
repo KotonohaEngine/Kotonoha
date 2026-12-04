@@ -277,7 +277,7 @@ struct SourceFunction {
   std::string source;
   std::string body;
   std::vector<std::string> parameters;
-  std::string ownerClass;
+  std::string ownerClass{};
 };
 struct FunctionReturn {
   Value value;
@@ -302,6 +302,13 @@ struct BoundMethod {
   SourceFunction function;
 };
 
+struct CompiledCallable {
+  std::shared_ptr<const ::Kirikiri::TjsProgram> program;
+  std::size_t context = 0;
+  Value receiver;
+  std::string source;
+};
+
 class Parser;
 class Interpreter {
 public:
@@ -313,6 +320,10 @@ public:
   std::unordered_map<std::string, SourceFunction> functions;
   std::unordered_map<std::string, SourceClass> classes;
   std::unordered_map<std::string, BoundMethod> boundMethods;
+  std::unordered_map<std::string, CompiledCallable> compiledFunctions;
+  std::unordered_map<std::string,
+                     std::shared_ptr<const ::Kirikiri::TjsProgram>> compiledPrograms;
+  std::size_t nextCompiledFunction = 1;
   std::vector<ObjectPtr> instances;
   std::vector<std::unordered_map<std::string, Value>> frames;
   std::vector<std::string> methodOwners;
@@ -329,13 +340,21 @@ public:
                      const std::vector<Value> &args,
                      const ObjectPtr &receiver = {});
   bool hasCallable(const std::string &name) const {
-    return functions.count(name) != 0 || boundMethods.count(name) != 0;
+    return functions.count(name) != 0 || boundMethods.count(name) != 0 ||
+           compiledFunctions.count(name) != 0;
   }
   std::size_t callableArity(const std::string &name) const {
     if (const auto it = functions.find(name); it != functions.end())
       return it->second.parameters.size();
     if (const auto it = boundMethods.find(name); it != boundMethods.end())
       return it->second.function.parameters.size();
+    if (const auto it = compiledFunctions.find(name);
+        it != compiledFunctions.end()) {
+      const auto arity = it->second.program->objects[it->second.context].header[6];
+      if (arity < 0 || arity > 16)
+        throw std::runtime_error("TJS2 bytecode: invalid callback arity");
+      return static_cast<std::size_t>(arity);
+    }
     throw std::runtime_error("TJS2 subset: callback not found: " + name);
   }
   void snapshotLayers();
@@ -518,6 +537,9 @@ public:
     }
     return normalized;
   }
+  Value bindCompiled(CompiledCallable callable);
+  Value invokeCompiled(const CompiledCallable &callable,
+                       const std::vector<Value> &arguments);
   void runCompiled(const std::vector<std::uint8_t> &bytes,
                    const std::string &source);
   void runFile(std::string id, std::size_t depth);
@@ -1580,6 +1602,10 @@ Value Interpreter::call(const std::string &name,
     }
     throw std::runtime_error("TJS2 subset: unsupported super method: " + method);
   }
+  if (auto it = compiledFunctions.find(name); it != compiledFunctions.end()) {
+    const auto callable = it->second;
+    return invokeCompiled(callable, params);
+  }
   if (auto it = boundMethods.find(name); it != boundMethods.end()) {
     const BoundMethod bound = it->second;
     return invokeSource(bound.function, params, bound.receiver);
@@ -1601,6 +1627,11 @@ Value Interpreter::call(const std::string &name,
     }
     if (resolved) {
       if (const auto id = std::get_if<std::string>(&candidate.data)) {
+        if (auto compiled = compiledFunctions.find(*id);
+            compiled != compiledFunctions.end()) {
+          const auto callable = compiled->second;
+          return invokeCompiled(callable, params);
+        }
         if (auto bound = boundMethods.find(*id); bound != boundMethods.end()) {
           const BoundMethod method = bound->second;
           return invokeSource(method.function, params, method.receiver);
@@ -1901,17 +1932,54 @@ Value Interpreter::call(const std::string &name,
   throw std::runtime_error("TJS2 subset: native call not implemented: " + name);
 }
 
+Value Interpreter::bindCompiled(CompiledCallable callable) {
+  for (const auto &item : compiledFunctions)
+    if (item.second.program == callable.program &&
+        item.second.context == callable.context &&
+        item.second.receiver.data == callable.receiver.data)
+      return Value(item.first);
+  if (compiledFunctions.size() >= 2048)
+    throw std::runtime_error("TJS2 bytecode: callable limit exceeded");
+  const auto alias = "__tjs_compiled_" + std::to_string(nextCompiledFunction++);
+  compiledFunctions.emplace(alias, std::move(callable));
+  return Value(alias);
+}
+
 void Interpreter::runCompiled(const std::vector<std::uint8_t> &bytes,
                               const std::string &source) {
-  const auto program = ::Kirikiri::decodeTjs2100Program(bytes);
-  if (program.top < 0 || program.objects.size() != 1)
-    throw std::runtime_error("TJS2 bytecode: only single top-level context supported");
-  const auto &object = program.objects[static_cast<std::size_t>(program.top)];
+  auto found = compiledPrograms.find(source);
+  if (found == compiledPrograms.end()) {
+    if (compiledPrograms.size() >= 16 || bytes.size() > 8u * 1024u * 1024u)
+      throw std::runtime_error("TJS2 bytecode: retained program limit");
+    auto program = std::make_shared<const ::Kirikiri::TjsProgram>(
+        ::Kirikiri::decodeTjs2100Program(bytes));
+    found = compiledPrograms.emplace(source, std::move(program)).first;
+  }
+  const auto program = found->second;
+  if (program->top < 0)
+    throw std::runtime_error("TJS2 bytecode: missing top-level context");
+  (void)invokeCompiled({program, static_cast<std::size_t>(program->top),
+                        Value(), source}, {});
+}
+
+Value Interpreter::invokeCompiled(const CompiledCallable &callable,
+                                  const std::vector<Value> &arguments) {
+  if (functionDepth >= 16)
+    throw std::runtime_error("TJS2 bytecode: function recursion limit exceeded");
+  struct CallGuard {
+    std::size_t &depth;
+    explicit CallGuard(std::size_t &d) : depth(d) { ++depth; }
+    ~CallGuard() { --depth; }
+  } guard(functionDepth);
+  const auto &program = *callable.program;
+  const auto &object = program.objects.at(callable.context);
   const auto &code = object.code;
-  if (object.header[2] != 0 || object.header[5] < 0 ||
-      object.header[5] > 4096 || object.header[3] < 0 ||
-      object.header[3] > 4096 || !object.properties.empty() || code.empty())
-    throw std::runtime_error("TJS2 bytecode: unsupported top-level frame");
+  const auto &meta = object.header;
+  if (meta[2] < 0 || meta[2] > 2 || meta[5] < 0 || meta[5] > 4096 ||
+      meta[3] < 0 || meta[3] > 4096 || meta[4] < 0 || meta[4] > 16 ||
+      meta[6] < 0 || meta[6] > 16 || meta[8] >= 0 ||
+      !object.properties.empty() || code.empty())
+    throw std::runtime_error("TJS2 bytecode: unsupported context frame");
   // Opcode numbers from the TJS2100 wire format (not host pointer offsets).
   enum Opcode {
     Nop = 0, Const = 1, Copy = 2, Clear = 3, Test = 5, TestNot = 6,
@@ -1920,9 +1988,11 @@ void Interpreter::runCompiled(const std::vector<std::uint8_t> &bytes,
     JumpIf = 15, JumpIfNot = 16, Jump = 17, Inc = 18, Dec = 22,
     Add = 58, Sub = 62, Mod = 66, Div = 70, IntDiv = 74, Mul = 78,
     Number = 91, Negate = 92, String = 97,
-    CallDirect = 100, GetDirect = 103, SetDirect = 104,
-    EnsureDirect = 105, EnsureHiddenDirect = 106,
-    ReturnValue = 118, Return = 119, Global = 124
+    Call = 99, CallDirect = 100, New = 102, GetDirect = 103, SetDirect = 104,
+    EnsureDirect = 105, EnsureHiddenDirect = 106, GetIndirect = 107,
+    SetIndirect = 108, EnsureIndirect = 109, GetDirectRaw = 110,
+    SetDirectRaw = 111, GetIndirectRaw = 112, SetIndirectRaw = 113,
+    ReturnValue = 118, Return = 119, ChangeThis = 123, Global = 124
   };
   const auto namespaceValue = [](const std::string &name) {
     auto object = std::make_shared<Object>();
@@ -1930,22 +2000,88 @@ void Interpreter::runCompiled(const std::vector<std::uint8_t> &bytes,
     object->className = name;
     return Value(std::move(object));
   };
-  const auto nativeName = [](const Value &value) -> std::string {
+  const auto nativeObject = [](const Value &value) -> const Object * {
     const auto p = std::get_if<ObjectPtr>(&value.data);
-    if (!p || !*p || (*p)->kind != Object::Kind::NativeNamespace)
-      throw std::runtime_error("TJS2 bytecode: unsupported property receiver");
-    return (*p)->className;
+    return p && *p && (*p)->kind == Object::Kind::NativeNamespace
+               ? p->get() : nullptr;
   };
-  const auto nativeQualified = [&](const Value &value, const std::string &key) {
-    const auto prefix = nativeName(value);
-    return prefix.empty() ? key : prefix + "." + key;
+  const auto global = namespaceValue("");
+  const auto qualified = [](const Object *native, const std::string &key) {
+    return native->className.empty() ? key : native->className + "." + key;
   };
-  const auto constant = [&](int index) -> Value {
+  // Route existing native object APIs through the same source VM bindings.
+  // The temporary receiver is scoped to this dispatch and always restored.
+  const std::string temporary = "__tjs_bytecode_receiver";
+  const auto withReceiver = [&](const Value &receiver, auto operation) -> Value {
+    frames.emplace_back();
+    frames.back().emplace(temporary, receiver);
+    try {
+      auto value = operation();
+      frames.pop_back();
+      return value;
+    } catch (...) {
+      frames.pop_back();
+      throw;
+    }
+  };
+  const auto readProperty = [&](const Value &receiver, const Value &key,
+                                bool indirect) -> Value {
+    if (const auto native = nativeObject(receiver)) {
+      const auto name = qualified(native, key.string());
+      if (native->className.empty() &&
+          (name == "System" || name == "Scripts" || name == "Storages" ||
+           name == "Plugins" || name == "Math" || name == "Window" ||
+           name == "Layer" || name == "Timer" || name == "Array" ||
+           name == "Dictionary" || classes.count(name)))
+        return namespaceValue(name);
+      return get(name);
+    }
+    if (indirect)
+      return indexed(receiver, key);
+    return withReceiver(receiver, [&] { return get(temporary + "." + key.string()); });
+  };
+  const auto writeProperty = [&](const Value &receiver, const Value &key,
+                                 Value value, bool indirect) {
+    if (const auto native = nativeObject(receiver)) {
+      const auto name = qualified(native, key.string());
+      if (!native->className.empty() && name != "System.title")
+        throw std::runtime_error("TJS2 bytecode: unsupported native assignment");
+      set(name, value, false);
+      if (name == "System.title")
+        result.title = value.string();
+      return;
+    }
+    (void)withReceiver(receiver, [&] {
+      if (indirect)
+        setIndex(temporary, key, std::move(value));
+      else
+        set(temporary + "." + key.string(), std::move(value), false);
+      return Value();
+    });
+  };
+  const auto callProperty = [&](const Value &receiver, const std::string &key,
+                                const std::vector<Value> &args) -> Value {
+    if (const auto native = nativeObject(receiver))
+      return call(qualified(native, key), args, callable.source, true);
+    return withReceiver(receiver, [&] {
+      return call(temporary + "." + key, args, callable.source, true);
+    });
+  };
+  const auto constant = [&](int index, bool materialize = true) -> Value {
     if (index < 0 || static_cast<std::size_t>(index) >= object.constants.size())
       throw std::runtime_error("TJS2 bytecode: invalid constant operand");
     const auto c = object.constants[static_cast<std::size_t>(index)];
     if (c.type == 0 || c.type == 1)
       return {};
+    if (c.type == 2 || c.type == 10) {
+      const auto target = static_cast<std::size_t>(c.index);
+      const auto kind = program.objects[target].header[2];
+      if (kind != 1 && kind != 2)
+        throw std::runtime_error("TJS2 bytecode: unsupported compiled object kind");
+      return materialize
+                 ? bindCompiled({callable.program, target, Value(), callable.source})
+                 : Value();
+    }
     if (c.type == 3)
       return Value(program.strings[static_cast<std::size_t>(c.index)]);
     if (c.type == 5)
@@ -1959,21 +2095,25 @@ void Interpreter::runCompiled(const std::vector<std::uint8_t> &bytes,
     throw std::runtime_error("TJS2 bytecode: unsupported constant type");
   };
   const auto member = [&](int index) {
-    auto value = constant(index);
+    auto value = constant(index, false);
     if (!std::holds_alternative<std::string>(value.data))
       throw std::runtime_error("TJS2 bytecode: property name is not a string");
     return value.string();
   };
   const int positive = object.header[5];
-  const int negative = std::max(2, object.header[3] + 2);
+  const int negative = std::max(2, meta[3] + std::max(2, meta[4]));
   std::vector<Value> registers(static_cast<std::size_t>(positive + negative + 1));
   const auto reg = [&](int n) -> Value & {
     if (n < -negative || n > positive)
       throw std::runtime_error("TJS2 bytecode: invalid register operand");
     return registers[static_cast<std::size_t>(n + negative)];
   };
-  reg(-2) = namespaceValue("");
-  reg(-1) = namespaceValue("");
+  reg(-2) = global;
+  reg(-1) = std::holds_alternative<std::monostate>(callable.receiver.data)
+                ? global : callable.receiver;
+  for (int i = 0; i < meta[6]; ++i)
+    reg(-3 - i) = static_cast<std::size_t>(i) < arguments.size()
+                       ? arguments[static_cast<std::size_t>(i)] : Value();
   // Preflight all supported instructions, including unreachable code.
   std::vector<std::size_t> lengths(code.size(), 0);
   std::vector<std::pair<std::size_t, int>> jumps;
@@ -1987,14 +2127,20 @@ void Interpreter::runCompiled(const std::vector<std::uint8_t> &bytes,
     case Inc: case Dec: case Number: case Negate: case String:
     case ReturnValue: case Global: length = 2; break;
     case Const: case Copy: case Equal: case StrictEqual: case Less: case Greater:
-    case Add: case Sub: case Mod: case Div: case IntDiv: case Mul: length = 3; break;
+    case Add: case Sub: case Mod: case Div: case IntDiv: case Mul:
+    case ChangeThis: length = 3; break;
     case GetDirect: case SetDirect: case EnsureDirect: case EnsureHiddenDirect:
+    case GetDirectRaw: case SetDirectRaw: case GetIndirect: case GetIndirectRaw:
+    case SetIndirect: case EnsureIndirect: case SetIndirectRaw:
       length = 4; break;
-    case CallDirect:
-      if (code.size() - pc < 5 || code[pc + 4] < 0 || code[pc + 4] > 8)
+    case Call: case New: case CallDirect: {
+      const std::size_t prefix = op == CallDirect ? 5 : 4;
+      if (code.size() - pc < prefix || code[pc + prefix - 1] < 0 ||
+          code[pc + prefix - 1] > 8)
         throw std::runtime_error("TJS2 bytecode: unsupported call arguments");
-      length = 5 + static_cast<std::size_t>(code[pc + 4]);
+      length = prefix + static_cast<std::size_t>(code[pc + prefix - 1]);
       break;
+    }
     default:
       throw std::runtime_error("TJS2 bytecode: unsupported opcode " +
                                std::to_string(op) + " at word " + std::to_string(pc));
@@ -2007,16 +2153,23 @@ void Interpreter::runCompiled(const std::vector<std::uint8_t> &bytes,
     } else if (length > 1) {
       (void)reg(code[pc + 1]);
       if (op == Const) {
-        (void)constant(code[pc + 2]);
-      } else if (op == GetDirect || op == CallDirect) {
+        (void)constant(code[pc + 2], false);
+      } else if (op == GetDirect || op == GetDirectRaw || op == CallDirect) {
         (void)reg(code[pc + 2]);
         (void)member(code[pc + 3]);
         if (op == CallDirect)
           for (std::size_t i = 5; i < length; ++i)
             (void)reg(code[pc + i]);
       } else if (op == SetDirect || op == EnsureDirect ||
-                 op == EnsureHiddenDirect) {
+                 op == EnsureHiddenDirect || op == SetDirectRaw) {
         (void)member(code[pc + 2]);
+        (void)reg(code[pc + 3]);
+      } else if (op == Call || op == New) {
+        (void)reg(code[pc + 2]);
+        for (std::size_t i = 4; i < length; ++i)
+          (void)reg(code[pc + i]);
+      } else if (length == 4) {
+        (void)reg(code[pc + 2]);
         (void)reg(code[pc + 3]);
       } else if (length == 3) {
         (void)reg(code[pc + 2]);
@@ -2032,13 +2185,16 @@ void Interpreter::runCompiled(const std::vector<std::uint8_t> &bytes,
   }
 
   bool flag = false;
+  Value returned;
   for (std::size_t pc = 0; pc < code.size();) {
     tick();
     const auto op = code[pc];
     const auto length = lengths[pc];
     if (op == Return)
-      return;
+      return returned;
     if (op == Nop || op == ReturnValue) {
+      if (op == ReturnValue)
+        returned = reg(code[pc + 1]);
       pc += length;
       continue;
     }
@@ -2064,29 +2220,42 @@ void Interpreter::runCompiled(const std::vector<std::uint8_t> &bytes,
       else if (op == Number) dst = Value(dst.number());
       else if (op == Negate) dst = Value(-dst.number());
       else if (op == String) dst = Value(dst.string());
-      else if (op == Global) dst = namespaceValue("");
-      else if (op == GetDirect) {
-        const auto name = nativeQualified(reg(code[pc + 2]), member(code[pc + 3]));
-        if (name == "System" || name == "Scripts" || name == "Storages" ||
-            name == "Plugins" || name == "Math")
-          dst = namespaceValue(name);
-        else
-          dst = get(name);
+      else if (op == Global) dst = global;
+      else if (op == ChangeThis) {
+        const auto found = compiledFunctions.find(dst.string());
+        if (found == compiledFunctions.end())
+          throw std::runtime_error("TJS2 bytecode: unsupported receiver binding");
+        auto bound = found->second;
+        bound.receiver = reg(code[pc + 2]);
+        dst = bindCompiled(std::move(bound));
+      } else if (op == GetDirect || op == GetDirectRaw) {
+        dst = readProperty(reg(code[pc + 2]), Value(member(code[pc + 3])), false);
+      } else if (op == GetIndirect || op == GetIndirectRaw) {
+        dst = readProperty(reg(code[pc + 2]), reg(code[pc + 3]), true);
       } else if (op == SetDirect || op == EnsureDirect ||
-                 op == EnsureHiddenDirect) {
-        const auto name = nativeQualified(dst, member(code[pc + 2]));
-        auto value = reg(code[pc + 3]);
-        if (!nativeName(dst).empty() && name != "System.title")
-          throw std::runtime_error("TJS2 bytecode: unsupported native assignment");
-        set(name, value, false);
-        if (name == "System.title")
-          result.title = value.string();
-      } else if (op == CallDirect) {
-        const auto name = nativeQualified(reg(code[pc + 2]), member(code[pc + 3]));
+                 op == EnsureHiddenDirect || op == SetDirectRaw) {
+        writeProperty(dst, Value(member(code[pc + 2])), reg(code[pc + 3]), false);
+      } else if (op == SetIndirect || op == EnsureIndirect || op == SetIndirectRaw) {
+        writeProperty(dst, reg(code[pc + 2]), reg(code[pc + 3]), true);
+      } else if (op == CallDirect || op == Call || op == New) {
         std::vector<Value> args;
-        for (std::size_t i = 5; i < length; ++i)
+        for (std::size_t i = op == CallDirect ? 5 : 4; i < length; ++i)
           args.push_back(reg(code[pc + i]));
-        auto value = call(name, args, source, true);
+        const auto receiver = reg(code[pc + 2]);
+        Value value;
+        if (op == CallDirect) {
+          value = callProperty(receiver, member(code[pc + 3]), args);
+        } else if (op == New) {
+          const auto native = nativeObject(receiver);
+          if (!native || native->className.empty())
+            throw std::runtime_error("TJS2 bytecode: unsupported constructor");
+          value = construct(native->className, args);
+        } else {
+          const auto name = receiver.string();
+          if (!hasCallable(name))
+            throw std::runtime_error("TJS2 bytecode: value is not callable");
+          value = call(name, args, callable.source, true);
+        }
         if (code[pc + 1] != 0)
           dst = std::move(value);
       } else {
