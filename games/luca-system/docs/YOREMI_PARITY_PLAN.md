@@ -16,3 +16,7 @@ Reference: [Yoremi main](https://github.com/yoremi-trad-fr/LuckSystem-2.3.2-Yore
 | P2 | Non-AIR runtime | Profile AIR, CartagraHD, Harmonia, Kanon, LB_EN, LOOPERS, LUNARiA, PlanetarianSG, SP; compare instruction semantics, assets, menus, rendering, audio, saves, and mini-games. Reference is an editor, not a complete game VM. |
 
 Implementation order: MVT and archive resource separation; CZ/font preservation; asset tools; profile-driven script relocation; native title-specific VM and menus; retail validation. Keep C++17, VFS, SDL3, no commercial assets, no copied source absent license verification. Unknown opcodes must remain lossless and unsupported runtime behavior explicit. Validate with synthetic data first, then opt-in legally obtained retail data; do not mark titles supported without gameplay tests.
+
+## Implementation progress
+
+Implemented in source: MVT streaming and single-entry export, CZ2 minimum length, same-dimension CZ3/CZ4 replacement, native single-entry audio export, larger-target CZ2 font alias (exact palette matching), and catalog-based opcode inventory. Synthetic codec and provider tests added. Pending: full image export/other encoders, audio batch conversion, font rebuild and metric presets, variable-length non-AIR script edits and relocation, Siglus bridge, native localized menus and non-AIR gameplay. No retail compatibility claim.

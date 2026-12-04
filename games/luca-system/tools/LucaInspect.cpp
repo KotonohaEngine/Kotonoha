@@ -3,6 +3,7 @@
 #include <LucaSystem/LucaSystemScript.hpp>
 #include <LucaSystem/OpcodeTable.hpp>
 
+#include <array>
 #include <charconv>
 #include <cstdio>
 #include <cstdlib>
@@ -166,6 +167,52 @@ int main(int argc, char **argv) {
     return 2;
   }
   Kotonoha::Providers::LucaSystemAssets assets(argv[1], {});
+  if (std::string_view(argv[2]) == "--audit-opcodes") {
+    if (argc != 4) {
+      std::cerr << "Usage: LucaInspect DATA_DIR --audit-opcodes OPCODE.txt\n";
+      return 2;
+    }
+    try {
+      std::ifstream input(argv[3], std::ios::binary);
+      if (!input)
+        throw std::runtime_error("Cannot open opcode catalog");
+      const std::string text(std::istreambuf_iterator<char>{input},
+                             std::istreambuf_iterator<char>{});
+      if (input.bad())
+        throw std::runtime_error("Cannot read opcode catalog");
+      const auto table = LucaSystem::OpcodeTable::parse(text);
+      const auto *pak = assets.scriptPak();
+      if (!pak)
+        throw std::runtime_error("SCRIPT.PAK missing");
+      std::array<uint64_t, 256> counts{};
+      size_t valid = 0, malformed = 0;
+      for (const auto &entry : pak->entries()) {
+        const LucaSystem::Script script(entry.name, pak->read(entry));
+        if (!script.valid()) {
+          ++malformed;
+          std::cerr << "Unparsed entry " << entry.id << ": "
+                    << script.error() << '\n';
+          continue;
+        }
+        ++valid;
+        for (const auto &instruction : script.instructions())
+          ++counts[instruction.opcode];
+      }
+      std::cout << "opcode\tname\tcount\tin_catalog\n";
+      for (size_t i = 0; i < counts.size(); ++i) {
+        if (counts[i])
+          std::cout << i << '\t' << table.name(static_cast<uint8_t>(i))
+                    << '\t' << counts[i] << '\t'
+                    << (i < table.size() ? "yes" : "no") << '\n';
+      }
+      std::cerr << "Parsed " << valid << " entries; unparsed "
+                << malformed << ". Catalog membership is not VM support.\n";
+      return malformed || !valid ? 1 : 0;
+    } catch (const std::exception &error) {
+      std::cerr << "Opcode audit: " << error.what() << '\n';
+      return 1;
+    }
+  }
   if (std::string(argv[2]) == "--dump-image") {
     if (argc != 5) {
       std::cerr
