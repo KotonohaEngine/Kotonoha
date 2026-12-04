@@ -25,11 +25,25 @@ struct CzImage {
 // LucaSystem / AIR.
 CzImage DecodeCzImage(const std::vector<std::uint8_t> &data);
 
+// Replace a CZ3/CZ4 image at its original dimensions, keeping the complete
+// original header (including opaque extension bytes) and color depth.
+std::vector<std::uint8_t>
+ReplaceCzDeltaImage(const std::vector<std::uint8_t> &original,
+                    const CzImage &replacement);
+
 // Replace an alpha rectangle in an 8-bit CZ2 font atlas. Preserve the
 // original palette and block boundaries; only intersecting blocks are coded.
+// When recompression shrinks the atlas, pad to its original minimum length.
 std::vector<std::uint8_t> PatchCz2Alpha(const std::vector<std::uint8_t> &atlas,
                                         int x, int y, int width, int height,
                                         const std::vector<std::uint8_t> &alpha);
+
+// Copy 100-column glyph cells without scaling into a larger target cell
+// grid. Preserve target palette/width and minimum encoded length.
+std::vector<std::uint8_t>
+AliasCz2FontAtlas(const std::vector<std::uint8_t> &source,
+                  const std::vector<std::uint8_t> &target, int sourceCell,
+                  int targetCell);
 
 // Grow an indexed font atlas without changing existing palette indices.
 std::vector<std::uint8_t> GrowCz2Atlas(const std::vector<std::uint8_t> &atlas,

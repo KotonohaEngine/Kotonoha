@@ -516,6 +516,49 @@ int main(int argc, char **argv) {
   }
 
   {
+    const auto dir = tempDir() / "mvt";
+    std::filesystem::create_directories(dir);
+    const std::vector<uint8_t> webm{0x1a, 0x45, 0xdf, 0xa3, 0x81, 0x42};
+    std::vector<uint8_t> wrapped(4 + 65534, 0);
+    wrapped[0] = 'M';
+    wrapped[1] = 'V';
+    wrapped[2] = 'T';
+    wrapped.insert(wrapped.end(), webm.begin(), webm.end());
+    writeBytes(dir / "BGMOVIE.PAK",
+               buildPak(100, 8, 513,
+                        {{"opening", wrapped}, {"raw", webm},
+                         {"invalid", {'M', 'V', 'T', 0, 1}},
+                         {"wrong", {1, 2, 3, 4}}}));
+    writeBytes(dir / "MUSIC.PAK", buildPak(100, 8, 513, {{"song", {1, 2}}}));
+    Kotonoha::Providers::LucaSystemAssets assets(dir, {});
+    check(assets.contains("movie:100") &&
+              assets.read("movie:opening") == webm &&
+              assets.read("movie:101") == webm &&
+              assets.read("bgm:100") == std::vector<uint8_t>{1, 2} &&
+              !assets.contains("bgm:101") &&
+              assets.localPath("movie:opening").empty(),
+          "MVT payloads and BGM IDs are isolated");
+    auto stream = assets.openStream("movie:opening");
+    std::vector<uint8_t> tail(16);
+    check(stream && stream->size() == webm.size() && stream->seek(4) &&
+              !stream->seek(webm.size() + 1) &&
+              stream->read(tail.data(), tail.size()) == 2 &&
+              tail[0] == webm[4] && tail[1] == webm[5] &&
+              stream->tell() == webm.size() &&
+              stream->read(tail.data(), 1) == 0 && stream->seek(0),
+          "MVT stream seeks relative to WebM and respects entry boundaries");
+    for (const auto *id : {"movie:invalid", "movie:wrong"}) {
+      bool rejected = false;
+      try {
+        (void)assets.openStream(id);
+      } catch (const std::runtime_error &) {
+        rejected = true;
+      }
+      check(rejected, std::string("Invalid movie rejected: ") + id);
+    }
+  }
+
+  {
     const auto dir = tempDir();
     const auto originalPath = dir / "repack-input.pak";
     const auto outputPath = dir / "repack-output.pak";
@@ -675,6 +718,14 @@ int main(int argc, char **argv) {
               newGlyph.x == 396 && newGlyph.y == 0 && newGlyph.offsetX == -2 &&
               newGlyph.advance == 8 && prior && prior->advance == 17,
           "Luca font appends through the 100-glyph marker without losing data");
+    auto target = bytes;
+    target[0] = 5;
+    target[2] = 6;
+    const auto alias = restored.aliasFor(LucaSystem::BitmapFont(target));
+    const auto aliasGlyph = alias.glyph('A');
+    check(alias.cellSize() == 6 && alias.bytes()[0] == 5 && aliasGlyph &&
+              aliasGlyph->x == 98 * 6 && aliasGlyph->advance == 17,
+          "Font alias preserves glyph indices and metrics at target size");
     const auto next = font.appendGlyph(U'\uE001', 0, 0, 4, 4);
     check(next.x == 0 && next.y == 4 && font.bytes()[6] == 101,
           "Luca font adds the next glyph on a new 100-column row");

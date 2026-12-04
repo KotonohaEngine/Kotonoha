@@ -46,6 +46,82 @@ public:
 private:
   std::unique_ptr<Kotonoha::Filesystem::FileHandle> handle_;
 };
+// A bounded, seekable view over a PAK entry or embedded movie.
+class SliceAssetStream final : public Kotonoha::AssetStream {
+public:
+  SliceAssetStream(std::unique_ptr<Kotonoha::AssetStream> source,
+                   uint64_t start, uint64_t length)
+      : source_(std::move(source)), start_(start), length_(length) {
+    if (!source_ || start_ > source_->size() ||
+        length_ > source_->size() - start_ || !seek(0))
+      throw std::runtime_error("Invalid PAK/movie stream range");
+  }
+  uint64_t size() const override { return length_; }
+  uint64_t tell() const override { return position_; }
+  size_t read(Uint8 *buffer, size_t count) override {
+    const auto amount = static_cast<size_t>(
+        std::min<uint64_t>(count, length_ - position_));
+    if (!amount)
+      return 0;
+    const auto got = source_->read(buffer, amount);
+    position_ += got;
+    return got;
+  }
+  bool seek(uint64_t position) override {
+    if (position > length_ || !source_->seek(start_ + position))
+      return false;
+    position_ = position;
+    return true;
+  }
+
+private:
+  std::unique_ptr<Kotonoha::AssetStream> source_;
+  uint64_t start_, length_, position_ = 0;
+};
+
+std::unique_ptr<Kotonoha::AssetStream>
+unwrapMovie(std::unique_ptr<Kotonoha::AssetStream> source) {
+  constexpr uint32_t ebml = 0x1a45dfa3;
+  constexpr uint32_t mvt = 0x4d565400;
+  std::array<Uint8, 4> magic{};
+  size_t filled = 0;
+  while (filled < magic.size()) {
+    const auto got = source->read(magic.data() + filled, magic.size() - filled);
+    if (!got)
+      throw std::runtime_error("Luca movie: truncated header");
+    filled += got;
+  }
+  uint32_t signature = 0;
+  for (auto byte : magic)
+    signature = (signature << 8) | byte;
+  if (signature == ebml) {
+    if (!source->seek(0))
+      throw std::runtime_error("Luca movie: cannot rewind WebM");
+    return source;
+  }
+  if (signature != mvt)
+    throw std::runtime_error("Luca movie: expected MVT or EBML");
+  // Scan in bounded chunks, preserving the signature across chunk boundaries.
+  std::array<Uint8, 64 * 1024> buffer{};
+  uint64_t offset = magic.size();
+  uint32_t window = 0;
+  while (offset < source->size()) {
+    const auto got = source->read(buffer.data(), buffer.size());
+    if (!got)
+      break;
+    for (size_t i = 0; i < got; ++i) {
+      window = (window << 8) | buffer[i];
+      if (offset + i >= 7 && window == ebml) {
+        const auto start = offset + i - 3;
+        const auto length = source->size() - start;
+        return std::make_unique<SliceAssetStream>(std::move(source), start,
+                                                   length);
+      }
+    }
+    offset += got;
+  }
+  throw std::runtime_error("Luca movie: missing EBML payload");
+}
 } // namespace
 
 Kotonoha::SurfacePtr
@@ -301,6 +377,17 @@ const PakEntry *PakArchive::findByIndex(uint32_t index) const {
   return &entries_[index];
 }
 
+std::unique_ptr<Kotonoha::AssetStream>
+PakArchive::openEntry(const PakEntry &entry) const {
+  auto handle = source_->open(sourceId_);
+  if (!handle || handle->size() < 0)
+    throw std::runtime_error("PAK: archive stream unavailable");
+  auto stream = std::make_unique<Kotonoha::Providers::VfsAssetStream>(
+      std::move(handle));
+  return std::make_unique<Kotonoha::Providers::SliceAssetStream>(
+      std::move(stream), entry.offset, entry.length);
+}
+
 std::vector<std::uint8_t> PakArchive::read(const PakEntry &entry) const {
   auto handle = source_->open(sourceId_);
   const auto size = handle->size();
@@ -521,16 +608,18 @@ void LucaSystemAssets::mountPak(const std::string &path) {
   std::transform(parentLower.begin(), parentLower.end(), parentLower.begin(),
                  [](unsigned char c) { return char(std::tolower(c)); });
 
+  const bool isMovieArchive = fileNameUpper.find("MOVIE") != std::string::npos;
   const bool isImageArchive =
-      parentLower == "image" || fileNameUpper.find("CG") != std::string::npos ||
+      !isMovieArchive && (parentLower == "image" || fileNameUpper.find("CG") != std::string::npos ||
       fileNameUpper.find("IMAGE") != std::string::npos ||
       fileNameUpper.find("PARTS") != std::string::npos ||
-      fileNameUpper.find("MANUAL") != std::string::npos;
+      fileNameUpper.find("MANUAL") != std::string::npos);
   const bool isVoiceArchive = parentLower == "voice" ||
                               fileNameUpper.find("VOICE") != std::string::npos;
-  const bool isBgmArchive = parentLower == "music" ||
+  const bool isBgmArchive =
+      !isMovieArchive && (parentLower == "music" ||
                             fileNameUpper.find("MUSIC") != std::string::npos ||
-                            fileNameUpper.find("BGM") != std::string::npos;
+                            fileNameUpper.find("BGM") != std::string::npos);
   const bool isSeArchive =
       parentLower == "se" ||
       (fileNameUpper == "SE.PAK" || fileNameUpper == "SYSSE.PAK");
@@ -541,6 +630,11 @@ void LucaSystemAssets::mountPak(const std::string &path) {
     }
     idToPak_.emplace(std::to_string(entry.id), raw);
     numericIdToPak_.emplace(entry.id, raw);
+    if (isMovieArchive) {
+      movieIdToPak_.emplace(std::to_string(entry.id), raw);
+      if (!entry.name.empty())
+        movieIdToPak_.emplace(entry.name, raw);
+    }
     if (isImageArchive)
       imageIdToPak_.emplace(entry.id, raw);
     if (isVoiceArchive)
@@ -551,7 +645,8 @@ void LucaSystemAssets::mountPak(const std::string &path) {
       seIdToPak_.emplace(entry.id, raw);
   }
 
-  const char *role = isImageArchive   ? "image"
+  const char *role = isMovieArchive ? "movie"
+                     : isImageArchive ? "image"
                      : isVoiceArchive ? "voice"
                      : isBgmArchive   ? "music"
                      : isSeArchive    ? "se"
@@ -594,6 +689,8 @@ std::string LucaSystemAssets::resolveLooseId(const std::string &id) const {
 }
 
 bool LucaSystemAssets::containsAsset(const std::string &id) const {
+  if (id.rfind("movie:", 0) == 0)
+    return movieIdToPak_.count(id.substr(6)) != 0;
   if (id.rfind("image:", 0) == 0) {
     uint32_t number = 0;
     return parseAssetNumber(std::string_view(id).substr(6), number) &&
@@ -633,6 +730,8 @@ bool LucaSystemAssets::containsAsset(const std::string &id) const {
 }
 
 std::string LucaSystemAssets::overlayId(const std::string &id) const {
+  if (id.rfind("movie:", 0) == 0)
+    return "movie/" + id.substr(6) + ".webm";
   if (id.rfind("image:", 0) == 0) {
     uint32_t number = 0;
     if (parseAssetNumber(std::string_view(id).substr(6), number))
@@ -649,6 +748,22 @@ std::string LucaSystemAssets::overlayId(const std::string &id) const {
 
 std::vector<std::uint8_t>
 LucaSystemAssets::readAsset(const std::string &id) const {
+  if (id.rfind("movie:", 0) == 0) {
+    auto stream = openStream(id);
+    if (!stream)
+      throw std::runtime_error("LucaSystem: movie asset not found: " + id);
+    if (stream->size() > std::vector<uint8_t>().max_size())
+      throw std::runtime_error("LucaSystem: movie exceeds memory limit");
+    std::vector<uint8_t> bytes(static_cast<size_t>(stream->size()));
+    size_t offset = 0;
+    while (offset < bytes.size()) {
+      const auto got = stream->read(bytes.data() + offset, bytes.size() - offset);
+      if (!got)
+        throw std::runtime_error("LucaSystem: truncated movie asset: " + id);
+      offset += got;
+    }
+    return bytes;
+  }
   if (id.rfind("image:", 0) == 0) {
     uint32_t number = 0;
     if (!parseAssetNumber(std::string_view(id).substr(6), number) ||
@@ -784,6 +899,18 @@ std::vector<std::uint8_t> LucaSystemAssets::readSeAsset(uint32_t id) const {
 
 std::unique_ptr<Kotonoha::AssetStream>
 LucaSystemAssets::openStream(const std::string &id) const {
+  if (id.rfind("movie:", 0) == 0) {
+    const auto key = id.substr(6);
+    const auto movie = movieIdToPak_.find(key);
+    if (movie == movieIdToPak_.end())
+      return nullptr;
+    const auto *archive = movie->second;
+    const auto *entry = archive->findByName(key);
+    uint32_t number = 0;
+    if (!entry && parseAssetNumber(key, number))
+      entry = archive->findById(number);
+    return entry ? unwrapMovie(archive->openEntry(*entry)) : nullptr;
+  }
   if (idToPak_.count(id) > 0)
     return nullptr;
   const auto loose = resolveLooseId(id);
@@ -815,6 +942,8 @@ LucaSystemAssets::listAsset(const std::string &prefix) const {
   numeric(voiceIdToPak_, "voice");
   numeric(bgmIdToPak_, "bgm");
   numeric(seIdToPak_, "se");
+  for (const auto &[id, pak] : movieIdToPak_)
+    append("movie:" + id);
   append("image:65000"); // VM synthetic white fill
   append("image:65001"); // VM synthetic black fill
   std::sort(result.begin(), result.end());
@@ -823,7 +952,8 @@ LucaSystemAssets::listAsset(const std::string &prefix) const {
 }
 
 std::string LucaSystemAssets::localPathAsset(const std::string &id) const {
-  if (directory_.empty() || idToPak_.count(id) > 0)
+  if (directory_.empty() || idToPak_.count(id) > 0 ||
+      id.rfind("movie:", 0) == 0)
     return {};
   const auto loose = resolveLooseId(id);
   if (loose.empty())

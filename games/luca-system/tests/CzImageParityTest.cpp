@@ -2,6 +2,7 @@
 // Exact synthetic CZ3/CZ4 byte-layout regressions against LuckSystem's
 // czimage/cz3.go, czimage/cz4.go and czimage/imagefix.go.
 #include <LucaSystem/CzImage.hpp>
+#include <algorithm>
 #include <cstdint>
 #include <iostream>
 #include <stdexcept>
@@ -57,7 +58,74 @@ bool rejects(const std::vector<std::uint8_t> &bytes) {
     return true;
   }
 }
+void testCz2Length() {
+  constexpr size_t header = 18;
+  constexpr size_t table = header + 1024;
+  constexpr size_t payload = table + 12;
+  // 32 literal zero indices encoded as 16-bit codes. The second palette
+  // entry is opaque; changing all pixels compresses the repeated index.
+  std::vector<uint8_t> atlas(payload + 64 + 3, 0);
+  atlas[0] = 'C';
+  atlas[1] = 'Z';
+  atlas[2] = '2';
+  write32(atlas, 4, header);
+  write16(atlas, 8, 8);
+  write16(atlas, 10, 4);
+  write16(atlas, 12, 8);
+  atlas[header + 4 + 3] = 255;
+  write32(atlas, table, 1);
+  write32(atlas, table + 4, 64);
+  write32(atlas, table + 8, 32);
+  atlas[payload + 64] = 0x7a;
+  atlas[payload + 65] = 0x2b;
+  atlas[payload + 66] = 0x91;
+  check(LucaSystem::PatchCz2Alpha(atlas, 0, 0, 8, 4,
+                                  std::vector<uint8_t>(32, 0)) == atlas,
+        "CZ2 unchanged pixels preserve every source byte");
+  const auto patched = LucaSystem::PatchCz2Alpha(
+      atlas, 0, 0, 8, 4, std::vector<uint8_t>(32, 255));
+  check(patched.size() == atlas.size() && patched[table + 4] < 64,
+        "CZ2 shrinking recompression retains original entry length");
+  const size_t compressed = patched[table + 4];
+  check(patched[payload + compressed] == 0x7a &&
+            patched[payload + compressed + 1] == 0x2b &&
+            patched[payload + compressed + 2] == 0x91,
+        "CZ2 opaque trailing bytes survive before added padding");
+  const auto decoded = LucaSystem::DecodeCzImage(patched);
+  check(decoded.rgba.size() == 32 * 4, "CZ2 pixel count retained");
+  for (size_t i = 3; i < decoded.rgba.size(); i += 4)
+    check(decoded.rgba[i] == 255, "CZ2 padded atlas retains edited alpha");
+}
+void testFontAlias() {
+  const auto atlas = [](unsigned width, unsigned height, bool source) {
+    constexpr size_t header = 18, table = header + 1024;
+    const auto count = width * height;
+    std::vector<uint8_t> bytes(table + 12 + count * 2, 0);
+    bytes[0] = 'C'; bytes[1] = 'Z'; bytes[2] = '2';
+    write32(bytes, 4, header);
+    write16(bytes, 8, width);
+    write16(bytes, 10, height);
+    write16(bytes, 12, 8);
+    bytes[header + 4 + 3] = 255;
+    write32(bytes, table, 1);
+    write32(bytes, table + 4, count * 2);
+    write32(bytes, table + 8, count);
+    if (source)
+      bytes[table + 12 + 2 * 2] = 2; // opaque index at glyph 1, x=0
+    return bytes;
+  };
+  const auto source = atlas(200, 2, true);
+  const auto target = atlas(300, 3, false);
+  const auto aliased = LucaSystem::AliasCz2FontAtlas(source, target, 2, 3);
+  const auto image = LucaSystem::DecodeCzImage(aliased);
+  check(aliased.size() >= target.size() && image.width == 300 &&
+            image.height == 3 && image.rgba[3 * 4 + 3] == 255 &&
+            image.rgba[2 * 4 + 3] == 0 && image.rgba[4 * 4 + 3] == 0,
+        "CZ2 alias regrids glyphs with transparent margins");
+}
 void test() {
+  testCz2Length();
+  testFontAlias();
   // 1x4 RGB: delta lines restart every ceil(4/3)=2 rows.
   const auto cz3 =
       sampleCz('3', 24, 1, 4, {10, 20, 30, 5, 6, 7, 1, 2, 3, 2, 3, 4});
@@ -83,6 +151,34 @@ void test() {
             std::vector<std::uint8_t>({10, 20, 30, 200, 17, 28, 39, 210, 1, 2,
                                        3, 100, 6, 8, 10, 120}),
         "CZ4 separate RGB and alpha planes match LuckSystem LineDiff4");
+  for (const auto *source : {&cz3, &cz3Rgba, &cz4}) {
+    auto image = LucaSystem::DecodeCzImage(*source);
+    check(LucaSystem::ReplaceCzDeltaImage(*source, image) == *source,
+          "Unedited delta images round-trip exactly");
+    image.rgba[0] = 231;
+    image.rgba[4] = 17;
+    const auto encoded = LucaSystem::ReplaceCzDeltaImage(*source, image);
+    check(std::equal(source->begin(), source->begin() + 28, encoded.begin()),
+          "CZ3/CZ4 original extended header retained");
+    check(LucaSystem::DecodeCzImage(encoded).rgba == image.rgba,
+          "CZ3/CZ4 replacement pixel round-trip");
+  }
+  auto large = sampleCz('4', 32, 128, 128, std::vector<uint8_t>(65536, 0));
+  auto replacement = LucaSystem::DecodeCzImage(large);
+  for (size_t i = 0; i < replacement.rgba.size(); ++i)
+    replacement.rgba[i] = static_cast<uint8_t>((i / 11) ^ (i >> 8));
+  const auto encoded = LucaSystem::ReplaceCzDeltaImage(large, replacement);
+  check(LucaSystem::DecodeCzImage(encoded).rgba == replacement.rgba,
+        "CZ4 multi-block replacement round-trip");
+  auto wrong = image;
+  wrong.width++;
+  bool rejected = false;
+  try {
+    (void)LucaSystem::ReplaceCzDeltaImage(cz3, wrong);
+  } catch (const std::runtime_error &) {
+    rejected = true;
+  }
+  check(rejected, "CZ replacement rejects incompatible dimensions");
   auto truncated = cz3;
   truncated.pop_back();
   check(rejects(truncated),

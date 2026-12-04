@@ -1,0 +1,22 @@
+# Plano de paridade com LuckSystem Yoremi
+
+Referência: [Yoremi main](https://github.com/yoremi-trad-fr/LuckSystem-2.3.2-Yoremi-Update/tree/f537bbb690d737204da5d28257ec13e477bf4eb2), até V3.34. Base: Kotonoha dev em e63b01986f7c44f1a40d8b3e732f675784fc22fe. Auditoria inicial de código, não comprovação de compatibilidade comercial.
+
+| Prioridade | Área | Base e trabalho no Kotonoha |
+| --- | --- | --- |
+| P0 | V3.21 MVT/BGMOVIE | WebM avulso de AIR funciona; falta extrair MVT arquivado e separar IDs de vídeo. Implementar extração e reprodução nativas, testar colisões e cabeçalhos inválidos. |
+| P0 | V3.28 CZ2 | Decoder e edição de glifos existem; preservar comprimento original mínimo na recompressão e validar paleta e pré-carregamento. |
+| P0 | V3.26 CZ3/CZ4 | Geometria estendida decodificada; falta importação/exportação PNG completa e preservação dos cabeçalhos opacos. |
+| P1 | V3.25 áudio | Ogg direto e OggPak existentes; exportação em lote e conversão, nomes seguros e memória limitada. |
+| P1 | V3.24/28 fontes | Métricas e edição/adição de glifos existentes; reconstrução de atlas, alias com tamanho alvo, presets de métricas e importação de charset. |
+| P1 | V3.20, V3.1.9, V3.32 scripts | Realocação MESSAGE AIR e patches genéricos de tamanho fixo existem; adicionar perfis por jogo, LOG_BEGIN, saltos locais/externos, BATTLE LBEE, operandos opacos e alinhamento ímpar. |
+| P2 | V3.22 Siglus | Intercâmbio e associação de traduções com relatório de ambiguidades e testes; nunca aplicar correspondência incerta silenciosamente. |
+| P2 | V3.27/29/30/33/34 menus | Localização nativa de AIR, Kanon, Harmonia, LOOPERS, LBEE e LUNARiA; DLL proxy e injeção de processo não são necessárias no motor nativo. |
+| P2 | V3.31 GUI e CLI anteriores | Expor ferramentas de importação/exportação na interface existente, sem duplicar Go/Wails. |
+| P2 | Runtime não AIR | Perfis AIR, CartagraHD, Harmonia, Kanon, LB_EN, LOOPERS, LUNARiA, PlanetarianSG e SP; comparar instruções, recursos, menus, renderização, áudio, saves e minijogos. A referência é um editor, não uma VM completa. |
+
+Ordem: MVT e separação de recursos; preservação CZ/fontes; ferramentas de assets; realocação de scripts por perfil; VM e menus por jogo; validação comercial. Manter C++17, VFS, SDL3, sem dados comerciais nem cópia de código sem licença verificada. Opcodes desconhecidos devem permanecer intactos e comportamentos não implementados devem ser explícitos. Testar dados sintéticos e depois dados comerciais legalmente obtidos; não declarar suporte sem testes de gameplay.
+
+## Progresso da implementação
+
+Implementado em código: streaming MVT e exportação individual, comprimento mínimo CZ2, substituição CZ3/CZ4 de dimensões iguais, exportação individual de áudio nativo, alias CZ2 para alvo maior (paleta exata) e inventário de opcodes por catálogo. Testes sintéticos de codecs e provider adicionados. Pendências: exportação de imagens e outros encoders, conversão de áudio em lote, reconstrução de fontes e presets de métricas, edição variável/realocação de scripts não AIR, ponte Siglus, menus localizados nativos e gameplay não AIR. Sem declaração de compatibilidade comercial.

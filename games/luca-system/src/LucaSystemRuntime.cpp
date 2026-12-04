@@ -2405,6 +2405,8 @@ struct LucaSystemRuntime::Impl {
         base + ".mp4",
         base + ".ogv",
         base + ".wmv",
+        "movie:" + base,
+        "movie:" + base + ".mvt",
         base,
     };
     for (const auto &cand : candidates) {

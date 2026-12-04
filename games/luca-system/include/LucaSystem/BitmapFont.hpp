@@ -39,6 +39,18 @@ public:
   }
 
   int cellSize() const { return size_; }
+  // Keep source glyph mappings and metrics while adopting target geometry.
+  BitmapFont aliasFor(const BitmapFont &target) const {
+    if (target.size_ <= size_)
+      throw std::runtime_error("Luca font: alias target must be larger");
+    auto result = *this;
+    result.putWord(0, target.word(0));
+    result.putWord(2, target.size_);
+    result.size_ = target.size_;
+    if (result.bytes_.size() < target.bytes_.size())
+      result.bytes_.resize(target.bytes_.size(), 0);
+    return result;
+  }
   const std::vector<std::uint8_t> &bytes() const { return bytes_; }
 
   void setGlyphMetrics(std::uint32_t codepoint, int offsetX, int offsetY,

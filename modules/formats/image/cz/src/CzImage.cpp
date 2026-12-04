@@ -280,6 +280,11 @@ PatchCz2Alpha(const std::vector<std::uint8_t> &atlas, int x, int y, int width,
         }
       });
   result.insert(result.end(), atlas.begin() + tail, atlas.end());
+  // Retail font preload may cache the original entry byte count. Keep the
+  // original minimum length when recompression shrinks a block. Padding
+  // belongs after the complete payload, never in the next compressed block.
+  if (result.size() < atlas.size())
+    result.resize(atlas.size(), 0);
   return result;
 }
 
@@ -547,6 +552,153 @@ CzImage DecodeCzImage(const std::vector<std::uint8_t> &data) {
     image.rgba = std::move(pixels);
   }
   return image;
+}
+
+std::vector<std::uint8_t>
+ReplaceCzDeltaImage(const std::vector<std::uint8_t> &original,
+                    const CzImage &replacement) {
+  const auto previous = DecodeCzImage(original);
+  const auto kind = original[2];
+  if (kind != '3' && kind != '4')
+    throw std::runtime_error("CZ replacement requires CZ3 or CZ4");
+  if (replacement.width != previous.width ||
+      replacement.height != previous.height ||
+      replacement.rgba.size() != previous.rgba.size())
+    throw std::runtime_error("CZ replacement must match original dimensions");
+  if (replacement.rgba == previous.rgba)
+    return original;
+  const auto bits = u16(original, 12);
+  const auto width = size_t(previous.width);
+  const auto height = size_t(previous.height);
+  const auto pixels = width * height;
+  const auto channels = size_t(bits / 8);
+  const auto groupHeight = (height + 2) / 3;
+  std::vector<uint8_t> delta(pixels * channels);
+  for (size_t y = 0; y < height; ++y) {
+    for (size_t x = 0; x < width; ++x) {
+      const auto pixel = y * width + x;
+      if (bits == 24 && replacement.rgba[pixel * 4 + 3] != 255)
+        throw std::runtime_error("CZ3 RGB24 cannot represent transparency");
+      for (size_t channel = 0; channel < channels; ++channel) {
+        const auto value = replacement.rgba[pixel * 4 + channel];
+        const auto above = y % groupHeight
+                               ? replacement.rgba[(pixel - width) * 4 + channel]
+                               : 0;
+        const auto dest = kind == '4'
+                              ? (channel == 3 ? pixels * 3 + pixel
+                                              : pixel * 3 + channel)
+                              : pixel * channels + channel;
+        delta[dest] = static_cast<uint8_t>(value - above);
+      }
+    }
+  }
+  // Each independent LZW block begins with a literal. Code 256 is the
+  // decoder's initial duplicate entry; real dictionary pairs start at 257.
+  constexpr size_t chunkSize = 32768;
+  const auto header = u32(original, 4);
+  const auto blocks = (delta.size() + chunkSize - 1) / chunkSize;
+  std::vector<uint8_t> result(original.begin(), original.begin() + header);
+  result.resize(header + 4 + blocks * 8);
+  putLE(result, header, blocks, 4);
+  for (size_t block = 0; block < blocks; ++block) {
+    const auto begin = block * chunkSize;
+    const auto end = std::min(begin + chunkSize, delta.size());
+    std::unordered_map<uint32_t, uint32_t> dictionary;
+    uint32_t next = 257;
+    uint32_t prefix = delta[begin];
+    uint32_t count = 0;
+    const auto emit = [&](uint32_t code) {
+      result.push_back(static_cast<uint8_t>(code));
+      result.push_back(static_cast<uint8_t>(code >> 8));
+      ++count;
+    };
+    for (size_t i = begin + 1; i < end; ++i) {
+      const uint32_t key = (prefix << 8) | delta[i];
+      const auto found = dictionary.find(key);
+      if (found != dictionary.end()) {
+        prefix = found->second;
+        continue;
+      }
+      emit(prefix);
+      dictionary.emplace(key, next++);
+      prefix = delta[i];
+    }
+    emit(prefix);
+    putLE(result, header + 4 + block * 8, count, 4);
+    putLE(result, header + 8 + block * 8, end - begin, 4);
+  }
+  return result;
+}
+
+std::vector<std::uint8_t>
+AliasCz2FontAtlas(const std::vector<std::uint8_t> &source,
+                  const std::vector<std::uint8_t> &target, int sourceCell,
+                  int targetCell) {
+  const AtlasLayout src(source), dst(target);
+  if (sourceCell <= 0 || targetCell <= sourceCell || targetCell > 655 ||
+      src.width < 100 * sourceCell || dst.width < 100 * targetCell ||
+      src.height % sourceCell)
+    throw std::runtime_error("CZ2: incompatible font alias cell geometry");
+  const auto rows = src.height / sourceCell;
+  if (rows > UINT16_MAX / targetCell)
+    throw std::runtime_error("CZ2: font alias height exceeds format");
+  const auto height = rows * targetCell;
+  // Validate both original block tables before rebuilding the target.
+  const auto sourceImage = DecodeCzImage(source);
+  const auto targetTail = dst.visitBlocks(target, [](auto...) {});
+  const auto colorKey = [](const uint8_t *rgba) {
+    if (rgba[3] == 0)
+      return uint32_t(0); // fully transparent pixels are interchangeable
+    return uint32_t(rgba[0]) | (uint32_t(rgba[1]) << 8) |
+           (uint32_t(rgba[2]) << 16) | (uint32_t(rgba[3]) << 24);
+  };
+  std::unordered_map<uint32_t, uint8_t> palette;
+  for (unsigned i = 0; i < 256; ++i) {
+    const auto p = dst.header + i * 4;
+    const uint8_t rgba[] = {target[p + 2], target[p + 1], target[p],
+                            target[p + 3]};
+    palette.emplace(colorKey(rgba), static_cast<uint8_t>(i));
+  }
+  const auto transparent = palette.find(0);
+  if (transparent == palette.end())
+    throw std::runtime_error("CZ2: target font palette lacks transparency");
+  const int rowsPerBlock = std::max(1, (128 * 1024) / dst.width);
+  const size_t blocks = (height + rowsPerBlock - 1) / rowsPerBlock;
+  std::vector<uint8_t> result(target.begin(), target.begin() + dst.table);
+  result.resize(dst.table + blocks * 8);
+  putLE(result, 10, height, 2);
+  putLE(result, dst.table - 4, blocks, 4);
+  for (size_t block = 0; block < blocks; ++block) {
+    const auto first = int(block) * rowsPerBlock;
+    const auto lines = std::min(rowsPerBlock, height - first);
+    std::vector<uint8_t> pixels(size_t(lines) * dst.width,
+                                transparent->second);
+    for (int y = 0; y < lines; ++y) {
+      const int dy = first + y;
+      if (dy % targetCell >= sourceCell)
+        continue;
+      const int sy = (dy / targetCell) * sourceCell + dy % targetCell;
+      for (int col = 0; col < 100; ++col) {
+        for (int x = 0; x < sourceCell; ++x) {
+          const auto offset = (size_t(sy) * src.width +
+                               col * sourceCell + x) * 4;
+          const auto it = palette.find(colorKey(sourceImage.rgba.data() +
+                                                 offset));
+          if (it == palette.end())
+            throw std::runtime_error("CZ2: source glyph color absent in target");
+          pixels[size_t(y) * dst.width + col * targetCell + x] = it->second;
+        }
+      }
+    }
+    const auto encoded = encodeLzw2(pixels);
+    putLE(result, dst.table + block * 8, encoded.size(), 4);
+    putLE(result, dst.table + block * 8 + 4, pixels.size(), 4);
+    result.insert(result.end(), encoded.begin(), encoded.end());
+  }
+  result.insert(result.end(), target.begin() + targetTail, target.end());
+  if (result.size() < target.size())
+    result.resize(target.size(), 0);
+  return result;
 }
 
 } // namespace LucaSystem

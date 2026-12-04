@@ -257,8 +257,76 @@ void changeGlyph(char **argv, bool add) {
             << '\n';
 }
 
+void aliasFont(char **argv) {
+  const LucaSystem::PakArchive archive(argv[2]);
+  const auto &srcInfo = select(archive, argv[3]);
+  const auto &srcAtlas = select(archive, argv[4]);
+  const auto &dstInfo = select(archive, argv[5]);
+  const auto &dstAtlas = select(archive, argv[6]);
+  if (srcInfo.id == srcAtlas.id || srcInfo.id == dstInfo.id ||
+      srcInfo.id == dstAtlas.id || srcAtlas.id == dstInfo.id ||
+      srcAtlas.id == dstAtlas.id || dstInfo.id == dstAtlas.id)
+    throw std::runtime_error("Font alias requires four different entries");
+  const auto destination = fs::absolute(argv[7]);
+  requireNewFile(destination);
+  const LucaSystem::BitmapFont source(archive.read(srcInfo));
+  const LucaSystem::BitmapFont target(archive.read(dstInfo));
+  const auto metrics = source.aliasFor(target);
+  const auto atlas = LucaSystem::AliasCz2FontAtlas(
+      archive.read(srcAtlas), archive.read(dstAtlas), source.cellSize(),
+      target.cellSize());
+  const auto image = LucaSystem::DecodeCzImage(atlas);
+  if (!metrics.fitsAtlas(image.width, image.height))
+    throw std::runtime_error("Font alias atlas does not fit source glyphs");
+  Staging staging(destination.parent_path());
+  const auto infoPath = staging.directory / "info";
+  const auto atlasPath = staging.directory / "atlas";
+  staging.payloads = {infoPath, atlasPath};
+  writePayload(infoPath, metrics.bytes());
+  writePayload(atlasPath, atlas);
+  writePak(archive, staging.archive,
+           {{dstInfo.id, infoPath}, {dstAtlas.id, atlasPath}});
+  requireNewFile(destination);
+  fs::rename(staging.archive, destination);
+}
+
+void replaceImage(char **argv) {
+  const LucaSystem::PakArchive archive(argv[2]);
+  const auto &entry = select(archive, argv[3]);
+  const auto destination = fs::absolute(argv[5]);
+  requireNewFile(destination);
+  const auto surface = Kotonoha::MediaDecoder::decodePicture(
+      Kotonoha::Filesystem::readLocalFile(argv[4], 128 * 1024 * 1024));
+  if (!surface)
+    throw std::runtime_error("Cannot decode replacement image");
+  const Kotonoha::SurfacePtr rgba(
+      SDL_ConvertSurface(surface.get(), SDL_PIXELFORMAT_RGBA32));
+  if (!rgba)
+    throw std::runtime_error(SDL_GetError());
+  LucaSystem::CzImage image;
+  image.width = rgba->w;
+  image.height = rgba->h;
+  for (int y = 0; y < rgba->h; ++y) {
+    const auto *row =
+        static_cast<const uint8_t *>(rgba->pixels) + size_t(y) * rgba->pitch;
+    image.rgba.insert(image.rgba.end(), row, row + size_t(rgba->w) * 4);
+  }
+  const auto payload = LucaSystem::ReplaceCzDeltaImage(archive.read(entry), image);
+  Staging staging(destination.parent_path());
+  const auto path = staging.directory / "image.cz";
+  staging.payloads.push_back(path);
+  writePayload(path, payload);
+  writePak(archive, staging.archive, {{entry.id, path}});
+  requireNewFile(destination);
+  fs::rename(staging.archive, destination);
+}
+
 void usage(std::ostream &output) {
   output << "Usage: LucaPak list INPUT.pak\n"
+            "       LucaPak movie-extract GAME_DIR movie:NAME_OR_ID OUTPUT.webm\n"
+            "       LucaPak replace-image INPUT.pak SELECTOR IMAGE.png OUTPUT.pak\n"
+            "       LucaPak audio-extract GAME_DIR voice:ID[:CLIP]|bgm:ID|se:ID OUTPUT\n"
+            "       LucaPak font-alias INPUT.pak SRC_INFO SRC_ATLAS DST_INFO DST_ATLAS OUTPUT.pak\n"
             "       LucaPak repack INPUT.pak OUTPUT.pak"
             " [name:NAME|id:ID FILE]...\n"
             "       LucaPak patch-air SCRIPT.PAK OUTPUT.pak"
@@ -279,17 +347,41 @@ int main(int argc, char **argv) {
     return 0;
   }
   const bool list = command == "list" && argc == 3;
+  const bool movie = command == "movie-extract" && argc == 5;
+  const bool image = command == "replace-image" && argc == 6;
+  const bool audio = command == "audio-extract" && argc == 5;
+  const bool alias = command == "font-alias" && argc == 8;
   const bool repack = command == "repack" && argc >= 4 && (argc - 4) % 2 == 0;
   const bool patch = command == "patch-air" && argc >= 7 && (argc - 4) % 3 == 0;
   const bool raw = command == "patch-raw" && argc >= 7 && (argc - 4) % 3 == 0;
   const bool glyph =
       (command == "edit-glyph" || command == "add-glyph") && argc == 13;
-  if (!list && !repack && !patch && !raw && !glyph) {
+  if (!list && !repack && !patch && !raw && !glyph && !movie && !image &&
+      !audio && !alias) {
     usage(std::cerr);
     return 2;
   }
 
   try {
+    if (alias) {
+      aliasFont(argv);
+      return 0;
+    }
+    if (image) {
+      replaceImage(argv);
+      return 0;
+    }
+    if (movie || audio) {
+      const std::string id(argv[3]);
+      if (movie ? id.rfind("movie:", 0) != 0
+                : (id.rfind("voice:", 0) != 0 && id.rfind("bgm:", 0) != 0 &&
+                   id.rfind("se:", 0) != 0))
+        throw std::runtime_error("Invalid media resource selector");
+      const Kotonoha::Providers::LucaSystemAssets assets(argv[2], {});
+      const auto size = assets.dumpAsset(id, argv[4]);
+      std::cout << "Extracted " << size << " media bytes\n";
+      return 0;
+    }
     if (glyph) {
       changeGlyph(argv, command == "add-glyph");
       return 0;
