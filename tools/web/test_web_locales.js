@@ -50,8 +50,19 @@ function createUI(language) {
     const remote = node("use-server-assets", {i18n: "useHttp"});
     const title = node("add-browser-folder", {i18nTitle: "mountFolder"});
     const aria = node("browser-folder-tools", {i18nAriaLabel: "gameFolders"});
+    // The same inline script also installs the runtime asset-wait dialog.
+    // Model its actual HTML nodes rather than ignoring the initializer.
+    for (const id of ["asset-wait", "asset-wait-message", "asset-wait-retry"])
+        assert(html.includes('id="' + id + '"'), "missing asset-wait DOM node " + id);
+    const dialog = node("asset-wait");
+    dialog.open = false;
+    dialog.showModal = () => {dialog.open = true;};
+    dialog.close = () => {dialog.open = false;};
+    const waitMessage = node("asset-wait-message");
+    const waitRetry = node("asset-wait-retry", {i18n: "retryAsset"});
+    waitRetry.hidden = true;
     const docs = new Map([
-        ["[data-i18n]", [status, local, remote]],
+        ["[data-i18n]", [status, local, remote, waitRetry]],
         ["[data-i18n-title]", [title]],
         ["[data-i18n-aria-label]", [aria]]
     ]);
@@ -61,16 +72,54 @@ function createUI(language) {
         getElementById(id) {return elements.get(id);}
     };
     const window = {};
+    let now = 0;
+    let nextTimer = 0;
+    const timers = new Map();
+    function advance(ms) {
+        now += ms;
+        for (const [id, timer] of timers) {
+            if (timer.due <= now) {
+                timers.delete(id);
+                timer.callback();
+            }
+        }
+    }
     vm.runInNewContext(script, {
         window, document, navigator: {language}, localStorage: storage,
-        String, console
+        String, console, performance: {now: () => now},
+        setTimeout(callback, delay) {
+            const id = ++nextTimer;
+            timers.set(id, {callback, due: now + delay});
+            return id;
+        },
+        clearTimeout(id) {timers.delete(id);}
     }, {filename: "index.html.in:localization"});
-    return {window, document, status, en, pt, local, remote, title, aria};
+    return {window, document, status, en, pt, local, remote, title, aria,
+        dialog, waitMessage, waitRetry, advance};
 }
 const first = createUI("en-US");
 assert.equal(first.document.documentElement.lang, "en");
 assert.equal(first.local.textContent, "Use local folder");
 assert.equal(first.remote.textContent, "Use HTTP(S)");
+assert.equal(first.waitRetry.textContent, "Retry");
+first.window.KotonohaBeginAssetWait("menu.dat");
+first.advance(180);
+assert.equal(first.dialog.open, false, "startup must not show an in-game wait");
+first.window.KotonohaRuntimeStarted = true;
+first.window.KotonohaBeginAssetWait("menu.dat");
+assert.equal(first.waitMessage.textContent, "Loading required asset: menu.dat");
+first.advance(179);
+assert.equal(first.dialog.open, false, "short waits must not open the dialog");
+first.advance(1);
+assert.equal(first.dialog.open, true);
+let cancelled = false;
+first.dialog.handlers.get("cancel")({preventDefault() {cancelled = true;}});
+assert.equal(cancelled, true, "the asset-wait dialog cannot be dismissed while loading");
+first.window.KotonohaEndAssetWait();
+first.advance(120);
+assert.equal(first.dialog.open, false);
+assert.equal(first.window.KotonohaTakeAssetWaitSeconds(), 0.18);
+assert.equal(first.window.KotonohaTakeAssetWaitSeconds(), 0);
 first.window.KotonohaStatus("preloadProgress",
     {done: 1, total: 3, path: "menu.dat"});
 assert.equal(first.status.textContent,
@@ -78,6 +127,12 @@ assert.equal(first.status.textContent,
 first.pt.click();
 assert.equal(first.document.documentElement.lang, "pt-BR");
 assert.equal(first.local.textContent, "Usar pasta local");
+assert.equal(first.waitRetry.textContent, "Tentar novamente");
+first.window.KotonohaBeginAssetWait("menu.dat");
+assert.equal(first.waitMessage.textContent, "Carregando asset necessário: menu.dat");
+first.window.KotonohaEndAssetWait();
+first.advance(180);
+assert.equal(first.dialog.open, false, "a completed short wait must not open a dialog");
 assert.equal(first.status.textContent,
     "Preload obrigatório: 1/3 blocos — menu.dat");
 assert.equal(first.title.title, "Montar uma pasta local no filesystem");
