@@ -218,7 +218,8 @@ std::vector<Token> lex(const std::string &source) {
       const auto two = source.substr(i, 2);
       if (two == "==" || two == "!=" || two == "<=" || two == ">=" ||
           two == "&&" || two == "||" || two == "+=" || two == "-=" ||
-          two == "++" || two == "--") {
+          two == "++" || two == "--" || two == "=>" ||
+          two == "*=" || two == "/=" || two == "%=") {
         add(Token::Symbol, two, i);
         i += 2;
         continue;
@@ -277,6 +278,14 @@ struct SourceFunction {
 };
 struct FunctionReturn {
   Value value;
+};
+
+enum class LoopControl { Break, Continue };
+struct ScriptThrow : std::runtime_error {
+  Value value;
+  explicit ScriptThrow(Value v)
+      : std::runtime_error("TJS2 subset: uncaught script exception: " +
+                           v.string()), value(std::move(v)) {}
 };
 
 struct SourceClass {
@@ -487,8 +496,9 @@ public:
     variables[name] = std::move(value);
   }
   void tick() {
-    if (!remaining--)
+    if (remaining == 0)
       throw std::runtime_error("TJS2 subset: instruction budget exhausted");
+    --remaining;
     ++result.statements;
   }
   std::string resolve(const std::string &requested,
@@ -515,13 +525,28 @@ class Parser {
   std::string sourceCode;
   std::vector<Token> tokens;
   std::size_t pc = 0;
+  unsigned loopDepth = 0;
+  unsigned syntaxDepth = 0;
+
+  struct DepthGuard {
+    unsigned &depth;
+    explicit DepthGuard(unsigned &value) : depth(value) {
+      if (depth >= 128)
+        throw std::runtime_error("TJS2 subset: syntax nesting limit exceeded");
+      ++depth;
+    }
+    ~DepthGuard() { --depth; }
+  };
 
   const Token &look(std::size_t offset = 0) const {
     return tokens[std::min(pc + offset, tokens.size() - 1)];
   }
+  bool at(const std::string &text) const {
+    return (look().kind == Token::Symbol || look().kind == Token::Identifier) &&
+           look().text == text;
+  }
   bool match(const std::string &text) {
-    if (look().kind == Token::String || look().kind == Token::Number ||
-        look().kind == Token::End || look().text != text)
+    if (!at(text))
       return false;
     ++pc;
     return true;
@@ -558,16 +583,16 @@ class Parser {
         } while (match(","));
         expect(")");
       }
-      if (look().text != "{")
+      if (!at("{"))
         throw std::runtime_error("TJS2 UI: function expression body expected");
       const auto start = look().offset;
       std::size_t braces = 0;
       do {
         if (look().kind == Token::End)
           throw std::runtime_error("TJS2 UI: unterminated event handler");
-        if (look().text == "{")
+        if (at("{"))
           ++braces;
-        else if (look().text == "}")
+        else if (at("}"))
           --braces;
         ++pc;
       } while (braces);
@@ -583,6 +608,24 @@ class Parser {
           functionName, sourceName, sourceCode.substr(start, finish - start),
           std::move(parameters)};
       return Value(functionName);
+    }
+    if (match("%")) {
+      expect("[");
+      auto dictionary = std::make_shared<Object>();
+      std::size_t count = 0;
+      if (!match("]")) {
+        do {
+          if (++count > 1024)
+            throw std::runtime_error("TJS2 subset: Dictionary literal limit");
+          const auto key = expression(active);
+          expect("=>");
+          auto value = expression(active);
+          if (active)
+            dictionary->members[key.string()] = std::move(value);
+        } while (match(",") && !at("]"));
+        expect("]");
+      }
+      return active ? Value(std::move(dictionary)) : Value();
     }
     if (match("[")) {
       auto array = std::make_shared<Object>();
@@ -674,6 +717,7 @@ class Parser {
     return active ? machine.get(name) : Value();
   }
   Value unary(bool active) {
+    DepthGuard depth(syntaxDepth);
     if (match("!")) {
       const auto rhs = unary(active);
       return active ? Value(!rhs.truthy()) : Value();
@@ -775,6 +819,7 @@ class Parser {
     return lhs;
   }
   Value expression(bool active) {
+    DepthGuard depth(syntaxDepth);
     auto test = disjunction(active);
     if (!match("?"))
       return test;
@@ -785,12 +830,100 @@ class Parser {
     return !active ? Value() : (condition ? whenTrue : whenFalse);
   }
 
+  static Value compound(const std::string &op, const Value &lhs,
+                        const Value &rhs) {
+    if (op == "+=" &&
+        (std::holds_alternative<std::string>(lhs.data) ||
+         std::holds_alternative<std::string>(rhs.data)))
+      return Value(lhs.string() + rhs.string());
+    const double x = lhs.number(), y = rhs.number();
+    if ((op == "/=" || op == "%=") && y == 0.0)
+      throw std::runtime_error("TJS2 subset: division by zero");
+    if (op == "+=") return Value(x + y);
+    if (op == "-=") return Value(x - y);
+    if (op == "*=") return Value(x * y);
+    if (op == "/=") return Value(x / y);
+    return Value(std::fmod(x, y));
+  }
+
+  // Parse every loop body once without side effects to determine its end.
+  // Runtime loop-control signals never cross a function parser boundary.
+  bool loopBody(bool active) {
+    ++loopDepth;
+    try {
+      statement(active);
+    } catch (LoopControl signal) {
+      --loopDepth;
+      return signal != LoopControl::Break;
+    } catch (...) {
+      --loopDepth;
+      throw;
+    }
+    --loopDepth;
+    return true;
+  }
+
   void statement(bool active) {
+    DepthGuard depth(syntaxDepth);
     machine.tick();
     if (match(";"))
       return;
+    if (match("break") || match("continue")) {
+      const auto signal = tokens[pc - 1].text == "break"
+                              ? LoopControl::Break : LoopControl::Continue;
+      expect(";");
+      if (loopDepth == 0)
+        throw std::runtime_error("TJS2 subset: loop control outside loop");
+      if (active)
+        throw signal;
+      return;
+    }
+    if (match("throw")) {
+      auto value = expression(active);
+      expect(";");
+      if (active)
+        throw ScriptThrow(std::move(value));
+      return;
+    }
+    if (match("try")) {
+      const auto tryAt = pc;
+      statement(false);
+      const auto tryEnd = pc;
+      expect("catch");
+      std::string variable;
+      if (match("(")) {
+        (void)match("var");
+        variable = identifier();
+        expect(")");
+      }
+      const auto catchAt = pc;
+      statement(false);
+      const auto afterCatch = pc;
+      if (!active)
+        return;
+      pc = tryAt;
+      try {
+        statement(true);
+        if (pc != tryEnd)
+          throw std::runtime_error("TJS2 subset: unstable try body");
+      } catch (const ScriptThrow &thrown) {
+        pc = catchAt;
+        machine.frames.emplace_back();
+        if (!variable.empty())
+          machine.frames.back().emplace(variable, thrown.value);
+        try {
+          statement(true);
+        } catch (...) {
+          machine.frames.pop_back();
+          throw;
+        }
+        machine.frames.pop_back();
+      }
+      pc = afterCatch;
+      return;
+    }
     if (match("return")) {
-      const auto value = look().text == ";" ? Value() : expression(active);
+      const auto value = at(";") ? Value() : expression(active);
       expect(";");
       if (active) {
         if (machine.functionDepth == 0)
@@ -829,16 +962,16 @@ class Parser {
           } while (match(","));
           expect(")");
         }
-        if (look().text != "{")
+        if (!at("{"))
           throw std::runtime_error("TJS2 subset: class method body expected");
         const auto start = look().offset;
         std::size_t braces = 0;
         do {
           if (look().kind == Token::End)
             throw std::runtime_error("TJS2 subset: unterminated class method");
-          if (look().text == "{")
+          if (at("{"))
             ++braces;
-          else if (look().text == "}")
+          else if (at("}"))
             --braces;
           ++pc;
         } while (braces);
@@ -884,16 +1017,16 @@ class Parser {
         } while (match(","));
         expect(")");
       }
-      if (look().text != "{")
+      if (!at("{"))
         throw std::runtime_error("TJS2 subset: function body expected");
       const auto start = look().offset;
       std::size_t braces = 0;
       do {
         if (look().kind == Token::End)
           throw std::runtime_error("TJS2 subset: unterminated function body");
-        if (look().text == "{")
+        if (at("{"))
           ++braces;
-        else if (look().text == "}")
+        else if (at("}"))
           --braces;
         ++pc;
       } while (braces);
@@ -927,58 +1060,47 @@ class Parser {
     }
     if (match("for")) {
       expect("(");
-      // The initializer uses the same bounded statement subset as ordinary
-      // declarations/assignments, including its terminating semicolon.
       if (!match(";"))
         statement(active);
       const auto checkAt = pc;
-      const bool hasCondition = look().text != ";";
-      auto checked = hasCondition ? expression(active) : Value(true);
+      const bool hasCondition = !at(";");
+      if (hasCondition)
+        (void)expression(false);
       expect(";");
-
-      // Preserve the update expression text, then execute it as a statement
-      // only after an active iteration. This avoids running disabled branches.
       const auto updateStart = look().offset;
       std::size_t nested = 0;
       while (look().kind != Token::End) {
-        if (look().text == ")" && nested == 0)
+        if (at(")") && nested == 0)
           break;
-        if (look().text == "(")
+        if (at("("))
           ++nested;
-        if (look().text == ")")
+        if (at(")"))
           --nested;
         ++pc;
       }
       if (look().kind == Token::End)
         throw std::runtime_error("TJS2 subset: unterminated for header");
-      const auto updateEnd = look().offset;
-      const auto updateText =
-          sourceCode.substr(updateStart, updateEnd - updateStart);
+      const auto updateText = sourceCode.substr(updateStart,
+                                                look().offset - updateStart);
       expect(")");
-
       const auto bodyAt = pc;
-      statement(active && checked.truthy());
+      (void)loopBody(false);
       const auto afterBody = pc;
-      if (!active)
-        return;
-
-      unsigned iterations = checked.truthy() ? 1 : 0;
-      while (checked.truthy()) {
-        if (iterations++ >= 256)
-          throw std::runtime_error("TJS2 subset: for iteration cap exceeded");
-        if (!updateText.empty()) {
-          Parser update(machine, sourceName, updateText + ";");
-          update.run();
+      if (active) {
+        for (unsigned iterations = 0;; ++iterations) {
+          pc = checkAt;
+          if (hasCondition && !expression(true).truthy())
+            break;
+          if (iterations >= 256)
+            throw std::runtime_error("TJS2 subset: for iteration cap exceeded");
+          pc = bodyAt;
+          if (!loopBody(true))
+            break;
+          if (!updateText.empty()) {
+            Parser update(machine, sourceName, updateText + ";");
+            update.run();
+          }
         }
-        pc = checkAt;
-        checked = hasCondition ? expression(true) : Value(true);
-        expect(";");
-        if (!checked.truthy())
-          break;
-        pc = bodyAt;
-        statement(true);
-        if (pc != afterBody)
-          throw std::runtime_error("TJS2 subset: unstable for body");
       }
       pc = afterBody;
       return;
@@ -986,29 +1108,49 @@ class Parser {
     if (match("while")) {
       expect("(");
       const auto checkAt = pc;
-      // First iteration must still parse a disabled body to find its end.
-      auto test = expression(active);
+      (void)expression(false);
       expect(")");
       const auto bodyAt = pc;
-      statement(active && test.truthy());
-      const auto pastBody = pc;
-      if (!active)
-        return;
-      unsigned iterations = test.truthy() ? 1 : 0;
-      while (test.truthy()) {
-        if (++iterations > 256)
-          throw std::runtime_error("TJS2 subset: loop iteration cap exceeded");
-        pc = checkAt;
-        test = expression(true);
-        expect(")");
-        if (!test.truthy())
-          break;
-        pc = bodyAt;
-        statement(true);
-        if (pc != pastBody)
-          throw std::runtime_error("TJS2 subset: unstable loop body");
+      (void)loopBody(false);
+      const auto afterBody = pc;
+      if (active) {
+        for (unsigned iterations = 0;; ++iterations) {
+          pc = checkAt;
+          if (!expression(true).truthy())
+            break;
+          if (iterations >= 256)
+            throw std::runtime_error("TJS2 subset: loop iteration cap exceeded");
+          pc = bodyAt;
+          if (!loopBody(true))
+            break;
+        }
       }
-      pc = pastBody;
+      pc = afterBody;
+      return;
+    }
+    if (match("do")) {
+      const auto bodyAt = pc;
+      (void)loopBody(false);
+      expect("while");
+      expect("(");
+      const auto checkAt = pc;
+      (void)expression(false);
+      expect(")");
+      expect(";");
+      const auto afterBody = pc;
+      if (active) {
+        for (unsigned iterations = 0;; ++iterations) {
+          if (iterations >= 256)
+            throw std::runtime_error("TJS2 subset: do iteration cap exceeded");
+          pc = bodyAt;
+          if (!loopBody(true))
+            break;
+          pc = checkAt;
+          if (!expression(true).truthy())
+            break;
+        }
+      }
+      pc = afterBody;
       return;
     }
     const bool declaration = match("var") || match("const");
@@ -1031,21 +1173,21 @@ class Parser {
       while (match("."))
         name += "." + identifier();
       if (match("[")) {
-        const auto index = expression(active);
+        const auto indexAt = pc;
+        (void)expression(false);
         expect("]");
-        if (match("=") || match("+=")) {
-          const auto op = tokens[pc - 1].text;
+        if (at("=") || at("+=") || at("-=") || at("*=") ||
+            at("/=") || at("%=")) {
+          pc = indexAt;
+          const auto index = expression(active);
+          expect("]");
+          const auto op = tokens[pc++].text;
           auto value = expression(active);
           expect(";");
           if (active) {
-            if (op == "+=") {
-              const auto before = machine.indexed(machine.get(name), index);
-              if (std::holds_alternative<std::string>(before.data) ||
-                  std::holds_alternative<std::string>(value.data))
-                value = Value(before.string() + value.string());
-              else
-                value = Value(before.number() + value.number());
-            }
+            if (op != "=")
+              value = compound(op, machine.indexed(machine.get(name), index),
+                               value);
             machine.setIndex(name, index, value);
           }
           return;
@@ -1063,19 +1205,14 @@ class Parser {
         }
         return;
       }
-      if (match("=") || match("+=")) {
-        const auto op = tokens[pc - 1].text;
+      if (at("=") || at("+=") || at("-=") || at("*=") ||
+          at("/=") || at("%=")) {
+        const auto op = tokens[pc++].text;
         auto value = expression(active);
         expect(";");
         if (active) {
-          if (op == "+=") {
-            const auto before = machine.get(name);
-            if (std::holds_alternative<std::string>(before.data) ||
-                std::holds_alternative<std::string>(value.data))
-              value = Value(before.string() + value.string());
-            else
-              value = Value(before.number() + value.number());
-          }
+          if (op != "=")
+            value = compound(op, machine.get(name), value);
           machine.set(name, value, false);
           if (name == "System.title")
             machine.result.title = value.string();
@@ -1394,9 +1531,8 @@ Value Interpreter::call(const std::string &name,
     const SourceFunction function = it->second;
     return invokeSource(function, params, {});
   }
-  // Dotted method calls are resolved through the object member table, so
-  // aliases like this.start() and controller.start() retain their receiver.
-  if (name.find('.') != std::string::npos) {
+  // Resolve callable aliases in variables and object members.
+  {
     Value candidate;
     bool resolved = false;
     try {
@@ -1411,6 +1547,10 @@ Value Interpreter::call(const std::string &name,
         if (auto bound = boundMethods.find(*id); bound != boundMethods.end()) {
           const BoundMethod method = bound->second;
           return invokeSource(method.function, params, method.receiver);
+        }
+        if (auto fn = functions.find(*id); fn != functions.end()) {
+          const SourceFunction function = fn->second;
+          return invokeSource(function, params, {});
         }
       }
     }

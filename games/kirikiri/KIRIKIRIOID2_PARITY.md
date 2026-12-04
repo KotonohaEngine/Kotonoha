@@ -52,3 +52,7 @@ Standard KAG storage attributes for BGM/SE, stopse through the shared audio play
 ## Fifth implementation slice
 
 Corrected TJS2100 container chunk sizes (including headers) and exact file extent. Bootstrap inspection reads typed DATA pools with alignment, 32-bit string counts and UTF-16 surrogate decoding. Malformed or excessive pools are rejected without partial results. Added container and provider regressions. Inspection only, not OBJS or opcode execution. CI pending.
+
+## Sixth implementation slice
+
+Added bounded break/continue, do-while, corrected for/while body execution, script throw/try/catch (explicit script values only, not VM resource failures), Dictionary literals, compound arithmetic assignments and named/bound function aliases. Token scanning distinguishes quoted braces and punctuation. Parser nesting and instruction underflow are bounded. Synthetic conformance cases cover nested flow and budget isolation. Full TJS2 exceptions, scoping, arbitrary expression lvalues and bytecode remain pending.

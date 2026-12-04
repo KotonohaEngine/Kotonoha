@@ -2067,6 +2067,45 @@ int main() {
     }
   }
 
+  // TJS control-flow and literal conformance: loop signals, script errors,
+  // compound assignment, callable aliases and quoted braces.
+  {
+    Kotonoha::Providers::KirikiriAssets provider(tempDir);
+    Kotonoha::Providers::TjsStartupResult output;
+    const std::string source =
+        "var d = %[\"count\" => 0, \"caption\" => \"}\"];"
+        "for (var i = 0; i < 8; i++) {"
+        "  if (i == 2) continue; if (i == 5) break; d.count += i; }"
+        "var j = 0; do { j++; if (j < 2) continue; d.count *= 2; }"
+        "while (j < 2);"
+        "while (true) { d.count -= 1; break; }"
+        "function caption() { return d.caption; }"
+        "var alias = caption;"
+        "try { throw \"ok\"; } catch (err) {"
+        "  System.title = alias() + err + d.count; }";
+    if (!Kotonoha::Providers::executeTjsInlineSubset(
+            output, provider, source, "control-flow-menu.tjs") ||
+        output.title != "}ok15" || !output.error.empty()) {
+      std::printf("FAIL: TJS2 control flow and dictionary literal: %s\n",
+                  output.error.c_str());
+      ++failures;
+    }
+    Kotonoha::Providers::TjsStartupResult invalid;
+    if (Kotonoha::Providers::executeTjsInlineSubset(
+            invalid, provider, "break;", "invalid-break.tjs") ||
+        invalid.error.find("outside loop") == std::string::npos) {
+      std::printf("FAIL: TJS2 break outside loop accepted\n");
+      ++failures;
+    }
+    if (Kotonoha::Providers::executeTjsInlineSubset(
+            invalid, provider, "try { while (true) {} } catch (e) {}",
+            "budget-not-catchable.tjs", 64) ||
+        invalid.error.find("budget") == std::string::npos) {
+      std::printf("FAIL: TJS2 execution budget was catchable\n");
+      ++failures;
+    }
+  }
+
   // A synthetic Window and clickable Layer use the same TLG image provider
   // as the KAG renderer. The VM retains function state for click dispatch
   // without calling any platform-native Window/Layer constructor.

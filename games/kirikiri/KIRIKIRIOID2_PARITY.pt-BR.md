@@ -52,3 +52,7 @@ Atributos storage de KAG para BGM/SE, stopse pelo player compartilhado e despach
 ## Quinta etapa implementada
 
 Correção dos tamanhos dos chunks TJS2100 (incluindo cabeçalhos) e tamanho exato do arquivo. Inspeção de bootstrap lê pools tipados de DATA com alinhamento, contagens de 32 bits e pares substitutos UTF-16. Pools inválidos ou excessivos são rejeitados sem resultados parciais. Regressões adicionadas. É inspeção, não execução de OBJS ou opcodes. CI pendente.
+
+## Sexta etapa implementada
+
+Adicionados break/continue, do-while, correção de execução de for/while, throw/try/catch de valores explícitos do script (não falhas de recursos da VM), literais Dictionary, atribuições aritméticas compostas e aliases de funções nomeadas/associadas. Tokens distinguem chaves e pontuação entre aspas. Limites de aninhamento e orçamento preservados. Casos sintéticos cobrem fluxo aninhado e isolamento do orçamento. Exceções TJS2 completas, escopo, lvalues arbitrários e bytecode continuam pendentes.
