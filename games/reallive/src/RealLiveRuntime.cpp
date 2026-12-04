@@ -6,6 +6,7 @@
 #include "RealLiveInput.hpp"
 #include "RealLiveMouseCursor.hpp"
 #include "RealLiveNumeric.hpp"
+#include "RealLiveFrameCounters.hpp"
 #include "RealLivePersistentHistory.hpp"
 #include "RealLiveReadProgress.hpp"
 #include "RealLiveSelectRules.hpp"
@@ -866,14 +867,7 @@ struct RealLiveRuntime::Impl {
   SDL_Color flashColour{0, 0, 0, 255};
   Uint64 flashStart = 0;
   int flashDuration = 0;
-  struct Frame {
-    int from = 0, to = 0, duration = 0;
-    Uint64 start = 0;
-    bool loop = false;
-    double value = 0;
-    Uint64 lastCheck = 0;
-  };
-  std::map<int, Frame> frames;
+  FrameCounters frames;
   Impl(RealLiveRuntime &r,
        std::shared_ptr<Kotonoha::Providers::RealLiveAssets> a, int scene)
       : runtime(r), assets(std::move(a)), archive(assets->scripts()),
@@ -2381,32 +2375,6 @@ struct RealLiveRuntime::Impl {
     }
   }
   void wait(int ms) { deadline = SDL_GetTicks() + std::max(0, ms); }
-  int frameValue(int n) {
-    auto i = frames.find(n);
-    if (i == frames.end())
-      return 0;
-    auto &f = i->second;
-    if (f.loop) {
-      if (f.duration <= 0)
-        return f.to;
-      const int distance = std::abs(f.to - f.from);
-      if (distance == 0)
-        return f.from;
-      const Uint64 now = SDL_GetTicks();
-      const double interval = double(f.duration) / distance;
-      const double elapsed = double(now - f.lastCheck);
-      f.value += (f.to >= f.from ? 1 : -1) * elapsed / interval;
-      if ((f.to >= f.from && f.value >= f.to) ||
-          (f.to < f.from && f.value <= f.to))
-        f.value = f.from;
-      f.lastCheck = now;
-      return int(f.value);
-    }
-    double t = f.duration > 0
-                   ? std::min(1., double(SDL_GetTicks() - f.start) / f.duration)
-                   : 1.;
-    return int(f.from + (f.to - f.from) * t);
-  }
   bool command(const libreallive::CommandElement &c);
 
   // RealLive sys 1:4:207 selects a configured mouse cursor image.
@@ -2981,6 +2949,18 @@ bool RealLiveRuntime::Impl::command(const libreallive::CommandElement &c) {
       machine.set_store_register(
           int(SDL_GetTicks() - timers[(op >= 120 ? 256 : 0) + value(c, 0)]));
       return true;
+    case 115:
+    case 125: {
+      if (over > 1 || c.GetParamCount() != (over ? 2u : 1u))
+        return false;
+      const int id = value(c, 1);
+      const int target = value(c, 0);
+      if (id < 0 || id > 255 || target < 0)
+        throw std::out_of_range("REALLIVE timer comparison");
+      const auto elapsed = SDL_GetTicks() - timers[id + (op == 125 ? 256 : 0)];
+      machine.set_store_register(elapsed > static_cast<Uint64>(target));
+      return true;
+    }
     case 116:
     case 126:
       timers[(op == 126 ? 256 : 0) + value(c, 1)] =
@@ -3137,7 +3117,8 @@ bool RealLiveRuntime::Impl::command(const libreallive::CommandElement &c) {
       return true;
     case 353:
     case 354:
-      machine.set_store_register(0);
+      machine.set_store_register((SDL_GetModState() &
+          (op == 353 ? SDL_KMOD_CTRL : SDL_KMOD_SHIFT)) != 0);
       return true;
     case 351:
     case 352:
@@ -3190,58 +3171,77 @@ bool RealLiveRuntime::Impl::command(const libreallive::CommandElement &c) {
       for (int i = 0; static_cast<size_t>(i) < c.GetParamCount(); ++i)
         assign(c, i, assets->settings().integer("WINDOW_ATTR", 0, i));
       return true;
-    case 500:
-    case 501:
-    case 520:
-    case 521: {
-      int key = value(c, 0) + (op >= 520 ? 256 : 0);
-      frames[key] = {value(c, 1), value(c, 2), value(c, 3), SDL_GetTicks()};
-      frames[key].loop = (op == 501 || op == 521);
-      frames[key].value = frames[key].from;
-      frames[key].lastCheck = frames[key].start;
+    case 500: case 501: case 502: case 503: case 504:
+    case 520: case 521: case 522: case 523: case 524: {
+      if (over != 0 || c.GetParamCount() != 4)
+        return false;
+      frames.init(op >= 520, value(c, 0), value(c, 1), value(c, 2),
+                  value(c, 3), frameMode(op % 10), SDL_GetTicks());
       return true;
     }
-    case 510:
-    case 530: {
-      int key = value(c, 0) + (op == 530 ? 256 : 0);
-      machine.set_store_register(frameValue(key));
+    case 510: case 530:
+    case 511: case 531:
+    case 512: case 532: {
+      if (over != 0 || c.GetParamCount() != 1)
+        return false;
+      const bool extended = op >= 530;
+      const auto now = SDL_GetTicks();
+      const int id = value(c, 0);
+      if (op % 10 == 0)
+        machine.set_store_register(frames.read(extended, id, now));
+      else if (op % 10 == 1)
+        machine.set_store_register(frames.active(extended, id, now));
+      else
+        machine.set_store_register(frames.anyActive(extended, now));
       return true;
     }
-    case 600:
-    case 601:
-    case 620: {
-      for (int i = 0; static_cast<size_t>(i) < c.GetParamCount(); ++i) {
-        auto raw = c.GetParam(i);
-        const char *cursor = raw.c_str();
-        auto p = libreallive::GetComplexParam(cursor).GetContainedPieces();
-        if (p.size() != 4)
+    case 513: case 533:
+      if (over > 1 || c.GetParamCount() != (over ? 2u : 1u))
+        return false;
+      frames.clear(op >= 530, value(c, 0),
+                   over ? std::optional<int>(value(c, 1)) : std::nullopt);
+      return true;
+    case 514: case 534:
+      if (over > 1 || c.GetParamCount() != (over ? 0u : 1u))
+        return false;
+      frames.clearAll(op >= 530,
+                      over ? std::nullopt : std::optional<int>(value(c, 0)));
+      return true;
+    case 600: case 601: case 602: case 603: case 604:
+    case 620: case 621: case 622: case 623: case 624: {
+      if (over != 0)
+        return false;
+      std::vector<std::array<int, 4>> batch;
+      for (std::size_t i = 0; i < c.GetParamCount(); ++i) {
+        const auto p = Parameter(c, i);
+        const auto &parts = p.GetContainedPieces();
+        if (!p.IsComplexParameter() || parts.size() != 4)
           throw std::runtime_error("Invalid REALLIVE frame counter");
-        int key = p[0].GetIntegerValue(machine) + (op == 620 ? 256 : 0);
-        frames[key] = {p[1].GetIntegerValue(machine),
-                       p[2].GetIntegerValue(machine),
-                       p[3].GetIntegerValue(machine), SDL_GetTicks()};
-        frames[key].loop = op == 601;
-        frames[key].value = frames[key].from;
-        frames[key].lastCheck = frames[key].start;
+        std::array<int, 4> args{};
+        for (std::size_t j = 0; j < args.size(); ++j)
+          args[j] = parts[j].GetIntegerValue(machine);
+        FrameCounters::validate(args[0], args[3]);
+        batch.push_back(args);
       }
+      const auto now = SDL_GetTicks();
+      for (const auto &args : batch)
+        frames.init(op >= 620, args[0], args[1], args[2], args[3],
+                    frameMode(op % 10), now);
       return true;
     }
-    case 610:
-    case 630: {
+    case 610: case 630: {
+      if (over != 0)
+        return false;
+      const auto now = SDL_GetTicks();
       bool active = false;
-      for (int i = 0; static_cast<size_t>(i) < c.GetParamCount(); ++i) {
-        auto raw = c.GetParam(i);
-        const char *cursor = raw.c_str();
-        auto p = libreallive::GetComplexParam(cursor).GetContainedPieces();
-        int key = p.at(0).GetIntegerValue(machine) + (op == 630 ? 256 : 0);
-        p.at(1).SetIntegerValue(machine, frameValue(key));
-        auto f = frames.find(key);
-        if (f != frames.end()) {
-          active |= f->second.loop && f->second.duration > 0;
-          active |=
-              !f->second.loop && f->second.duration > 0 &&
-              SDL_GetTicks() - f->second.start < Uint64(f->second.duration);
-        }
+      for (std::size_t i = 0; i < c.GetParamCount(); ++i) {
+        const auto p = Parameter(c, i);
+        const auto &parts = p.GetContainedPieces();
+        if (!p.IsComplexParameter() || parts.size() != 2)
+          throw std::runtime_error("Invalid REALLIVE frame read");
+        const int id = parts[0].GetIntegerValue(machine);
+        parts[1].SetIntegerValue(machine, frames.read(op == 630, id, now));
+        active |= frames.active(op == 630, id, now);
       }
       machine.set_store_register(active);
       return true;

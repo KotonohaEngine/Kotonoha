@@ -12,6 +12,9 @@ on:
       - 'games/reallive/tests/AudioWaitTest.cpp'
       - 'games/reallive/src/RealLiveRuntime.cpp'
       - 'games/reallive/src/RealLiveNumeric.hpp'
+      - 'games/reallive/src/RealLiveFrameCounters.hpp'
+      - 'games/reallive/tests/FrameCounterTest.cpp'
+      - 'games/reallive/tests/StringOpsTest.cpp'
       - 'games/reallive/tests/NumericCompatTest.cpp'
       - 'games/reallive/src/RealLiveSelectRules.hpp'
       - 'games/reallive/tests/SelectionRulesTest.cpp'
@@ -93,3 +96,13 @@ jobs:
             -Igames/reallive/src games/reallive/tests/PersistentHistoryTest.cpp \
             -o /tmp/reallive-persistent-history-test
           /tmp/reallive-persistent-history-test
+      - name: Compile and run frame, string and calendar regressions
+        run: |
+          ${{ matrix.compiler }} -std=c++17 -O2 -Wall -Wextra -Werror -pedantic \
+            -Igames/reallive/src games/reallive/tests/FrameCounterTest.cpp \
+            -o /tmp/reallive-frame-test
+          /tmp/reallive-frame-test
+          ${{ matrix.compiler }} -std=c++17 -O2 -Wall -Wextra -Werror -pedantic \
+            -Imodules/vms/reallive/include games/reallive/tests/StringOpsTest.cpp \
+            -o /tmp/reallive-string-test
+          /tmp/reallive-string-test

@@ -1130,6 +1130,11 @@ void Session::execute(const CommandElement &c) {
   // Calendar queries are VM operations, independent of the SDL frontend.
   if (c.modtype() == 1 && c.module() == 4 && c.overload() == 0) {
     const auto op = c.opcode();
+    if (op == 1120 && c.GetParamCount() == 0) {
+      machine_.set_store_register(scene_);
+      ++pc_;
+      return;
+    }
     if (op >= 1100 && op <= 1107 && c.GetParamCount() == 0) {
       machine_.set_store_register(localCalendarFields().at(op - 1100));
       ++pc_;

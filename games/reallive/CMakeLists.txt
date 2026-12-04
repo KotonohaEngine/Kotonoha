@@ -184,6 +184,12 @@ if(BUILD_TESTING)
     set_tests_properties(RealLive.AudioWait PROPERTIES LABELS synthetic)
 
     # Full-domain RealLive 32-bit math and unbiased random selection.
+    add_executable(RealLiveFrameCounterTests tests/FrameCounterTest.cpp)
+    target_include_directories(RealLiveFrameCounterTests PRIVATE src)
+    target_compile_features(RealLiveFrameCounterTests PRIVATE cxx_std_17)
+    add_test(NAME RealLive.FrameCounter COMMAND RealLiveFrameCounterTests)
+    set_tests_properties(RealLive.FrameCounter PROPERTIES LABELS synthetic)
+
     add_executable(RealLiveNumericCompatTests tests/NumericCompatTest.cpp)
     target_include_directories(RealLiveNumericCompatTests PRIVATE src)
     target_compile_features(RealLiveNumericCompatTests PRIVATE cxx_std_17)

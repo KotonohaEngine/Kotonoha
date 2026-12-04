@@ -34,3 +34,7 @@ P0 is a preliminary subsystem audit, not a complete per-signature inventory. P1/
 ### First implementation batch
 
 Implemented independent CP932/ASCII integer formatting for Str 14–17, including both overloads, sign and width semantics, and VM-level Sys date/time queries for 1100–1107 and 1110–1112. Added synthetic helper regressions to StringOpsTest. Actual milliseconds are returned from a single clock sample rather than reproducing the reference second-clock limitation. Build/CI and bytecode-level execution still require verification; no native parity claim is made. Other phases remain open.
+
+### Second implementation batch
+
+Added Sys SceneNum (1120), timer comparisons (115/125), live Ctrl/Shift queries (353/354), and complete frame-counter dispatch families (500–504, 510–514, 520–524, 530–534, 600–604, 610, 620–624, 630). The normal and extended frame banks are separate. Turn and easing modes are bounded and zero-duration/large signed ranges are safe. Added helper regressions to CTest and dedicated compiler CI; native timing curves, wait/click timer semantics, frame persistence, and actual game execution remain verification gates. AnyFrameActive deliberately checks the entire requested layer, rather than replicating the apparent upstream repeated-counter bug.
