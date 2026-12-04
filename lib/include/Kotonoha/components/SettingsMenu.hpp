@@ -39,6 +39,9 @@ public:
     virtual void renderFrame(RendererRef renderer, Engine &engine, int tab,
                              const EngineSettings &draft) = 0;
     virtual bool renderSlider(RendererRef, SDL_FRect, float) { return false; }
+    virtual std::string localize(Engine &, const std::string &label) const {
+      return label;
+    }
   };
 
 private:

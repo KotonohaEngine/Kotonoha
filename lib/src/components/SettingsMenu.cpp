@@ -626,7 +626,8 @@ void SettingsMenu::render(RendererRef renderer) {
     ui.panel(renderer, area,
              focused ? SDL_Color{193, 221, 249, 255}
                      : SDL_Color{229, 237, 247, 255});
-    ui.text(renderer, label, area.x + 12, area.y + 9, area.w - 24, ink);
+    ui.text(renderer, skin->localize(engine, label), area.x + 12,
+            area.y + 9, area.w - 24, ink);
   };
   if (skin) {
     skin->renderFrame(renderer, engine, page, draft);
@@ -662,7 +663,8 @@ void SettingsMenu::render(RendererRef renderer) {
                               ? draft.masterVolume
                               : draft.channelVolumes[channels.at(id - 100)];
       ui.text(renderer,
-              label + " " + std::to_string(int(std::lround(value * 100))) + "%",
+              (skin ? skin->localize(engine, label) : label) + " " +
+                  std::to_string(int(std::lround(value * 100))) + "%",
               row.x + 10, row.y + 12, 430, ink);
       const auto bar = sliderArea(row);
       if (!skin || !skin->renderSlider(renderer, bar, value)) {

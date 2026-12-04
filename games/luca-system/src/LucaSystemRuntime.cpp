@@ -698,6 +698,10 @@ public:
   std::vector<std::string> audioChannels() const override {
     return {"BGM", "Se", "Voice"};
   }
+  std::string localize(Kotonoha::Engine &engine,
+                       const std::string &label) const override {
+    return engine.GetTranslation().text(-1, label);
+  }
 
   SDL_FRect tabArea(int index) const override {
     // Boundaries between the English Steam atlas labels.
@@ -714,17 +718,25 @@ public:
       SDL_SetRenderDrawColor(&renderer, 246, 249, 253, 255);
       SDL_RenderFillRect(&renderer, &screen);
     }
-    if (draw(renderer, "options_tab_en", {0, 0, 1280, 60})) {
+    static constexpr const char *names[]{"Basic", "Text1", "Text2",
+                                         "Sound", "Voice", "Keyboard",
+                                         "Mouse", "Touch", "System"};
+    const auto heading = localize(engine, "OPTIONS");
+    std::vector<std::string> tabs;
+    bool translated = heading != "OPTIONS";
+    for (const auto *name : names) {
+      tabs.push_back(localize(engine, name));
+      translated |= tabs.back() != name;
+    }
+    if (!translated && draw(renderer, "options_tab_en", {0, 0, 1280, 60})) {
       const auto active = tabArea(tab);
       if (!draw(renderer, "options_tab2_en", active, &active)) {
         const SDL_FRect underline{active.x + 8, 56, active.w - 16, 3};
         ui.panel(renderer, underline, ink_);
       }
     } else {
-      static constexpr const char *names[]{"Basic", "Text1", "Text2",
-                                           "Sound", "Voice", "Keyboard",
-                                           "Mouse", "Touch", "System"};
-      ui.text(renderer, "OPTIONS", 38, 10, 195, ink_);
+      ui.panel(renderer, {0, 0, 1280, 60}, {246, 249, 253, 255});
+      ui.text(renderer, heading, 38, 10, 195, ink_);
       for (int i = 0; i < int(pages().size()); ++i) {
         auto rect = tabArea(i);
         rect.y = 4;
@@ -732,13 +744,13 @@ public:
         ui.panel(renderer, rect,
                  i == tab ? SDL_Color{192, 222, 249, 255}
                           : SDL_Color{230, 240, 249, 255});
-        ui.text(renderer, names[i], rect.x + 4, 18, rect.w - 8, ink_);
+        ui.text(renderer, tabs[i], rect.x + 4, 18, rect.w - 8, ink_);
       }
     }
     const auto help = [&](std::initializer_list<const char *> lines) {
       float y = 105;
       for (auto *line : lines) {
-        ui.text(renderer, line, 108, y, 1060, ink_);
+        ui.text(renderer, localize(engine, line), 108, y, 1060, ink_);
         y += 52;
       }
     };
@@ -746,10 +758,10 @@ public:
     if (kind == Page::TextPacing || kind == Page::TextColors) {
       draw(renderer, "OPTIONS_PV_BG_win32_1280", {96, 505, 1088, 93});
       draw(renderer, "options_pv_win", {72, 490, 1136, 120});
-      ui.text(renderer, "Dialogue preview", 146, 526, 985,
+      ui.text(renderer, localize(engine, "Dialogue preview"), 146, 526, 985,
               draft.vnTextColorOverride ? draft.vnSpeakerColor
                                         : SDL_Color{255, 238, 175, 255});
-      ui.text(renderer, "The breeze carries the sound of summer.", 146, 558,
+      ui.text(renderer, localize(engine, "The breeze carries the sound of summer."), 146, 558,
               985,
               draft.vnTextColorOverride ? draft.vnTextColor
                                         : SDL_Color{255, 255, 255, 255});
@@ -766,7 +778,7 @@ public:
       help({"Tap to select or advance dialogue",
             "Use the on-screen menu button to open the system menu"});
     } else if (kind == Page::Sound || kind == Page::Voice) {
-      ui.text(renderer, "Volume changes apply immediately", 104, 573, 1000,
+      ui.text(renderer, localize(engine, "Volume changes apply immediately"), 104, 573, 1000,
               ink_);
     }
   }
@@ -1304,7 +1316,7 @@ protected:
   std::string itemLabel(int index) const override {
     static const char *labels[]{"Save",       "Load",       "Options", "Title",
                                 "Quick Save", "Quick Load", "Manual",  "Exit"};
-    return labels[index];
+    return engine.GetTranslation().text(-1, labels[index]);
   }
   SDL_FRect itemRect(int index) const override {
     return {180.0f + (index % 4) * 230.0f, 160.0f + (index / 4) * 200.0f, 230,
@@ -1319,7 +1331,11 @@ protected:
   }
   void renderItem(Kotonoha::RendererRef renderer, int index,
                   bool focused) override {
-    if (auto *atlas = asset(renderer, "systemmenu")) {
+    static constexpr const char *original[]{"Save", "Load", "Options", "Title",
+        "Quick Save", "Quick Load", "Manual", "Exit"};
+    const auto label = itemLabel(index);
+    if (auto *atlas = label == original[index] ? asset(renderer, "systemmenu")
+                                               : nullptr) {
       const SDL_FRect src{index * 230.0f, focused ? 200.0f : 0.0f, 230, 200};
       const auto dst = itemRect(index);
       Kotonoha::RenderUpscaledTexture(&renderer, atlas, &src, &dst);
@@ -1327,7 +1343,7 @@ protected:
       const auto area = itemRect(index);
       engine.GetUI().button(renderer,
                             {area.x + 12, area.y + 65, area.w - 24, 60},
-                            itemLabel(index), focused);
+                            label, focused);
     }
   }
   void activate(int index) override {
@@ -4101,8 +4117,8 @@ void LucaSystemRuntime::renderGameplay(Kotonoha::RendererRef renderer,
       }
       auto &ui = impl.engine->GetUI();
       ui.panel(renderer, storyClose, {82, 105, 178, 255});
-      ui.text(renderer, "[X] Close", storyClose.x + 10, storyClose.y + 5,
-              storyClose.w - 20);
+      ui.text(renderer, "[X] " + impl.engine->GetTranslation().text(-1, "Close"),
+              storyClose.x + 10, storyClose.y + 5, storyClose.w - 20);
       return;
     }
     auto texture = [&renderer](Kotonoha::TexturePtr &target,
@@ -4132,7 +4148,15 @@ void LucaSystemRuntime::renderGameplay(Kotonoha::RendererRef renderer,
           float(item.atlasX),
           impl.titleHighlight && i == impl.titleSelection ? 70.0f : 0.0f,
           float(item.width), 70};
-      drawAirArt(assets, renderer, "title_menu", dst, &src);
+      static constexpr const char *titleLabels[]{"New Game", "Load", "Options",
+                                                 "Manual", "Exit", "Gallery",
+                                                 "Music"};
+      const auto label = impl.engine->GetTranslation().text(-1, titleLabels[i]);
+      if (label != titleLabels[i] ||
+          !drawAirArt(assets, renderer, "title_menu", dst, &src)) {
+        impl.engine->GetUI().button(renderer, dst, label,
+                                    impl.titleHighlight && i == impl.titleSelection);
+      }
     }
     const SDL_FRect arrowSrc{impl.titlePage ? 0.0f : 60.0f, 0, 60, 54};
     drawAirArt(assets, renderer, "title_arrow",
