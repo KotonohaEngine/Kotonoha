@@ -220,6 +220,48 @@ int main() {
             "out-of-range float conversion is safe");
   }
 
+  // Unsupported operations and active movie lifetime.
+  {
+    Bytes nsb, map;
+    addMap(map, 0, "chapter.main");
+    std::uint32_t line = 0;
+    auto emit = [&](std::uint16_t op, std::vector<std::string> args) {
+      addInsn(nsb, ++line, op, args);
+    };
+    auto literal = [&](const std::string &value) {
+      emit(0x0d0, {"STRING", value});
+    };
+    emit(0x094, {"chapter.main"});
+    emit(0x044, {}); emit(0x044, {});
+    literal("movie"); literal("Play");
+    emit(0x023, {"movie", "Play"}); emit(0x08e, {});
+    literal("other");
+    emit(0x041, {"other"}); emit(0x08e, {});
+    literal("movie"); literal("Stop");
+    emit(0x023, {"movie", "Stop"}); emit(0x08e, {});
+    literal("movie"); literal("Play");
+    emit(0x023, {"movie", "Play"}); emit(0x08e, {});
+    literal("movie");
+    emit(0x024, {"movie"}); emit(0x08e, {});
+    emit(0x0d4, {"chapter.main"});
+    N2System::NsbVm vm;
+    vm.setLoader([&](std::string_view, Bytes &out, Bytes &symbols) {
+      out = nsb; symbols = map; return true;
+    });
+    require(vm.boot("nss/0_boot.nss"), "diagnostics fixture boot");
+    auto *movie = vm.sceneGraph().createEntity("movie", N2System::EntityType::Movie);
+    movie->moviePath = "movie.ngs";
+    vm.step(1024);
+    require(vm.finished(), "unrelated WaitPlay must not block movie lifecycle");
+    require(!vm.activeMovie().active && !vm.sceneGraph().findEntity("movie"),
+            "delete releases active movie");
+    const auto &miss = vm.unsupportedOpcodes().at(0x044);
+    require(miss.hits == 2 && miss.line == 2 && !miss.module.empty(),
+            "unsupported opcode count and first location");
+    require(vm.boot("nss/0_boot.nss") && vm.unsupportedOpcodes().empty(),
+            "fresh boot clears diagnostics");
+  }
+
   // 3. Test .nsb bytecode execution: vars, arithmetic, texture, PreCreate,
   // WaitKey, Phone
   {

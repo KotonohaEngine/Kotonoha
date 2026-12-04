@@ -115,6 +115,13 @@ using MediaTimeQueryFn =
     std::function<std::int64_t(std::string_view, MediaTimeKind)>;
 using SaveExistsFn = std::function<bool(std::uint32_t)>;
 
+// First location and execution count of operations without complete support.
+struct UnsupportedOpcode {
+  std::string module;
+  std::uint32_t line = 0;
+  std::uint64_t hits = 0;
+};
+
 // Compiled Steins;Gate .nsb + .map stack-based bytecode VM.
 class NsbVm {
 public:
@@ -170,6 +177,9 @@ public:
   std::uint32_t currentLine() const;
   std::uint64_t totalExecuted() const { return totalExecuted_; }
   std::size_t threadCount() const { return threads_.size(); }
+  const std::unordered_map<std::uint16_t, UnsupportedOpcode> &unsupportedOpcodes() const {
+    return unsupportedOpcodes_;
+  }
 
   SceneGraph &sceneGraph() { return sceneGraph_; }
   const SceneGraph &sceneGraph() const { return sceneGraph_; }
@@ -241,6 +251,7 @@ private:
   void assignVar(Thread &t, std::string_view varName, const NsbValue &val);
   NsbValue readVar(std::string_view varName) const;
   void syncSystemVars();
+  void recordUnsupported(const Thread &t, const NsbInstruction &ins);
   std::vector<uint8_t> writeRuntimeSnapshot() const;
   bool restoreRuntimeSnapshot(const std::vector<uint8_t> &snapshot);
   static std::uint32_t parseColorName(std::string_view colorStr);
@@ -262,6 +273,7 @@ private:
 
   std::unordered_map<std::string, std::shared_ptr<NsbScript>> scripts_;
   std::unordered_map<std::string, NsbValue> vars_;
+  std::unordered_map<std::uint16_t, UnsupportedOpcode> unsupportedOpcodes_;
   std::unordered_map<std::string, std::vector<std::string>> arrayKeys_;
   std::unordered_map<std::string, PreDialogueBlock> preBlocks_;
   std::unordered_map<std::string, std::string> soundEntities_;

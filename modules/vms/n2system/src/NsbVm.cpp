@@ -355,6 +355,7 @@ std::shared_ptr<NsbScript> NsbVm::loadScript(std::string_view path) {
 bool NsbVm::boot(std::string_view startScript,
                  std::string_view initialChapter) {
   threads_.clear();
+  unsupportedOpcodes_.clear();
   pendingSaveAction_.reset();
   activeChoices_.clear();
   triggeredChoice_.clear();
@@ -834,6 +835,16 @@ std::size_t NsbVm::stepThread(Thread &t, std::size_t budget) {
       break;
   }
   return executed;
+}
+
+void NsbVm::recordUnsupported(const Thread &t, const NsbInstruction &ins) {
+  auto &entry = unsupportedOpcodes_[ins.opcode];
+  if (entry.hits == 0) {
+    entry.module = t.script ? t.script->path() : std::string{};
+    entry.line = ins.line;
+  }
+  if (entry.hits != std::numeric_limits<std::uint64_t>::max())
+    ++entry.hits;
 }
 
 void NsbVm::execInstruction(Thread &t, const NsbInstruction &ins,
@@ -1525,6 +1536,8 @@ void NsbVm::execInstruction(Thread &t, const NsbInstruction &ins,
   case 0x00f:   // CreateMask
   case 0x015:   // CreateCamera
   case 0x017: { // CreateBacklog
+    if (op != 0x008 && op != 0x017)
+      recordUnsupported(t, ins); // placeholder containers for graphics objects
     auto a = popArgs(t, args.size());
     if (!a.empty()) {
       auto *e =
@@ -1647,6 +1660,8 @@ void NsbVm::execInstruction(Thread &t, const NsbInstruction &ins,
       e->width = static_cast<float>(a[1].asFloat());
       e->height = static_cast<float>(a[2].asFloat());
       e->solidColor = parseColorName(a[3].asString());
+    } else {
+      recordUnsupported(t, ins);
     }
     break;
   }
@@ -1849,6 +1864,9 @@ void NsbVm::execInstruction(Thread &t, const NsbInstruction &ins,
     if (!a.empty()) {
       const std::string query = a[0].asString();
       sceneGraph_.destroyMatching(query, true);
+      if (activeMovie_.active && !activeMovie_.fullscreen &&
+          !sceneGraph_.findEntity(activeMovie_.entityName))
+        notifyMovieFinished(activeMovie_.entityName);
       // Only mark for deletion. Erasing the current Thread from a vector
       // or deque while execInstruction has its reference is undefined.
       for (std::size_t i = 1; i < threads_.size(); ++i) {
@@ -1912,14 +1930,17 @@ void NsbVm::execInstruction(Thread &t, const NsbInstruction &ins,
         } else if (action == "nolog" || action == "nolg") {
           // Request(..., "NoLog") suppresses backlog for the next line; the
           // host owns backlog, so acknowledge it without changing the entity.
-        } else if (action == "stop")
+        } else if (action == "stop") {
           e->moviePlaying = false;
-        else if (action == "play" || action == "start") {
+          if (activeMovie_.active && activeMovie_.entityName == e->name)
+            notifyMovieFinished(e->name);
+        } else if (action == "play" || action == "start") {
           if (e->type == EntityType::Movie) {
             e->moviePlaying = true;
             activeMovie_.entityName = e->name;
             activeMovie_.path = e->moviePath;
             activeMovie_.loop = e->movieLoop;
+            activeMovie_.fullscreen = false;
             activeMovie_.active = true;
           }
         }
@@ -2053,6 +2074,7 @@ void NsbVm::execInstruction(Thread &t, const NsbInstruction &ins,
   case 0x045: // SetFrequency
   case 0x047: // SetLoopPoint
   case 0x06f: // SoundAmplitude
+    recordUnsupported(t, ins);
     (void)popArgs(t, args.size());
     if (op == 0x06f)
       t.stack.push_back(NsbValue::makeInt(0));
@@ -2140,8 +2162,14 @@ void NsbVm::execInstruction(Thread &t, const NsbInstruction &ins,
     break;
   }
   case 0x041: { // WaitPlay [query, optionalTimeout]
-    (void)popArgs(t, args.size());
-    if (activeMovie_.active) {
+    const auto a = popArgs(t, args.size());
+    const auto query = a.empty() ? std::string{} : resolveVariableName(a[0]).asString();
+    bool match = query.empty() || query == activeMovie_.entityName ||
+                 query == activeMovie_.path;
+    if (!match)
+      for (const auto *e : sceneGraph_.queryEntities(query))
+        if (e->name == activeMovie_.entityName) { match = true; break; }
+    if (activeMovie_.active && match) {
       t.waitingMovie = true;
       yielded = true;
     }
@@ -2301,6 +2329,7 @@ void NsbVm::execInstruction(Thread &t, const NsbInstruction &ins,
   }
   case 0x05b: { // ResetStrategy (re-enters start script in original; no-op
                 // in-scene if $GameStart)
+    recordUnsupported(t, ins);
     (void)popArgs(t, args.size());
     break;
   }
@@ -2528,8 +2557,8 @@ void NsbVm::execInstruction(Thread &t, const NsbInstruction &ins,
   }
 
   default: {
-    // Gracefully consume any pushed arguments for unimplemented/cosmetic
-    // strategy opcodes (SetShade, SetTone, SetBlur, SetShortcut, etc.).
+    // Keep permissive execution but expose missing functionality.
+    recordUnsupported(t, ins);
     (void)popArgs(t, args.size());
     break;
   }
