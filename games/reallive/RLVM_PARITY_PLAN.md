@@ -1,0 +1,32 @@
+# RealLive / RLVM parity plan
+
+Reference: [eglaysher/rlvm](https://github.com/eglaysher/rlvm/tree/e38cda7783dc67539ce27901596ed93a2bb5c826) (master snapshot); Kotonoha dev baseline 35961e60b922e920b2d99b5ec14bc41159743f9c.
+
+This is a work plan, not a parity certification. Existing five-edition opcode coverage measures handled signatures, not observable correctness. Preserve the MIT boundary described in docs/LICENSING.md; implement independently against documented behavior and original synthetic tests. Keep VM in modules/vms/reallive, formats/providers in their existing layers, SDL3 presentation in the runtime, and C++17.
+
+## Confirmed gaps from source inspection
+- [ ] Str 1:10:14/0,1 (itoa_ws), 16/0,1 (itoa_w) missing; 15/0,1 (itoa_s) incorrectly treats the integer as a string. Verify 17 and width semantics, full signed range, Shift-JIS bytes.
+- [ ] Sys date 1:4:1100–1107/0 and 1110–1112/0 absent from runtime dispatch. Verify calendar fields, local timezone, weekday numbering, output references and coherent snapshots.
+- [ ] Runtime mouse queries 220–249 currently return zero; 134 and 210 return a constant; 367 and several 370–389 setters do nothing. Identify edition-specific signatures before replacing, since matching a number alone does not establish equivalent semantics.
+- [ ] Grp 1:33:303,403,1600,1700 currently acknowledged without effects; classify overloads and implement only with confirmed parameter contract.
+- [ ] Original system save/config/gallery menus and CG unlock persistence, native save format compatibility (PORT_STATUS.md).
+- [ ] Exact edit controls, glossary presentation, remaining native transitions and AV timing; current approximations require visual reference captures (PORT_STATUS.md).
+
+## Full audit and implementation order
+| Phase | Reference scope | Acceptance |
+|---|---|---|
+| P0 | All registered modules in src/modules/modules.cc, including mapped child/range modules | Inventory type/module/opcode/overload, names, parameters; classify missing, partial, implemented, reference-unsupported, edition-specific; never infer from opcode count alone |
+| P1 | Str, Mem, Jmp, DLL, Debug; libreallive parser/expressions, machine stack/memory | Synthetic bytecode tests for overloads, strings, packed banks, call/return arguments, malformed input, snapshots |
+| P2 | Sys, date, timer, frame, index series, timetable2, wait, Os, EventLoop | Cooperative waits, clock injection, input state, frame modes, configuration setters/getters; validate save/restore |
+| P3 | Grp, G00, Scr, Bgr, Bra, Refresh, Shk, Shl | Native-resolution composition, clipping, copy/mask/filters, transitions and shake; pixel comparisons |
+| P4 | Obj creation, management, properties, getters, range/child mappings; Gan | Hierarchies, child and range dispatch, ANM/GAN/HIK, text/digits, drift, animation mutators, lifetime, z-order and save restoration |
+| P5 | Msg, Sel, rlBabel, text windows/waku | Text pacing, names, fonts, controls, selection visibility and hit testing, backlog and original scripted UI |
+| P6 | Bgm, Pcm, Se, Koe, Mov, sound system and voice archives | Channel routing, gain, fade, loop, stop/wait, archive variants and media synchronization |
+| P7 | Sys save/name/syscom, CGM table, global/local serialization | Per-game unlocks, persistent variables, slot metadata, original menu behavior, versioned saves and migration; native format separately verified |
+| P8 | DLL implementations and title-specific workarounds | Explicit supported DLL contract, no native DLL execution; tests for known extensions and unsupported diagnostics |
+| P9 | Reference test families (expressions, modules, graphics, sound, text, route replays) | Data-free CTest, optional retail assets supplied locally, native captures and complete routes; Linux/Windows/macOS/iOS/Android/WASM builds as available |
+
+For each signature add tests for effects, return values and invalid input, not only successful dispatch. Unknown commands must remain diagnosable; do not convert them into no-ops for coverage. Test retail paths without distributing commercial assets. Keep historical PORT_STATUS.md intact.
+
+## Progress
+P0 is a preliminary subsystem audit, not a complete per-signature inventory. P1/P2 confirmed gaps above are the first implementation targets. Remaining phases require further source inspection and verification.
