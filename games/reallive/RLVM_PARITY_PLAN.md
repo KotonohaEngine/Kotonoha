@@ -5,8 +5,8 @@ Reference: [eglaysher/rlvm](https://github.com/eglaysher/rlvm/tree/e38cda7783dc6
 This is a work plan, not a parity certification. Existing five-edition opcode coverage measures handled signatures, not observable correctness. Preserve the MIT boundary described in docs/LICENSING.md; implement independently against documented behavior and original synthetic tests. Keep VM in modules/vms/reallive, formats/providers in their existing layers, SDL3 presentation in the runtime, and C++17.
 
 ## Confirmed gaps from source inspection
-- [ ] Str 1:10:14/0,1 (itoa_ws), 16/0,1 (itoa_w) missing; 15/0,1 (itoa_s) incorrectly treats the integer as a string. Verify 17 and width semantics, full signed range, Shift-JIS bytes.
-- [ ] Sys date 1:4:1100–1107/0 and 1110–1112/0 absent from runtime dispatch. Verify calendar fields, local timezone, weekday numbering, output references and coherent snapshots.
+- [x] Str 1:10:14/0,1 (itoa_ws), 16/0,1 (itoa_w) missing; 15/0,1 (itoa_s) incorrectly treats the integer as a string. Verify 17 and width semantics, full signed range, Shift-JIS bytes.
+- [x] Sys date 1:4:1100–1107/0 and 1110–1112/0 absent from runtime dispatch. Verify calendar fields, local timezone, weekday numbering, output references and coherent snapshots.
 - [ ] Runtime mouse queries 220–249 currently return zero; 134 and 210 return a constant; 367 and several 370–389 setters do nothing. Identify edition-specific signatures before replacing, since matching a number alone does not establish equivalent semantics.
 - [ ] Grp 1:33:303,403,1600,1700 currently acknowledged without effects; classify overloads and implement only with confirmed parameter contract.
 - [ ] Original system save/config/gallery menus and CG unlock persistence, native save format compatibility (PORT_STATUS.md).
@@ -30,3 +30,7 @@ For each signature add tests for effects, return values and invalid input, not o
 
 ## Progress
 P0 is a preliminary subsystem audit, not a complete per-signature inventory. P1/P2 confirmed gaps above are the first implementation targets. Remaining phases require further source inspection and verification.
+
+### First implementation batch
+
+Implemented independent CP932/ASCII integer formatting for Str 14–17, including both overloads, sign and width semantics, and VM-level Sys date/time queries for 1100–1107 and 1110–1112. Added synthetic helper regressions to StringOpsTest. Actual milliseconds are returned from a single clock sample rather than reproducing the reference second-clock limitation. Build/CI and bytecode-level execution still require verification; no native parity claim is made. Other phases remain open.

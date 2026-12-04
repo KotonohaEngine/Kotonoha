@@ -1,5 +1,6 @@
 // Copyright 2026 Kotonoha contributors. SPDX-License-Identifier: MIT
 #include <RealLive/StringOps.hpp>
+#include <RealLive/Calendar.hpp>
 #include <climits>
 #include <iostream>
 #include <stdexcept>
@@ -58,7 +59,39 @@ int main() {
     require(RealLive::scriptCharCount(truncated) == 1 &&
                 RealLive::scriptCharOffset(truncated, 1) == 1,
             "truncated S-JIS lead byte remains bounded");
-    std::cout << "RealLive string operation tests passed\n";
+    using RealLive::formatScriptInteger;
+    require(formatScriptInteger(-42, 5, false, true) == "-   42" &&
+                formatScriptInteger(-42, 5, false, false) == "-00042",
+            "sign precedes padding; width excludes sign");
+    require(formatScriptInteger(765, 2, false, true) == "765" &&
+                formatScriptInteger(0, -1, false, false) == "0" &&
+                formatScriptInteger(INT_MIN, 0, false, false) ==
+                    std::to_string(INT_MIN),
+            "width never truncates and signed minimum is safe");
+    require(formatScriptInteger(20, 3, true, false) ==
+                std::string("\x82\x4f\x82\x51\x82\x4f", 6) &&
+                formatScriptInteger(-7, 2, true, true) ==
+                    std::string("\x81\x7c\x81\x40\x82\x56", 6),
+            "wide formatting uses CP932 digits, sign and space");
+    require(formatScriptInteger(1, INT_MAX, false, false).size() == 10000,
+            "padding is bounded");
+    std::tm known{};
+    known.tm_year = 126;
+    known.tm_mon = 11;
+    known.tm_mday = 3;
+    known.tm_wday = 4;
+    known.tm_hour = 22;
+    known.tm_min = 59;
+    known.tm_sec = 58;
+    require(RealLive::calendarFields(known, 789) ==
+                RealLive::CalendarFields{2026, 12, 3, 4, 22, 59, 58, 789},
+            "calendar field order and one-based month");
+    const auto sample = std::chrono::system_clock::time_point{} +
+                        std::chrono::seconds(1700000000) +
+                        std::chrono::milliseconds(432);
+    require(RealLive::localCalendarFields(sample)[7] == 432,
+            "calendar snapshot preserves milliseconds");
+    std::cout << "RealLive string and calendar operation tests passed\n";
     return 0;
   } catch (const std::exception &e) {
     std::cerr << "RealLive string test failed: " << e.what() << '\n';
