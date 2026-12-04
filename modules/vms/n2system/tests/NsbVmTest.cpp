@@ -1,6 +1,7 @@
 // Copyright 2026 Kotonoha contributors. SPDX-License-Identifier: MIT
 #include <N2System/NsbScript.hpp>
 #include <N2System/NsxModule.hpp>
+#include <N2System/NsxVm.hpp>
 #include <N2System/NsbVm.hpp>
 #include <N2System/DialogueMarkup.hpp>
 #include <algorithm>
@@ -394,6 +395,76 @@ int main() {
     require(!N2System::NsxModule::parse(corrupt,"bad",error), "NSX bad offset rejected");
     corrupt=file; corrupt[codeStart+11]=9;
     require(!N2System::NsxModule::parse(corrupt,"bad",error), "NSX bad markup token rejected");
+  }
+
+  // Execute the native NSX stack instruction stream, not translated NSB.
+  {
+    auto module = std::make_shared<N2System::NsxModule>();
+    module->name = "test";
+    module->strings = {"choice"};
+    module->imports = {"external"};
+    N2System::NsxSubroutine main;
+    main.name = "main";
+    // LHS is pushed after RHS in the NSX compiler: 1 - 0 = 1.
+    main.code = {0x10,0x11,0x22,4,0x19,0,0,
+                 0x34,1,0,0x35,0,0,0,0,
+                 0x17,0,0,0x33,99,1,0x23,
+                 0x40,0x41,0,0,0x23,0x42,0x23,0x43,0x38};
+    N2System::NsxSubroutine helper;
+    helper.name = "helper";
+    helper.kind = N2System::NsxSubroutineKind::Function;
+    helper.code = {0x17,0,0,0x1b,0x19,0,0,0x38};
+    module->subroutines = {main,helper};
+    auto external = std::make_shared<N2System::NsxModule>();
+    external->name = "external";
+    N2System::NsxSubroutine imported;
+    imported.name = "main"; imported.code = {0x12,0x1a,1,0,0x38};
+    external->subroutines = {imported};
+    N2System::NsxVm vm;
+    vm.setModuleLoader([&](std::string_view name) -> N2System::NsxVm::Module {
+      return name == "external" ? external : nullptr;
+    });
+    bool dispatched=false, selected=false;
+    vm.setDispatcher([&](N2System::NsxVm &ctx, uint8_t id,
+                         const std::vector<N2System::NsxValue> &args)
+                         -> std::optional<N2System::NsxDispatchResult> {
+      require(id == 99 && args.size() == 1 && args[0].number == 2 &&
+              args[0].ref && args[0].ref->index == 0, "NSX builtin slot reference");
+      ctx.setSlot(args[0].ref->index,N2System::NsxValue::numeric(7));
+      dispatched=true;
+      return N2System::NsxDispatchResult{};
+    });
+    vm.setChoiceQuery([](std::string_view choice) { return choice == "choice"; });
+    vm.setSelectEnd([&] { selected=true; });
+    require(vm.boot(module,"main"), "NSX boot");
+    require(vm.run(2) == 2 && vm.state() == N2System::NsxRunState::Ready,
+            "NSX instruction budget");
+    vm.run(100);
+    require(vm.state() == N2System::NsxRunState::Yielded &&
+            dispatched && vm.getSlot(0).number == 7 &&
+            vm.getSlot(1,true).asBool() == true &&
+            !selected, "NSX calls, dispatch and select yield");
+    vm.run(100);
+    require(vm.state() == N2System::NsxRunState::Finished && selected,
+            "NSX resume and return");
+
+    auto bad=std::make_shared<N2System::NsxModule>();
+    bad->name="bad";
+    N2System::NsxSubroutine sub; sub.name="main";
+    sub.code={0x30,0,0};
+    bad->subroutines={sub};
+    require(vm.boot(bad,"main") && vm.run(50)==50 &&
+            vm.state()==N2System::NsxRunState::Ready, "NSX infinite loop budget");
+    bad->subroutines[0].code={0x30,0xff,0x7f};
+    require(vm.boot(bad,"main"), "NSX bad jump boot");
+    vm.run(10);
+    require(vm.state()==N2System::NsxRunState::Faulted &&
+            vm.error().find("jump")!=std::string::npos, "NSX bad jump diagnostic");
+    bad->subroutines[0].code={0x23};
+    require(vm.boot(bad,"main"), "NSX bad stack boot");
+    vm.run(10);
+    require(vm.state()==N2System::NsxRunState::Faulted &&
+            vm.error().find("underflow")!=std::string::npos, "NSX stack underflow");
   }
 
   // 3. Test .nsb bytecode execution: vars, arithmetic, texture, PreCreate,
