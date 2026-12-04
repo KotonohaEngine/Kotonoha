@@ -66,5 +66,17 @@ Inventário de despacho, não auditoria linha a linha de toda a semântica. A do
 - Novos registros com execução: `split`, `isskip`, `gettextspeed`, `gettext`, `getlog`, `checkpage`, `ispage`, `tachistate`, `roff`, `repaint`.
 - Handlers antes incompletos: `sin`, `cos`, `tan`, `fileexist`, `resettimer`, `gettimer`, `getbtntimer`; correção de `waittimer` absoluto.
 - Testes sintéticos adicionados; CI configurado para pull requests a dev. Execução ainda não confirmada.
-- Limitações: `fileexist` consulta existência lógica, não tamanho não zero; `repaint` solicita redraw via host, não flush SDL2 síncrono; consultas de texto usam representação atual do VM sem idiomas separados; `isskip` não contempla Ctrl; temporizadores usam delta de atualização e ainda não persistem em slots. A compatibilidade de formatos de save do upstream não foi implementada.
+- Limitações: `fileexist` consulta existência lógica, não tamanho não zero; `repaint` solicita redraw via host, não flush SDL2 síncrono; consultas de texto usam representação atual do VM sem idiomas separados; `isskip` não contempla Ctrl; temporizadores usam delta de atualização; a etapa seguinte acrescenta a persistência em slots. A compatibilidade de formatos de save do upstream não foi implementada.
 - Esta etapa é parcial; todos os demais itens do inventário permanecem abertos até implementação e testes.
+
+## Segunda etapa de implementação
+
+- Saves: campos opcionais retrocompatíveis V1 para histórico, timers, espera de botões, assets de áudio carregados, strings e arrays (incluindo dimensões e células não nulas); arquivos antigos continuam legíveis. Não é o formato binário nativo do Ponscripter.
+- Arrays: validação exata de rank e limites, checagem de overflow e teto de alocação por array e total.
+- Áudio: `dwaveplay`, `dwaveplayloop`, correção de `dwaveload` e `dwavestop`. O host carrega o asset sob demanda, não pré-decodifica áudio. `loopbgm` e espera de conclusão de voz ainda pendentes.
+- Input: `btntime`, com resultado -2 no timeout normal e 0 no modo automático; preservação da espera após save/load. `btntime2` e modo usewheel ainda pendentes.
+- Diagnóstico: comandos desconhecidos ou registrados sem implementação são registrados no log do runtime com posição da instrução, deduplicados por script.
+- Regressões adicionadas para as funcionalidades acima e preservação dos campos opcionais.
+- Validação: primeira etapa passou o workflow Ponscripter VM regressions (Linux/macOS, sanitizers e smoke CMake); os commits subsequentes requerem suas próprias execuções de CI. A verificação geral de inicialização apresentou falha independente em tools/web/test_web_locales.js (mock DOM sem dialog.addEventListener). Não há certificação de jogos comerciais ou todos os dispositivos.
+
+Os 72 nomes upstream ainda ausentes da tabela local, bem como handlers parciais, permanecem no backlog de paridade. A matriz inicial deve ser interpretada como inventário estático; os nomes implementados nesta e na primeira etapa são as exceções explicitadas acima.
