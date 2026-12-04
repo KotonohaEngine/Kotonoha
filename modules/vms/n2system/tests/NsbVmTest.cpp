@@ -262,6 +262,54 @@ int main() {
             "fresh boot clears diagnostics");
   }
 
+  // Distinct animation wait conditions and deadlines survive snapshots.
+  {
+    Bytes nsb, map;
+    addMap(map, 0, "chapter.main");
+    std::uint32_t line = 0;
+    auto emit = [&](std::uint16_t op, std::vector<std::string> args) {
+      addInsn(nsb, ++line, op, args);
+    };
+    auto literal = [&](const std::string &type, const std::string &value) {
+      emit(0x0d0, {type, value});
+    };
+    auto mark = [&](const std::string &name) {
+      literal("INT", "1"); emit(0x0b0, {name}); emit(0x08e, {});
+    };
+    emit(0x094, {"chapter.main"});
+    literal("STRING", "sprite"); emit(0x03b, {"sprite"}); emit(0x08e, {});
+    mark("$moved");
+    literal("STRING", "sprite"); literal("INT", "250");
+    emit(0x040, {"sprite", "250"}); emit(0x08e, {});
+    mark("$timedOut");
+    emit(0x0d4, {"chapter.main"});
+    auto loader = [&](std::string_view, Bytes &out, Bytes &symbols) {
+      out = nsb; symbols = map; return true;
+    };
+    N2System::NsbVm vm;
+    vm.setLoader(loader);
+    require(vm.boot("nss/0_boot.nss"), "animation waits boot");
+    vm.sceneGraph().createEntity("sprite", N2System::EntityType::Sprite);
+    vm.sceneGraph().moveEntity("sprite", 100, 0, 500);
+    vm.sceneGraph().fadeEntity("sprite", 0, 2000);
+    vm.step(1024);
+    require(!vm.findVar("$moved"), "WaitMove blocks while moving");
+    vm.update(0.5f); vm.step(1024);
+    require(vm.findVar("$moved") && !vm.findVar("$timedOut"),
+            "WaitMove ignores unrelated fade; WaitAction still blocks");
+    vm.update(0.125f);
+    auto saved = vm.saveState();
+    N2System::NsbVm restored;
+    restored.setLoader(loader);
+    require(restored.boot("nss/0_boot.nss") && restored.loadState(saved),
+            "animation deadline snapshot restored");
+    restored.update(0.125f); restored.step(1024);
+    require(restored.findVar("$timedOut") && restored.finished(),
+            "WaitAction deadline resumes script before fade completes");
+    require(restored.sceneGraph().findEntity("sprite")->isFading,
+            "timed-out wait does not cancel animation");
+  }
+
   // 3. Test .nsb bytecode execution: vars, arithmetic, texture, PreCreate,
   // WaitKey, Phone
   {

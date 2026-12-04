@@ -106,6 +106,7 @@ using NsbLoaderFn = std::function<bool(std::string_view nsbPath,
 using ImageSizeFn = std::function<bool(std::string_view path, int &w, int &h)>;
 
 enum class MediaTimeKind { Remaining, Duration, Elapsed };
+enum class AnimationWaitKind : std::uint8_t { Any, Move, Fade, Zoom, Rotate, Shake, Transition };
 enum class SaveActionKind { Save, Load, Delete };
 struct PendingSaveAction {
   SaveActionKind kind;
@@ -232,6 +233,8 @@ private:
     float waitKeyTimeout = -1.0f;
     std::string waitEntity;
     bool waitEntityAnim = false;
+    AnimationWaitKind animationWaitKind = AnimationWaitKind::Any;
+    float animationWaitTimeout = -1.0f;
   };
 
   std::shared_ptr<NsbScript> loadScript(std::string_view path);
@@ -251,6 +254,8 @@ private:
   void assignVar(Thread &t, std::string_view varName, const NsbValue &val);
   NsbValue readVar(std::string_view varName) const;
   void syncSystemVars();
+  bool beginAnimationWait(Thread &t, std::string_view query,
+                          AnimationWaitKind kind, float timeoutSeconds);
   void recordUnsupported(const Thread &t, const NsbInstruction &ins);
   std::vector<uint8_t> writeRuntimeSnapshot() const;
   bool restoreRuntimeSnapshot(const std::vector<uint8_t> &snapshot);

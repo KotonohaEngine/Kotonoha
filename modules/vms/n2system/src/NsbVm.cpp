@@ -646,7 +646,45 @@ std::uint32_t NsbVm::parseColorName(std::string_view colorStr) {
   return 0xFF000000u;
 }
 
+namespace {
+bool animationPending(const Entity &e, AnimationWaitKind kind) {
+  switch (kind) {
+  case AnimationWaitKind::Move: return e.isMoving;
+  case AnimationWaitKind::Fade: return e.isFading;
+  case AnimationWaitKind::Zoom: return e.isScaling;
+  case AnimationWaitKind::Rotate: return e.isRotating;
+  case AnimationWaitKind::Shake: return e.isShaking;
+  case AnimationWaitKind::Transition: return e.isTransitioning;
+  case AnimationWaitKind::Any: return e.isAnimating();
+  }
+  return false;
+}
+
+float animationTimeout(const NsbValue &value, float durationMs) {
+  if (!value.isTruthy()) return 0.0f;
+  const auto ms = value.asFloat();
+  if (ms == 1.0) return std::max(0.0f, durationMs) / 1000.0f;
+  return std::isfinite(ms) && ms > 0 ? static_cast<float>(ms / 1000.0) : 0.0f;
+}
+} // namespace
+
+bool NsbVm::beginAnimationWait(Thread &t, std::string_view query,
+                               AnimationWaitKind kind, float timeoutSeconds) {
+  for (const auto *e : sceneGraph_.queryEntities(query)) {
+    if (animationPending(*e, kind)) {
+      t.waitEntity = std::string(query);
+      t.waitEntityAnim = true;
+      t.animationWaitKind = kind;
+      t.animationWaitTimeout = timeoutSeconds;
+      return true;
+    }
+  }
+  return false;
+}
+
 void NsbVm::update(float dtSeconds) {
+  if (!std::isfinite(dtSeconds) || dtSeconds < 0.0f)
+    return;
   elapsedSeconds_ += dtSeconds;
   sceneGraph_.update(dtSeconds);
   audioSystem_.update(dtSeconds);
@@ -667,15 +705,22 @@ void NsbVm::update(float dtSeconds) {
     }
     if (t.waitEntityAnim) {
       bool anyBusy = false;
-      for (auto *e : sceneGraph_.queryEntities(t.waitEntity)) {
-        if (e->isAnimating()) {
+      for (const auto *e : sceneGraph_.queryEntities(t.waitEntity)) {
+        if (animationPending(*e, t.animationWaitKind)) {
           anyBusy = true;
           break;
         }
       }
-      if (!anyBusy) {
+      bool timedOut = false;
+      if (t.animationWaitTimeout >= 0.0f) {
+        t.animationWaitTimeout -= dtSeconds;
+        timedOut = t.animationWaitTimeout <= 0.0f;
+      }
+      if (!anyBusy || timedOut) {
         t.waitEntityAnim = false;
         t.waitEntity.clear();
+        t.animationWaitKind = AnimationWaitKind::Any;
+        t.animationWaitTimeout = -1.0f;
       }
     }
   }
@@ -716,6 +761,8 @@ bool NsbVm::advance() {
       }
       main.waitEntityAnim = false;
       main.waitEntity.clear();
+      main.animationWaitKind = AnimationWaitKind::Any;
+      main.animationWaitTimeout = -1.0f;
       consumed = true;
     }
     if (main.waitingMovie && activeMovie_.active && !activeMovie_.loop) {
@@ -1739,10 +1786,10 @@ void NsbVm::execInstruction(Thread &t, const NsbInstruction &ins,
                                    ? parseEaseFunction(a[4].asString())
                                    : EaseFunction::Linear);
       }
-      if (a.size() >= 6 && a[5].isTruthy() && ms > 0.0f) {
-        t.waitEntity = query;
-        t.waitEntityAnim = true;
-        yielded = true;
+      if (a.size() >= 6) {
+        const float timeout = animationTimeout(a[5], ms);
+        if (timeout > 0.0f)
+          yielded = beginAnimationWait(t, query, AnimationWaitKind::Move, timeout);
       }
     }
     break;
@@ -1761,10 +1808,10 @@ void NsbVm::execInstruction(Thread &t, const NsbInstruction &ins,
                                    a.size() >= 9
                                        ? parseEaseFunction(a[8].asString())
                                        : EaseFunction::Linear);
-      if (a.size() >= 10 && a[9].isTruthy() && ms > 0.0f) {
-        t.waitEntity = query;
-        t.waitEntityAnim = true;
-        yielded = true;
+      if (a.size() >= 10) {
+        const float timeout = animationTimeout(a[9], ms);
+        if (timeout > 0.0f)
+          yielded = beginAnimationWait(t, query, AnimationWaitKind::Move, timeout);
       }
     } else if (a.size() >= 4) {
       // Legacy native bytecode only provides a final coordinate pair.
@@ -1785,10 +1832,10 @@ void NsbVm::execInstruction(Thread &t, const NsbInstruction &ins,
       sceneGraph_.fadeEntity(query, opVal, ms,
                              a.size() >= 4 ? parseEaseFunction(a[3].asString())
                                            : EaseFunction::Linear);
-      if (a.size() >= 5 && a[4].isTruthy() && ms > 0.0f) {
-        t.waitEntity = query;
-        t.waitEntityAnim = true;
-        yielded = true;
+      if (a.size() >= 5) {
+        const float timeout = animationTimeout(a[4], ms);
+        if (timeout > 0.0f)
+          yielded = beginAnimationWait(t, query, AnimationWaitKind::Fade, timeout);
       }
     }
     break;
@@ -1803,10 +1850,10 @@ void NsbVm::execInstruction(Thread &t, const NsbInstruction &ins,
       sceneGraph_.zoomEntity(query, sx, sy, ms,
                              a.size() >= 5 ? parseEaseFunction(a[4].asString())
                                            : EaseFunction::Linear);
-      if (a.size() >= 6 && a[5].isTruthy() && ms > 0.0f) {
-        t.waitEntity = query;
-        t.waitEntityAnim = true;
-        yielded = true;
+      if (a.size() >= 6) {
+        const float timeout = animationTimeout(a[5], ms);
+        if (timeout > 0.0f)
+          yielded = beginAnimationWait(t, query, AnimationWaitKind::Zoom, timeout);
       }
     }
     break;
@@ -1851,10 +1898,10 @@ void NsbVm::execInstruction(Thread &t, const NsbInstruction &ins,
                                    a.size() >= 6
                                        ? parseEaseFunction(a[5].asString())
                                        : EaseFunction::Linear);
-      if (a.size() >= 8 && a[7].isTruthy() && ms > 0.0f) {
-        t.waitEntity = query;
-        t.waitEntityAnim = true;
-        yielded = true;
+      if (a.size() >= 8) {
+        const float timeout = animationTimeout(a[7], ms);
+        if (timeout > 0.0f)
+          yielded = beginAnimationWait(t, query, AnimationWaitKind::Transition, timeout);
       }
     }
     break;
@@ -2143,21 +2190,17 @@ void NsbVm::execInstruction(Thread &t, const NsbInstruction &ins,
   case 0x03d:   // WaitZoom
   case 0x03e:   // WaitRotate
   case 0x03f:   // WaitShake
-  case 0x040: { // WaitAction [query, optionalTimeout]
-    auto a = popArgs(t, args.size());
+  case 0x040: { // WaitAction [query, optionalTimeoutMs]
+    const auto a = popArgs(t, args.size());
     if (!a.empty()) {
-      bool anyBusy = false;
-      for (auto *e : sceneGraph_.queryEntities(a[0].asString())) {
-        if (e->isAnimating()) {
-          anyBusy = true;
-          break;
-        }
-      }
-      if (anyBusy) {
-        t.waitEntity = a[0].asString();
-        t.waitEntityAnim = true;
-        yielded = true;
-      }
+      constexpr AnimationWaitKind kinds[] = {
+          AnimationWaitKind::Move, AnimationWaitKind::Fade,
+          AnimationWaitKind::Zoom, AnimationWaitKind::Rotate,
+          AnimationWaitKind::Shake, AnimationWaitKind::Any};
+      float timeout = -1.0f;
+      if (a.size() >= 2 && a[1].asFloat() > 0 && std::isfinite(a[1].asFloat()))
+        timeout = static_cast<float>(a[1].asFloat() / 1000.0);
+      yielded = beginAnimationWait(t, a[0].asString(), kinds[op - 0x03b], timeout);
     }
     break;
   }

@@ -12,7 +12,7 @@
 namespace N2System {
 namespace {
 constexpr uint32_t kMagic = 0x5352324eu; // "N2RS" in little endian
-constexpr uint32_t kVersion = 3;
+constexpr uint32_t kVersion = 4;
 constexpr uint32_t kMaxCount = 8192;
 constexpr size_t kMaxText = 1024u * 1024u;
 struct Writer {
@@ -621,6 +621,8 @@ std::vector<uint8_t> NsbVm::writeRuntimeSnapshot() const {
       w.str(sf.endLabel);
     }
     w.strings(t.whileEndStack);
+    w.byte(static_cast<uint8_t>(t.animationWaitKind));
+    w.f32(t.animationWaitTimeout);
   }
   w.u32(uint32_t(sceneGraph_.entities().size()));
   for (const auto &[name, entity] : sceneGraph_.entities())
@@ -781,6 +783,13 @@ bool NsbVm::restoreRuntimeSnapshot(const std::vector<uint8_t> &snapshot) {
     }
     if (!r.strings(t.whileEndStack))
       return false;
+    if (version >= 4) {
+      uint8_t kind;
+      if (!r.byte(kind) || kind > static_cast<uint8_t>(AnimationWaitKind::Transition) ||
+          !r.f32(t.animationWaitTimeout) || t.animationWaitTimeout < -1.0f)
+        return false;
+      t.animationWaitKind = static_cast<AnimationWaitKind>(kind);
+    }
     threads.push_back(std::move(t));
   }
 
