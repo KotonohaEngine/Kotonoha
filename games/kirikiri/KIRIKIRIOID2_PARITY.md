@@ -60,3 +60,7 @@ Added bounded break/continue, do-while, corrected for/while body execution, scri
 ## Seventh implementation slice
 
 Added a bounded, typed TJS2100 DATA/OBJS reader and initial execution of single-context compiled top-level code (constants, register moves, arithmetic, comparisons, branches, limited global/native namespace reads/writes and direct calls). Instruction boundaries and operands are checked before dispatch. Unsupported code reports an error rather than inferring a KAG entry from an unused constant. A synthetic compiler-shaped fixture exercises real opcode execution and rejects a jump into an operand. This is NOT a general compiler or VM: multiple contexts, functions/classes, full dispatch, integer fidelity, exception opcodes, properties and native objects remain pending.
+
+## Eighth implementation slice
+
+Source classes can inherit other registered source classes with a bounded, cycle-checked chain. Methods share one object receiver, derived definitions override inherited methods, and explicit super.method calls use the declaring class rather than redispatching to the override. Added synthetic three-level inheritance and cycle rejection cases. Implicit superclass initialization, native super dispatch, class-body expressions, properties and compiled classes remain unsupported.

@@ -60,3 +60,7 @@ Adicionados break/continue, do-while, correção de execução de for/while, thr
 ## Sétima etapa implementada
 
 Leitor tipado e limitado DATA/OBJS do TJS2100 e execução inicial de bytecode compilado de contexto único (constantes, registradores, aritmética, comparações, saltos, acesso global/nativo limitado e chamadas diretas). Limites de instruções e operandos verificados antes do despacho. Código não suportado apresenta erro em vez de inferir cenário KAG de uma constante não utilizada. Fixture sintética executa opcodes reais e rejeita salto para operando. Não é compilador/VM geral: múltiplos contextos, funções/classes, despacho integral, fidelidade de inteiros, opcodes de exceções, propriedades e objetos nativos seguem pendentes.
+
+## Oitava etapa implementada
+
+Classes de fonte herdam outras classes registradas com cadeia limitada e verificação de ciclos. Métodos compartilham o mesmo objeto, definições derivadas sobrescrevem métodos herdados e super.method explícito usa a classe declarante sem redespachar para a sobrescrita. Casos sintéticos de três níveis e rejeição de ciclos adicionados. Inicialização implícita de superclasse, super nativo, expressões no corpo da classe, propriedades e classes compiladas continuam pendentes.

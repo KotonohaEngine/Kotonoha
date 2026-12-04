@@ -2191,6 +2191,40 @@ int main() {
     }
   }
 
+  // Source inheritance shares one receiver and supports explicit super
+  // dispatch without recursively invoking the overriding method.
+  {
+    Kotonoha::Providers::KirikiriAssets provider(tempDir);
+    Kotonoha::Providers::TjsStartupResult output;
+    const std::string source =
+        "class Base { function Base(n) { this.value = n; }"
+        "function label() { return 'Base' + this.value; }"
+        "function increment() { this.value += 1; } }"
+        "class Middle extends Base {"
+        "function label() { return super.label() + 'M'; } }"
+        "class Derived extends Middle {"
+        "function Derived(n) { super.Base(n); }"
+        "function label() { return super.label() + 'D'; } }"
+        "var instance = new Derived(7); instance.increment();"
+        "var callback = instance.label; System.title = callback();";
+    if (!Kotonoha::Providers::executeTjsInlineSubset(
+            output, provider, source, "inheritance-menu.tjs") ||
+        output.title != "Base8MD" || !output.error.empty()) {
+      std::printf("FAIL: TJS2 source inheritance: %s\n",
+                  output.error.c_str());
+      ++failures;
+    }
+    Kotonoha::Providers::TjsStartupResult invalid;
+    if (Kotonoha::Providers::executeTjsInlineSubset(
+            invalid, provider, "class A extends B {} class B extends A {}"
+                               "var a = new A();",
+            "inheritance-cycle.tjs") ||
+        invalid.error.find("cyclic") == std::string::npos) {
+      std::printf("FAIL: TJS2 inheritance cycle accepted\n");
+      ++failures;
+    }
+  }
+
   // A synthetic Window and clickable Layer use the same TLG image provider
   // as the KAG renderer. The VM retains function state for click dispatch
   // without calling any platform-native Window/Layer constructor.

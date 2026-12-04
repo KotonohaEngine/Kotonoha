@@ -277,6 +277,7 @@ struct SourceFunction {
   std::string source;
   std::string body;
   std::vector<std::string> parameters;
+  std::string ownerClass;
 };
 struct FunctionReturn {
   Value value;
@@ -314,6 +315,7 @@ public:
   std::unordered_map<std::string, BoundMethod> boundMethods;
   std::vector<ObjectPtr> instances;
   std::vector<std::unordered_map<std::string, Value>> frames;
+  std::vector<std::string> methodOwners;
   std::vector<std::string> active;
   std::vector<ObjectPtr> windows, layers, timers;
   std::size_t nextLayerId = 1;
@@ -989,7 +991,8 @@ class Parser {
                        methodName,
                        SourceFunction{methodName, sourceName,
                                       sourceCode.substr(start, finish - start),
-                                      std::move(parameters)})
+                                      std::move(parameters),
+                                      definition.name})
                    .second)
             throw std::runtime_error("TJS2 subset: duplicate class method");
         }
@@ -1253,6 +1256,7 @@ Value Interpreter::invokeSource(const SourceFunction &function,
   if (receiver)
     frame["this"] = Value(receiver);
   frames.push_back(std::move(frame));
+  methodOwners.push_back(function.ownerClass);
   ++functionDepth;
   try {
     Parser parser(*this, function.source, function.body);
@@ -1260,14 +1264,17 @@ Value Interpreter::invokeSource(const SourceFunction &function,
   } catch (const FunctionReturn &returned) {
     --functionDepth;
     frames.pop_back();
+    methodOwners.pop_back();
     return returned.value;
   } catch (...) {
     --functionDepth;
     frames.pop_back();
+    methodOwners.pop_back();
     throw;
   }
   --functionDepth;
   frames.pop_back();
+  methodOwners.pop_back();
   return {};
 }
 
@@ -1299,40 +1306,61 @@ Value Interpreter::construct(const std::string &type,
     return layer;
   };
   if (auto registered = classes.find(type); registered != classes.end()) {
-    // Only small source classes and their virtual Window/Layer/Dictionary
-    // ancestors are supported; arbitrary native class inheritance is not.
-    const SourceClass definition = registered->second;
     if (instances.size() >= 256)
       throw std::runtime_error("TJS2 subset: class instance limit exceeded");
+    // Resolve the inheritance chain before allocating presentation objects.
+    std::vector<SourceClass> chain;
+    std::string current = type;
+    std::string nativeBase;
+    while (!current.empty()) {
+      const auto found = classes.find(current);
+      if (found == classes.end()) {
+        nativeBase = current;
+        break;
+      }
+      if (chain.size() >= 16 ||
+          std::any_of(chain.begin(), chain.end(), [&](const SourceClass &c) {
+            return c.name == current;
+          }))
+        throw std::runtime_error("TJS2 subset: cyclic or deep source inheritance");
+      chain.push_back(found->second);
+      current = found->second.base;
+    }
+    std::size_t methods = 0;
+    for (const auto &definition : chain)
+      methods += definition.methods.size();
+    if (methods > 2048 - boundMethods.size())
+      throw std::runtime_error("TJS2 subset: bound method limit exceeded");
     ObjectPtr instance;
-    if (definition.base.empty()) {
+    if (nativeBase.empty()) {
       instance = std::make_shared<Object>();
       instance->kind = Object::Kind::ScriptClass;
-    } else if (definition.base == "Window" || definition.base == "Dictionary") {
-      const auto base = construct(definition.base, {});
-      instance = std::get<ObjectPtr>(base.data);
-    } else if (definition.base == "Layer") {
-      const auto base = construct("Layer", args);
-      instance = std::get<ObjectPtr>(base.data);
+    } else if (nativeBase == "Window" || nativeBase == "Dictionary") {
+      instance = std::get<ObjectPtr>(construct(nativeBase, {}).data);
+    } else if (nativeBase == "Layer") {
+      instance = std::get<ObjectPtr>(construct(nativeBase, args).data);
     } else {
       throw std::runtime_error("TJS2 subset: unsupported source class base: " +
-                               definition.base);
+                               nativeBase);
     }
     instance->className = type;
     instances.push_back(instance);
-    if (boundMethods.size() + definition.methods.size() > 2048)
-      throw std::runtime_error("TJS2 subset: bound method limit exceeded");
-    for (const auto &method : definition.methods) {
-      const auto alias = "__tjs_bound_" + std::to_string(nextBoundMethod++);
-      boundMethods.emplace(alias, BoundMethod{instance, method.second});
-      instance->members[method.first] = Value(alias);
+    // Install oldest methods first so derived overrides take precedence.
+    for (auto definition = chain.rbegin(); definition != chain.rend();
+         ++definition) {
+      for (const auto &method : definition->methods) {
+        const auto alias = "__tjs_bound_" + std::to_string(nextBoundMethod++);
+        boundMethods.emplace(alias, BoundMethod{instance, method.second});
+        instance->members[method.first] = Value(alias);
+      }
     }
+    const auto &definition = chain.front();
     auto ctor = definition.methods.find(type);
     if (ctor == definition.methods.end())
       ctor = definition.methods.find("constructor");
     if (ctor != definition.methods.end()) {
       (void)invokeSource(ctor->second, args, instance);
-    } else if (!args.empty() && definition.base != "Layer") {
+    } else if (!args.empty() && nativeBase != "Layer") {
       throw std::runtime_error(
           "TJS2 subset: constructor arguments without declared constructor");
     }
@@ -1527,6 +1555,31 @@ Value Interpreter::call(const std::string &name,
   if (!activeFlag)
     return {};
 
+  if (name.compare(0, 6, "super.") == 0) {
+    if (methodOwners.empty() || methodOwners.back().empty())
+      throw std::runtime_error("TJS2 subset: super outside source method");
+    const auto owner = classes.find(methodOwners.back());
+    if (owner == classes.end())
+      throw std::runtime_error("TJS2 subset: unknown super owner");
+    const auto self = get("this");
+    const auto receiver = std::get_if<ObjectPtr>(&self.data);
+    if (!receiver || !*receiver)
+      throw std::runtime_error("TJS2 subset: super receiver missing");
+    const auto method = name.substr(6);
+    auto base = owner->second.base;
+    for (unsigned depth = 0; !base.empty() && depth < 16; ++depth) {
+      const auto found = classes.find(base);
+      if (found == classes.end())
+        break;
+      auto entry = found->second.methods.find(method);
+      if (entry != found->second.methods.end()) {
+        const SourceFunction function = entry->second;
+        return invokeSource(function, params, *receiver);
+      }
+      base = found->second.base;
+    }
+    throw std::runtime_error("TJS2 subset: unsupported super method: " + method);
+  }
   if (auto it = boundMethods.find(name); it != boundMethods.end()) {
     const BoundMethod bound = it->second;
     return invokeSource(bound.function, params, bound.receiver);
