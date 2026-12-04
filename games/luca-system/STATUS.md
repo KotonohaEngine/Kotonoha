@@ -59,3 +59,5 @@ Additional Yoremi tooling: `LucaPak replace-image INPUT.pak SELECTOR IMAGE.png O
 Additional tools: `image-extract`, `image-extract-all`, `audio-extract-all`, and `patch-profile` (see LucaPak help). All CZ variants support same-size replacement; indexed colors must match the original palette. Profile relocation uses external opcode catalogs and validated branch layouts; it does not imply non-AIR gameplay support.
 
 `patch-text` imports UTF-8 dialogue via catalog profiles; `font-adjust` changes metrics for selected Unicode characters. Optional `tools/luca_convert_audio.py` converts extracted native audio to MP3 or Ogg Vorbis with a host FFmpeg executable. No full non-AIR compatibility claim.
+
+`font-create` rebuilds target-compatible CZ2 alpha atlases and BMP glyph metrics from an external font and charset. Host-tool and retail validation pending.

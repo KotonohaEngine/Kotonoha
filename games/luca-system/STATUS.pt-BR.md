@@ -34,3 +34,5 @@ Ferramentas adicionais Yoremi: `LucaPak replace-image INPUT.pak SELECTOR IMAGE.p
 Ferramentas adicionais: `image-extract`, `image-extract-all`, `audio-extract-all` e `patch-profile` (veja ajuda do LucaPak). Todos os formatos CZ aceitam substituição de dimensões iguais; cores indexadas devem corresponder à paleta original. Realocação usa catálogos externos e layouts de salto validados; não implica suporte de gameplay não AIR.
 
 `patch-text` importa diálogos UTF-8 por perfis de catálogo; `font-adjust` altera métricas de caracteres Unicode selecionados. A ferramenta opcional `tools/luca_convert_audio.py` converte áudio extraído em MP3 ou Ogg Vorbis com FFmpeg do host. Não há declaração de compatibilidade completa não AIR.
+
+`font-create` reconstrói atlas CZ2 e métricas BMP compatíveis com o alvo a partir de fonte externa e charset. Validação da ferramenta nativa e comercial pendente.
