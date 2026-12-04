@@ -984,6 +984,12 @@ int main() {
       check(vars.getNum(16) == 0 && vars.getNum(17) == 0 &&
                 vars.getNum(18) == 0 && host.dirty > 0, "standing and repaint");
       check(host.unsupported == 1, "unimplemented command is reported once");
+      vars.dimArray(7, {1, 2});
+      vars.setArray(7, {1, 2}, 42);
+      vars.setArray(7, {2, 0}, 99);
+      check(vars.getArray(7, {0, 1}) == 0 && vars.getArray(7, {1, 2}) == 42,
+            "array dimensions reject invalid writes");
+      vars.setStr(25, "line 1\nline 2\t!");
       parity.tick(20);
       Ponscripter::SlotSaveData timerSave;
       auto state = parity.exportSlotSave();
@@ -994,7 +1000,12 @@ int main() {
                 timerSave.waitElapsedMs == 20.0 &&
                 timerSave.waitTargetMs == 40.0,
             "timer and backlog survive slot serialization");
+      vars.setStr(25, "changed");
+      vars.setArray(7, {1, 2}, 0);
       parity.importSlotSave(timerSave);
+      check(vars.getStr(25) == "line 1\nline 2\t!" &&
+                vars.getArray(7, {1, 2}) == 42 && vars.getStr(2) == "hello",
+            "string and array state restored");
       parity.tick(20);
       check(vars.getNum(19) == 40, "timer elapsed after reload");
       parity.tick(59);

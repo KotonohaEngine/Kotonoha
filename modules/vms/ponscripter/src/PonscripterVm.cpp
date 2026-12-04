@@ -988,6 +988,8 @@ SlotSaveData PonscripterVm::exportSlotSave() const {
   data.statementIndex = pc_;
   data.currentLabel = currentLabel_;
   data.locals = vars_.exportLocals();
+  data.strings = vars_.exportStrings();
+  data.arrays = vars_.exportArrays();
   data.callStack = callStack_;
   data.forStack = forStack_;
   data.bg = bg_;
@@ -1041,6 +1043,8 @@ void PonscripterVm::importSlotSave(const SlotSaveData &data) {
   pc_ = data.statementIndex;
   currentLabel_ = data.currentLabel;
   vars_.importLocals(data.locals);
+  vars_.importStrings(data.strings);
+  vars_.importArrays(data.arrays);
   callStack_ = data.callStack;
   forStack_ = data.forStack;
   bg_ = data.bg;

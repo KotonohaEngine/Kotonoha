@@ -119,6 +119,16 @@ std::string SaveSerializer::serializeSlot(const SlotSaveData &data) {
   for (const auto &[id, val] : data.locals) {
     out << "LOCAL\t" << id << '\t' << val << '\n';
   }
+  for (const auto &[id, value] : data.strings)
+    out << "STRING\t" << id << '\t' << escapeLine(value) << '\n';
+  for (const auto &[id, array] : data.arrays) {
+    out << "ARRAY\t" << id << '\t' << array.dims.size();
+    for (int extent : array.dims)
+      out << '\t' << extent;
+    out << '\n';
+    for (const auto &[offset, value] : array.cells)
+      out << "ARRCELL\t" << id << '\t' << offset << '\t' << value << '\n';
+  }
   for (const auto &frame : data.callStack) {
     out << "CALL\t" << frame.returnStatementIndex << '\t'
         << escapeLine(frame.targetLabel) << '\n';
@@ -308,6 +318,40 @@ bool SaveSerializer::deserializeSlot(std::string_view text,
       int id = 0, val = 0;
       ls >> id >> val;
       outData.locals[id] = val;
+    } else if (kind == "STRING") {
+      int id = -1;
+      if (ls >> id && id >= 0 && id < VariableStore::kTotalVariables) {
+        if (ls.peek() == '\t')
+          ls.get();
+        std::string value;
+        std::getline(ls, value);
+        outData.strings[id] = unescapeLine(value);
+      }
+    } else if (kind == "ARRAY") {
+      int id = -1, rank = 0;
+      if (ls >> id >> rank && id >= 0 && id < VariableStore::kTotalVariables &&
+          rank > 0 && rank <= 32) {
+        ArraySnapshot snapshot;
+        std::size_t total = 1;
+        for (int i = 0; i < rank; ++i) {
+          int dim = -1;
+          if (!(ls >> dim) || dim < 0 || dim >= 1000000 ||
+              total > 1000000 / (static_cast<std::size_t>(dim) + 1))
+            break;
+          snapshot.dims.push_back(dim);
+          total *= static_cast<std::size_t>(dim) + 1;
+        }
+        if (snapshot.dims.size() == static_cast<std::size_t>(rank))
+          outData.arrays[id] = std::move(snapshot);
+      }
+    } else if (kind == "ARRCELL") {
+      int id = -1, value = 0;
+      std::size_t offset = 0;
+      if (ls >> id >> offset >> value && offset < 1000000) {
+        auto it = outData.arrays.find(id);
+        if (it != outData.arrays.end())
+          it->second.cells[offset] = value;
+      }
     } else if (kind == "CALL") {
       CallStackEntry frame;
       ls >> frame.returnStatementIndex;

@@ -4,12 +4,18 @@
 #include <Ponscripter/PonscripterTypes.hpp>
 
 #include <cstdint>
+#include <map>
 #include <string>
 #include <string_view>
 #include <unordered_map>
 #include <vector>
 
 namespace Ponscripter {
+
+struct ArraySnapshot {
+  std::vector<int> dims;
+  std::map<std::size_t, int> cells;
+};
 
 class VariableStore {
 public:
@@ -65,6 +71,11 @@ public:
   std::unordered_map<int, int> exportLocals() const;
   void importLocals(const std::unordered_map<int, int> &locals);
 
+  std::map<int, std::string> exportStrings() const;
+  void importStrings(const std::map<int, std::string> &strings);
+  std::map<int, ArraySnapshot> exportArrays() const;
+  void importArrays(const std::map<int, ArraySnapshot> &arrays);
+
   static std::string normalizeKey(std::string_view raw);
 
 private:
@@ -79,6 +90,7 @@ private:
     std::vector<int> dims;
     std::vector<int> values;
   };
+  static std::size_t arrayOffset(const ArrayData &array, const std::vector<int> &indices);
   std::unordered_map<int, ArrayData> arrays_;
   std::string emptyStr_;
 };

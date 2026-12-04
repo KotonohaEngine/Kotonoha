@@ -2,6 +2,7 @@
 #pragma once
 
 #include <Ponscripter/PonscripterTypes.hpp>
+#include <Ponscripter/VariableStore.hpp>
 
 #include <cstdint>
 #include <map>
@@ -47,6 +48,8 @@ struct SlotSaveData {
   std::size_t statementIndex = 0;
   std::string currentLabel;
   std::unordered_map<int, int> locals; // %0 .. %199
+  std::map<int, std::string> strings;
+  std::map<int, ArraySnapshot> arrays;
   std::vector<CallStackEntry> callStack;
   std::vector<ForLoopFrame> forStack;
 

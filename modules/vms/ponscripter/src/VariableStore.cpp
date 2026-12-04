@@ -154,15 +154,22 @@ void VariableStore::setStr(int id, std::string value) {
 }
 
 void VariableStore::dimArray(int arrayId, const std::vector<int> &dimensions) {
-  if (dimensions.empty())
+  constexpr std::size_t maxCells = 1000000;
+  if (arrayId < 0 || arrayId >= kTotalVariables || dimensions.empty() ||
+      dimensions.size() > 32)
     return;
   ArrayData data;
   data.dims = dimensions;
   std::size_t total = 1;
   for (int d : dimensions) {
-    total *= static_cast<std::size_t>(std::max(1, d + 1));
+    if (d < 0 || static_cast<std::size_t>(d) >= maxCells)
+      return;
+    const auto extent = static_cast<std::size_t>(d) + 1;
+    if (total > maxCells / extent)
+      return;
+    total *= extent;
   }
-  data.values.assign(std::min<std::size_t>(total, 1000000), 0);
+  data.values.assign(total, 0);
   arrays_[arrayId] = std::move(data);
 }
 
@@ -201,39 +208,80 @@ int VariableStore::remainingArrayElements(
   return static_cast<int>(std::min(remainingDimension, remainingStorage));
 }
 
-int VariableStore::getArray(int arrayId,
-                            const std::vector<int> &indices) const {
-  const auto it = arrays_.find(arrayId);
-  if (it == arrays_.end() || indices.empty())
-    return 0;
-  const auto &arr = it->second;
-  std::size_t flat = 0;
-  std::size_t stride = 1;
-  for (std::size_t i = 0; i < indices.size() && i < arr.dims.size(); ++i) {
-    const int idx = std::max(0, indices[i]);
-    flat += static_cast<std::size_t>(idx) * stride;
-    stride *= static_cast<std::size_t>(std::max(1, arr.dims[i] + 1));
+std::size_t VariableStore::arrayOffset(const ArrayData &array,
+                                      const std::vector<int> &indices) {
+  if (indices.size() != array.dims.size())
+    return array.values.size();
+  std::size_t offset = 0, stride = 1;
+  for (std::size_t i = 0; i < indices.size(); ++i) {
+    if (indices[i] < 0 || indices[i] > array.dims[i])
+      return array.values.size();
+    offset += static_cast<std::size_t>(indices[i]) * stride;
+    stride *= static_cast<std::size_t>(array.dims[i]) + 1;
   }
-  if (flat >= arr.values.size())
+  return offset;
+}
+
+int VariableStore::getArray(int arrayId, const std::vector<int> &indices) const {
+  const auto it = arrays_.find(arrayId);
+  if (it == arrays_.end())
     return 0;
-  return arr.values[flat];
+  const auto offset = arrayOffset(it->second, indices);
+  return offset < it->second.values.size() ? it->second.values[offset] : 0;
 }
 
 void VariableStore::setArray(int arrayId, const std::vector<int> &indices,
                              int value) {
-  auto it = arrays_.find(arrayId);
-  if (it == arrays_.end() || indices.empty())
+  const auto it = arrays_.find(arrayId);
+  if (it == arrays_.end())
     return;
-  auto &arr = it->second;
-  std::size_t flat = 0;
-  std::size_t stride = 1;
-  for (std::size_t i = 0; i < indices.size() && i < arr.dims.size(); ++i) {
-    const int idx = std::max(0, indices[i]);
-    flat += static_cast<std::size_t>(idx) * stride;
-    stride *= static_cast<std::size_t>(std::max(1, arr.dims[i] + 1));
+  const auto offset = arrayOffset(it->second, indices);
+  if (offset < it->second.values.size())
+    it->second.values[offset] = value;
+}
+
+std::map<int, std::string> VariableStore::exportStrings() const {
+  std::map<int, std::string> out;
+  for (int i = 0; i < kTotalVariables; ++i)
+    if (!strVars_[i].empty())
+      out.emplace(i, strVars_[i]);
+  return out;
+}
+
+void VariableStore::importStrings(const std::map<int, std::string> &strings) {
+  for (auto &value : strVars_)
+    value.clear();
+  for (const auto &[id, value] : strings)
+    setStr(id, value);
+}
+
+std::map<int, ArraySnapshot> VariableStore::exportArrays() const {
+  std::map<int, ArraySnapshot> out;
+  for (const auto &[id, array] : arrays_) {
+    auto &snapshot = out[id];
+    snapshot.dims = array.dims;
+    for (std::size_t i = 0; i < array.values.size(); ++i)
+      if (array.values[i] != 0)
+        snapshot.cells.emplace(i, array.values[i]);
   }
-  if (flat < arr.values.size())
-    arr.values[flat] = value;
+  return out;
+}
+
+void VariableStore::importArrays(const std::map<int, ArraySnapshot> &arrays) {
+  // Legacy saves lack array records; preserve declarations and clear values.
+  for (auto &[id, array] : arrays_)
+    std::fill(array.values.begin(), array.values.end(), 0);
+  if (!arrays.empty())
+    arrays_.clear();
+  for (const auto &[id, snapshot] : arrays) {
+    dimArray(id, snapshot.dims);
+    auto it = arrays_.find(id);
+    if (it == arrays_.end())
+      continue;
+    for (const auto &[offset, value] : snapshot.cells)
+      if (offset < it->second.values.size())
+        it->second.values[offset] = value;
+  }
 }
 
 std::unordered_map<int, int> VariableStore::exportGlobals() const {
