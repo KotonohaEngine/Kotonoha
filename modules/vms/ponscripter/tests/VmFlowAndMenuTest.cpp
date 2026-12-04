@@ -1068,6 +1068,34 @@ int main() {
       check(vm.isHalted() && host.plays == 1, "stopped wave cannot replay");
     }
 
+    {
+      Ponscripter::PonscripterVm controls;
+      controls.appendScriptFile("0.utf",
+          "*define\n"
+          "game\n"
+          "*start\n"
+          "lsp 1,\"one.png\",0,0\n"
+          "lsp 2,\"two.png\",0,0\n"
+          "lsp2 3,\"three.png\",0,0,100,100,0,255\n"
+          "vsp 2,1,0\n"
+          "vsp 1,1\n"
+          "csp 2,3\n"
+          "setwindow2 \"#123456\"\n"
+          "wait 10\n"
+          "csp2 -1\n"
+          "end\n");
+      check(controls.start(), "sprite range fixture starts");
+      controls.tick(0);
+      check(controls.sprites()[1].visible && !controls.sprites()[2].loaded &&
+                controls.sprites()[3].loaded && controls.sprites()[3].visible,
+            "range commands respect sprite layers");
+      check(controls.windowSpec().backdrop.color == 0x123456u,
+            "setwindow2 changes backdrop");
+      controls.tick(10);
+      check(controls.sprites()[1].loaded && !controls.sprites()[3].loaded,
+            "csp2 only clears secondary sprites");
+    }
+
     std::cout << "Ponscripter.VmFlowAndMenu passed\n";
     return 0;
   } catch (const std::exception &e) {

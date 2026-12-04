@@ -1727,29 +1727,59 @@ void PonscripterVm::cmdGraphics(LineLexer &lexer, const std::string &cmd) {
   }
 
   if (cmd == "csp" || cmd == "csp2") {
-    const int id = lexer.parseIntExpr();
-    if (id < 0) {
-      for (auto &sp : sprites_)
-        sp = SpriteSlot{};
-      buttons_.clear();
-      hoveredButtonId_ = 0;
-    } else if (id < kMaxExtendedSprites) {
-      sprites_[id] = SpriteSlot{};
+    leaveTextDisplayMode(false);
+    const bool secondary = cmd == "csp2";
+    int first = lexer.parseIntExpr();
+    int last = lexer.consumeComma() ? lexer.parseIntExpr() : first;
+    if (last < first)
+      std::swap(first, last);
+    if (first == -1) {
+      first = 0;
+      last = kMaxExtendedSprites - 1;
     }
+    first = std::max(0, first);
+    last = std::min(last, kMaxExtendedSprites - 1);
+    for (int id = first; id <= last; ++id) {
+      auto &sprite = sprites_[id];
+      if (!sprite.loaded || sprite.secondaryLayer != secondary)
+        continue;
+      sprite = SpriteSlot{};
+      if (!secondary)
+        buttons_.erase(std::remove_if(buttons_.begin(), buttons_.end(),
+            [id](const ButtonDef &button) {
+              return button.kind == ButtonDef::Kind::SpriteBtn &&
+                     button.spriteNo == id;
+            }), buttons_.end());
+    }
+    updateButtonHover();
     if (callbacks_)
       callbacks_->onSceneDirty();
     return;
   }
 
   if (cmd == "vsp" || cmd == "vsp2") {
-    const int id = lexer.parseIntExpr();
-    lexer.consumeComma();
-    const int vis = lexer.parseIntExpr();
-    if (id >= 0 && id < kMaxExtendedSprites) {
-      sprites_[id].visible = (vis != 0);
-      if (callbacks_)
-        callbacks_->onSceneDirty();
+    leaveTextDisplayMode(false);
+    int first = lexer.parseIntExpr();
+    if (!lexer.consumeComma())
+      return;
+    int last = first;
+    int visible = lexer.parseIntExpr();
+    if (lexer.consumeComma()) {
+      last = visible;
+      visible = lexer.parseIntExpr();
     }
+    if (last < first)
+      std::swap(first, last);
+    first = std::max(0, first);
+    last = std::min(last, kMaxExtendedSprites - 1);
+    for (int id = first; id <= last; ++id) {
+      auto &sprite = sprites_[id];
+      if (sprite.loaded && sprite.secondaryLayer == (cmd == "vsp2"))
+        sprite.visible = visible != 0;
+    }
+    updateButtonHover();
+    if (callbacks_)
+      callbacks_->onSceneDirty();
     return;
   }
 
@@ -1943,6 +1973,13 @@ void PonscripterVm::cmdTextAndWindow(LineLexer &lexer, const std::string &cmd) {
     return;
   }
 
+  if (cmd == "setwindow2") {
+    const std::string tag = lexer.parseStringExpr();
+    window_.backdrop = parseTaggedString(tag, TransMode::Alpha);
+    if (callbacks_)
+      callbacks_->onSceneDirty();
+    return;
+  }
   if (cmd == "setwindow" || cmd == "setwindow3") {
     // Clear current page and push to backlog before reconfiguring window
     clearCurrentPage(true);
@@ -2446,6 +2483,9 @@ void PonscripterVm::cmdMenusAndSystem(LineLexer &lexer,
 
   if (cmd == "lookbackflush") {
     backlog_.clear();
+    clearCurrentPage(false);
+    if (callbacks_)
+      callbacks_->onSceneDirty();
     return;
   }
 
