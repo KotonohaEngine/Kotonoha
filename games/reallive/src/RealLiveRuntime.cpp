@@ -7,6 +7,7 @@
 #include "RealLiveMouseCursor.hpp"
 #include "RealLiveNumeric.hpp"
 #include "RealLiveFrameCounters.hpp"
+#include "RealLiveWait.hpp"
 #include "RealLivePersistentHistory.hpp"
 #include "RealLiveReadProgress.hpp"
 #include "RealLiveSelectRules.hpp"
@@ -848,7 +849,9 @@ struct RealLiveRuntime::Impl {
   int titleScenario = 9032;
   std::vector<int> titleHitObjects;
   std::map<std::pair<int, int>, int> settings;
-  std::map<int, Uint64> timers;
+  TimerBanks timers;
+  ClickWait clickWait;
+  std::optional<std::pair<IntReferenceIterator, IntReferenceIterator>> clickOutput;
   std::vector<std::array<int, 3>> shake;
   Uint64 shakeStart = 0;
   SurfacePtr transitionOld;
@@ -2391,6 +2394,32 @@ struct RealLiveRuntime::Impl {
     }
   }
   void wait(int ms) { deadline = SDL_GetTicks() + std::max(0, ms); }
+  void startClickWait(std::optional<int> ms,
+                      const libreallive::CommandElement *command = nullptr,
+                      int first = 0) {
+    clickOutput.reset();
+    if (command) {
+      auto x = Parameter(*command, first).GetIntegerReferenceIterator(vm.machine());
+      auto y = Parameter(*command, first + 1).GetIntegerReferenceIterator(vm.machine());
+      // Validate destination reads before starting a cooperative wait.
+      (void)static_cast<int>(*x);
+      (void)static_cast<int>(*y);
+      clickOutput.emplace(x, y);
+    }
+    clickWait.start(SDL_GetTicks(), ms);
+  }
+  void completeClickWait(int result, int x, int y) {
+    if (clickOutput) {
+      *clickOutput->first = x;
+      *clickOutput->second = y;
+      clickOutput.reset();
+    }
+    vm.machine().set_store_register(result);
+  }
+  void clearClickWait() {
+    clickWait.clear();
+    clickOutput.reset();
+  }
   bool command(const libreallive::CommandElement &c);
 
   // RealLive sys 1:4:207 selects a configured mouse cursor image.
@@ -2591,6 +2620,7 @@ struct RealLiveRuntime::Impl {
       focusedEdit = -1;
       SDL_StopTextInput(&engine->GetWindow());
       deadline = 0;
+      clearClickWait();
       choice->hide();
       movie->stop();
       audioWait.clear();
@@ -2710,6 +2740,30 @@ struct RealLiveRuntime::Impl {
     return reference.bank() == libreallive::INTF_LOCATION;
   }
   bool event(EventRef e) {
+    if (clickWait.active() && engine && !engine->isStoryPaused()) {
+      const bool pointer =
+          (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
+           e.button.which != SDL_TOUCH_MOUSEID) ||
+          (e.type == SDL_EVENT_MOUSE_BUTTON_UP &&
+           e.button.which == SDL_TOUCH_MOUSEID);
+      if (pointer && e.button.x >= 0 && e.button.y >= 0) {
+        const int button = e.button.button == SDL_BUTTON_LEFT ? 1 :
+                           e.button.button == SDL_BUTTON_RIGHT ? -1 : 0;
+        if (const auto result = clickWait.click(button)) {
+          mouseX = e.button.x;
+          mouseY = e.button.y;
+          completeClickWait(*result, int(mouseX), int(mouseY));
+          return true;
+        }
+      }
+      if (ctrlSkipEnabled && e.type == SDL_EVENT_KEY_DOWN &&
+          (e.key.key == SDLK_LCTRL || e.key.key == SDLK_RCTRL)) {
+        if (const auto result = clickWait.poll(SDL_GetTicks(), true)) {
+          completeClickWait(*result, int(mouseX), int(mouseY));
+          return true;
+        }
+      }
+    }
     if (titleMenu()) {
       if (e.type == SDL_EVENT_MOUSE_MOTION) {
         mouseX = e.motion.x;
@@ -3010,56 +3064,68 @@ bool RealLiveRuntime::Impl::command(const libreallive::CommandElement &c) {
         engine->setWindowSubtitle(saveName);
       return true;
     case 100:
-    case 101:
+      if (over != 0 || c.GetParamCount() != 1) return false;
       wait(value(c, 0));
       return true;
-    case 110:
-    case 120:
-      timers[(op == 120 ? 256 : 0) + value(c, 0)] = SDL_GetTicks();
+    case 101:
+      if (over != 0 || c.GetParamCount() != 1) return false;
+      startClickWait(value(c, 0));
       return true;
-    case 112:
-    case 114:
-    case 122:
-    case 124:
-      machine.set_store_register(
-          int(SDL_GetTicks() - timers[(op >= 120 ? 256 : 0) + value(c, 0)]));
+    case 110: case 120:
+      if (over > 1 || c.GetParamCount() != (over ? 1u : 0u)) return false;
+      timers.set(op >= 120, value(c, 0), SDL_GetTicks());
       return true;
-    case 115:
-    case 125: {
-      if (over > 1 || c.GetParamCount() != (over ? 2u : 1u))
-        return false;
-      const int id = value(c, 1);
+    case 114: case 124:
+      if (over > 1 || c.GetParamCount() != (over ? 1u : 0u)) return false;
+      machine.set_store_register(timers.read(op >= 120, value(c, 0), SDL_GetTicks()));
+      return true;
+    case 115: case 125: {
+      if (over > 1 || c.GetParamCount() != (over ? 2u : 1u)) return false;
       const int target = value(c, 0);
-      if (id < 0 || id > 255 || target < 0)
-        throw std::out_of_range("REALLIVE timer comparison");
-      const auto elapsed = SDL_GetTicks() - timers[id + (op == 125 ? 256 : 0)];
-      machine.set_store_register(elapsed > static_cast<Uint64>(target));
+      if (target < 0) throw std::out_of_range("REALLIVE timer comparison");
+      machine.set_store_register(timers.read(op >= 120, value(c, 1),
+                                             SDL_GetTicks()) > target);
       return true;
     }
-    case 116:
-    case 126:
-      timers[(op == 126 ? 256 : 0) + value(c, 1)] =
-          SDL_GetTicks() - value(c, 0);
+    case 116: case 126:
+      if (over > 1 || c.GetParamCount() != (over ? 2u : 1u)) return false;
+      timers.set(op >= 120, value(c, 1), SDL_GetTicks(), value(c, 0));
       return true;
-    case 111:
-    case 121: {
-      const int target = value(c, 0);
-      if (target < 0)
-        throw std::runtime_error("Negative REALLIVE timer wait target");
-      const int timer = value(c, 1) + (op == 121 ? 256 : 0);
-      const Uint64 elapsed = SDL_GetTicks() - timers[timer];
-      if (Uint64(target) > elapsed)
-        wait(int(Uint64(target) - elapsed));
+    case 111: case 112: case 121: case 122: {
+      if (over > 1 || c.GetParamCount() != (over ? 2u : 1u)) return false;
+      const bool cancelable = op == 112 || op == 122;
+      // Legacy Kotonoha releases treated timeC as a timer read. Keep an
+      // explicit opt-in for scripts that depend on that old interpretation.
+      if (cancelable && !over &&
+          assets->settings().integer("KOTONOHA_LEGACY_TIMER_READ", 0)) {
+        machine.set_store_register(timers.read(op >= 120, value(c, 0),
+                                               SDL_GetTicks()));
+        return true;
+      }
+      const int remaining = timers.remaining(op >= 120, value(c, 1),
+                                             value(c, 0), SDL_GetTicks());
+      if (cancelable) {
+        if (remaining) startClickWait(remaining);
+        else machine.set_store_register(0);
+      } else if (remaining) wait(remaining);
       return true;
     }
     case 130:
       button1 = button2 = 0;
       return true;
     case 131:
-      machine.set_store_register(button1 != 0 ? 1 : 0);
+      if (over != 0) return false;
+      if (c.GetParamCount() == 2) startClickWait(std::nullopt, &c);
+      else if (c.GetParamCount() == 0)
+        machine.set_store_register(button1 != 0 ? 1 : 0);
+      else return false;
       return true;
     case 132:
-      machine.set_store_register(button2 != 0 ? 1 : 0);
+      if (over != 0) return false;
+      if (c.GetParamCount() == 3) startClickWait(value(c, 0), &c, 1);
+      else if (c.GetParamCount() == 0)
+        machine.set_store_register(button2 != 0 ? 1 : 0);
+      else return false;
       return true;
     case 134:
       machine.set_store_register(1);
@@ -5198,6 +5264,11 @@ void RealLiveRuntime::update() {
   }
   if (paused && i.autoDeadline)
     i.autoDeadline += delta;
+  if (paused)
+    i.clickWait.suspend(delta);
+  else if (const auto result = i.clickWait.poll(audioNow, i.ctrlSkipEnabled &&
+                           (SDL_GetModState() & SDL_KMOD_CTRL) != 0))
+    i.completeClickWait(*result, int(i.mouseX), int(i.mouseY));
   if (!paused) {
     i.voiceLevels.advance(
         delta, [&](int, float gain, bool) { i.voice.SetGain(gain); });
@@ -5261,7 +5332,7 @@ void RealLiveRuntime::update() {
                found->second->Playing();
       });
   if (paused || i.pause || i.choice->isActive() || !i.error.empty() ||
-      SDL_GetTicks() < i.deadline || audioBlocked)
+      SDL_GetTicks() < i.deadline || i.clickWait.active() || audioBlocked)
     return;
   if (i.movie->isOpen()) {
     if (!i.movie->finished())
@@ -5272,7 +5343,7 @@ void RealLiveRuntime::update() {
   for (int n = 0;
        n < 3000 && !i.refreshRequested && !i.pause && !i.choice->isActive() &&
        i.error.empty() && SDL_GetTicks() >= i.deadline && !i.movie->isOpen() &&
-       !i.audioWait.active();
+       !i.audioWait.active() && !i.clickWait.active();
        ++n)
     try {
       if (!i.vm.step())
@@ -5636,6 +5707,7 @@ void RealLiveRuntime::loadGame(const std::string &path) {
     i.skipMode = false;
   i.autoDeadline = 0;
   i.deadline = 0;
+  i.clearClickWait();
   i.error.clear();
   i.transitionOld.reset();
   i.transitionTexture.reset();
@@ -5886,6 +5958,7 @@ void RealLiveRuntime::debugJumpToNode(const std::string &s) {
     impl->vm.seek(std::stoi(s.substr(0, colon)),
                   static_cast<size_t>(std::stoull(s.substr(colon + 1))));
   impl->deadline = 0;
+  impl->clearClickWait();
   impl->editFields.clear();
   impl->focusedEdit = -1;
   if (impl->engine)

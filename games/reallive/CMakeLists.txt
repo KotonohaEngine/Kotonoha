@@ -191,6 +191,12 @@ if(BUILD_TESTING)
     add_test(NAME RealLive.Cgm COMMAND RealLiveCgmTests)
     set_tests_properties(RealLive.Cgm PROPERTIES LABELS synthetic)
 
+    add_executable(RealLiveWaitTests tests/WaitTest.cpp)
+    target_include_directories(RealLiveWaitTests PRIVATE src)
+    target_compile_features(RealLiveWaitTests PRIVATE cxx_std_17)
+    add_test(NAME RealLive.Wait COMMAND RealLiveWaitTests)
+    set_tests_properties(RealLive.Wait PROPERTIES LABELS synthetic)
+
     add_executable(RealLiveFrameCounterTests tests/FrameCounterTest.cpp)
     target_include_directories(RealLiveFrameCounterTests PRIVATE src)
     target_compile_features(RealLiveFrameCounterTests PRIVATE cxx_std_17)

@@ -46,3 +46,7 @@ Restored the shared rlcompression include path in the standalone parser workflow
 ### CG table and gallery progress
 
 Implemented bounded CGTABLE v1/v2 decoding through the existing RealLive compression codec, filename-to-flag lookup, Sys 1500–1504, script-driven graphic load tracking, intZ synchronization and an edition-specific atomic progress journal that merges on load. The existing shared save/menu UI is unchanged; original native gallery navigation and title-by-title CG unlock timing require retail verification. Added independent synthetic tests for both record layouts, invalid input and merge behavior.
+
+### Cooperative waits
+
+Implemented separate bounded timer banks, timeC/timeExC, waitC, GetClick/WaitClick with output references, cancellation result codes, pause-aware deadlines and safe reset on load/debug/title transitions. Zero-argument legacy click polls remain supported. The ambiguous old timeC read behavior is explicitly opt-in via KOTONOHA_LEGACY_TIMER_READ. Native click event timing and persistence of in-progress waits remain verification gates.

@@ -14,6 +14,8 @@ on:
       - 'games/reallive/src/RealLiveNumeric.hpp'
       - 'games/reallive/src/RealLiveFrameCounters.hpp'
       - 'games/reallive/tests/FrameCounterTest.cpp'
+      - 'games/reallive/src/RealLiveWait.hpp'
+      - 'games/reallive/tests/WaitTest.cpp'
       - 'games/reallive/include/RealLive/Cgm.hpp'
       - 'games/reallive/tests/CgmTest.cpp'
       - 'games/reallive/tests/StringOpsTest.cpp'
@@ -114,3 +116,9 @@ jobs:
             -Igames/reallive/include -Imodules/formats/data/rlcompression/include \
             games/reallive/tests/CgmTest.cpp -o /tmp/reallive-cgm-test
           /tmp/reallive-cgm-test
+      - name: Compile and run cooperative timer and click wait regression
+        run: |
+          ${{ matrix.compiler }} -std=c++17 -O2 -Wall -Wextra -Werror -pedantic \
+            -Igames/reallive/src games/reallive/tests/WaitTest.cpp \
+            -o /tmp/reallive-wait-test
+          /tmp/reallive-wait-test
