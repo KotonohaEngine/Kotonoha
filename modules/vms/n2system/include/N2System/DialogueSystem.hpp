@@ -38,10 +38,10 @@ public:
   std::string_view voicePath() const { return voicePath_; }
 
   std::size_t visibleCharCount() const { return visibleCharCount_; }
-  std::size_t totalCharCount() const { return text_.size(); }
+  std::size_t totalCharCount() const { return characterEnds_.size(); }
 
   float typewriterSpeed() const { return typewriterSpeed_; }
-  void setTypewriterSpeed(float charsPerSec) { typewriterSpeed_ = charsPerSec; }
+  void setTypewriterSpeed(float charsPerSec);
 
   const std::vector<DialogueBacklogEntry> &backlog() const { return backlog_; }
   void clearBacklog() { backlog_.clear(); }
@@ -57,6 +57,9 @@ private:
   std::string text_;
   std::string voicePath_;
 
+  void rebuildCharacterBoundaries();
+  // End byte offsets of UTF-8 scalar values; saved progress counts scalars.
+  std::vector<std::size_t> characterEnds_;
   std::size_t visibleCharCount_ = 0;
   float typewriterSpeed_ = 30.0f; // characters per second
   float typewriterElapsed_ = 0.0f;

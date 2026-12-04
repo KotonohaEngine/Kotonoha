@@ -66,6 +66,30 @@ int main() {
     check(dialogue.fullText() == "El Psy Kongroo", "DialogueSystem fullText");
     check(!dialogue.backlog().empty(), "DialogueSystem backlog");
 
+    N2System::DialogueSystem unicode;
+    const std::string first = u8"\u65e5";
+    const std::string text = u8"\u65e5\u672c\u8a9e\U0001f600";
+    unicode.setDialogue("System", text);
+    unicode.setTypewriterSpeed(2.0f);
+    check(unicode.totalCharCount() == 4, "UTF-8 scalar count");
+    unicode.update(0.5f);
+    check(unicode.visibleText() == first && unicode.isTyping(),
+          "UTF-8 first scalar reveal");
+    unicode.setTypewriterSpeed(4.0f);
+    unicode.update(0.25f);
+    check(unicode.visibleText() == u8"\u65e5\u672c",
+          "speed change preserves progress");
+    N2System::DialogueSystem restored;
+    restored.restore("System", text, "", {}, unicode.visibleCharCount(),
+                     4.0f, true, false);
+    restored.update(0.5f);
+    check(restored.visibleText() == text && !restored.isTyping(),
+          "UTF-8 restored reveal finishes at scalar count");
+    restored.restore("System", text, "", {}, text.size(), 30.0f, false, false);
+    check(restored.visibleCharCount() == 4, "legacy full byte count clamps");
+    restored.setDialogue("System", std::string("\xf0\x9f", 2));
+    check(restored.totalCharCount() == 2, "truncated UTF-8 does not overrun");
+
     // Test SaveStateCodec
     N2System::SaveData saveData;
     saveData.chapterName = "main";
