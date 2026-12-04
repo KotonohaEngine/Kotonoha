@@ -37,6 +37,7 @@ SDL_AppResult KotonohaPortCallbacks::init(void **appstate, int argc,
     Kotonoha::migrateLegacyDocuments("me.hirameki.kotonoha");
     Kotonoha::EngineOptions options;
     options.persistSettings = true;
+    options.recoverWebGL = true;
     Kotonoha::CommandLine arguments("Kotonoha", options);
     arguments.parse(argc, argv);
     if (arguments.wantsHelp()) {

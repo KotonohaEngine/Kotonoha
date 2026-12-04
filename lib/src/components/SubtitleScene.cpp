@@ -382,6 +382,14 @@ void SubtitleScene::setLogicalSize(int width, int height) {
 }
 SubtitleScene::~SubtitleScene() = default;
 
+void SubtitleScene::releaseRendererResources() {
+  state->invalidate(true);
+  state->cachedRenderer = nullptr;
+  state->activeRenderer = nullptr;
+  state->lastRenderer = nullptr;
+  state->haveFrame = false;
+}
+
 void SubtitleScene::loadAss(const std::string &script) {
   if (script.empty() || script.size() > 16 * 1024 * 1024)
     throw std::invalid_argument("ASS script must contain 1 byte to 16 MiB");

@@ -73,7 +73,25 @@ EM_ASYNC_JS(void, waitBrowserFetchSignal, (const char *fileKey, int maxWaitMs), 
     }
   });
 });
+EM_JS(void, beginBrowserAssetWait, (const char *path), {
+  if (typeof window.KotonohaBeginAssetWait == "function")
+    window.KotonohaBeginAssetWait(UTF8ToString(path));
+});
+EM_JS(void, endBrowserAssetWait, (), {
+  if (typeof window.KotonohaEndAssetWait == "function")
+    window.KotonohaEndAssetWait();
+});
+EM_ASYNC_JS(int, retryBrowserAsset, (const char *path), {
+  if (typeof window.KotonohaRetryAsset != "function")
+    return 0;
+  return await window.KotonohaRetryAsset(UTF8ToString(path)) ? 1 : 0;
+});
 // clang-format on
+
+struct BrowserAssetWait {
+  explicit BrowserAssetWait(const char *path) { beginBrowserAssetWait(path); }
+  ~BrowserAssetWait() { endBrowserAssetWait(); }
+};
 } // namespace
 #endif
 
@@ -420,20 +438,30 @@ FetchAssetProvider::open(std::string_view id) const {
                    pos - std::prev(after)->first <
                        std::prev(after)->second->size();
           };
-          if (!cachedAt(cursor) && !data->failed) {
+          if (!cachedAt(cursor)) {
+            const BrowserAssetWait wait(data->info.path.c_str());
             const auto available =
                 static_cast<std::uint64_t>(data->info.size) - cursor;
-            owner->prefetchRange(key, cursor,
-                                 std::min<std::uint64_t>(available, 1u << 20),
-                                 true);
-             const double deadline = emscripten_get_now() + 31000;
             const auto wakeKey = browserFetchKey(owner.get(), key);
-            while (!data->failed && !cachedAt(cursor)) {
-              const double remaining = deadline - emscripten_get_now();
-              if (remaining <= 0)
+            for (;;) {
+              if (!data->failed) {
+                owner->prefetchRange(
+                    key, cursor, std::min<std::uint64_t>(available, 1u << 20),
+                    true);
+                const double deadline = emscripten_get_now() + 31000;
+                while (!data->failed && !cachedAt(cursor)) {
+                  const double remaining = deadline - emscripten_get_now();
+                  if (remaining <= 0)
+                    break;
+                  waitBrowserFetchSignal(wakeKey.c_str(),
+                                         static_cast<int>(remaining) + 1);
+                }
+              }
+              if (cachedAt(cursor) ||
+                  (data->failed && data->failure != ErrorCode::NetworkError) ||
+                  !retryBrowserAsset(data->info.path.c_str()))
                 break;
-              waitBrowserFetchSignal(wakeKey.c_str(),
-                                     static_cast<int>(remaining) + 1);
+              data->failed = false;
             }
           }
         }
@@ -660,13 +688,16 @@ void FetchAssetProvider::pump() {
             const start = ($3 >>> 0) + ($4 >>> 0) * 4294967296;
             const length = ($5 >>> 0) + ($6 >>> 0) * 4294967296;
             const full = !!$7;
-            const fileSize = ($8 >>> 0) + ($9 >>> 0) * 4294967296;
-            const wakeKey = UTF8ToString($10);
+             const fileSize = ($8 >>> 0) + ($9 >>> 0) * 4294967296;
+             const wakeKey = UTF8ToString($10);
+             const controller = new AbortController();
+             const timeout = setTimeout(() => controller.abort(), 25000);
             let delivered = false;
             Promise.resolve()
                 .then(function() {
                   return window.KotonohaAssetCache.fetchJob(
-                      {url, path, remotePath, start, length, full, fileSize});
+                       {url, path, remotePath, start, length, full, fileSize,
+                        signal: controller.signal});
                 })
                 .then(function(result) {
                   const bytes = result.bytes || new Uint8Array(0);
@@ -714,7 +745,8 @@ void FetchAssetProvider::pump() {
                   // A dispatch failure marks the whole file unusable.
                   if (typeof globalThis.__kotonohaWakeFetchFile == "function")
                     globalThis.__kotonohaWakeFetchFile(wakeKey);
-                });
+                 })
+                 .finally(() => clearTimeout(timeout));
           },
           static_cast<std::uintptr_t>(reinterpret_cast<std::uintptr_t>(ctx)),
           url.c_str(), remotePath.c_str(),

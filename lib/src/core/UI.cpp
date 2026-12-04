@@ -74,12 +74,15 @@ UI::UI(std::vector<uint8_t> bytes)
                              SDL_GetError());
 }
 
-UI::~UI() {
+UI::~UI() { releaseRendererResources(); }
+
+void UI::releaseRendererResources() {
   // Destroy glyph text before the corresponding fonts and atlas.
   cache.clear();
+  cacheOrder.clear();
   rasterFonts.clear();
   textEngine.reset();
-  font.reset();
+  textRenderer = nullptr;
 }
 
 void UI::setPixelDensity(float value) {
@@ -137,10 +140,7 @@ float UI::textSized(RendererRef renderer, const std::string &original, float x,
   // SDL_ttf draws atlas glyphs through the SDL renderer. OpenGL/OpenGL ES
   // renderers therefore compose text on the GPU; other backends remain native.
   if (textRenderer != &renderer) {
-    cache.clear(); // Drop SDL textures while the previous renderer still lives.
-    cacheOrder.clear();
-    rasterFonts.clear();
-    textEngine.reset();
+    releaseRendererResources();
     textRenderer = &renderer;
     textEngine.reset(TTF_CreateRendererTextEngine(textRenderer));
     if (!textEngine)

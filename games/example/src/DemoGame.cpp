@@ -206,6 +206,12 @@ std::string DemoGame::predictiveNode() const {
   return "example | node " + std::to_string(node);
 }
 
+std::optional<std::vector<std::string>> DemoGame::predictiveAssets() const {
+  if (!engine || GetState() != Kotonoha::GameState::Gameplay)
+    return std::nullopt;
+  return Kotonoha::GetVNManagerRuntime(*engine).predictiveAssets();
+}
+
 void DemoGame::update() {
   Runtime::update();
   if (GetState() == Kotonoha::GameState::Gameplay && !engine->isStoryPaused() &&

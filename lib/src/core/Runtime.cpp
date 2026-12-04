@@ -82,14 +82,23 @@ void Runtime::publishPredictiveNode(std::string node) {
     return;
   lastPredictiveNode_ = node;
 #ifdef __EMSCRIPTEN__
+  const auto predicted = predictiveAssets();
+  std::string assetList;
+  if (predicted) {
+    for (const auto &asset : *predicted) {
+      if (asset.find_first_of("\r\n") == std::string::npos)
+        assetList.append(asset).push_back('\n');
+    }
+  }
   EM_ASM(
       {
         // 'typeof' returns a string; use JS '==' because '===' is
         // broken into '== =' by C++ macro tokenization in EM_ASM.
         if (typeof window.KotonohaSceneEntered == "function")
-          window.KotonohaSceneEntered(UTF8ToString($0));
+          window.KotonohaSceneEntered(
+              UTF8ToString($0), $1 ? UTF8ToString($1).split("\n") : null);
       },
-      node.c_str());
+      node.c_str(), predicted ? assetList.c_str() : nullptr);
 #endif
   if (!recognizedPrefetchNodes_.count(node)) {
     // Story labels are not manifest paths on a first run. Warm one bounded
@@ -330,6 +339,11 @@ void Runtime::pumpEngineSplash() {
 void Runtime::renderEngineSplash(RendererRef renderer, float scale) {
   if (engineSplashActive_ && splash)
     renderScene(*splash, renderer, scale);
+}
+
+void Runtime::releaseEngineSplashRendererResources() {
+  if (splash)
+    splash->releaseRendererResources();
 }
 
 void Runtime::handleEngineSplashEvent(EventRef event) {

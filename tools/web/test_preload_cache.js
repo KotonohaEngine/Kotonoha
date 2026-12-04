@@ -117,6 +117,9 @@ function createTransaction(names, mode = "readonly") {
                 delete(key) {
                     return tx.enqueue(() => tables.get(name).delete(key));
                 },
+                clear() {
+                    return tx.enqueue(() => tables.get(name).clear());
+                },
                 get(key) {
                     return tx.enqueue(req => {
                         req.result = tables.get(name).get(key);
@@ -305,7 +308,8 @@ const browserWindow = {indexedDB, crypto: require("node:crypto").webcrypto,
         effectiveType: "4g"}}, document: {hidden: false}};
 vm.runInNewContext(source, {
     window: browserWindow, indexedDB, IDBKeyRange: idbRange,
-    URL, TextEncoder, Uint8Array, Blob, Response, AbortController, console,
+    URL, TextEncoder, TextDecoder, Uint8Array, Blob, Response, AbortController,
+    console,
     navigator: {onLine: true}, fetch: fetchNetwork,
     setTimeout, clearTimeout, Date, Math
 }, {filename: "KotonohaPreloadCache.js"});
@@ -641,8 +645,7 @@ const manager = browserWindow.KotonohaAssetCache;
         "shared speculative request");
     withhold = null;
 
-    // Boot validation is separate from filling the cache: the game can start
-    // on demand reads while the background pass keeps the permanent store full.
+    // With no guide, an explicit script oracle still drives scene prefetch.
     assert.equal(typeof manager.preparePreload, "function");
     assert.equal(typeof manager.startBackgroundPreload, "function");
     assert.equal(typeof manager.onFirstFrame, "function");
@@ -654,6 +657,23 @@ const manager = browserWindow.KotonohaAssetCache;
     await manager.whenWritesSettled();
     assert.equal(networkFetches, warmBefore,
         "no background download without a known scene");
+    guide = null;
+    assert.equal(await manager.preloadIfPresent(), false);
+    online = false;
+    assert.equal(await manager.preloadIfPresent(), false,
+        "known guide absence permits offline boot for the same revision");
+    online = true;
+    // Reconfigure since the preceding empty-scene test called the idle hook.
+    manager.configure(base, manifest);
+    await manager.sceneEntered("runtime-script", ["n4.bin"]);
+    assert.equal(await manager.readRange("n4.bin", 0, 3), null,
+        "runtime oracle waits until the first frame");
+    manager.onFirstFrame();
+    await manager.startBackgroundPreload();
+    assert.equal(Buffer.from(await manager.readRange("n4.bin", 0, 3)).toString(),
+        "for", "runtime oracle can prefetch without preload.json");
+    assert.equal(await manager.readRange("n3.bin", 0, 3), null,
+        "an unpredicted asset is not fetched");
     await manager.warmAll();
     for (const entry of JSON.parse(manifest).entries) {
         if (!entry.size) continue;
@@ -681,6 +701,26 @@ const manager = browserWindow.KotonohaAssetCache;
     manager.configure(base, JSON.stringify(revision));
     await assert.rejects(manager.fetchJob(job), /hash/);
     assert.equal(await manager.readRange(job.path, 0, file.length), null);
+
+    // Explicit clear must remove persisted bytes, recency, observed ranges
+    // and cached documents while leaving the current manifest config usable.
+    revision.entries[0].sha256 = hash;
+    manager.configure(base, JSON.stringify(revision));
+    await manager.fetchJob(job);
+    await manager.whenWritesSettled();
+    assert((await manager.getCacheStats()).usageBytes > 0);
+    assert.equal(typeof browserWindow.KotonohaClearAssetCache, "function");
+    await browserWindow.KotonohaClearAssetCache();
+    const cleared = await manager.getCacheStats();
+    assert.equal(cleared.usageBytes, 0, "clear must empty persistent storage");
+    assert.equal(cleared.recentBytes, 0, "clear must empty the memory window");
+    assert.equal(await manager.readRange(job.path, 0, file.length), null,
+        "cleared bytes must not remain readable");
+    assert.equal((await manager.buildPreload()).entries.length, 0,
+        "clear must drop observed asset ranges");
+    const refetched = await manager.fetchJob(job);
+    assert.deepEqual(Buffer.from(refetched.bytes), Buffer.from(file),
+        "reads after clear must refill from the network");
 
     console.log("Kotonoha persistent IndexedDB/preload/LRU runtime tests passed.");
 })().catch(error => {

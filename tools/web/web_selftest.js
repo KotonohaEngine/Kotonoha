@@ -216,6 +216,13 @@ async function main() {
     fs.readFileSync(manifestPath) : null;
   const lateName = 'late-listed.txt';
   const lateBody = 'indexed HTTP file';
+  // `late-listed.txt` is read by SequentialRemoteReads before this point, so
+  // it is already cached. Use a fresh asset to prove the boot gate really
+  // waits for an uncached required range.
+  const bootName = 'mandatory-boot.txt';
+  const bootBody = 'required before the first frame';
+  const retryName = 'demand-retry.txt';
+  const retryBody = 'required during gameplay';
   const preloadPath = path.join(output, 'game-assets', 'preload.json');
   ensureVideo();
   if (mediaAudio) ensureAudio();
@@ -236,6 +243,8 @@ async function main() {
     fs.rmSync(preloadPath, { force: true });
     fs.rmSync(path.join(output, 'game-assets', lateName), { force: true });
     fs.writeFileSync(path.join(output, 'game-assets', lateName), lateBody);
+    fs.writeFileSync(path.join(output, 'game-assets', bootName), bootBody);
+    fs.writeFileSync(path.join(output, 'game-assets', retryName), retryBody);
     updateManifest();
   }
   const server = spawn('python3', [
@@ -564,27 +573,50 @@ async function main() {
     assert(fromDownload.entries.some(item => item.path === 'event01.gpk'),
       'downloaded preload.json must contain previously fetched archive ranges');
 
-    // Install the dumped guide server-side. The extra uncached file proves
-    // boot does not wait for guide ranges: the engine starts on demand reads
-    // and the range is filled after the first frame. Cached GPK chunks must
-    // be reused from IndexedDB without a second network fetch.
+    // A required uncached range must hold startup; cached ranges count toward
+    // progress without making another network request.
     const required = structuredClone(preloadSnapshot.dump);
-    required.entries.push({path: lateName,
-      ranges: [[0, Buffer.byteLength(lateBody)]]});
+    required.entries.push({path: bootName,
+      ranges: [[0, Buffer.byteLength(bootBody)]]});
     fs.writeFileSync(preloadPath, JSON.stringify(required));
     let gpkReloadRequests = 0;
     const measureReload = request => {
       if (new URL(request.url()).pathname.endsWith('/game-assets/event01.gpk'))
         gpkReloadRequests++;
     };
+    const routePath = '**/game-assets/' + bootName;
+    let unblockRange;
+    const delayedRange = new Promise(resolve => { unblockRange = resolve; });
+    let rejectRange = true;
+    await page.route(routePath, async route => {
+      if (rejectRange) return route.fulfill({status: 503});
+      await delayedRange;
+      await route.continue();
+    });
     page.on('request', measureReload);
     try {
       await page.reload({waitUntil: 'domcontentloaded'});
       await page.locator('#use-server-assets').click();
+      await page.locator('#use-server-assets').waitFor({state: 'attached'});
+      await page.waitForFunction(() =>
+        !window.KotonohaRuntimeStarted &&
+        document.getElementById('use-server-assets')?.disabled === false &&
+        document.getElementById('loading-status')?.textContent.includes('503'));
+      assert(!await page.evaluate(() => window.KotonohaRuntimeStarted),
+        'failed preload must not release startup');
+      rejectRange = false;
+      await page.locator('#use-server-assets').click();
+      await page.waitForFunction(() => {
+        const width = parseInt(
+          document.getElementById('loading-bar')?.style.width, 10);
+        return width > 0 && width < 100;
+      });
+      assert(!await page.evaluate(() => window.KotonohaRuntimeStarted),
+        'runtime must wait while a required preload chunk is outstanding');
+      unblockRange();
       await ready();
-      const bootReady = await page.evaluate(() =>
-        window.KotonohaInitialPreloadReady === false);
-      assert(bootReady, 'optional preload ranges must not block engine boot');
+      await page.waitForFunction(() => window.KotonohaRuntimeStarted &&
+        window.KotonohaInitialPreloadReady === true);
       await page.waitForFunction(async expected => {
         const bytes = await window.KotonohaAssetCache.readRange(
           expected.name, 0, expected.length);
@@ -593,9 +625,39 @@ async function main() {
          {timeout: 120000});
       assert(gpkReloadRequests === 0,
         'reload must reuse persisted GPK ranges without a second network fetch');
+      console.log('REQUIRED_PRELOAD passed: blocked on failed and delayed ranges');
     } finally {
+      unblockRange();
+      await page.unroute(routePath);
       page.off('request', measureReload);
       fs.rmSync(preloadPath, {force: true});
+      fs.rmSync(path.join(output, 'game-assets', bootName), {force: true});
+    }
+
+    const retryRoute = '**/game-assets/' + retryName;
+    let serveDemand = false;
+    await page.route(retryRoute, route => serveDemand ? route.continue() :
+      route.fulfill({status: 503}));
+    try {
+      await page.evaluate(name => {
+        Module.ccall('KotonohaWebSelfTestQueueRemoteRead',
+          null, ['string'], [name]);
+      }, retryName);
+      const retry = page.locator('#asset-wait-retry');
+      await retry.waitFor({state: 'visible', timeout: 10000});
+      assert((await page.locator('#asset-wait-message').textContent()).includes(retryName),
+        'blocking asset overlay should name the outstanding asset');
+      assert(await page.evaluate(() => Module.KotonohaSelfTestDeferredRemoteSize ===
+        undefined), 'the frame must remain suspended while waiting for retry');
+      serveDemand = true;
+      await retry.click();
+      await page.waitForFunction(expected =>
+        Module.KotonohaSelfTestDeferredRemoteSize === expected,
+        Buffer.byteLength(retryBody));
+      await page.locator('#asset-wait').waitFor({state: 'hidden'});
+      console.log('DEMAND_RETRY passed: paused, retried, resumed');
+    } finally {
+      await page.unroute(retryRoute);
     }
 
     const prepared = await page.evaluate(remoteSize => {

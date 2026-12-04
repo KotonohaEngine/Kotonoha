@@ -57,20 +57,23 @@ assert.throws(() => new vm.Script("(() => " + invalid + ")()"),
 const runtime = fs.readFileSync(path.join(__dirname, "..", "..", "lib",
     "src", "core", "Runtime.cpp"), "utf8");
 const scene = runtime.match(
-    /EM_ASM\s*\(\s*(\{[\s\S]*?KotonohaSceneEntered[\s\S]*?\})\s*,\s*node\.c_str\(\)\s*\)/);
+    /EM_ASM\s*\(\s*(\{[\s\S]*?KotonohaSceneEntered[\s\S]*?\})\s*,\s*node\.c_str\(\),[^;]*\)/);
 assert(scene, "Missing native Runtime scene notification EM_ASM bridge");
 const sceneJs = preprocess(scene[1]);
 assert(!sceneJs.includes("== ="),
     "Scene notifications must not contain macro-split equality");
-const notify = new vm.Script("(function($0) " + sceneJs + ")");
+const notify = new vm.Script("(function($0, $1) " + sceneJs + ")");
 let received = null;
 const callback = notify.runInNewContext({
-    window: {KotonohaSceneEntered(node) { received = node; }},
-    UTF8ToString: pointer => "node:" + String(pointer)
+    window: {KotonohaSceneEntered(node, assets) { received = {node, assets}; }},
+    UTF8ToString: pointer => pointer === 12 ? "node:12" : "current.png\nshared.ogg"
 });
 callback(12);
-assert.equal(received, "node:12",
+assert.deepEqual(received, {node: "node:12", assets: null},
     "Native scene notifications must reach the browser asset cache");
+callback(12, 34);
+assert.deepEqual(Array.from(received.assets), ["current.png", "shared.ogg"],
+    "The browser must receive the dependency list from the script oracle");
 const missingCallback = notify.runInNewContext({
     window: {}, UTF8ToString: pointer => String(pointer)
 });

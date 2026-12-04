@@ -97,6 +97,7 @@ public:
   // Number of audio drift realignments since open (diagnostics).
   int audioCorrections() const;
   void stop();
+  void releaseRendererResources();
   void setPaused(bool paused);
   // Generic live playback-rate control. The SDL audio stream consumes source
   // samples at the same ratio and the self-timed media clock stays continuous

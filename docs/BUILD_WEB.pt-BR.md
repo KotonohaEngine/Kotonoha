@@ -107,27 +107,35 @@ os itens ainda na fila. `Engine` amostra
 `Runtime::installPrefetch()` após `Runtime::init()`, de modo que ports com
 `update()`/`init()` customizados também alimentam o sistema de prefetch.
 Ports sem nó de depuração utilizável sobrescrevem `Runtime::predictiveNode()`;
-Example publica o id do nó VN e School Days a chave completa da cena.
+Example publica o ID do nó VN e usa `VNManager::predictiveAssets()` para
+derivar do script os assets do nó atual e os compartilhados pelos sucessores.
+Outros ports podem fornecer a mesma lista via `Runtime::predictiveAssets()`;
+School Days publica a chave completa da cena para um grafo externo.
 
-Sem `preload.json` ou sem um nó conhecido, os assets são lidos sob demanda.
+Sem previsão do script nem um nó conhecido no grafo, os assets são lidos sob demanda.
 O caminho de exportação do console pode
 ser exercitado localmente com `PRELOAD_MANIFEST`, `PRELOAD_TRACE` e
 `PRELOAD_OUTPUT` definidos para `node tools/web/test_preload_cache.js`: ele
 chama `configure`, `recordFetch`, `KotonohaSceneEntered` e `buildPreload` e
 valida o grafo `nodes`/`next` emitido, sem nenhum gerador em C++.
 
-O campo `entries` é um registro de downloads observados, não um plano de
-preload automático nem uma barreira de boot. A página valida o guia antes de
-iniciar; leituras sob demanda servem o primeiro quadro e a previsão usa
-`nodes`, não o registro completo em `entries`. Para solicitar o catálogo
-inteiro, use **Baixar o jogo completo** e confira o tamanho antes de
+O shell aguarda todos os `entries` do guia publicado antes de iniciar o
+jogo. A barra conta os blocos verificados, já em cache ou baixados.
+Limite essa lista aos assets de inicialização; use `nodes` para as cenas
+posteriores. Um `404` para `game-assets/preload.json` permite iniciar sem o
+guia. Guia inválido ou transferência obrigatória com falha bloqueia o início
+e permite tentar novamente. Para solicitar o catálogo inteiro, use
+**Baixar o jogo completo** e confira o tamanho antes de
 confirmar. A conclusão depende da rede e da quota de armazenamento. O guia traz a impressão digital do manifesto e cada
 entrada de `manifest.json` (`schemaVersion: 2`) traz um `sha256` calculado em
 fluxo além de hashes `blocks` de 1 MiB para arquivos multibloco, para que bytes
 de outra revisão nunca sejam misturados e blocos verificados idênticos sejam
 reaproveitados em atualizações. O guia e o índice também
-podem ser recuperados offline; um intervalo ausente falha apenas aquele asset
-sob demanda, sem travar o jogo inteiro. A origem local não faz preload HTTP.
+podem ser recuperados offline se os intervalos obrigatórios estiverem em
+cache. Durante a partida, a leitura HTTP pendente suspende o chamador e
+mostra um diálogo de carregamento quando demora. Após falha de rede, tente
+novamente ou reconecte para retomar a leitura. A origem local não faz preload
+HTTP.
 
 ## Idioma no navegador e limite do cache de assets
 
@@ -170,12 +178,12 @@ dos blocos que permaneceram armazenados.
 ## Armazenamento e assets no navegador
 
 - **Saves:** volume IDBFS em `/save`, sincronizado com IndexedDB pelo adaptador web.
-- **Backup externo:** na tela inicial, exporte os saves do site antes de limpar os dados do navegador. Restaure o JSON na página inicial do mesmo jogo, com a pasta de saves vazia. Cada arquivo tem a integridade verificada antes da restauração. Guarde o backup fora do armazenamento do navegador.
-- **Assets do servidor:** `tools/web/generate_manifest.py` gera um manifesto com tamanhos; o navegador monta Fetch como `IMount` somente para leitura, prioriza arquivos locais e não duplica bytes HTTP em MEMFS.
+- **Backup externo:** na tela inicial, exporte os saves do site num arquivo `.json.gz` comprimido com gzip. Restaure-o na página inicial do mesmo jogo, com a pasta de saves vazia. Backups antigos `.json` sem compressão ainda podem ser importados. Cada arquivo tem a integridade verificada antes da restauração.
+- **Assets do servidor:** `tools/web/generate_manifest.py` gera um manifesto com tamanhos; o navegador monta Fetch como `IMount` somente para leitura, prioriza arquivos locais e não duplica bytes HTTP em MEMFS. Chame `await KotonohaClearAssetCache()` (ou `window.KotonohaAssetCache.clear()`) para remover todos os bytes em cache, documentos do guia, dados recentes em memória e intervalos observados. Os saves em `/save` nunca são apagados; leituras posteriores recriam o cache pela rede.
 - **Pasta local:** o seletor da página importa os arquivos escolhidos para o sistema virtual. Áudio/vídeo também podem usar URLs de objetos `File`.
 - **Mídia:** o player tenta decodificação do navegador e usa FFmpeg em WebAssembly como fallback. Arquivos `.webm` opcionais ajudam com codecs antigos; crie-os apenas com material permitido.
 
-Para o autoteste opcional, habilite `-DKOTONOHA_WEB_SELFTEST=ON`, compile `KotonohaWebSelfTest` e execute `node tools/web/web_selftest.js build-web/outputs/KotonohaWebSelfTest`. O teste padrão cobre Range, cache, persistência de saves, shell PWA, toque e teclado no navegador. A matriz adicional de fallback/codec de mídia é opt-in com `KOTONOHA_WEB_SELFTEST_MEDIA_FALLBACK=1`; atualmente revela um trap de memória Asyncify ao forçar a falha do decodificador do navegador e não faz parte da aprovação padrão. Para depurar C++, use `-g3` e suporte DWARF nas DevTools do Chrome.
+Para o autoteste opcional, habilite `-DKOTONOHA_WEB_SELFTEST=ON`, compile `KotonohaWebSelfTest` e execute `node tools/web/web_selftest.js build-web/outputs/KotonohaWebSelfTest`. O teste padrão cobre Range, cache, persistência de saves, shell PWA, toque e teclado no navegador. A matriz adicional de fallback/codec de mídia é opt-in com `KOTONOHA_WEB_SELFTEST_MEDIA_FALLBACK=1` e passa no Chromium headless, inclusive com falha forçada do decodificador e recusa de autoplay. Para depurar C++, use `-g3` e suporte DWARF nas DevTools do Chrome.
 
 **Limites:** permissões do navegador, downloads assíncronos, suporte a codecs e execução sem threads diferem do desktop. Não trate o disco do usuário como um filesystem POSIX acessível diretamente.
 
@@ -429,4 +437,3 @@ python3 -m unittest discover -s tools/web -p test_serve_web.py -v
 
 Ele utiliza um GPK esparso de 320 MiB, requisitando somente os bytes finais;
 o teste Playwright também verifica `206` e leitura do trailer via C++.
-

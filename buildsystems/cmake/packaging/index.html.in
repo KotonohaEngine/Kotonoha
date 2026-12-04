@@ -346,6 +346,13 @@
             #loading-bar, #loading-overlay { transition: none; }
         }
 
+        #asset-wait {
+            max-width: min(34rem, 80vw);
+            background: var(--kotonoha-navy);
+            color: #fff;
+            overflow-wrap: anywhere;
+        }
+        #asset-wait::backdrop { background: rgba(0, 0, 0, 0.65); }
     </style>
 </head>
 
@@ -353,7 +360,7 @@
     <div id="save-export-tools">
         <button id="export-progress" type="button" data-i18n="exportProgress" disabled>Export saves</button>
         <button id="import-progress" type="button" data-i18n="importProgress" disabled>Import saves</button>
-        <input id="progress-file" type="file" accept=".json" hidden>
+        <input id="progress-file" type="file" accept=".gz,.json,application/gzip" hidden>
         <span id="progress-result" role="status"></span>
         <span id="export-result" role="status"></span>
     </div>
@@ -384,6 +391,10 @@
     </div>
     <canvas id="canvas" tabindex="0" data-i18n-aria-label="gameCanvas" aria-label="@APP_TITLE@ - game canvas" oncontextmenu="event.preventDefault()"></canvas>
     <video id="kotonoha-video-player" playsinline preload="auto"></video>
+    <dialog id="asset-wait" aria-labelledby="asset-wait-message">
+        <p id="asset-wait-message" role="status"></p>
+        <button id="asset-wait-retry" type="button" data-i18n="retryAsset" hidden>Retry</button>
+    </dialog>
 
     <script>
         // All browser startup UI text is localized independently of the game
@@ -412,6 +423,9 @@
                     checkingPreload: "Checking for optional preload.json...",
                     preloadProgress: "Required preload: {done}/{total} chunks — {path}",
                     preloadDone: "Preload complete. Starting engine...",
+                    waitingAsset: "Loading required asset: {path}",
+                    waitingAssetFailed: "Game paused. Could not load {path}. Reconnect or retry.",
+                    retryAsset: "Retry",
                     indexedReady: "HTTP index loaded. Starting engine...",
                     manifestRequired: "HTTP(S) requires a non-empty manifest.json beside index.html",
                     manifestInvalid: "Invalid manifest.json: expected non-empty entries with paths and sizes",
@@ -465,6 +479,9 @@
                     checkingPreload: "Verificando preload.json opcional...",
                     preloadProgress: "Preload obrigatório: {done}/{total} blocos — {path}",
                     preloadDone: "Preload completo. Iniciando engine...",
+                    waitingAsset: "Carregando asset necessário: {path}",
+                    waitingAssetFailed: "Jogo pausado. Não foi possível carregar {path}. Reconecte ou tente novamente.",
+                    retryAsset: "Tentar novamente",
                     indexedReady: "Índice HTTP carregado. Iniciando engine...",
                     manifestRequired: "HTTP(S) exige manifest.json não vazio ao lado do index.html",
                     manifestInvalid: "manifest.json inválido: entradas com caminhos e tamanhos são obrigatórias",
@@ -547,17 +564,75 @@
                 "click", () => window.KotonohaSetLanguage("pt"));
             apply();
         })();
+        (function() {
+            const dialog = document.getElementById("asset-wait");
+            const message = document.getElementById("asset-wait-message");
+            const retry = document.getElementById("asset-wait-retry");
+            let showTimer;
+            let closeTimer;
+            let waitStarted = null;
+            let elapsed = 0;
+            const show = () => { if (!dialog.open) dialog.showModal(); };
+            dialog.addEventListener("cancel", event => event.preventDefault());
+            window.KotonohaBeginAssetWait = path => {
+                if (!window.KotonohaRuntimeStarted) return;
+                if (waitStarted === null) waitStarted = performance.now();
+                clearTimeout(closeTimer);
+                clearTimeout(showTimer);
+                retry.hidden = true;
+                message.textContent = window.KotonohaText("waitingAsset", {path});
+                showTimer = setTimeout(show, 180);
+            };
+            window.KotonohaEndAssetWait = () => {
+                if (waitStarted !== null) elapsed += performance.now() - waitStarted;
+                waitStarted = null;
+                clearTimeout(showTimer);
+                clearTimeout(closeTimer);
+                closeTimer = setTimeout(() => dialog.close(), 120);
+            };
+            window.KotonohaTakeAssetWaitSeconds = () => {
+                const seconds = elapsed / 1000;
+                elapsed = 0;
+                return seconds;
+            };
+            window.KotonohaRetryAsset = path => {
+                if (!window.KotonohaRuntimeStarted) return false;
+                clearTimeout(showTimer);
+                clearTimeout(closeTimer);
+                message.textContent = window.KotonohaText("waitingAssetFailed", {path});
+                retry.hidden = false;
+                show();
+                retry.focus();
+                return new Promise(resolve => {
+                    const proceed = () => {
+                        retry.removeEventListener("click", proceed);
+                        window.removeEventListener("online", proceed);
+                        window.KotonohaBeginAssetWait(path);
+                        resolve(true);
+                    };
+                    retry.addEventListener("click", proceed);
+                    window.addEventListener("online", proceed);
+                });
+            };
+        })();
     </script>
 
     <script>
         const kotonohaLocalAssets = new Map();
         const kotonohaLocalUrls = new Map();
         function kotonohaAssetUrl(path) {
-            let relative = String(path || "").split(/[?#]/)[0].replace(/^\/+/, "");
+            const raw = String(path || "");
+            // Absolute URLs and host paths keep their original meaning.
+            if (/^[a-z][a-z0-9+.-]*:/i.test(raw) || raw.startsWith("/") ||
+                raw.startsWith("\\")) return path;
+            let relative = raw.split(/[?#]/)[0].replace(/^\/+/, "");
             try { relative = decodeURIComponent(relative); } catch (error) {}
-            if (!relative.startsWith("game-assets/")) return path;
+            // A game asset id is relative to the mounted game-assets tree.
+            // Without a local file, resolve it against the HTTP asset root.
+            if (!relative.startsWith("game-assets/"))
+                relative = "game-assets/" + relative;
             const file = kotonohaLocalAssets.get(relative.slice("game-assets/".length));
-            if (!file) return path;
+            if (!file) return relative;
             const key = relative.slice("game-assets/".length);
             if (!kotonohaLocalUrls.has(key))
                 kotonohaLocalUrls.set(key, URL.createObjectURL(file));
@@ -1781,12 +1856,40 @@
                         }
                         return H.map(v => v.toString(16).padStart(8, "0")).join("");
                     }
-                    const hash = async bytes => globalThis.crypto?.subtle
+                     const hash = async bytes => globalThis.crypto?.subtle
                         ? Array.from(new Uint8Array(
                             await crypto.subtle.digest("SHA-256", bytes)),
                             byte => byte.toString(16).padStart(2, "0")).join("")
                         : sha256Fallback(bytes);
-                    const fail = () => new Error(window.KotonohaText("invalidBackup"));
+                     const fail = () => new Error(window.KotonohaText("invalidBackup"));
+                     async function readBackup(file) {
+                         const maxBytes = limit * 1.5;
+                         if (file.size > maxBytes) throw fail();
+                         const magic = new Uint8Array(await file.slice(0, 2).arrayBuffer());
+                         let stream = file.stream();
+                         if (magic[0] === 0x1f && magic[1] === 0x8b)
+                             stream = stream.pipeThrough(new DecompressionStream("gzip"));
+                         const reader = stream.getReader();
+                         const decoder = new TextDecoder("utf-8", {fatal: true});
+                         const chunks = [];
+                         let length = 0;
+                         try {
+                             for (;;) {
+                                 const {done, value} = await reader.read();
+                                 if (done) break;
+                                 length += value.byteLength;
+                                 if (length > maxBytes) throw fail();
+                                 chunks.push(decoder.decode(value, {stream: true}));
+                             }
+                             chunks.push(decoder.decode());
+                             return JSON.parse(chunks.join(""));
+                         } catch (error) {
+                             await reader.cancel().catch(() => {});
+                             throw error;
+                         } finally {
+                             reader.releaseLock();
+                         }
+                     }
                     let busy = false;
                     function updateExportAvailability() {
                         const ready = Module.KotonohaSaveReady && !busy &&
@@ -1847,11 +1950,15 @@
                             }
                             await visit("");
                             if (!files.length) throw fail();
-                            const blob = new Blob([JSON.stringify({version: 1, app: "@APP_TITLE@", files})],
-                                {type: "application/json"});
+                             const json = new Blob([JSON.stringify({version: 1, app: "@APP_TITLE@", files})],
+                                 {type: "application/json"});
+                             const gzip = json.stream().pipeThrough(new CompressionStream("gzip"));
+                             const blob = await new Response(gzip, {
+                                 headers: {"Content-Type": "application/gzip"}
+                             }).blob();
                             const link = document.createElement("a");
                             link.href = URL.createObjectURL(blob);
-                            link.download = "@APP_TITLE@-saves.json";
+                             link.download = "@APP_TITLE@-saves.json.gz";
                             document.body.appendChild(link);
                             link.click();
                             link.remove();
@@ -1865,9 +1972,8 @@
                         if (!file) return;
                         if (containsFile("/save"))
                             throw new Error(window.KotonohaText("cleanProfile"));
-                        if (file.size > limit * 1.5) throw fail();
-                        let archive;
-                        try { archive = JSON.parse(await file.text()); }
+                         let archive;
+                         try { archive = await readBackup(file); }
                         catch (_) { throw fail(); }
                         if (!archive || archive.version !== 1 || archive.app !== "@APP_TITLE@" ||
                             !Array.isArray(archive.files) || archive.files.length > 4096) throw fail();
@@ -2038,6 +2144,16 @@
                             const bytes = new TextEncoder().encode(manifest);
                             if (bytes.length > 4 * 1024 * 1024)
                                 throw new Error(window.KotonohaText("manifestTooLarge"));
+                            const cache = window.KotonohaAssetCache;
+                            cache.configure(origin.href, manifest);
+                            setStatus("checkingPreload");
+                            if (barEl) barEl.style.width = "0%";
+                            const preloaded = await cache.preloadIfPresent(
+                                (done, total, path) => {
+                                    setStatus("preloadProgress", {done, total, path});
+                                    if (barEl && total) barEl.style.width =
+                                        Math.round(done / total * 100) + "%";
+                                });
                             // Avoid overflowing the WebAssembly stack with JSON.
                             const pointer = Module.ccall(
                                 "KotonohaAllocateRemoteManifest", "number",
@@ -2061,7 +2177,6 @@
                             }
                             if (!indexed)
                                 throw new Error(window.KotonohaText("manifestInvalid"));
-                            window.KotonohaAssetCache.configure(origin.href, manifest);
                             if (response) {
                                 // Offline fallback can use it later; persistence
                                 // is not part of the startup barrier.
@@ -2076,32 +2191,10 @@
                                     "number", ["string"], [path],
                                     { async: true });
                             };
-                            // Validate the optional guide, but never wait for
-                            // its byte ranges before starting. The game reads
-                            // what it needs on demand; guide and catalog
-                            // warming run after the first rendered frame so
-                            // time-to-first-frame stays short.
-                            setStatus("checkingPreload");
-                            let guideReady = false;
-                            try {
-                                const plan = await window.KotonohaAssetCache
-                                    .preparePreload();
-                                guideReady = !!plan;
-                            } catch (error) {
-                                console.warn("[Kotonoha] Boot guide skipped:", error);
-                            }
-                            window.KotonohaPreloadProgress = function(
-                                done, total, path) {
-                                setStatus("preloadProgress", {
-                                    done: done, total, path
-                                });
-                                if (barEl && total) barEl.style.width =
-                                    Math.round(done / total * 100) + "%";
-                            };
-                            window.KotonohaInitialPreloadReady = false;
-                            setStatus(guideReady ? "preloadDone" : "indexedReady");
+                            window.KotonohaInitialPreloadReady = preloaded;
+                            if (barEl) barEl.style.width = "100%";
+                            setStatus(preloaded ? "preloadDone" : "indexedReady");
                             if (document.getElementById("download-catalog").checked) {
-                                const cache = window.KotonohaAssetCache;
                                 const size = Math.ceil(cache.catalogBytes() / 1048576);
                                 if (window.confirm(window.KotonohaText("confirmCatalog", {size})))
                                     cache.requestOfflineDownload();

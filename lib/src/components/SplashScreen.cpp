@@ -1,5 +1,6 @@
 #include <Kotonoha/components/SplashScreen.hpp>
 #include <Kotonoha/core/Engine.hpp>
+#include <Kotonoha/core/UI.hpp>
 #include <Kotonoha/events/ControllerEvent.hpp>
 #include <Kotonoha/events/VideoSkipGesture.hpp>
 #include <Kotonoha/media/MediaDecoder.hpp>
@@ -152,13 +153,19 @@ void SplashScreen::render(RendererRef renderer, float) {
   if (width <= 0 || height <= 0)
     SDL_GetCurrentRenderOutputSize(&renderer, &width, &height);
   const SDL_FRect screen{0, 0, float(width), float(height)};
+  // Keep brand media inside the 16:9 design frame. On a portrait or otherwise
+  // non-16:9 viewport, fitting directly to the full output made the square
+  // splash image fill the height and look oversized.
+  const auto frame = UI::fit({UI::width, UI::height}, {width, height});
+  const SDL_FRect area{frame.x, frame.y, frame.width * frame.scale,
+                       frame.height * frame.scale};
   SDL_SetRenderDrawColor(&renderer, 0, 0, 0, 255);
   SDL_RenderFillRect(&renderer, &screen);
 
   if (video) {
     try {
       video->update(renderer);
-      video->render(renderer, screen);
+      video->render(renderer, area);
     } catch (const std::exception &error) {
       SDL_Log("Splash %s: %s", media[current].string().c_str(), error.what());
       next();
@@ -175,9 +182,11 @@ void SplashScreen::render(RendererRef renderer, float) {
   auto *display = texture.get();
   float textureWidth = 0, textureHeight = 0;
   SDL_GetTextureSize(texture.get(), &textureWidth, &textureHeight);
-  const float fit = std::min(screen.w / textureWidth, screen.h / textureHeight);
-  const SDL_FRect target{(screen.w - textureWidth * fit) / 2,
-                         (screen.h - textureHeight * fit) / 2,
+  if (textureWidth <= 0 || textureHeight <= 0)
+    return;
+  const float fit = std::min(area.w / textureWidth, area.h / textureHeight);
+  const SDL_FRect target{area.x + (area.w - textureWidth * fit) / 2,
+                         area.y + (area.h - textureHeight * fit) / 2,
                          textureWidth * fit, textureHeight * fit};
   const double time = elapsed();
   const double alpha = std::clamp(
@@ -187,6 +196,15 @@ void SplashScreen::render(RendererRef renderer, float) {
     throw std::runtime_error(SDL_GetError());
   if (!SDL_SetTextureAlphaModFloat(display, 1.0f))
     throw std::runtime_error(SDL_GetError());
+}
+
+void SplashScreen::releaseRendererResources() {
+  if (texture) {
+    texture.reset();
+    loaded = false;
+  }
+  if (video)
+    video->releaseRendererResources();
 }
 
 } // namespace Kotonoha

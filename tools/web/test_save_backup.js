@@ -7,6 +7,8 @@ const { spawn } = require('node:child_process');
 const { createRequire } = require('node:module');
 const path = require('node:path');
 const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+const { gzipSync, gunzipSync } = require('node:zlib');
 
 function playwright() {
   try { return require('playwright'); } catch (_) {
@@ -51,8 +53,9 @@ async function run() {
       source.waitForEvent('download'),
       source.locator('#export-progress').click()
     ]);
-    assert(download.suggestedFilename().endsWith('-saves.json'),
-      'backup must download as a JSON file');
+    assert(download.suggestedFilename().endsWith('-saves.json.gz'),
+      'backup must download as a compressed file');
+    const backupJSON = gunzipSync(readFileSync(await download.path()));
 
     const clean = await browser.newContext();
     try {
@@ -66,12 +69,11 @@ async function run() {
       await restore.waitForFunction(() =>
         document.querySelector('#progress-result').textContent ===
           window.KotonohaText('invalidBackup'));
-      const damaged = JSON.parse(require('node:fs').readFileSync(
-        await download.path(), 'utf8'));
+      const damaged = JSON.parse(backupJSON);
       damaged.files[0].sha256 = '0'.repeat(64);
       await restore.locator('#progress-file').setInputFiles({
-        name: 'tampered.json', mimeType: 'application/json',
-        buffer: Buffer.from(JSON.stringify(damaged))
+        name: 'tampered.json.gz', mimeType: 'application/gzip',
+        buffer: gzipSync(JSON.stringify(damaged))
       });
       await restore.waitForFunction(() =>
         document.querySelector('#progress-result').textContent ===

@@ -75,6 +75,8 @@ struct EngineOptions {
   std::shared_ptr<AssetProvider> assets;
   // Headless/synthetic clients may request immediate initialization.
   bool skipEngineSplash = false;
+  // Opt in when the port does not retain its own renderer resources.
+  bool recoverWebGL = false;
 };
 
 // Derives a clean, human-readable game title from a game folder or disc image
@@ -150,6 +152,11 @@ private:
   NavRepeater navRepeater;
   SDL_AppResult dispatchEvent(EventPtr event, bool allowTouchTap = true);
   void refreshBrowserPlaybackState();
+#ifdef __EMSCRIPTEN__
+  std::optional<int> webGLGeneration;
+  int browserWebGLGeneration() const;
+  void recreateWebGLRenderer();
+#endif
   // A screen-space control owns both edges of a mouse press, even if the
   // pressed edge opens a modal before the release event arrives.
   Uint32 screenCapturedMouseButtons = 0;

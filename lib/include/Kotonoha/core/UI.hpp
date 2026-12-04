@@ -41,6 +41,7 @@ public:
   explicit UI(const std::string &fontPath = {});
   explicit UI(std::vector<uint8_t> fontBytes);
   ~UI();
+  void releaseRendererResources();
   UI(const UI &) = delete;
   UI &operator=(const UI &) = delete;
   void setTranslation(Translation *value) { translation = value; }

@@ -150,12 +150,17 @@ assert(webBridge.includes('KotonohaAllocateRemoteManifest') &&
 assert(html.includes('if (!indexed)') &&
        html.includes('throw new Error(window.KotonohaText("manifestInvalid"))'),
   'Invalid manifests must block startup instead of probing HTTP');
-assert(html.includes('window.KotonohaAssetCache.configure(origin.href, manifest)') &&
-       html.includes('.preparePreload()') &&
-       !html.includes('window.KotonohaAssetCache.onFirstFrame()') &&
-       html.includes('window.KotonohaInitialPreloadReady = false') &&
-       html.includes('<script src="KotonohaPreloadCache.js"></script>'),
-  'HTTP startup must validate the guide without blocking on range downloads');
+ assert(html.includes('cache.configure(origin.href, manifest)') &&
+        html.includes('await cache.preloadIfPresent(') &&
+        !html.includes('window.KotonohaAssetCache.onFirstFrame()') &&
+        html.includes('window.KotonohaInitialPreloadReady = preloaded') &&
+        html.includes('<script src="KotonohaPreloadCache.js"></script>'),
+   'HTTP startup must await required ranges before releasing the game');
+assert(persistentCache.includes('async function clear()') &&
+       persistentCache.includes('KotonohaClearAssetCache = clear') &&
+       persistentCache.includes('buildPreload, dumpPreload, clear') &&
+       persistentCache.includes('db.transaction(stores, "readwrite")'),
+  'Asset cache must expose an explicit clear for bytes and guide documents');
 assert(persistentCache.includes('window.KotonohaDumpPreload = dumpPreload') &&
        persistentCache.includes('link.download = "preload.json"') &&
        persistentCache.includes('entries: await listDownloaded()') &&
@@ -183,6 +188,10 @@ assert(html.includes('setStatus("chooseSource");') &&
 assert(html.includes('setStatus("localReady");') &&
        persistentCache.includes('!indexedSizes.has(canonical(path))'),
   'Local startup must stay independent and remote files must be allow-listed');
+assert(html.includes('if (!file) return relative;') &&
+       html.includes('raw.startsWith("/")') &&
+       html.includes('relative = "game-assets/" + relative'),
+  'Browser media asset ids must resolve against the game-assets root');
 assert(html.includes('id="kotonoha-lang-en"') &&
        html.includes('id="kotonoha-lang-pt"') &&
        html.includes('window.KotonohaSetLanguage') &&
@@ -199,5 +208,12 @@ assert(persistentCache.includes('records.index("byLastAccess").openCursor()') &&
        persistentCache.includes('isQuotaError') &&
        persistentCache.includes('touchChunk(row.key)'),
   'The persistent asset cache must implement bounded transactional LRU');
+const smoke = fs.readFileSync(path.join(__dirname, 'web_example_smoke.js'), 'utf8');
+assert(smoke.includes("'controller'") &&
+       smoke.includes('__pressController') &&
+       smoke.includes('advanceToCamp') &&
+       smoke.includes('KOTONOHA_WEB_SMOKE_WEBGL') &&
+       smoke.includes('testWebGLState'),
+  'Example browser smoke must cover four modalities and forced WebGL recovery');
 
 console.log('Kotonoha HTML shell static checks passed (' + scripts.length + ' scripts).');

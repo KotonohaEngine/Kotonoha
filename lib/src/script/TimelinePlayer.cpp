@@ -16,6 +16,12 @@ TimelinePlayer::TimelinePlayer(Engine &engineRef)
     : engine(engineRef), video(engineRef.GetAudio()) {}
 TimelinePlayer::~TimelinePlayer() = default;
 
+void TimelinePlayer::releaseRendererResources() {
+  video.releaseRendererResources();
+  if (subtitles)
+    subtitles->releaseRendererResources();
+}
+
 void TimelinePlayer::play(TimelineScript value, double start,
                           std::vector<std::size_t> resolved,
                           std::optional<int> pending) {

@@ -52,6 +52,8 @@ public:
   bool isFinished() const { return isFinishedState; }
   bool isWaitingForChoice() const { return awaitingChoice; }
   int getCurrentNodeId() const { return currentNodeId; }
+  // Current assets followed by dependencies common to every known next node.
+  std::vector<std::string> predictiveAssets() const;
 
   ScriptNode &getScriptNode(int nodeId);
   std::vector<int> getNodeIds() const;

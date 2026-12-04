@@ -31,6 +31,7 @@ public:
   bool handleEvent(EventRef event) override;
   void update() override;
   void render(RendererRef renderer, float scale) override;
+  void releaseRendererResources() override;
 
 private:
   std::vector<std::filesystem::path> media;

@@ -69,6 +69,66 @@ ScriptNode VNManager::localizedNode(int nodeId) const {
   return node;
 }
 
+std::vector<std::string> VNManager::predictiveAssets() const {
+  const auto found = scriptNodes.find(currentNodeId);
+  if (found == scriptNodes.end())
+    return {};
+  const auto assetsFor = [](const ScriptNode &node) {
+    std::vector<std::string> assets;
+    if (!node.backgroundAsset.empty())
+      assets.push_back(node.backgroundAsset);
+    if (!node.characterAsset.empty())
+      assets.push_back(node.characterAsset);
+    for (const auto &cue : node.timeline.cues) {
+      if ((cue.type == CueType::Video || cue.type == CueType::Audio) &&
+          !cue.value.empty())
+        assets.push_back(cue.value);
+    }
+    return assets;
+  };
+  const auto &node = found->second;
+  auto assets = assetsFor(node);
+  if (node.type == NodeType::Conditional || node.type == NodeType::Action)
+    return assets;
+  std::vector<int> next;
+  if (node.nextNodeId >= 0)
+    next.push_back(node.nextNodeId);
+  for (const auto &choice : node.choices)
+    next.push_back(choice.targetNodeId);
+  if (node.timeout == ChoiceTimeout::Select)
+    next.push_back(node.timeoutTargetNodeId);
+  for (const auto &cue : node.timeline.cues) {
+    if (cue.type != CueType::Choice)
+      continue;
+    for (const auto &choice : cue.choices)
+      next.push_back(choice.targetNodeId);
+    if (cue.timeout == ChoiceTimeout::Select)
+      next.push_back(cue.timeoutTargetNodeId);
+  }
+  std::vector<std::string> common;
+  for (std::size_t i = 0; i < next.size(); ++i) {
+    const auto successor = scriptNodes.find(next[i]);
+    if (successor == scriptNodes.end())
+      return assets;
+    const auto candidates = assetsFor(successor->second);
+    if (i == 0) {
+      common = candidates;
+    } else {
+      common.erase(std::remove_if(common.begin(), common.end(),
+                                  [&](const auto &asset) {
+                                    return std::find(candidates.begin(),
+                                                     candidates.end(), asset) ==
+                                           candidates.end();
+                                  }),
+                   common.end());
+    }
+  }
+  for (const auto &asset : common)
+    if (std::find(assets.begin(), assets.end(), asset) == assets.end())
+      assets.push_back(asset);
+  return assets;
+}
+
 void VNManager::setVariable(const std::string &name, const std::string &value) {
   if (name.empty() || name.find_first_of("{}") != std::string::npos)
     throw std::invalid_argument("Invalid script variable name");

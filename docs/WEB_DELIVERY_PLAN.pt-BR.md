@@ -38,18 +38,28 @@ na troca de cena, especulação limitada e deduplicada, rejeição de resposta
 `200` para um `Range`, retentativa limitada de falhas transitórias, identidade
 SHA-256 por bloco com reaproveitamento seguro entre revisões, contabilidade
 separada de cache/RAM e download completo do catálogo por opção explícita.
-Exportação/importação de saves gera um backup versionado e verificado na tela
-inicial, sem tocar no cache de assets.
+Um `preload.json` publicado bloqueia o início via HTTP e a barra conta cada
+bloco obrigatório concluído. Leituras sob demanda que demoram suspendem a
+partida e mostram um diálogo de carregamento; falhas de rede permitem repetir
+a leitura sem avançar a cena. O Example fornece dependências do próprio
+script; os outros ports ainda precisam de integração individual ou de grafos
+autorados. A exportação produz um backup versionado `.json.gz` com verificação
+de integridade; a importação também aceita os arquivos antigos `.json`.
 
 Evidência automatizada: `node tools/web/test_preload_cache.js`,
 `node tools/web/check_web_shell.js`, `python -m unittest discover -s tools/web`,
 `node tools/web/web_example_smoke.js` (mouse, toque, teclado) e
-`node tools/web/test_save_backup.js` (restauração em perfil limpo e rejeição de
-backup corrompido) passaram. Os testes de cache cobrem pausa com aba oculta/economia
-de dados, retomada online de asset ausente, retentativas HTTP transitórias,
-ranges truncados e recusa de resposta integral a Range de arquivo grande.
-Os testes também verificam o aborto do GET especulativo ativo e a preservação
-da leitura compartilhada de gameplay.
+`node tools/web/test_save_backup.js` (restauração em perfil limpo, rejeição de
+backup corrompido e importação gzip) passaram. Os testes de cache cobrem pausa
+com aba oculta/economia de dados, retomada online de asset ausente, retentativas
+HTTP transitórias, ranges truncados e recusa de resposta integral a Range de
+arquivo grande. Os testes também verificam o aborto do GET especulativo ativo e
+a preservação da leitura compartilhada de gameplay. O autoteste do navegador
+acrescenta `REQUIRED_PRELOAD` (bloco com falha e bloco atrasado mantêm o início
+bloqueado; a barra mostra 50%) e `DEMAND_RETRY` (overlay, quadro suspenso,
+tentativa e leitura retomada). Com `KOTONOHA_WEB_SMOKE_WEBGL=1`, o Example
+recupera o texto e avança com um clique após perda e restauração forçadas do
+contexto.
 
 O build Emscripten sucede para os 14 alvos Web, com verificações Asyncify. O
 `node tools/web/web_selftest.js` padrão passa nos testes de Range, recarga de
@@ -76,14 +86,19 @@ cena. A regressão `Kotonoha.AssetProvider` verifica a remoção do fundo
 anterior, a retenção de referências ativas e o recarregamento ao voltar.
 A estimativa não cobre alvos de renderização nem texturas próprias dos jogos.
 
-Ainda pendentes: medições em GPUs reais, recuperação após perda de contexto
-WebGL, partidas físicas por port, perfis de quota/rede e empacotamento Web de
-DDLC e Katawa Shoujo.
+O Example habilita a recuperação do renderer WebGL. O motor pausa durante
+a perda do contexto, libera os recursos do renderer e recria a janela SDL
+e o renderer no mesmo canvas após `webglcontextrestored`. O diálogo e o
+estado da cena ficam em memória; a nova janela SDL reconecta os eventos
+do navegador. Ports que mantêm texturas próprias precisam liberá-las antes
+de habilitar a recuperação. Ainda pendem medições em GPUs reais, partidas
+físicas por port, perfis de quota/rede e empacotamento Web de DDLC e Katawa
+Shoujo.
 
 ## Portões de validação e liberação
 
 - **Baseline reproduzível:** executar `node tools/web/test_preload_graph.js`, `node tools/web/test_preload_cache.js`, `node tools/web/test_pwa_worker.js` e `python -m unittest discover -s tools/web -p test_serve_web.py -v`. Cobrem grafo, cache, worker e servidor HTTP; não simulam todo o jogo.
-- **Integração:** ampliar `lib/tests/Prefetch/PrefetchTests.cpp` e os testes Web com A/B, quota zero, resposta truncada/`200`/`416`, troca de manifesto com leitor ativo e hash inválido. Exigir zero bytes exclusivos de B antes de escolher, zero refetch de blocos verificados ainda residentes e zero publicação de blocos parciais. Comparar o save exportado antes e depois da restauração (slot, cena e flags).
+- **Integração:** ampliar `lib/tests/Prefetch/PrefetchTests.cpp` e os testes Web com A/B, quota zero, resposta truncada/`200`/`416`, troca de manifesto com leitor ativo e hash inválido. Exigir zero bytes exclusivos de B antes de escolher, zero refetch de blocos verificados ainda residentes e zero publicação de blocos parciais. Comparar o save exportado antes e depois da restauração (slot, cena e flags). Execute `web_example_smoke.js` com `KOTONOHA_WEB_SMOKE_WEBGL=1` para forçar a perda do contexto durante o Example e verificar o texto renderizado e a progressão após a restauração.
 - **Partida por port:** iniciar a frio, jogar até uma escolha ou transição equivalente, suspender durante transferência, voltar offline, reconectar, salvar, recarregar e trocar de revisão com um bloco alterado. Repetir a quente e após limpar a origem/importar backup. Validar pasta local sem tráfego de assets. Usar conteúdo sintético na CI e amostras de varejo apenas em QA privado autorizado.
 - **Desempenho e mobile:** repetir o trace de referência e o candidato cinco vezes por perfil de rede e aparelho, com as mesmas quotas. Registrar mediana até primeira interação, p95 de espera, bytes e picos por camada. Aceitar se os bytes caírem no trace ramificado, os tempos não regredirem além da variação medida no baseline e cada camada respeitar seu orçamento configurado. Verificar em Chromium, Firefox e Safari e em aparelhos físicos Android e iOS com suspensão real; marcar como pendente o ambiente não executado.
 - **Rollout:** habilitar primeiro em `example`, depois port a port. Anexar à linha de cada jogo revisão, fixture, browser/dispositivo, orçamentos, métricas antes/depois e resultado de recuperação. Manter opção de voltar a demanda pura sem migrar saves. Só marcar um port como homologado após todas as verificações aplicáveis; registrar bloqueios de plataforma separadamente.

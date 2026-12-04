@@ -576,6 +576,20 @@ struct Text : VNTextBox {
                          float(region.y2 - region.y1 + 1)};
         RenderUpscaledTexture(&r, texture.get(), &source,
                               &controls.buttons[i].area);
+      } else {
+        // Some AIR archives omit the extended toggle frames. Keep the control
+        // visible even when its atlas region is missing.
+        SDL_SetRenderDrawColor(&r, 90, 100, 140, 200);
+        SDL_RenderFillRect(&r, &controls.buttons[i].area);
+      }
+      if (btnState > 0) {
+        // The atlas state frame is not always authored for every control.
+        // A translucent overlay makes hover and press feedback unambiguous.
+        SDL_SetRenderDrawBlendMode(&r, SDL_BLENDMODE_BLEND);
+        SDL_SetRenderDrawColor(&r, 255, 255, 255,
+                               btnState == 2 ? 100 : 55);
+        SDL_RenderFillRect(&r, &controls.buttons[i].area);
+        SDL_SetRenderDrawBlendMode(&r, SDL_BLENDMODE_NONE);
       }
     }
   }

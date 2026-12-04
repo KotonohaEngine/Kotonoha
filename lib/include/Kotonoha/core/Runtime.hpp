@@ -158,6 +158,7 @@ public:
   void finishEngineSplash();
   bool engineSplashActive() const { return engineSplashActive_; }
   void renderEngineSplash(RendererRef renderer, float scale);
+  void releaseEngineSplashRendererResources();
   void handleEngineSplashEvent(EventRef event);
   bool deferringEngineSplash() const { return suppressInitSplashScene_; }
 
@@ -404,6 +405,11 @@ public:
   // Stable identity published to the prefetch system. Declared last to keep
   // the virtual table layout compatible with already-built game modules.
   virtual std::string predictiveNode() const;
+  // A supplied list is authoritative for this node's speculative dependencies.
+  // nullopt lets the browser use an externally authored or recorded graph.
+  virtual std::optional<std::vector<std::string>> predictiveAssets() const {
+    return std::nullopt;
+  }
 };
 
 } // namespace Kotonoha

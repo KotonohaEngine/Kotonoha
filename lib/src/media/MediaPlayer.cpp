@@ -1500,6 +1500,11 @@ void MediaPlayer::stop() {
   clockOffset = 0.0;
 }
 
+void MediaPlayer::releaseRendererResources() {
+  if (state)
+    state->texture.reset();
+}
+
 double MediaPlayer::elapsed() const {
   if (!state)
     return 0.0;

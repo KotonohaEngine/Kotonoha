@@ -36,6 +36,7 @@ public:
   bool onEvent(Kotonoha::EventRef event) override;
   void update() override;
   std::string predictiveNode() const override;
+  std::optional<std::vector<std::string>> predictiveAssets() const override;
   void saveGame(const std::string &path) override;
   void loadGame(const std::string &path) override;
   bool continuousTouch() const override { return true; }

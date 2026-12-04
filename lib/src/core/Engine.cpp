@@ -58,6 +58,24 @@ bool browserMediaPlaybackBlocked() {
 #endif
 }
 
+#ifdef __EMSCRIPTEN__
+// SDL's default Emscripten logger sends every priority to console.error.
+// Route informational messages to their matching browser console level.
+void browserLogOutput(void *, int, SDL_LogPriority priority,
+                      const char *message) {
+  EM_ASM(
+      {
+        const level = $1;
+        const method = level <= 3 ? "debug"
+                       : level == 4 ? "info"
+                       : level == 5 ? "warn"
+                                    : "error";
+        (console[method] || console.log).call(console, UTF8ToString($0));
+      },
+      message, static_cast<int>(priority));
+}
+#endif
+
 // Only activation/motion events are blocked during a browser media pause.
 bool interactiveInput(EventRef event) {
   switch (event.type) {
@@ -869,7 +887,9 @@ Engine::Engine(Runtime &run, EngineOptions options)
       assets(options.assets ? std::move(options.assets)
                             : std::make_shared<FileSystemAssetProvider>()),
       settings(options.settings), settingsPath(options.settingsPath) {
-#if !defined(__EMSCRIPTEN__)
+#ifdef __EMSCRIPTEN__
+  SDL_SetLogOutputFunction(browserLogOutput, nullptr);
+#else
   installNativePrefetchFor(runtime, assets);
 #endif
   if (!options.subtitleStylePath.empty())
@@ -1011,6 +1031,30 @@ Engine::Engine(Runtime &run, EngineOptions options)
               settings.renderer.empty() ? "auto" : settings.renderer.c_str(),
               settings.metalHud ? "on" : "off");
   upscaler = std::make_unique<Upscaling>(*renderer);
+#ifdef __EMSCRIPTEN__
+  const char *activeRenderer = SDL_GetRendererName(renderer.get());
+  if (options.recoverWebGL && activeRenderer &&
+      std::string_view(activeRenderer) == "opengles2") {
+    webGLGeneration = EM_ASM_INT({
+      const canvas = Module["canvas"];
+      if (!canvas) return 0;
+      let context = Module["kotonohaWebGLContext"];
+      if (!context) {
+        context = Module["kotonohaWebGLContext"] = {};
+        context.generation = 0;
+        canvas.addEventListener("webglcontextlost", event => {
+          event.preventDefault();
+          context.lost = true;
+        });
+        canvas.addEventListener("webglcontextrestored", () => {
+          context.lost = false;
+          ++context.generation;
+        });
+      }
+      return context.generation;
+    });
+  }
+#endif
   {
     int displayCount = 0;
     SDLArrayPtr<SDL_DisplayID> displays(SDL_GetDisplays(&displayCount));
@@ -1393,8 +1437,18 @@ void Engine::setAgentPaused(bool value) {
 }
 
 void Engine::synchronizeTimeline() {
-  const double delta = frameClock.seconds();
+  double delta = frameClock.seconds();
   frameClock.reset();
+#ifdef __EMSCRIPTEN__
+  // Asyncify suspends the caller. Don't charge the wait to story time when
+  // that frame resumes (including time spent waiting for a network retry).
+  const double wait = EM_ASM_DOUBLE({
+    return typeof window.KotonohaTakeAssetWaitSeconds == "function"
+               ? window.KotonohaTakeAssetWaitSeconds()
+               : 0;
+  });
+  delta = std::max(0.0, delta - wait);
+#endif
   storyFrameDeltaSeconds_ = isStoryPaused() ? 0.0 : delta;
   timeline->setPaused(isStoryPaused(false), browserPlaybackBlockedCache_);
   timeline->update(delta);
@@ -1638,9 +1692,92 @@ void Engine::refreshBrowserPlaybackState() {
   browserPlaybackBlockedCache_ = blocked;
 }
 
+#ifdef __EMSCRIPTEN__
+int Engine::browserWebGLGeneration() const {
+  return EM_ASM_INT({
+    const context = Module["kotonohaWebGLContext"];
+    return context ? (context.lost ? -1 : context.generation) : 0;
+  });
+}
+
+void Engine::recreateWebGLRenderer() {
+  int width = 0, height = 0;
+  if (!SDL_GetWindowSize(window.get(), &width, &height))
+    throw std::runtime_error(SDL_GetError());
+  const auto flags = SDL_GetWindowFlags(window.get()) &
+                     (SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY |
+                      SDL_WINDOW_OPENGL);
+  const bool textInput = SDL_TextInputActive(window.get());
+  SDL_Rect inputArea{};
+  int inputCursor = 0;
+  const bool hasInputArea =
+      textInput && SDL_GetTextInputArea(window.get(), &inputArea, &inputCursor);
+
+  // Destroy SDL dependents before their renderer. Scene/VM/decoder state and
+  // the HTTP byte cache outlive the renderer and will populate the new GPU.
+#if !defined(KOTONOHA_DISTRIBUTION_BUILD)
+  debug.reset();
+#endif
+#if defined(KOTONOHA_PLAYER_DUBBING)
+  dubbing.reset();
+#endif
+  runtime.releaseEngineSplashRendererResources();
+  for (const auto &entry : sharedScenes)
+    entry.second->releaseRendererResources();
+  timeline->releaseRendererResources();
+  forcedSubtitles->releaseRendererResources();
+  ui->releaseRendererResources();
+  vnUI->releaseRendererResources();
+  visualTransition.reset();
+  novelTarget.reset();
+  novelTargetWidth = novelTargetHeight = 0;
+  assets->clearCache();
+  upscaler.reset();
+  renderer.reset();
+  // Emscripten unregisters input handlers on the canvas when the old GL
+  // context is destroyed. A new SDL window binds them to the same DOM canvas.
+  window.reset();
+  window.reset(
+      SDL_CreateWindow(activeWindowTitle.c_str(), width, height, flags));
+  if (!window)
+    throw std::runtime_error(std::string("Cannot restore WebGL window: ") +
+                             SDL_GetError());
+  SDL_ShowWindow(window.get());
+  renderer.reset(SDL_CreateRenderer(window.get(), "opengles2"));
+  if (!renderer)
+    throw std::runtime_error(std::string("Cannot restore WebGL renderer: ") +
+                             SDL_GetError());
+  upscaler = std::make_unique<Upscaling>(*renderer);
+  upscaler->configure(settings.upscaling);
+  applyWindowSettings(settings, false);
+  configureRenderSpace(RenderSpace::Novel);
+  if (hasInputArea)
+    SDL_SetTextInputArea(window.get(), &inputArea, inputCursor);
+  if (textInput)
+    SDL_StartTextInput(window.get());
+#if !defined(KOTONOHA_DISTRIBUTION_BUILD)
+  debug = std::make_unique<DebugOverlay>(*this);
+#endif
+#if defined(KOTONOHA_PLAYER_DUBBING)
+  dubbing = std::make_unique<DubbingOverlay>(*this);
+#endif
+  inputActions.reset();
+  navRepeater.reset();
+  touchPointer = {};
+  controllerNavigation = {};
+  screenCapturedMouseButtons = 0;
+  frameClock.reset();
+  SDL_LogInfo(LogCore, "WebGL renderer restored");
+}
+#endif
+
 SDL_AppResult Engine::Event(EventPtr event) {
   if (!event)
     return SDL_APP_CONTINUE;
+#ifdef __EMSCRIPTEN__
+  if (webGLGeneration && browserWebGLGeneration() != *webGLGeneration)
+    return event->type == SDL_EVENT_QUIT ? SDL_APP_SUCCESS : SDL_APP_CONTINUE;
+#endif
   // A physical contact already enters as a finger event. Our own translated
   // pointers enter dispatchEvent directly; only discard SDL's duplicate here.
   if (((event->type == SDL_EVENT_MOUSE_BUTTON_DOWN ||
@@ -1949,6 +2086,21 @@ void Engine::refreshGameTitle(bool forceWindowUpdate) {
 SDL_AppResult Engine::Iterate() {
   const char *stage = "frame setup";
   try {
+#ifdef __EMSCRIPTEN__
+    if (webGLGeneration) {
+      const int generation = browserWebGLGeneration();
+      if (generation < 0) {
+        timeline->setPaused(true);
+        frameClock.reset();
+        return SDL_APP_CONTINUE;
+      }
+      if (generation != *webGLGeneration) {
+        stage = "WebGL renderer restore";
+        recreateWebGLRenderer();
+        webGLGeneration = generation;
+      }
+    }
+#endif
     // Share the frame's sample with the timeline and runtime pause checks.
     refreshBrowserPlaybackState();
     settingsSaveQueue().pump();

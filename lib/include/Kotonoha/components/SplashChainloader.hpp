@@ -55,6 +55,11 @@ public:
       scenes[current]->render(renderer, scale);
   }
 
+  void releaseRendererResources() override {
+    for (const auto &scene : scenes)
+      scene->releaseRendererResources();
+  }
+
 private:
   std::vector<std::unique_ptr<Scene>> scenes;
   std::size_t current = 0;

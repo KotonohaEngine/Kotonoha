@@ -54,7 +54,13 @@ after a held stick.
 
 Automated evidence: 12 synthetic/game input suites pass with
 `ctest --test-dir out/build/linux-x64-system -R 'Kotonoha\.(NativeInput|InputMapper|InputActions)$|Amagami.VitaInput|SchoolDaysInputPolicyTest|RealLive.Input|RealLive.SelectionRules|Pmail.ComputerUi|N2System.DialoguePresentation|DokiDoki.SyntheticFlow|Ponscripter.Runtime|Artemis.Runtime' --output-on-failure`.
-`web_example_smoke.js` also passes with mouse, touch, and keyboard. Android
+`web_example_smoke.js` now covers all four modalities (mouse, touch, keyboard,
+and an emulated standard gamepad). Each one must reach the Example's camp scene
+from the title menu, not merely avoid an exception; the gamepad case drives a
+synthetic `navigator.getGamepads()` pad whose east face button activates the
+engine's mapped confirm action. The forced WebGL-loss run additionally requires
+text to return and a mouse click to advance the dialogue after restoration.
+Android
 `:app:assembleExampleDebug -Pabis=arm64-v8a` builds successfully. Installing the
 APK on the connected device was rejected by Android (`INSTALL_FAILED_USER_RESTRICTED`);
 this requires the device owner to authorize USB/app installation, so it is not

@@ -232,10 +232,27 @@ void testMasterModesAndSave(Kotonoha::Engine &engine) {
   after.duration = 1;
   ScriptNode other{303, NodeType::Dialogue, "Name", "Other", "", "", {}, -1};
   other.duration = 1;
+  dialogue.backgroundAsset = "camp.png";
+  question.backgroundAsset = "question.png";
+  after.backgroundAsset = other.backgroundAsset = "shared.png";
+  after.characterAsset = "a.png";
+  other.characterAsset = "b.png";
   auto graph = std::vector<ScriptNode>{dialogue, question, after, other};
 
   vn.loadScript(graph, ScriptMode::Standard);
   vn.startScript(300);
+  require(vn.predictiveAssets() ==
+              std::vector<std::string>({"camp.png", "question.png"}),
+          "Oracle reports the current and next linear scene");
+  vn.jumpToNode(301);
+  require(vn.predictiveAssets() ==
+              std::vector<std::string>({"question.png", "shared.png"}),
+          "Unresolved choice prefetches shared assets only");
+  vn.jumpToNode(303);
+  require(vn.predictiveAssets() ==
+              std::vector<std::string>({"shared.png", "b.png"}),
+          "Selected route can prefetch its own assets");
+  vn.jumpToNode(300);
   require(vn.getMasterMode() == ScriptMode::Standard && !timeline.isPlaying(),
           "Standard master runs on input only");
   vn.update();

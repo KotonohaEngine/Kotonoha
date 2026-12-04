@@ -20,6 +20,7 @@
 #include <memory>
 #include <sstream>
 #include <string>
+#include <utility>
 
 namespace {
 std::unique_ptr<Kotonoha::MediaPlayer> webSelfTestPlayer;
@@ -27,6 +28,7 @@ std::unique_ptr<Kotonoha::MediaPlayer> webSelfTestSecondAudio;
 bool webSelfTestDeferredVideoOpen = false;
 int webSelfTestDeferredVideoOpenResult = 0;
 bool webSelfTestAsyncifyExceptionRequested = false;
+std::string deferredRemoteRead;
 std::string webSelfTestResult;
 std::shared_ptr<Kotonoha::Filesystem::Filesystem> liveFolderMount;
 
@@ -55,9 +57,15 @@ void testAsyncifyException() {
 } // namespace
 
 SDL_Renderer *KotonohaWebSelfTestRenderer();
+extern "C" int KotonohaWebSelfTestRemoteSize(const char *name);
 
 void KotonohaWebSelfTestDrawMedia(SDL_Renderer *renderer) {
   testAsyncifyException();
+  if (!deferredRemoteRead.empty()) {
+    const auto name = std::exchange(deferredRemoteRead, {});
+    const int size = KotonohaWebSelfTestRemoteSize(name.c_str());
+    EM_ASM({ Module["KotonohaSelfTestDeferredRemoteSize"] = $0; }, size);
+  }
   if (!renderer)
     return;
   try {
@@ -73,6 +81,11 @@ void KotonohaWebSelfTestDrawMedia(SDL_Renderer *renderer) {
 }
 
 extern "C" {
+EMSCRIPTEN_KEEPALIVE void
+KotonohaWebSelfTestQueueRemoteRead(const char *name) {
+  deferredRemoteRead = name ? name : "";
+}
+
 // The HTTP-only test must not require a MEMFS placeholder or a real file path.
 EMSCRIPTEN_KEEPALIVE int KotonohaWebSelfTestRemoteSize(const char *name) {
   try {

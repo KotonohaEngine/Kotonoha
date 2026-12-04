@@ -55,7 +55,13 @@ reset com analógico pressionado.
 
 Evidência automatizada: 12 suítes sintéticas/de entrada passam com
 `ctest --test-dir out/build/linux-x64-system -R 'Kotonoha\.(NativeInput|InputMapper|InputActions)$|Amagami.VitaInput|SchoolDaysInputPolicyTest|RealLive.Input|RealLive.SelectionRules|Pmail.ComputerUi|N2System.DialoguePresentation|DokiDoki.SyntheticFlow|Ponscripter.Runtime|Artemis.Runtime' --output-on-failure`.
-`web_example_smoke.js` também passa com mouse, toque e teclado. O Android
+`web_example_smoke.js` agora cobre as quatro modalidades (mouse, toque,
+teclado e um controle padrão emulado). Cada uma precisa chegar à cena do
+acampamento no Example a partir do menu inicial, não apenas evitar exceções;
+o caso do controle usa um `navigator.getGamepads()` sintético cujo botão leste
+aciona a confirmação mapeada pelo motor. A execução com perda forçada de WebGL
+também exige o retorno do texto e um clique do mouse para avançar o diálogo
+após a restauração. O Android
 `:app:assembleExampleDebug -Pabis=arm64-v8a` compila. O Android recusou a
 instalação no dispositivo conectado (`INSTALL_FAILED_USER_RESTRICTED`); o dono
 do aparelho precisa autorizar a instalação por USB/app. Portanto, não há

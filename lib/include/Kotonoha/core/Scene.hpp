@@ -32,6 +32,8 @@ public:
   virtual void translationChanged(const std::string &, const std::string &,
                                    const std::string &) {}
   virtual void render(RendererRef renderer, float scale) {}
+  // Release renderer-owned resources while the old renderer is still valid.
+  virtual void releaseRendererResources() {}
 
 protected:
   Engine &engine;

@@ -109,19 +109,24 @@ within an 8 MiB budget. A scene change drops queued speculation.
 installs the graph with `Runtime::installPrefetch()` after `Runtime::init()`,
 so ports with custom `update()`/`init()` loops also feed the prefetch system.
 Ports without a usable debug node override `Runtime::predictiveNode()`;
-Example publishes its VN node id and School Days its full scene key.
+Example publishes its VN node ID and uses `VNManager::predictiveAssets()` to
+derive the current node and shared successor dependencies directly from its
+script. Other ports can supply the same list through `Runtime::predictiveAssets()`;
+School Days publishes its full scene key for an external graph.
 
-Without `preload.json` or a known node, assets are read on demand. The console
+Without a script prediction or a known graph node, assets are read on demand. The console
 export path itself can be exercised locally with
 `PRELOAD_MANIFEST`, `PRELOAD_TRACE` and `PRELOAD_OUTPUT` set for
 `node tools/web/test_preload_cache.js`: it calls `configure`,
 `recordFetch`, `KotonohaSceneEntered` and `buildPreload`, then validates the
 emitted `nodes`/`next` graph without any C++ generator.
 
-The exported `entries` are an observed download trace, not an automatic
-warming plan or startup barrier. The shell validates the guide before boot;
-demand reads serve the first frame and scene prediction uses `nodes`, not the
-entire `entries` trace. To request a full catalog download explicitly, use
+The shell waits for all `entries` in a published guide before starting the
+game and counts verified cached and downloaded blocks in the progress bar.
+Keep that list limited to startup assets; use `nodes` for later scenes.
+A `404` for `game-assets/preload.json` allows startup without a guide. A bad
+guide or a failed required transfer leaves startup blocked and offers retry.
+To request a full catalog download explicitly, use
 **Download full game** and review the size before confirming. Completion
 depends on network and storage quota.
 The guide carries a manifest fingerprint and each
@@ -129,9 +134,10 @@ The guide carries a manifest fingerprint and each
 per-1 MiB `blocks` hashes on multi-block archives, so cached bytes from a
 different asset revision are never mixed while identical verified blocks are
 reused across updates. A cached guide and cached index can
-also be restored when offline; a missing range fails that asset on demand
-instead of holding the whole game. No HTTP preload is attempted when choosing
-a local folder.
+also be restored when offline if the required ranges are cached. During
+gameplay a pending HTTP read suspends the caller and shows a loading dialog
+for slow reads; after a network failure, retry or reconnect to resume that
+read. No HTTP preload is attempted when choosing a local folder.
 
 ## Browser language and bounded asset cache
 
@@ -172,12 +178,12 @@ remain cached.
 ## Browser storage and assets
 
 - **Saves:** an IDBFS mount at `/save` synchronizes with IndexedDB; writes are flushed through the web storage adapter.
-- **External backup:** at startup, export the site's `/save` tree before clearing browser data. Restore the JSON backup from the same game's startup page into an empty save folder. Each file is integrity-checked before restoration. Keep the downloaded backup outside browser storage.
-- **Server assets:** HTTP(S) requires a non-empty `manifest.json` beside `index.html`. Build it with `python3 tools/web/generate_manifest.py build-web/outputs/<target>/game-assets build-web/outputs/<target>/manifest.json`. Paths are relative to `game-assets/`; remote data remains lazy and is never copied into MEMFS.
+- **External backup:** at startup, export the site's `/save` tree as a gzip-compressed `.json.gz` backup. Restore it from the same game's startup page into an empty save folder. Older uncompressed `.json` backups can still be imported. Each file is integrity-checked before restoration.
+- **Server assets:** HTTP(S) requires a non-empty `manifest.json` beside `index.html`. Build it with `python3 tools/web/generate_manifest.py build-web/outputs/<target>/game-assets build-web/outputs/<target>/manifest.json`. Paths are relative to `game-assets/`; remote data remains lazy and is never copied into MEMFS. Call `await KotonohaClearAssetCache()` (or `window.KotonohaAssetCache.clear()`) to drop all cached asset bytes, guide documents, in-memory recency, and observed ranges. Saves under `/save` are never cleared; later reads refill the cache from the network.
 - **Local folder:** the page's folder picker imports chosen game files into the virtual filesystem. Browser audio/video may use `File` object URLs where supported.
 - **Media:** the shared player prefers browser decoding for supported formats, then uses the WebAssembly FFmpeg fallback. Optional `.webm` sidecars can help with legacy codecs; make them only from material you may legally use.
 
-To test the optional web integration route, enable `-DKOTONOHA_WEB_SELFTEST=ON`, build `KotonohaWebSelfTest` and run `node tools/web/web_selftest.js build-web/outputs/KotonohaWebSelfTest`. The default test covers Range, cache, save persistence, PWA shell, and browser touch/keyboard. The extra browser media fallback/codec matrix is opt-in with `KOTONOHA_WEB_SELFTEST_MEDIA_FALLBACK=1`; it currently exposes an Asyncify memory trap while forcing browser-decoder failure and is not included in the default pass. For source debugging, compile with `-g3` and use Chrome's C/C++ DevTools DWARF support.
+To test the optional web integration route, enable `-DKOTONOHA_WEB_SELFTEST=ON`, build `KotonohaWebSelfTest` and run `node tools/web/web_selftest.js build-web/outputs/KotonohaWebSelfTest`. The default test covers Range, cache, save persistence, PWA shell, and browser touch/keyboard. The extra browser media fallback/codec matrix is opt-in with `KOTONOHA_WEB_SELFTEST_MEDIA_FALLBACK=1` and passes in headless Chromium, including forced browser-decoder failure and autoplay rejection. For source debugging, compile with `-g3` and use Chrome's C/C++ DevTools DWARF support.
 
 **Known constraints:** browser permissions, asynchronous downloads, browser codec support, and single-threaded execution differ from native desktop behavior. Never rely on direct POSIX access to a browser user's disk.
 
@@ -426,4 +432,3 @@ python3 -m unittest discover -s tools/web -p test_serve_web.py -v
 The test creates a sparse 320 MiB synthetic GPK and fetches only its tail.
 The Chromium/Playwright suite also checks a real VFS trailer read and
 observes HTTP 206 (when the WASM test target is compiled).
-

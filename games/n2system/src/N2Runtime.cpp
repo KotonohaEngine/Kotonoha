@@ -986,6 +986,15 @@ void N2Runtime::update() {
     const auto &audio = nvm.audioSystem();
     if (impl_->bgmPlayer && assets_) {
       const auto &channel = audio.bgmChannel();
+      static bool bgmProbeLogged = false;
+      if (!bgmProbeLogged &&
+          (channel.isPlaying || !channel.assetPath.empty())) {
+        bgmProbeLogged = true;
+        SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
+                    "N2System BGM probe: playing=%d path='%s' contains=%d",
+                    channel.isPlaying ? 1 : 0, channel.assetPath.c_str(),
+                    assets_->contains(channel.assetPath) ? 1 : 0);
+      }
       if (channel.isPlaying && !channel.assetPath.empty() &&
           assets_->contains(channel.assetPath)) {
         const bool pathChanged = impl_->currentBgm != channel.assetPath;

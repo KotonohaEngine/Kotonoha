@@ -47,6 +47,7 @@ public:
   void update(double delta);
   void renderVideo(RendererRef renderer);
   void renderSubtitles(RendererRef renderer);
+  void releaseRendererResources();
   std::string activeSubtitleText() const;
   bool isPlaying() const { return running; }
   bool hasVideoFrame() const { return video.hasVideoFrame(); }
