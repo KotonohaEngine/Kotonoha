@@ -1912,6 +1912,38 @@ int main() {
     }
   }
 
+  // Dynamic Dictionary keys and Array operations used by menu scripts.
+  {
+    Kotonoha::Providers::KirikiriAssets provider(tempDir);
+    Kotonoha::Providers::TjsStartupResult output;
+    const std::string source =
+        "var d = new Dictionary(); var key = \"start\";"
+        "d[key] = \"Play\"; d[key] += \"!\";"
+        "var alias = d; alias.extra = \"X\";"
+        "var a = []; a.push(\"B\", \"C\"); a.unshift(\"A\");"
+        "var first = a.shift(); var slot = a.add(\"D\");"
+        "a.reverse(); a.count = 2; a.length = 3;"
+        "if (d.missing == void && a[2] == void && slot == 2) "
+        "System.title = d.start + first + a[0] + a[1] + d[\"extra\"];"
+        "d.clear(); a.clear();"
+        "if (alias.start == void && a.length == 0) System.title += \"OK\";";
+    if (!Kotonoha::Providers::executeTjsInlineSubset(
+            output, provider, source, "collections-menu.tjs") ||
+        !output.error.empty() || output.title != "Play!ADCXOK") {
+      std::printf("FAIL: TJS2 collection operations: %s\n",
+                  output.error.c_str());
+      ++failures;
+    }
+    Kotonoha::Providers::TjsStartupResult invalid;
+    if (Kotonoha::Providers::executeTjsInlineSubset(
+            invalid, provider, "var a = []; a.count = 4097;",
+            "array-length-limit.tjs") ||
+        invalid.error.find("invalid Array length") == std::string::npos) {
+      std::printf("FAIL: TJS2 Array length limit\n");
+      ++failures;
+    }
+  }
+
   // A synthetic Window and clickable Layer use the same TLG image provider
   // as the KAG renderer. The VM retains function state for click dispatch
   // without calling any platform-native Window/Layer constructor.

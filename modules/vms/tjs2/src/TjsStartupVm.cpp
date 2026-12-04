@@ -324,16 +324,28 @@ public:
   }
   Value indexed(const Value &array, const Value &index) const {
     const auto object = std::get_if<ObjectPtr>(&array.data);
+    if (object && *object && (*object)->kind == Object::Kind::Dictionary) {
+      const auto found = (*object)->members.find(index.string());
+      return found == (*object)->members.end() ? Value() : found->second;
+    }
     if (!object || !*object || (*object)->kind != Object::Kind::Array)
-      throw std::runtime_error("TJS2 subset: indexed value is not Array");
+      throw std::runtime_error("TJS2 subset: indexed value is not Array or Dictionary");
     const auto n = checkedIndex(index);
     return n < (*object)->elements.size() ? (*object)->elements[n] : Value();
   }
   void setIndex(const std::string &name, const Value &index, Value value) {
     const auto array = get(name);
     const auto object = std::get_if<ObjectPtr>(&array.data);
+    if (object && *object && (*object)->kind == Object::Kind::Dictionary) {
+      auto &members = (*object)->members;
+      const auto key = index.string();
+      if (members.count(key) == 0 && members.size() >= 1024)
+        throw std::runtime_error("TJS2 subset: Dictionary member limit exceeded");
+      members[key] = std::move(value);
+      return;
+    }
     if (!object || !*object || (*object)->kind != Object::Kind::Array)
-      throw std::runtime_error("TJS2 subset: indexed target is not Array");
+      throw std::runtime_error("TJS2 subset: indexed target is not Array or Dictionary");
     const auto n = checkedIndex(index);
     if ((*object)->elements.size() <= n)
       (*object)->elements.resize(n + 1);
@@ -360,14 +372,19 @@ public:
       if (!ptr || !*ptr)
         throw std::runtime_error(
             "TJS2 subset: property read on non-Dictionary");
-      if ((*ptr)->kind == Object::Kind::Array && key == "length") {
+      if ((*ptr)->kind == Object::Kind::Array &&
+          (key == "length" || key == "count")) {
         current = Value(static_cast<double>((*ptr)->elements.size()));
       } else {
         const auto found = (*ptr)->members.find(key);
-        if (found == (*ptr)->members.end())
-          throw std::runtime_error(
-              "TJS2 subset: missing Dictionary property: " + key);
-        current = found->second;
+        if (found == (*ptr)->members.end()) {
+          if ((*ptr)->kind != Object::Kind::Dictionary)
+            throw std::runtime_error(
+                "TJS2 subset: missing object property: " + key);
+          current = Value();
+        } else {
+          current = found->second;
+        }
       }
       if (next == std::string::npos)
         break;
@@ -392,6 +409,15 @@ public:
         const auto owner = get(rootName);
         if (const auto obj = std::get_if<ObjectPtr>(&owner.data); obj && *obj) {
           const auto member = name.substr(dot + 1);
+          if ((*obj)->kind == Object::Kind::Array &&
+              (member == "length" || member == "count")) {
+            const auto size = value.number();
+            if (!std::isfinite(size) || size < 0 || size > 4096 ||
+                std::floor(size) != size)
+              throw std::runtime_error("TJS2 subset: invalid Array length");
+            (*obj)->elements.resize(static_cast<std::size_t>(size));
+            return;
+          }
           if ((*obj)->members.count(member) == 0 &&
               (*obj)->members.size() >= 1024)
             throw std::runtime_error(
@@ -1312,25 +1338,47 @@ Value Interpreter::call(const std::string &name,
   const auto dot = name.rfind('.');
   if (dot != std::string::npos) {
     const auto method = name.substr(dot + 1);
-    if (method == "push" || method == "pop") {
+    if (method == "clear" || method == "reverse" || method == "add" ||
+        method == "shift" || method == "unshift" || method == "push" ||
+        method == "pop") {
       const auto receiver = get(name.substr(0, dot));
       const auto object = std::get_if<ObjectPtr>(&receiver.data);
+      if (object && *object && (*object)->kind == Object::Kind::Dictionary &&
+          method == "clear") {
+        if (!params.empty())
+          throw std::runtime_error("TJS2 subset: Dictionary.clear takes no arguments");
+        (*object)->members.clear();
+        return {};
+      }
       if (!object || !*object || (*object)->kind != Object::Kind::Array)
         throw std::runtime_error("TJS2 subset: Array method receiver expected");
       auto &elements = (*object)->elements;
-      if (method == "pop") {
+      if (method == "pop" || method == "shift") {
         if (!params.empty())
-          throw std::runtime_error("TJS2 subset: Array.pop takes no arguments");
+          throw std::runtime_error("TJS2 subset: Array removal takes no arguments");
         if (elements.empty())
           return {};
-        Value item = std::move(elements.back());
-        elements.pop_back();
+        const auto pos = method == "shift" ? elements.begin() : elements.end() - 1;
+        Value item = std::move(*pos);
+        elements.erase(pos);
         return item;
       }
-      if (params.size() != 1 || elements.size() >= 4096)
-        throw std::runtime_error("TJS2 subset: Array.push limit or arity");
-      elements.push_back(params.front());
-      return Value(static_cast<double>(elements.size()));
+      if (method == "clear" || method == "reverse") {
+        if (!params.empty())
+          throw std::runtime_error("TJS2 subset: Array method takes no arguments");
+        if (method == "clear")
+          elements.clear();
+        else
+          std::reverse(elements.begin(), elements.end());
+        return {};
+      }
+      if ((method == "add" && params.size() != 1) ||
+          params.size() > 4096 - elements.size())
+        throw std::runtime_error("TJS2 subset: Array insertion limit or arity");
+      const auto pos = method == "unshift" ? elements.begin() : elements.end();
+      elements.insert(pos, params.begin(), params.end());
+      const auto size = elements.size();
+      return Value(static_cast<double>(method == "add" ? size - 1 : size));
     }
     if (method == "loadImages" || method == "setImage" || method == "setPos" ||
         method == "setSize" || method == "show" || method == "hide" ||
