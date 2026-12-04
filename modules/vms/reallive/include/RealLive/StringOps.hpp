@@ -53,4 +53,32 @@ inline int scriptStringCompare(std::string_view a, std::string_view b) {
   // script strings as identical. The VM uses length-preserving string state.
   return a.compare(b);
 }
+// Width counts magnitude digits, excluding the sign. The wide variants
+// encode the decimal alphabet in CP932, not UTF-8.
+inline std::string formatScriptInteger(int value, int width, bool wide,
+                                       bool spacePad) {
+  auto magnitude = std::to_string(value);
+  const bool negative = value < 0;
+  if (negative)
+    magnitude.erase(0, 1);
+  const auto minimum = static_cast<std::size_t>(std::clamp(width, 0, 10000));
+  if (magnitude.size() < minimum)
+    magnitude.insert(0, minimum - magnitude.size(), spacePad ? ' ' : '0');
+  if (negative)
+    magnitude.insert(0, 1, '-');
+  if (!wide)
+    return magnitude;
+  std::string encoded;
+  encoded.reserve(magnitude.size() * 2);
+  for (const char ch : magnitude) {
+    if (ch >= '0' && ch <= '9') {
+      encoded.push_back(static_cast<char>(0x82));
+      encoded.push_back(static_cast<char>(0x4f + ch - '0'));
+    } else {
+      encoded.push_back(static_cast<char>(0x81));
+      encoded.push_back(static_cast<char>(ch == '-' ? 0x7c : 0x40));
+    }
+  }
+  return encoded;
+}
 } // namespace RealLive

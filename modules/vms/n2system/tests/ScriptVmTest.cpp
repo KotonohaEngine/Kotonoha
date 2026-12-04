@@ -27,6 +27,18 @@ int main() {
     check(vars.evaluateString("@name + ' Rintarou'") == "Okabe Rintarou",
           "Expression evaluateString +");
 
+    check(vars.evaluateInt("20 - 5 - 3") == 12, "left associative subtraction");
+    check(vars.evaluateInt("24 / 4 * 2") == 12, "equal precedence multiply/divide");
+    check(vars.evaluateInt("2 + 3 * 4") == 14, "operator precedence");
+    check(vars.evaluateInt("20 % 6 * 2") == 4, "remainder precedence");
+    check(vars.evaluateInt("2 * -3") == -6, "unary minus after operator");
+    check(vars.evaluateInt("-(2 + 3)") == -5, "unary minus on group");
+    check(vars.evaluateBool("\"start\" == \"start\""), "string comparison");
+    check(!vars.evaluateBool("\"start\" == \"end\""), "string inequality");
+    check(vars.evaluateString("\"a\" + \"b\"") == "ab", "literal concatenation");
+    check(vars.evaluateInt("9223372036854775807 + 1") == 0,
+          "overflow is deterministic");
+
     // Test SceneGraph
     N2System::SceneGraph scene;
     auto *bg = scene.createEntity("bg", N2System::EntityType::Sprite);
@@ -231,6 +243,68 @@ int main() {
           "NSS assignments and if/else must select the gameplay branch");
     check(flowVm.variables().getString("$destination") == "start",
           "NSS assignment must update the variable store");
+
+    const std::string loops = R"NSS(chapter main {
+$i = 0;
+$sum = 0;
+while ($i < 6) {
+  $i++;
+  if ($i == 2) {
+    continue;
+  } else if ($i == 5) {
+    break;
+  } else {
+    $sum += $i;
+  }
+}
+while ($i < 0) {
+  $sum = 999;
+}
+$destination = "start";
+if ($destination == "start") {
+  $sum += 10;
+} else {
+  $sum = 999;
+}
+Finish();
+}
+)NSS";
+    for (bool permissive : {false, true}) {
+      N2System::ScriptVm loopVm;
+      loopVm.loadScript(loops, "main", permissive);
+      for (int frame = 0; frame < 100; ++frame)
+        loopVm.step(3);
+      check(loopVm.variables().getInt("$i") == 5, "loop break and increment");
+      check(loopVm.variables().getInt("$sum") == 18, "loop continue/else/zero iterations");
+      check(loopVm.variables().getString("$destination") == "start",
+            "quoted assignment in strict and permissive paths");
+    }
+    N2System::ScriptVm nestedVm;
+    nestedVm.loadScript(R"NSS(chapter main {
+$i = 0;
+$n = 0;
+while ($i < 3) {
+  $i++;
+  $j = 0;
+  while ($j < 2) {
+    $j++;
+    $n++;
+  }
+}
+Finish();
+}
+)NSS", "main");
+    nestedVm.step(128);
+    check(nestedVm.variables().getInt("$n") == 6, "nested loops");
+
+    N2System::ScriptVm endlessVm;
+    endlessVm.loadScript(R"NSS(chapter main {
+while (true) {
+  $n++;
+}
+}
+)NSS", "main");
+    check(endlessVm.step(20) == 20, "infinite loop honors cooperative budget");
 
     std::cout << "All N2System VM tests passed!\n";
     return 0;

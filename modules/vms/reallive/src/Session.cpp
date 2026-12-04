@@ -5,6 +5,7 @@
 #include "RealLive/DecimalDigits.hpp"
 #include "RealLive/IntegerRanges.hpp"
 #include "RealLive/StringOps.hpp"
+#include "RealLive/Calendar.hpp"
 #include <algorithm>
 #include <cctype>
 #include <cstring>
@@ -262,9 +263,6 @@ bool Session::strings(const CommandElement &c) {
   case 4:
     machine_.set_store_register(scriptStringCompare(str(0), str(1)));
     break;
-  case 15:
-    write(c.overload() ? 1 : 0, str(0));
-    break;
   case 5:
   case 6: {
     const auto s = str(1);
@@ -383,14 +381,16 @@ bool Session::strings(const CommandElement &c) {
     write(c.overload() ? 1 : 0, s);
     break;
   }
+  case 14:
+  case 15:
+  case 16:
   case 17: {
-    int n = num(0), width = c.overload() ? num(2) : 0;
-    std::ostringstream out;
-    if (n < 0)
-      out << '-';
-    out << std::setw(std::clamp(width, 0, 10000)) << std::setfill('0')
-        << (n < 0 ? -static_cast<long long>(n) : n);
-    write(1, out.str());
+    const auto overload = c.overload();
+    if (overload > 1 || c.GetParamCount() != (overload ? 3u : 2u))
+      return false;
+    const int width = overload ? num(2) : 0;
+    write(1, formatScriptInteger(num(0), width, op == 14 || op == 16,
+                                 op == 14 || op == 15));
     break;
   }
   case 18: {
@@ -1127,6 +1127,31 @@ void Session::restore(const std::string &data) {
 void Session::execute(const CommandElement &c) {
   if (flow(c) || strings(c) || memory(c) || babel(c))
     return;
+  // Calendar queries are VM operations, independent of the SDL frontend.
+  if (c.modtype() == 1 && c.module() == 4 && c.overload() == 0) {
+    const auto op = c.opcode();
+    if (op >= 1100 && op <= 1107 && c.GetParamCount() == 0) {
+      machine_.set_store_register(localCalendarFields().at(op - 1100));
+      ++pc_;
+      return;
+    }
+    if (op >= 1110 && op <= 1112 &&
+        c.GetParamCount() == (op == 1112 ? 8u : 4u)) {
+      const auto fields = localCalendarFields();
+      const std::size_t first = op == 1111 ? 4 : 0;
+      std::vector<IntReferenceIterator> outputs;
+      for (std::size_t i = 0; i < c.GetParamCount(); ++i) {
+        auto dest = Parameter(c, static_cast<int>(i))
+                        .GetIntegerReferenceIterator(machine_);
+        checkedIntegerSequence(dest, 1, 1);
+        outputs.push_back(dest);
+      }
+      for (std::size_t i = 0; i < outputs.size(); ++i)
+        *outputs[i] = fields.at(first + i);
+      ++pc_;
+      return;
+    }
+  }
   auto beforeScene = scene_;
   auto beforePc = pc_;
   if (command && command(c)) {

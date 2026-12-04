@@ -267,7 +267,8 @@ ScriptIndex ScriptIndex::Parse(std::string_view source) {
         result.chapters_.back().end = t.offset;
         active = false;
       }
-    } else if (depth == 1 && t.text == ":" &&
+    } else if (t.text == ":" &&
+               (depth == 1 || previous.text.compare(0, 6, "__nss_") == 0) &&
                previous.kind == Kind::Identifier && previous.line == t.line &&
                startsLine(source, previous.offset)) {
       auto &chapter = result.chapters_.back();

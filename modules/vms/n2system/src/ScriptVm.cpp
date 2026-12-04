@@ -44,7 +44,9 @@ std::string_view conditionOf(std::string_view text, std::string_view keyword) {
   for (; pos < text.size(); ++pos) {
     const char ch = text[pos];
     if (quote) {
-      if (ch == quote)
+      if (ch == '\\' && pos + 1 < text.size())
+        ++pos;
+      else if (ch == quote)
         quote = 0;
       continue;
     }
@@ -58,99 +60,155 @@ std::string_view conditionOf(std::string_view text, std::string_view keyword) {
   return {};
 }
 
-// Authored NSS scripts assign variables and branch on them. The strict call
-// indexer only executes function invocations, so translate the small control
-// subset used by title/menu scripts into generated host calls and labels
-// before indexing. Loops run once: title selection assigns the destination
-// variable inside its first pass, which the following `if` then observes.
+// Lower the braced, line-oriented NSS control subset to the existing
+// cooperative executor. This is not a replacement for a full NSS parser.
 std::string expandControlFlow(std::string source) {
-  std::vector<std::string> input, output;
+  std::vector<std::string> input;
   std::istringstream in(source);
-  for (std::string line; std::getline(in, line);)
-    input.push_back(line);
+  for (std::string line; std::getline(in, line);) {
+    auto body = trim(line);
+    // Accept both "} else {" and the two-line form.
+    if (!body.empty() && body.front() == '}' &&
+        trim(body.substr(1)).substr(0, 4) == "else") {
+      input.emplace_back("}");
+      input.emplace_back(trim(body.substr(1)));
+    } else {
+      input.push_back(std::move(line));
+    }
+  }
 
+  enum class Kind { Ordinary, If, Else, Loop };
   struct Block {
-    int id = 0;
-    bool closed = false;
+    Kind kind;
+    std::string id;
+    std::string end;
   };
   std::vector<Block> blocks;
   std::size_t nextId = 0;
-  auto emitBranch = [&](std::string_view line, std::string_view keyword) {
-    const auto condition = conditionOf(line, keyword);
-    if (condition.empty())
+  std::ostringstream out;
+  auto label = [&](const std::string &name) { out << name << ":\n"; };
+  auto jump = [&](const std::string &name) {
+    out << "__goto(" << quoted(name) << ");\n";
+  };
+  auto openBranch = [&](std::string_view condition, Kind kind,
+                        std::string chainEnd = {}) {
+    const auto id = std::to_string(nextId++);
+    const auto end = chainEnd.empty() ? "__nss_end_" + id : chainEnd;
+    const auto truth = "__nss_true_" + id;
+    const auto otherwise = "__nss_false_" + id;
+    if (kind == Kind::Loop)
+      label("__nss_test_" + id);
+    out << "__if(" << quoted(condition) << ", " << quoted(truth)
+        << ", " << quoted(otherwise) << ");\n";
+    label(truth);
+    blocks.push_back({kind, id, end});
+  };
+  auto assignment = [&](std::string_view body) {
+    if (body.empty() || (body.front() != '$' && body.front() != '#' &&
+                         body.front() != '@'))
       return false;
-    const std::string id = std::to_string(nextId++);
-    const std::string truth = "__nss_true_" + id;
-    const std::string otherwise = "__nss_false_" + id;
-    const std::string end = "__nss_end_" + id;
-    output.push_back("__if(" + quoted(condition) + ", " + quoted(truth) +
-                     ", " + quoted(otherwise) + ");");
-    output.push_back(truth + ":");
-    blocks.push_back({static_cast<int>(nextId - 1), false});
+    // Require a simple variable target; do not rewrite arbitrary expressions.
+    std::size_t pos = 1;
+    while (pos < body.size() &&
+           (std::isalnum(static_cast<unsigned char>(body[pos])) ||
+            body[pos] == '_' || static_cast<unsigned char>(body[pos]) >= 128))
+      ++pos;
+    if (pos == 1)
+      return false;
+    const auto name = body.substr(0, pos);
+    auto rest = trim(body.substr(pos));
+    if (rest.empty() || rest.back() != ';')
+      return false;
+    rest = trim(rest.substr(0, rest.size() - 1));
+    std::string expression;
+    if (rest == "++" || rest == "--") {
+      expression = std::string(name) + (rest == "++" ? " + 1" : " - 1");
+    } else if (rest.size() >= 2 && rest[1] == '=' &&
+               std::string_view("+-*/%").find(rest[0]) != std::string_view::npos) {
+      expression = std::string(name) + " " + rest[0] + " (" +
+                   std::string(trim(rest.substr(2))) + ")";
+    } else if (!rest.empty() && rest[0] == '=' &&
+               (rest.size() == 1 || rest[1] != '=')) {
+      expression = std::string(trim(rest.substr(1)));
+    } else {
+      return false;
+    }
+    if (expression.empty())
+      return false;
+    out << "__assign(" << quoted(name) << ", " << quoted(expression) << ");\n";
     return true;
   };
 
   for (std::size_t i = 0; i < input.size(); ++i) {
-    const std::string &line = input[i];
-    const auto body = trim(line);
-    if (body == "}") {
-      if (!blocks.empty()) {
-        auto &block = blocks.back();
-        const auto next = i + 1 < input.size() ? trim(input[i + 1]) : "";
-        const bool hasElse = next.substr(0, 4) == "else";
-        if (!hasElse) {
-          output.push_back("__nss_end_" + std::to_string(block.id) + ":");
-          block.closed = true;
-        }
-      }
-      output.push_back(line);
-      continue;
-    }
-    if (body.substr(0, 7) == "else if") {
-      if (!blocks.empty()) {
-        const auto id = std::to_string(blocks.back().id);
-        output.push_back("__goto(" + quoted("__nss_end_" + id) + ");");
-        output.push_back("__nss_false_" + id + ":");
-        blocks.pop_back();
-      }
-      if (emitBranch(body, "else if"))
+    auto body = trim(input[i]);
+    if (body == "}" && !blocks.empty()) {
+      auto block = std::move(blocks.back());
+      blocks.pop_back();
+      if (block.kind == Kind::Ordinary) {
+        out << input[i] << '\n';
         continue;
-    }
-    if (body.substr(0, 4) == "else" &&
-        body.find('{') != std::string_view::npos) {
-      if (!blocks.empty()) {
-        const auto id = std::to_string(blocks.back().id);
-        output.push_back("__goto(" + quoted("__nss_end_" + id) + ");");
-        output.push_back("__nss_false_" + id + ":");
       }
-      continue;
-    }
-    if (body.substr(0, 2) == "if" && emitBranch(body, "if"))
-      continue;
-    if (body.substr(0, 5) == "while" && emitBranch(body, "while"))
-      continue;
-
-    if (!body.empty() && (body[0] == '$' || body[0] == '#' ||
-                          body[0] == '@')) {
-      const auto eq = body.find('=');
-      const auto semi = body.find(';');
-      if (eq != std::string_view::npos &&
-          semi != std::string_view::npos && eq < semi) {
-        const auto name = trim(body.substr(0, eq));
-        const auto expression = trim(body.substr(eq + 1, semi - eq - 1));
-        if (!name.empty() && !expression.empty()) {
-          output.push_back("__assign(" + quoted(name) + ", " +
-                           quoted(expression) + ");");
+      if (block.kind == Kind::Loop) {
+        jump("__nss_test_" + block.id);
+        label("__nss_false_" + block.id);
+        label(block.end);
+        continue;
+      }
+      if (block.kind == Kind::If) {
+        std::size_t next = i + 1;
+        while (next < input.size() && trim(input[next]).empty())
+          ++next;
+        const auto following = next < input.size() ? trim(input[next])
+                                                   : std::string_view{};
+        const auto condition = conditionOf(following, "else if");
+        if (!following.empty() && following.back() == '{' &&
+            (!condition.empty() || trim(following.substr(0, following.size()-1)) == "else")) {
+          jump(block.end);
+          label("__nss_false_" + block.id);
+          if (!condition.empty())
+            openBranch(condition, Kind::If, block.end);
+          else
+            blocks.push_back({Kind::Else, {}, block.end});
+          i = next;
           continue;
         }
+        label("__nss_false_" + block.id);
       }
+      label(block.end);
+      continue;
     }
-    output.push_back(line);
+
+    if (!body.empty() && body.back() == '{') {
+      if (auto condition = conditionOf(body, "if"); !condition.empty()) {
+        openBranch(condition, Kind::If);
+        continue;
+      }
+      if (auto condition = conditionOf(body, "while"); !condition.empty()) {
+        openBranch(condition, Kind::Loop);
+        continue;
+      }
+      blocks.push_back({Kind::Ordinary, {}, {}});
+    }
+    if (body == "break;" || body == "continue;") {
+      bool lowered = false;
+      for (auto it = blocks.rbegin(); it != blocks.rend(); ++it) {
+        // Do not accidentally bind a select/case break to an outer loop.
+        if (it->kind == Kind::Ordinary)
+          break;
+        if (it->kind == Kind::Loop) {
+          jump(body == "break;" ? it->end : "__nss_test_" + it->id);
+          lowered = true;
+          break;
+        }
+      }
+      if (lowered)
+        continue;
+    }
+    if (assignment(body))
+      continue;
+    out << input[i] << '\n';
   }
-  std::ostringstream joined;
-  for (const auto &line : output)
-    joined << line << '\n';
-  return joined.str();
+  return out.str();
 }
 
 } // namespace

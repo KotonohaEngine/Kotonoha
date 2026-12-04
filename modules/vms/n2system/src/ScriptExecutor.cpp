@@ -284,21 +284,53 @@ std::vector<std::string> looseArguments(const Invocation &inv,
   return result;
 }
 bool containsWord(std::string_view text, std::string_view word) {
-  std::size_t at = 0;
-  while ((at = text.find(word, at)) != std::string_view::npos) {
-    const bool left =
-        at && (std::isalnum(static_cast<unsigned char>(text[at - 1])) ||
-               text[at - 1] == '_');
-    const std::size_t after = at + word.size();
-    const bool right =
-        after < text.size() &&
-        (std::isalnum(static_cast<unsigned char>(text[after])) ||
-         text[after] == '_');
-    if (!left && !right)
+  // Keywords in strings and comments are not control-flow statements.
+  char quote = 0;
+  for (std::size_t at = 0; at < text.size(); ++at) {
+    const char c = text[at];
+    if (quote) {
+      if (c == '\\' && at + 1 < text.size())
+        ++at;
+      else if (c == quote)
+        quote = 0;
+      continue;
+    }
+    if (c == '"' || c == '\'') {
+      quote = c;
+      continue;
+    }
+    if (text.substr(at, 2) == "//") {
+      const auto end = text.find_first_of("\r\n", at + 2);
+      if (end == std::string_view::npos) return false;
+      at = end;
+      continue;
+    }
+    if (text.substr(at, 2) == "/*") {
+      const auto end = text.find("*/", at + 2);
+      if (end == std::string_view::npos) return false;
+      at = end + 1;
+      continue;
+    }
+    if (text.substr(at, word.size()) != word)
+      continue;
+    auto isWord = [](unsigned char ch) {
+      return std::isalnum(ch) != 0 || ch == '_' || ch >= 128;
+    };
+    if ((at == 0 || !isWord(text[at - 1])) &&
+        (at + word.size() == text.size() || !isWord(text[at + word.size()])))
       return true;
-    at = after;
   }
   return false;
+}
+
+std::vector<std::string> executionArguments(const Invocation &inv,
+                                            std::string_view source) {
+  if (inv.function == "__assign" || inv.function == "__if" ||
+      inv.function == "__ifnot" || inv.function == "__goto") {
+    LiteralParser reader(source, inv.offset + inv.function.size(), source.size());
+    return reader.arguments();
+  }
+  return looseArguments(inv, source);
 }
 
 } // namespace
@@ -322,7 +354,7 @@ void ScriptExecutor::validate() {
     // interpret unsupported statements.
     for (const auto &chapter : index_.chapters())
       for (const auto &inv : chapter.invocations)
-        arguments_.emplace(inv.offset, looseArguments(inv, source_));
+        arguments_.emplace(inv.offset, executionArguments(inv, source_));
     return;
   }
   for (const auto &chapter : index_.chapters()) {
@@ -335,7 +367,7 @@ void ScriptExecutor::validate() {
                                chapter.name);
     if (chapter.isFunction) {
       for (const auto &inv : chapter.invocations)
-        arguments_.emplace(inv.offset, looseArguments(inv, source_));
+        arguments_.emplace(inv.offset, executionArguments(inv, source_));
       continue;
     }
     LiteralParser reader(source_, chapter.start, chapter.end);

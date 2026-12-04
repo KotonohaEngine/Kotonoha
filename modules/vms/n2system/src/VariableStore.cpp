@@ -2,6 +2,9 @@
 #include <N2System/VariableStore.hpp>
 #include <algorithm>
 #include <cctype>
+#include <limits>
+#include <initializer_list>
+#include <utility>
 #include <sstream>
 #include <stdexcept>
 #include <vector>
@@ -65,21 +68,30 @@ void VariableStore::set(std::string_view name, const VarValue &value) {
   const auto norm = normalizeName(name);
   if (norm.empty())
     return;
-  if (!norm.empty() && norm.front() == '@') {
-    if (auto p = std::get_if<std::string>(&value))
+  integers_.erase(norm);
+  strings_.erase(norm);
+  flags_.erase(norm);
+  if (norm.front() == '@') {
+    if (const auto *p = std::get_if<std::string>(&value))
       strings_[norm] = *p;
-    else if (auto pi = std::get_if<int64_t>(&value))
-      strings_[norm] = std::to_string(*pi);
-  } else if (!norm.empty() && norm.front() == '#') {
-    if (auto pb = std::get_if<bool>(&value))
-      flags_[norm] = *pb;
-    else if (auto pi = std::get_if<int64_t>(&value))
-      flags_[norm] = (*pi != 0);
+    else if (const auto *p = std::get_if<int64_t>(&value))
+      strings_[norm] = std::to_string(*p);
+    else
+      strings_[norm] = std::get<bool>(value) ? "true" : "false";
+  } else if (norm.front() == '#') {
+    if (const auto *p = std::get_if<bool>(&value))
+      flags_[norm] = *p;
+    else if (const auto *p = std::get_if<int64_t>(&value))
+      flags_[norm] = *p != 0;
+    else
+      flags_[norm] = !std::get<std::string>(value).empty();
+  } else if (const auto *p = std::get_if<std::string>(&value)) {
+    strings_[norm] = *p;
+  } else if (const auto *p = std::get_if<int64_t>(&value)) {
+    integers_[norm] = *p;
   } else {
-    if (auto pi = std::get_if<int64_t>(&value))
-      integers_[norm] = *pi;
-    else if (auto pb = std::get_if<bool>(&value))
-      integers_[norm] = *pb ? 1 : 0;
+    // Preserve the numeric behavior of existing $ boolean assignments.
+    integers_[norm] = std::get<bool>(value) ? 1 : 0;
   }
 }
 
@@ -89,6 +101,8 @@ VarValue VariableStore::get(std::string_view name) const {
     return getString(norm);
   if (!norm.empty() && norm.front() == '#')
     return getFlag(norm);
+  if (const auto it = strings_.find(norm); it != strings_.end())
+    return it->second;
   return getInt(norm);
 }
 
@@ -113,116 +127,136 @@ VarValue VariableStore::evaluate(std::string_view expr) const {
   if (s.empty())
     return int64_t(0);
 
-  // String literal
-  if ((s.front() == '"' && s.back() == '"') ||
-      (s.front() == '\'' && s.back() == '\'')) {
-    if (s.size() >= 2)
-      return s.substr(1, s.size() - 2);
-    return std::string();
+  // Find the rightmost operator at a precedence level, ignoring quoted
+  // strings, parenthesized subexpressions and unary signs. Splitting at the
+  // rightmost operator makes operators of equal precedence left-associative.
+  auto findBinary = [&](std::initializer_list<std::string_view> operators) {
+    std::pair<std::size_t, std::string_view> found{std::string::npos, {}};
+    char quote = 0;
+    int depth = 0;
+    char previous = 0;
+    for (std::size_t i = 0; i < s.size(); ++i) {
+      const char c = s[i];
+      if (quote) {
+        if (c == '\\' && i + 1 < s.size())
+          ++i;
+        else if (c == quote) {
+          quote = 0;
+          previous = c;
+        }
+        continue;
+      }
+      if (c == '"' || c == '\'') {
+        quote = c;
+        continue;
+      }
+      if (c == '(') {
+        ++depth;
+      } else if (c == ')') {
+        --depth;
+      } else if (depth == 0) {
+        std::string_view op;
+        const auto two = std::string_view(s).substr(i, 2);
+        if (two == "||" || two == "&&" || two == "==" || two == "!=" ||
+            two == "<=" || two == ">=")
+          op = two;
+        else if (std::string_view("+-*/%<>").find(c) != std::string_view::npos)
+          op = std::string_view(s).substr(i, 1);
+        if (!op.empty()) {
+          const bool unary = (c == '+' || c == '-') &&
+              (previous == 0 ||
+               std::string_view("(+-*/%<>=!&|").find(previous) != std::string_view::npos);
+          if (!unary && std::find(operators.begin(), operators.end(), op) != operators.end())
+            found = {i, op};
+          i += op.size() - 1;
+        }
+      }
+      if (!std::isspace(static_cast<unsigned char>(c)))
+        previous = c;
+    }
+    return found;
+  };
+  auto leftRight = [&](std::size_t pos, std::string_view op) {
+    return std::make_pair(std::string_view(s).substr(0, pos),
+                          std::string_view(s).substr(pos + op.size()));
+  };
+
+  if (auto [pos, op] = findBinary({"||"}); pos != std::string::npos) {
+    auto [left, right] = leftRight(pos, op);
+    return evaluateBool(left) || evaluateBool(right);
+  }
+  if (auto [pos, op] = findBinary({"&&"}); pos != std::string::npos) {
+    auto [left, right] = leftRight(pos, op);
+    return evaluateBool(left) && evaluateBool(right);
+  }
+  if (auto [pos, op] = findBinary({"==", "!="}); pos != std::string::npos) {
+    auto [left, right] = leftRight(pos, op);
+    const bool equal = evaluate(left) == evaluate(right);
+    return op == "==" ? equal : !equal;
+  }
+  if (auto [pos, op] = findBinary({"<", "<=", ">", ">="}); pos != std::string::npos) {
+    auto [left, right] = leftRight(pos, op);
+    const auto a = evaluateInt(left), b = evaluateInt(right);
+    if (op == "<") return a < b;
+    if (op == "<=") return a <= b;
+    if (op == ">") return a > b;
+    return a >= b;
+  }
+  constexpr auto lo = std::numeric_limits<int64_t>::min();
+  constexpr auto hi = std::numeric_limits<int64_t>::max();
+  if (auto [pos, op] = findBinary({"+", "-"}); pos != std::string::npos) {
+    auto [left, right] = leftRight(pos, op);
+    if (op == "+" &&
+        (std::holds_alternative<std::string>(evaluate(left)) ||
+         std::holds_alternative<std::string>(evaluate(right))))
+      return evaluateString(left) + evaluateString(right);
+    const auto a = evaluateInt(left), b = evaluateInt(right);
+    if (op == "+") {
+      if ((b > 0 && a > hi - b) || (b < 0 && a < lo - b))
+        return int64_t(0);
+      return a + b;
+    }
+    if ((b < 0 && a > hi + b) || (b > 0 && a < lo + b))
+      return int64_t(0);
+    return a - b;
+  }
+  if (auto [pos, op] = findBinary({"*", "/", "%"}); pos != std::string::npos) {
+    auto [left, right] = leftRight(pos, op);
+    const auto a = evaluateInt(left), b = evaluateInt(right);
+    if (op == "*") {
+      if ((a > 0 && b > 0 && a > hi / b) ||
+          (a > 0 && b < 0 && b < lo / a) ||
+          (a < 0 && b > 0 && a < lo / b) ||
+          (a < 0 && b < 0 && a < hi / b))
+        return int64_t(0);
+      return a * b;
+    }
+    if (b == 0 || (a == lo && b == -1))
+      return int64_t(0);
+    return op == "/" ? a / b : a % b;
   }
 
-  // Boolean literal
+  if (s.front() == '!')
+    return !evaluateBool(s.substr(1));
+  if (s.front() == '(' && s.back() == ')')
+    return evaluate(s.substr(1, s.size() - 2));
+  // Operators were removed first, so adjacent quoted literals can be
+  // compared or concatenated without mistaking the entire expression for one.
+  if (s.size() >= 2 && ((s.front() == '"' && s.back() == '"') ||
+                         (s.front() == '\'' && s.back() == '\''))) {
+    std::string result;
+    for (std::size_t i = 1; i + 1 < s.size(); ++i) {
+      if (s[i] == '\\' && i + 2 < s.size() &&
+          (s[i + 1] == s.front() || s[i + 1] == '\\'))
+        ++i;
+      result.push_back(s[i]);
+    }
+    return result;
+  }
   if (s == "true" || s == "TRUE")
     return true;
   if (s == "false" || s == "FALSE")
     return false;
-
-  // Check equality / comparison operators
-  auto findOp = [&](std::string_view op) -> std::size_t {
-    bool inQuote = false;
-    char quoteChar = 0;
-    int parenDepth = 0;
-    for (std::size_t i = 0; i + op.size() <= s.size(); ++i) {
-      char c = s[i];
-      if (inQuote) {
-        if (c == quoteChar)
-          inQuote = false;
-        continue;
-      }
-      if (c == '"' || c == '\'') {
-        inQuote = true;
-        quoteChar = c;
-        continue;
-      }
-      if (c == '(')
-        parenDepth++;
-      else if (c == ')')
-        parenDepth--;
-      if (parenDepth == 0 && s.substr(i, op.size()) == op)
-        return i;
-    }
-    return std::string::npos;
-  };
-
-  // Logical ||
-  if (auto pos = findOp("||"); pos != std::string::npos) {
-    return evaluateBool(s.substr(0, pos)) || evaluateBool(s.substr(pos + 2));
-  }
-  // Logical &&
-  if (auto pos = findOp("&&"); pos != std::string::npos) {
-    return evaluateBool(s.substr(0, pos)) && evaluateBool(s.substr(pos + 2));
-  }
-  // Equality ==
-  if (auto pos = findOp("=="); pos != std::string::npos) {
-    auto left = evaluate(s.substr(0, pos));
-    auto right = evaluate(s.substr(pos + 2));
-    return left == right;
-  }
-  // Inequality !=
-  if (auto pos = findOp("!="); pos != std::string::npos) {
-    auto left = evaluate(s.substr(0, pos));
-    auto right = evaluate(s.substr(pos + 2));
-    return left != right;
-  }
-  // Less or equal <=
-  if (auto pos = findOp("<="); pos != std::string::npos) {
-    return evaluateInt(s.substr(0, pos)) <= evaluateInt(s.substr(pos + 2));
-  }
-  // Greater or equal >=
-  if (auto pos = findOp(">="); pos != std::string::npos) {
-    return evaluateInt(s.substr(0, pos)) >= evaluateInt(s.substr(pos + 2));
-  }
-  // Less <
-  if (auto pos = findOp("<"); pos != std::string::npos) {
-    return evaluateInt(s.substr(0, pos)) < evaluateInt(s.substr(pos + 1));
-  }
-  // Greater >
-  if (auto pos = findOp(">"); pos != std::string::npos) {
-    return evaluateInt(s.substr(0, pos)) > evaluateInt(s.substr(pos + 1));
-  }
-
-  // Addition / Subtraction
-  if (auto pos = findOp("+"); pos != std::string::npos && pos > 0) {
-    auto left = evaluate(s.substr(0, pos));
-    auto right = evaluate(s.substr(pos + 1));
-    if (std::holds_alternative<std::string>(left) ||
-        std::holds_alternative<std::string>(right))
-      return evaluateString(s.substr(0, pos)) +
-             evaluateString(s.substr(pos + 1));
-    return evaluateInt(s.substr(0, pos)) + evaluateInt(s.substr(pos + 1));
-  }
-  if (auto pos = findOp("-"); pos != std::string::npos && pos > 0) {
-    return evaluateInt(s.substr(0, pos)) - evaluateInt(s.substr(pos + 1));
-  }
-
-  // Multiplication / Division / Modulo
-  if (auto pos = findOp("*"); pos != std::string::npos) {
-    return evaluateInt(s.substr(0, pos)) * evaluateInt(s.substr(pos + 1));
-  }
-  if (auto pos = findOp("/"); pos != std::string::npos) {
-    auto denom = evaluateInt(s.substr(pos + 1));
-    return denom == 0 ? 0 : evaluateInt(s.substr(0, pos)) / denom;
-  }
-
-  // Logical NOT !
-  if (s.front() == '!') {
-    return !evaluateBool(s.substr(1));
-  }
-
-  // Parentheses
-  if (s.front() == '(' && s.back() == ')') {
-    return evaluate(s.substr(1, s.size() - 2));
-  }
 
   // Numeric literal
   bool isNum = true;
@@ -243,6 +277,14 @@ VarValue VariableStore::evaluate(std::string_view expr) const {
     } catch (...) {
       return int64_t(0);
     }
+  }
+
+  // Unary signs on nonliteral expressions.
+  if (s.front() == '+' || s.front() == '-') {
+    const auto value = evaluateInt(s.substr(1));
+    if (s.front() == '+')
+      return value;
+    return value == lo ? int64_t(0) : -value;
   }
 
   // Variable lookup (NsScript variables start with $, @, or #)
