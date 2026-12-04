@@ -17,7 +17,7 @@ class BridgeTest(unittest.TestCase):
                 writer = csv.writer(f, delimiter="\t")
                 writer.writerow(EXPORT_COLUMNS)
                 for i, text in enumerate(("Hello", "Repeat", "Repeat", "Nearby", "Only")):
-                    writer.writerow([1, i * 8, "MESSAGE", "scene".encode().hex(),
+                    writer.writerow([1, i * 8, 0, "MESSAGE", "scene".encode().hex(),
                                      text.encode().hex(), "old".encode().hex()])
             (siglus / "scene.ss.txt").write_text(
                 "○0000000001○Hello\n●0000000001●Bonjour\n"
@@ -29,6 +29,8 @@ class BridgeTest(unittest.TestCase):
             with (root / "result/edits.tsv").open(encoding="utf-8") as f:
                 rows = list(csv.DictReader(f, delimiter="\t"))
             self.assertEqual(bytes.fromhex(rows[0]["target_hex"]).decode(), "Bonjour")
+            self.assertEqual(bytes.fromhex(rows[0]["current_hex"]).decode(), "old")
+            self.assertEqual(rows[0]["field"], "0")
             with (root / "result/review.tsv").open(encoding="utf-8") as f:
                 statuses = [r["status"] for r in csv.DictReader(f, delimiter="\t")]
             self.assertIn("ambiguous", statuses)

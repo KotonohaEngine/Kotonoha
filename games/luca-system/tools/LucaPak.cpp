@@ -234,7 +234,7 @@ void exportProfileText(char **argv) {
   Kotonoha::Filesystem::OutputFile output(staging.archive, std::ios::binary);
   if (!output)
     throw std::runtime_error("Cannot open dialogue export");
-  output << "id\toffset\topcode\tscenario_hex\tsource_hex\ttarget_hex\n";
+  output << "id\toffset\tfield\topcode\tscenario_hex\tsource_hex\ttarget_hex\n";
   size_t exported = 0, skipped = 0;
   for (const auto &entry : archive.entries()) {
     const LucaSystem::Script script(entry.name, archive.read(entry));
@@ -246,15 +246,16 @@ void exportProfileText(char **argv) {
     }
     for (const auto &ins : script.instructions()) {
       try {
-        const auto dialogue = LucaSystem::ReadProfileDialogue(ins, opcodes,
-                                                               profile);
-        if (!dialogue)
-          continue;
-        output << entry.id << '\t' << ins.pos << '\t'
-               << opcodes.name(ins.opcode) << '\t' << hexText(entry.name)
-               << '\t' << hexText(dialogue->source) << '\t'
-               << hexText(dialogue->target) << '\n';
-        ++exported;
+        const auto dialogues = LucaSystem::ReadProfileDialogues(ins, opcodes,
+                                                                 profile);
+        for (size_t field = 0; field < dialogues.size(); ++field) {
+          const auto &dialogue = dialogues[field];
+          output << entry.id << '\t' << ins.pos << '\t' << field << '\t'
+                 << opcodes.name(ins.opcode) << '\t' << hexText(entry.name)
+                 << '\t' << hexText(dialogue.source) << '\t'
+                 << hexText(dialogue.target) << '\n';
+          ++exported;
+        }
       } catch (const std::exception &e) {
         ++skipped;
         std::cerr << "Unparsed dialogue " << entry.id << ':' << ins.pos
@@ -281,66 +282,78 @@ patchProfile(const LucaSystem::PakArchive &archive, Staging &staging,
   if (!archive.named())
     throw std::runtime_error("Profile relocation requires named scripts");
   LucaSystem::ProfileRawEdits edits;
-  LucaSystem::AirMessageEdits textEdits;
-  if (std::string_view(argv[1]) == "patch-text-file") {
-    std::ifstream input(argv[6], std::ios::binary);
-    if (!input)
-      throw std::runtime_error("Cannot open dialogue edit manifest");
-    std::string line;
-    if (!std::getline(input, line) || line != "id\toffset\tsource_hex\ttarget_hex")
-      throw std::runtime_error("Invalid dialogue edit manifest header");
-    while (std::getline(input, line)) {
-      if (!line.empty() && line.back() == '\r')
-        line.pop_back();
-      std::array<std::string_view, 4> columns{};
-      std::string_view remaining(line);
-      for (size_t i = 0; i < columns.size(); ++i) {
-        const auto tab = remaining.find('\t');
-        if ((i < 3 && tab == std::string_view::npos) ||
-            (i == 3 && tab != std::string_view::npos))
-          throw std::runtime_error("Invalid dialogue edit manifest row");
-        columns[i] = remaining.substr(0, tab);
-        if (i < 3)
-          remaining.remove_prefix(tab + 1);
-      }
-      const auto id = parseNumber<uint32_t>(columns[0]);
-      const auto offset = parseNumber<uint32_t>(columns[1]);
-      const auto *entry = archive.findById(id);
-      if (!entry)
-        throw std::runtime_error("Unknown dialogue entry");
-      const LucaSystem::Script script(entry->name, archive.read(*entry));
-      const auto index = LucaSystem::FindInstructionAtOffset(
-          script.instructions(), offset);
-      if (!script.valid() || !index)
-        throw std::runtime_error("Invalid dialogue manifest offset");
-      const auto dialogue = LucaSystem::ReadProfileDialogue(
-          script.instructions()[*index], opcodes, profile);
-      if (!dialogue || dialogue->source != unhexText(columns[2]))
-        throw std::runtime_error("Dialogue source changed since export");
-      if (!textEdits[entry->name].emplace(offset, unhexText(columns[3])).second)
-        throw std::runtime_error("Duplicate dialogue edit");
-    }
-    if (input.bad() || textEdits.empty())
-      throw std::runtime_error("Empty or unreadable dialogue manifest");
-  } else for (int i = 6; i < argc; i += 3) {
-    const auto &entry = select(archive, argv[i]);
-    const auto offset = parseNumber<uint32_t>(argv[i + 1]);
-    auto payload = Kotonoha::Filesystem::readLocalFile(argv[i + 2], 65535);
-    const bool inserted = textMode
-        ? textEdits[entry.name].emplace(
-              offset, std::string(payload.begin(), payload.end())).second
-        : edits[entry.name].emplace(offset, std::move(payload)).second;
-    if (!inserted)
-      throw std::runtime_error("Duplicate profile edit");
-  }
+  LucaSystem::ProfileFieldEdits textEdits;
   std::map<std::string, LucaSystem::Script> scripts;
   for (const auto &entry : archive.entries()) {
     if (entry.name.empty() ||
         !scripts.try_emplace(entry.name, entry.name, archive.read(entry)).second)
       throw std::runtime_error("Missing or duplicate script name");
   }
+  if (std::string_view(argv[1]) == "patch-text-file") {
+    std::ifstream input(argv[6], std::ios::binary);
+    if (!input)
+      throw std::runtime_error("Cannot open dialogue edit manifest");
+    std::string line;
+    if (!std::getline(input, line))
+      throw std::runtime_error("Empty dialogue edit manifest");
+    if (!line.empty() && line.back() == '\r')
+      line.pop_back();
+    const bool legacy = line == "id\toffset\tsource_hex\ttarget_hex";
+    if (!legacy && line != "id\toffset\tfield\tsource_hex\tcurrent_hex\ttarget_hex")
+      throw std::runtime_error("Invalid dialogue edit manifest header");
+    const size_t count = legacy ? 4 : 6;
+    while (std::getline(input, line)) {
+      if (!line.empty() && line.back() == '\r')
+        line.pop_back();
+      std::array<std::string_view, 6> columns{};
+      std::string_view remaining(line);
+      for (size_t i = 0; i < count; ++i) {
+        const auto tab = remaining.find('\t');
+        if ((i + 1 < count && tab == std::string_view::npos) ||
+            (i + 1 == count && tab != std::string_view::npos))
+          throw std::runtime_error("Invalid dialogue edit manifest row");
+        columns[i] = remaining.substr(0, tab);
+        if (i + 1 < count)
+          remaining.remove_prefix(tab + 1);
+      }
+      const auto id = parseNumber<uint32_t>(columns[0]);
+      const auto offset = parseNumber<uint32_t>(columns[1]);
+      const auto field = legacy ? size_t(0) : parseNumber<size_t>(columns[2]);
+      const auto *entry = archive.findById(id);
+      if (!entry)
+        throw std::runtime_error("Unknown dialogue entry");
+      const auto &script = scripts.at(entry->name);
+      const auto index = LucaSystem::FindInstructionAtOffset(
+          script.instructions(), offset);
+      if (!script.valid() || !index)
+        throw std::runtime_error("Invalid dialogue manifest offset");
+      const auto dialogues = LucaSystem::ReadProfileDialogues(
+          script.instructions()[*index], opcodes, profile);
+      if (field >= dialogues.size() ||
+          dialogues[field].source != unhexText(columns[legacy ? 2 : 3]) ||
+          (!legacy && dialogues[field].target != unhexText(columns[4])))
+        throw std::runtime_error("Dialogue source or target changed since export");
+      if (!textEdits[entry->name][offset]
+               .emplace(field, unhexText(columns[count - 1])).second)
+        throw std::runtime_error("Duplicate dialogue edit");
+    }
+    if (input.bad() || textEdits.empty())
+      throw std::runtime_error("Empty or unreadable dialogue manifest");
+  } else {
+    for (int i = 6; i < argc; i += 3) {
+      const auto &entry = select(archive, argv[i]);
+      const auto offset = parseNumber<uint32_t>(argv[i + 1]);
+      auto payload = Kotonoha::Filesystem::readLocalFile(argv[i + 2], 65535);
+      const bool inserted = textMode
+          ? textEdits[entry.name][offset].emplace(
+                0, std::string(payload.begin(), payload.end())).second
+          : edits[entry.name].emplace(offset, std::move(payload)).second;
+      if (!inserted)
+        throw std::runtime_error("Duplicate profile edit");
+    }
+  }
   const auto patched =
-      textMode ? LucaSystem::PatchProfileText(scripts, textEdits, opcodes, profile)
+      textMode ? LucaSystem::PatchProfileFields(scripts, textEdits, opcodes, profile)
                : LucaSystem::PatchProfileRaw(scripts, edits, opcodes, profile);
   std::map<uint32_t, fs::path> replacements;
   for (const auto &[scenario, bytes] : patched) {

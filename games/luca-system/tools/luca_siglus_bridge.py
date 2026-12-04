@@ -14,9 +14,10 @@ import tempfile
 import unicodedata
 
 PAIR = re.compile(r"^([○●])([0-9]{10})\1(.*)$")
-EXPORT_COLUMNS = ["id", "offset", "opcode", "scenario_hex", "source_hex", "target_hex"]
-EDIT_COLUMNS = ["id", "offset", "source_hex", "target_hex"]
-REPORT_COLUMNS = ["scenario", "id", "offset", "opcode", "status", "score",
+EXPORT_COLUMNS = ["id", "offset", "field", "opcode", "scenario_hex", "source_hex", "target_hex"]
+LEGACY_EXPORT_COLUMNS = [col for col in EXPORT_COLUMNS if col != "field"]
+EDIT_COLUMNS = ["id", "offset", "field", "source_hex", "current_hex", "target_hex"]
+REPORT_COLUMNS = ["scenario", "id", "offset", "field", "opcode", "status", "score",
                   "source", "current", "siglus_id", "candidate_source", "candidate_target"]
 
 
@@ -52,12 +53,13 @@ def read_luca(path):
     seen = set()
     with path.open(encoding="utf-8", newline="") as file:
         reader = csv.DictReader(file, delimiter="\t")
-        if reader.fieldnames != EXPORT_COLUMNS:
+        if reader.fieldnames not in (EXPORT_COLUMNS, LEGACY_EXPORT_COLUMNS):
             raise ValueError("Expected LucaPak text-export TSV header")
         for row in reader:
             if None in row or any(value is None for value in row.values()):
                 raise ValueError("Malformed Luca export row")
-            key = (int(row["id"]), int(row["offset"]))
+            row.setdefault("field", "0")
+            key = (int(row["id"]), int(row["offset"]), int(row["field"]))
             if key in seen or min(key) < 0 or max(key) > 0xffffffff:
                 raise ValueError("Duplicate or invalid Luca dialogue address")
             seen.add(key)
@@ -87,7 +89,8 @@ def match_rows(rows, pairs, threshold):
                 status = "unchanged"
             else:
                 status = "imported"
-                edits.append([row["id"], row["offset"], row["source_hex"],
+                edits.append([row["id"], row["offset"], row["field"],
+                              row["source_hex"], row["target_hex"],
                               candidate[2].encode("utf-8").hex()])
         elif exact:
             status = "ambiguous"
@@ -109,13 +112,13 @@ def match_rows(rows, pairs, threshold):
                 status = "review-fuzzy"
             else:
                 candidate, score = None, 0.0
-        reports.append([row["scenario"], row["id"], row["offset"], row["opcode"],
+        reports.append([row["scenario"], row["id"], row["offset"], row["field"], row["opcode"],
                         status, f"{score:.3f}", row["source"], row["current"],
                         *(candidate or ("", "", ""))])
     scenario = rows[0]["scenario"] if rows else ""
     for key, src, dst in pairs:
         if key not in used:
-            reports.append([scenario, "", "", "", "siglus-unmatched", "0.000",
+            reports.append([scenario, "", "", "", "", "siglus-unmatched", "0.000",
                             "", "", key, src, dst])
     return edits, reports
 
@@ -142,7 +145,7 @@ def bridge(luca, siglus_dir, destination, threshold=0.72):
         edits, reports = match_rows(rows, pairs, threshold)
         if len(matches) != 1:
             for report in reports:
-                report[4] = "ambiguous-file" if matches else "missing-file"
+                report[5] = "ambiguous-file" if matches else "missing-file"
         all_edits.extend(edits)
         all_reports.extend(reports)
     with tempfile.TemporaryDirectory(dir=destination.parent) as tmp:
@@ -152,7 +155,7 @@ def bridge(luca, siglus_dir, destination, threshold=0.72):
             ("edits.tsv", EDIT_COLUMNS, all_edits),
             ("review.tsv", REPORT_COLUMNS, all_reports),
             ("hd_candidates.tsv", REPORT_COLUMNS,
-             [r for r in all_reports if r[4] == "luca-only"]),
+             [r for r in all_reports if r[5] == "luca-only"]),
         ):
             with (stage / name).open("w", encoding="utf-8", newline="") as file:
                 writer = csv.writer(file, delimiter="\t", lineterminator="\n")
