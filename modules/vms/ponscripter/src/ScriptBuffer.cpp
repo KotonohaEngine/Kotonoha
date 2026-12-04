@@ -64,6 +64,16 @@ void splitLineIntoStatements(std::string_view line, std::size_t lineNumber,
     std::string seg = trim(line.substr(segStart, segEnd - segStart));
     if (seg.empty())
       return;
+    while (!seg.empty() && seg.front() == '~') {
+      StatementSlice marker;
+      marker.lineIndex = lineNumber;
+      marker.statementIndex = out.size();
+      marker.text = "~";
+      out.push_back(std::move(marker));
+      seg = trim(std::string_view(seg).substr(1));
+    }
+    if (seg.empty())
+      return;
     StatementSlice slice;
     slice.lineIndex = lineNumber;
     slice.statementIndex = out.size();

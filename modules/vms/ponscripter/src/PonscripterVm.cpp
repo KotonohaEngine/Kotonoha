@@ -32,6 +32,7 @@ std::pair<int, int> PonscripterVm::quakeOffset() const {
 
 void PonscripterVm::clear() {
   reportedUnsupportedCommands_.clear();
+  fullWidthTag_ = false;
   standingDrawOrder_ = {{0, 1, 2}};
   backlogLimit_ = 200;
   autoClickMs_ = 0;
@@ -77,6 +78,7 @@ void PonscripterVm::clear() {
   pretextGosubLabel_.clear();
   textGosubLabel_.clear();
   pendingPretextPc_ = ScriptBuffer::npos;
+  consumedTagPc_ = lastTildePc_ = ScriptBuffer::npos;
   textGosubPagePending_ = false;
   selectOptions_.clear();
   cselOptions_.clear();
@@ -142,6 +144,7 @@ void PonscripterVm::resetToStart() {
   loopingWaves_.clear();
   loadedWaves_.clear();
   pendingPretextPc_ = ScriptBuffer::npos;
+  consumedTagPc_ = lastTildePc_ = ScriptBuffer::npos;
   textGosubPagePending_ = false;
   callStack_.clear();
   forStack_.clear();
@@ -246,10 +249,39 @@ void PonscripterVm::clearCurrentPage(bool pushBacklog) {
   currentTextStyle_ = TextStyle{};
 }
 
+std::pair<std::size_t, std::size_t> PonscripterVm::textTagRange(std::string_view text) const {
+  std::size_t start = 0;
+  if (!text.empty() && (text.front() == '^' || text.front() == '\x60'))
+    ++start;
+  while (start < text.size() && (text[start] == ' ' || text[start] == '\t'))
+    ++start;
+  const std::string_view open = fullWidthTag_ ? "\xE3\x80\x90" : "[";
+  const std::string_view close = fullWidthTag_ ? "\xE3\x80\x91" : "]";
+  if (text.substr(start, open.size()) != open)
+    return {ScriptBuffer::npos, ScriptBuffer::npos};
+  const auto end = text.find(close, start + open.size());
+  if (end == std::string_view::npos)
+    return {ScriptBuffer::npos, ScriptBuffer::npos};
+  return {start, end + close.size()};
+}
+
 void PonscripterVm::executeTextLine(std::string_view rawLine,
                                     std::size_t stmtIndex) {
   enterTextDisplayMode();
   kidokuLines_.insert(stmtIndex);
+  std::string withoutTag;
+  if (consumedTagPc_ == stmtIndex) {
+    const auto range = textTagRange(rawLine);
+    if (range.first != ScriptBuffer::npos) {
+      withoutTag.assign(rawLine.substr(0, range.first));
+      auto end = range.second;
+      while (end < rawLine.size() && (rawLine[end] == ' ' || rawLine[end] == '\t'))
+        ++end;
+      withoutTag.append(rawLine.substr(end));
+      rawLine = withoutTag;
+    }
+    consumedTagPc_ = ScriptBuffer::npos;
+  }
 
   // Interpolation occurs in the VM, leaving menu and UI text formatting
   // unchanged. Do not interpret substituted values as formatting markup.
@@ -412,7 +444,25 @@ void PonscripterVm::captureCallArguments(LineLexer &lexer,
   }
 }
 
+void PonscripterVm::seekStatement(std::size_t index) {
+  const auto &statements = script_.statements();
+  pc_ = std::min(index, statements.size());
+  currentLabel_.clear();
+  currentSectionId_ = 0;
+  for (std::size_t i = pc_; i > 0; --i) {
+    if (statements[i - 1].isLabel) {
+      currentLabel_ = statements[i - 1].labelName;
+      currentSectionId_ = i - 1;
+      break;
+    }
+  }
+}
+
 void PonscripterVm::executeStatement(const StatementSlice &stmt) {
+  if (!stmt.isText && !stmt.isLabel && stmt.text == "~") {
+    lastTildePc_ = pc_;
+    return;
+  }
   if (stmt.isLabel) {
     currentLabel_ = stmt.labelName;
     currentSectionId_ = stmt.statementIndex;
@@ -1050,6 +1100,8 @@ SlotSaveData PonscripterVm::exportSlotSave() const {
   data.selectOptions = selectOptions_;
   data.cselOptions = cselOptions_;
   data.pendingPretextStatementIndex = pendingPretextPc_;
+  data.consumedTagPc = consumedTagPc_;
+  data.lastTildePc = lastTildePc_;
   data.textGosubPagePending = textGosubPagePending_;
   data.selectionMode = static_cast<int>(selectionMode_);
   data.selectionNumberVariable = selectionNumberVariable_;
@@ -1128,6 +1180,8 @@ void PonscripterVm::importSlotSave(const SlotSaveData &data) {
   selectOptions_ = data.selectOptions;
   cselOptions_ = data.cselOptions;
   pendingPretextPc_ = data.pendingPretextStatementIndex;
+  consumedTagPc_ = data.consumedTagPc;
+  lastTildePc_ = data.lastTildePc;
   textGosubPagePending_ = data.textGosubPagePending;
   selectionMode_ = data.selectionMode == 1   ? SelectionMode::Subroutine
                    : data.selectionMode == 2 ? SelectionMode::Number

@@ -72,7 +72,7 @@ void PonscripterVm::registerCommands() {
                         "mode_saya",
                         "mode_wave_demo",
                         "textgosub",
-                        "pretextgosub"}) {
+                        "pretextgosub", "zenkakko"}) {
     registerCommand(c, &PonscripterVm::cmdLifecycle);
   }
 
@@ -86,7 +86,7 @@ void PonscripterVm::registerCommands() {
        {"if",         "notif", "goto",      "gosub",      "return",
         "for",        "next",  "break",     "select",     "selgosub",
         "selnum",     "csel",  "cselgoto",  "cselbtn",    "getcselnum",
-        "getcselstr", "skip",  "tablegoto", "tablegoto1", "debugtablegoto"}) {
+        "getcselstr", "skip",  "tablegoto", "tablegoto1", "debugtablegoto", "jumpb", "jumpf"}) {
     registerCommand(c, &PonscripterVm::cmdFlow);
   }
 
@@ -98,7 +98,7 @@ void PonscripterVm::registerCommands() {
         "atoi", "itoa",     "itoa2", "len",  "mid",      "sin",      "cos",
         "tan",  "intlimit", "date",  "time", "savetime", "fileexist",
         "split", "isskip", "gettextspeed", "gettext", "getlog", "checkpage",
-        "ispage", "tachistate"}) {
+        "ispage", "tachistate", "gettag"}) {
     registerCommand(c, &PonscripterVm::cmdVars);
   }
 
@@ -270,6 +270,10 @@ void PonscripterVm::cmdLifecycle(LineLexer &lexer, const std::string &cmd) {
     windowback_ = true;
     return;
   }
+  if (cmd == "zenkakko") {
+    fullWidthTag_ = true;
+    return;
+  }
   if (cmd == "pretextgosub") {
     pretextGosubLabel_ = lexer.parseLabelTarget();
     return;
@@ -428,6 +432,20 @@ void PonscripterVm::cmdFlow(LineLexer &lexer, const std::string &cmd) {
     return;
   }
 
+  if (cmd == "jumpb") {
+    if (lastTildePc_ != ScriptBuffer::npos)
+      seekStatement(lastTildePc_);
+    return;
+  }
+  if (cmd == "jumpf") {
+    const auto &statements = script_.statements();
+    std::size_t target = pc_;
+    while (target < statements.size() &&
+           (statements[target].isText || statements[target].text != "~"))
+      ++target;
+    seekStatement(target < statements.size() ? target + 1 : target);
+    return;
+  }
   if (cmd == "goto") {
     const std::string target = lexer.parseLabelTarget();
     jumpToLabel(target);
@@ -754,6 +772,44 @@ void PonscripterVm::cmdVars(LineLexer &lexer, const std::string &cmd) {
       callbacks_->onPersistGlobals();
   };
 
+  if (cmd == "gettag") {
+    const auto &statements = script_.statements();
+    if (pendingPretextPc_ >= statements.size() ||
+        !isSubroutineActive(pretextGosubLabel_)) {
+      reportUnsupportedCommand(cmd, true);
+      return;
+    }
+    const std::string &text = statements[pendingPretextPc_].text;
+    const auto range = textTagRange(text);
+    std::string_view fields;
+    if (range.first != ScriptBuffer::npos && consumedTagPc_ != pendingPretextPc_) {
+      const std::size_t bracket = fullWidthTag_ ? 3 : 1;
+      fields = std::string_view(text).substr(range.first + bracket,
+                          range.second - range.first - 2 * bracket);
+      consumedTagPc_ = pendingPretextPc_;
+    }
+    bool changed = false;
+    do {
+      const auto slash = fields.find('/');
+      const std::string value(fields.substr(0, slash));
+      fields = slash == std::string_view::npos ? std::string_view{} : fields.substr(slash + 1);
+      lexer.skipWhitespace();
+      if (lexer.peek() == '$') {
+        const int dest = lexer.parseStrVarRef();
+        if (dest >= 0)
+          vars_.setStr(dest, value);
+      } else {
+        const int dest = lexer.parseVarRef();
+        if (dest >= 0) {
+          const long number = std::strtol(value.c_str(), nullptr, 10);
+          changed = vars_.setNum(dest, static_cast<int>(std::clamp(number,
+                  static_cast<long>(INT_MIN), static_cast<long>(INT_MAX)))) || changed;
+        }
+      }
+    } while (lexer.consumeComma());
+    notifyIfGlobal(changed);
+    return;
+  }
   if (cmd == "isskip" || cmd == "gettextspeed" || cmd == "ispage") {
     const int dest = lexer.parseVarRef();
     const int result = cmd == "isskip" ? (autoMode_ ? 2 : (skipMode_ ? 1 : 0))

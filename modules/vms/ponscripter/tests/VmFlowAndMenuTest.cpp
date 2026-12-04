@@ -1207,6 +1207,34 @@ int main() {
       check(music.isHalted() && host.track.empty(), "loopbgmstop clears loop");
     }
 
+    {
+      Ponscripter::PonscripterVm tags;
+      tags.appendScriptFile("0.utf",
+          "*define\n"
+          "pretextgosub *tag\n"
+          "game\n"
+          "*start\n"
+          "~\n"
+          "inc %1\n"
+          "if %1<2 jumpb\n"
+          "jumpf\n"
+          "mov %1,99\n"
+          "~:mov %2,42\n"
+          "textspeed 0\n"
+          "^[Alice/7] Hello@\n"
+          "end\n"
+          "*tag\n"
+          "gettag $3,%4\n"
+          "return\n");
+      check(tags.start(), "marker and tag fixture starts");
+      tags.tick(0);
+      check(tags.variables().getNum(1) == 2 && tags.variables().getNum(2) == 42,
+            "jumpb uses last executed tilde and jumpf skips to next marker");
+      check(tags.variables().getStr(3) == "Alice" && tags.variables().getNum(4) == 7 &&
+                tags.currentPagePlainText() == "Hello",
+            "pretext gettag consumes metadata, not visible dialogue");
+    }
+
     std::cout << "Ponscripter.VmFlowAndMenu passed\n";
     return 0;
   } catch (const std::exception &e) {

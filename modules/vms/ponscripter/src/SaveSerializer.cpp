@@ -237,6 +237,10 @@ std::string SaveSerializer::serializeSlot(const SlotSaveData &data) {
       << data.selectionNumberVariable << '\n';
   if (data.pendingPretextStatementIndex != static_cast<std::size_t>(-1))
     out << "PRETEXTPC\t" << data.pendingPretextStatementIndex << '\n';
+  if (data.consumedTagPc != static_cast<std::size_t>(-1))
+    out << "TAGPC\t" << data.consumedTagPc << '\n';
+  if (data.lastTildePc != static_cast<std::size_t>(-1))
+    out << "TILDEPC\t" << data.lastTildePc << '\n';
   out << "TEXTPAGE\t" << (data.textGosubPagePending ? 1 : 0) << '\n';
   for (const auto &btn : data.buttons) {
     out << "BTN\t" << static_cast<int>(btn.kind) << '\t' << btn.id << '\t'
@@ -623,6 +627,10 @@ bool SaveSerializer::deserializeSlot(std::string_view text,
       }
     } else if (kind == "PRETEXTPC") {
       ls >> outData.pendingPretextStatementIndex;
+    } else if (kind == "TAGPC") {
+      ls >> outData.consumedTagPc;
+    } else if (kind == "TILDEPC") {
+      ls >> outData.lastTildePc;
     } else if (kind == "TEXTPAGE") {
       int pending = 0;
       ls >> pending;

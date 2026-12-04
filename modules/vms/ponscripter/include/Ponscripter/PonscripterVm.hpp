@@ -194,6 +194,8 @@ private:
 
   void executeStatement(const StatementSlice &stmt);
   void executeTextLine(std::string_view rawLine, std::size_t stmtIndex);
+  void seekStatement(std::size_t index);
+  std::pair<std::size_t, std::size_t> textTagRange(std::string_view text) const;
   void captureCallArguments(LineLexer &lexer, CallStackEntry &frame,
                             bool requireLeadingComma);
   bool isSubroutineActive(const std::string &label) const;
@@ -313,6 +315,9 @@ private:
   std::string pretextGosubLabel_;
   std::string textGosubLabel_;
   std::size_t pendingPretextPc_ = ScriptBuffer::npos;
+  std::size_t consumedTagPc_ = ScriptBuffer::npos;
+  std::size_t lastTildePc_ = ScriptBuffer::npos;
+  bool fullWidthTag_ = false;
   bool textGosubPagePending_ = false;
   std::array<CursorSpec, 2> cursors_;
   std::array<TaggedImageSpec, 4> lookbackButtons_;

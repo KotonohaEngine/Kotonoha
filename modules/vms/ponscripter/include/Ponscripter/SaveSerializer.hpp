@@ -96,6 +96,8 @@ struct SlotSaveData {
   std::vector<SelectOption> selectOptions;
   std::vector<SelectOption> cselOptions;
   std::size_t pendingPretextStatementIndex = static_cast<std::size_t>(-1);
+  std::size_t consumedTagPc = static_cast<std::size_t>(-1);
+  std::size_t lastTildePc = static_cast<std::size_t>(-1);
   bool textGosubPagePending = false;
   // Optional metadata, so V1 slot files remain readable without this line.
   int selectionMode = 0; // 0=select/csel, 1=selgosub, 2=selnum
