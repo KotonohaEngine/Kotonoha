@@ -926,6 +926,148 @@ int main() {
           "background HUD snapshots must survive saved slot serialization");
     }
 
+    {
+      struct AssetHost final : Ponscripter::HostCallbacks {
+        bool queryAssetExists(const std::string &path) const override {
+          return path == "present.ogg";
+        }
+        int dirty = 0;
+        int unsupported = 0;
+        void onUnsupportedCommand(const std::string &, std::size_t, bool) override {
+          ++unsupported;
+        }
+        void onSceneDirty() override { ++dirty; }
+      } host;
+      Ponscripter::PonscripterVm parity(&host);
+      parity.appendScriptFile("0.utf",
+          "*define\n"
+          "roff\n"
+          "game\n"
+          "*start\n"
+          "split \"12|hello||-4\",\"|\",%1,$2,$3,%4,$5\n"
+          "sin %6,90\n"
+          "cos %7,0\n"
+          "tan %8,0\n"
+          "fileexist %9,\"present.ogg\"\n"
+          "fileexist %10,\"missing.ogg\"\n"
+          "textspeed 23\n"
+          "gettextspeed %11\n"
+          "isskip %12\n"
+          "checkpage %13,0\n"
+          "checkpage %14,5\n"
+          "getlog $15,5\n"
+          "tachistate %16,%17,%18\n"
+          "repaint\n"
+          "effectblank 1\n"
+          "effectblank 1\n"
+          "resettimer\n"
+          "wait 40\n"
+          "gettimer %19\n"
+          "waittimer 100\n"
+          "gettimer %20\n"
+          "btnwait %21\n"
+          "getbtntimer %22\n"
+          "end\n");
+      check(parity.start(), "parity fixture must start");
+      check(!parity.isRightClickEnabled(), "roff must disable right click menu");
+      parity.tick(0);
+      auto &vars = parity.variables();
+      check(vars.getNum(1) == 12 && vars.getStr(2) == "hello" &&
+                vars.getStr(3).empty() && vars.getNum(4) == -4 &&
+                vars.getStr(5).empty(), "split mixed output and empty fields");
+      check(vars.getNum(6) == 1000 && vars.getNum(7) == 1000 &&
+                vars.getNum(8) == 0, "trigonometric scale");
+      check(vars.getNum(9) == 1 && vars.getNum(10) == 0, "asset existence callback");
+      check(vars.getNum(11) == 23 && vars.getNum(12) == 0 &&
+                vars.getNum(13) == 1 && vars.getNum(14) == 0 &&
+                vars.getStr(15).empty(), "text speed and backlog queries");
+      check(vars.getNum(16) == 0 && vars.getNum(17) == 0 &&
+                vars.getNum(18) == 0 && host.dirty > 0, "standing and repaint");
+      check(host.unsupported == 1, "unimplemented command is reported once");
+      vars.dimArray(7, {1, 2});
+      vars.setArray(7, {1, 2}, 42);
+      vars.setArray(7, {2, 0}, 99);
+      check(vars.getArray(7, {0, 1}) == 0 && vars.getArray(7, {1, 2}) == 42,
+            "array dimensions reject invalid writes");
+      vars.setStr(25, "line 1\nline 2\t!");
+      parity.tick(20);
+      Ponscripter::SlotSaveData timerSave;
+      auto state = parity.exportSlotSave();
+      state.backlog = {"prior page\nsecond line"};
+      check(Ponscripter::SaveSerializer::deserializeSlot(
+                Ponscripter::SaveSerializer::serializeSlot(state), timerSave) &&
+                timerSave.backlog == state.backlog &&
+                timerSave.waitElapsedMs == 20.0 &&
+                timerSave.waitTargetMs == 40.0,
+            "timer and backlog survive slot serialization");
+      vars.setStr(25, "changed");
+      vars.setArray(7, {1, 2}, 0);
+      parity.importSlotSave(timerSave);
+      check(vars.getStr(25) == "line 1\nline 2\t!" &&
+                vars.getArray(7, {1, 2}) == 42 && vars.getStr(2) == "hello",
+            "string and array state restored");
+      parity.tick(20);
+      check(vars.getNum(19) == 40, "timer elapsed after reload");
+      parity.tick(59);
+      check(parity.waitState() == Ponscripter::WaitState::WaitTimer,
+            "absolute waittimer still pending");
+      parity.tick(1);
+      check(vars.getNum(20) == 100 &&
+                parity.waitState() == Ponscripter::WaitState::WaitButton,
+            "absolute waittimer complete");
+      parity.tick(35);
+      check(parity.selectButton(7), "button selection");
+      parity.tick(0);
+      check(vars.getNum(21) == 7 && vars.getNum(22) == 35,
+            "button wait elapsed");
+    }
+
+    {
+      struct AudioHost final : Ponscripter::HostCallbacks {
+        std::string last;
+        bool looping = false;
+        int channel = -1;
+        int plays = 0;
+        void onPlayWave(int ch, const std::string &path, bool loop) override {
+          channel = ch; last = path; looping = loop; ++plays;
+        }
+      } host;
+      Ponscripter::PonscripterVm vm(&host);
+      vm.appendScriptFile("0.utf",
+          "*define\n"
+          "game\n"
+          "*start\n"
+          "dwaveload 3,\"sound/one.ogg\"\n"
+          "btntime 50\n"
+          "btnwait %1\n"
+          "getbtntimer %2\n"
+          "dwaveplayloop 3\n"
+          "wait 10\n"
+          "dwavestop 3\n"
+          "dwaveplay 3\n"
+          "end\n");
+      check(vm.start(), "audio/timeout fixture starts");
+      vm.tick(0);
+      check(host.plays == 0 && vm.waitState() == Ponscripter::WaitState::WaitButton,
+            "dwaveload does not play; timeout enters button wait");
+      vm.tick(25);
+      Ponscripter::SlotSaveData saved;
+      check(Ponscripter::SaveSerializer::deserializeSlot(
+                Ponscripter::SaveSerializer::serializeSlot(vm.exportSlotSave()), saved),
+            "audio/timeout slot round trip");
+      vm.importSlotSave(saved);
+      vm.tick(24);
+      check(vm.waitState() == Ponscripter::WaitState::WaitButton,
+            "button wait not yet expired after restore");
+      vm.tick(1);
+      check(vm.variables().getNum(1) == -2 && vm.variables().getNum(2) == 50,
+            "button timeout reports -2 and elapsed ms");
+      check(host.plays == 1 && host.channel == 3 && host.looping &&
+                host.last == "sound/one.ogg", "loaded wave loops after restore");
+      vm.tick(10);
+      check(vm.isHalted() && host.plays == 1, "stopped wave cannot replay");
+    }
+
     std::cout << "Ponscripter.VmFlowAndMenu passed\n";
     return 0;
   } catch (const std::exception &e) {

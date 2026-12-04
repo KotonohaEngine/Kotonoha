@@ -218,6 +218,8 @@ private:
   void cmdAudioAndVideo(LineLexer &lexer, const std::string &cmd);
   void cmdMenusAndSystem(LineLexer &lexer, const std::string &cmd);
   void cmdNoOp(LineLexer &lexer, const std::string &cmd);
+  void reportUnsupportedCommand(const std::string &cmd, bool registered);
+  std::set<std::string> reportedUnsupportedCommands_;
 
   HostCallbacks *callbacks_ = nullptr;
   ScriptBuffer script_;
@@ -249,6 +251,9 @@ private:
   std::string emptyFont_;
 
   // Timer state
+  double scriptTimerMs_ = 0.0;
+  double buttonTimerMs_ = 0.0;
+  int buttonTimeoutMs_ = 0;
   double waitTargetMs_ = 0.0;
   double waitElapsedMs_ = 0.0;
   bool waitSkippable_ = true;
@@ -339,6 +344,7 @@ private:
   int seVol_ = 100;
   int voiceVol_ = 100;
   std::map<int, std::string> loopingWaves_;
+  std::map<int, std::string> loadedWaves_;
   std::string lastVoicePath_;
   std::string lastSePath_;
 

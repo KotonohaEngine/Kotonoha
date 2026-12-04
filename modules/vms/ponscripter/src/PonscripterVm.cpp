@@ -31,6 +31,10 @@ std::pair<int, int> PonscripterVm::quakeOffset() const {
 }
 
 void PonscripterVm::clear() {
+  reportedUnsupportedCommands_.clear();
+  scriptTimerMs_ = 0.0;
+  buttonTimerMs_ = 0.0;
+  buttonTimeoutMs_ = 0;
   script_.clear();
   vars_.resetAll();
   userDefsubs_.clear();
@@ -77,6 +81,7 @@ void PonscripterVm::clear() {
   rmenuEntries_.clear();
   activeBgm_.clear();
   loopingWaves_.clear();
+  loadedWaves_.clear();
   lastVoicePath_.clear();
   lastSePath_.clear();
   currentSectionId_ = 0;
@@ -114,6 +119,9 @@ bool PonscripterVm::start() {
 }
 
 void PonscripterVm::resetToStart() {
+  scriptTimerMs_ = 0.0;
+  buttonTimerMs_ = 0.0;
+  buttonTimeoutMs_ = 0;
   vars_.resetLocals();
   if (callbacks_) {
     callbacks_->onStopBgm(0);
@@ -123,6 +131,7 @@ void PonscripterVm::resetToStart() {
   activeBgm_.clear();
   activeBgmLoop_ = false;
   loopingWaves_.clear();
+  loadedWaves_.clear();
   pendingPretextPc_ = ScriptBuffer::npos;
   textGosubPagePending_ = false;
   callStack_.clear();
@@ -443,7 +452,15 @@ void PonscripterVm::executeStatement(const StatementSlice &stmt) {
     captureCallArguments(lexer, frame, false);
     callStack_.push_back(std::move(frame));
     jumpToLabel(subIt->second);
+    return;
   }
+  reportUnsupportedCommand(cmd, false);
+}
+
+void PonscripterVm::reportUnsupportedCommand(const std::string &cmd,
+                                             bool registered) {
+  if (callbacks_ && reportedUnsupportedCommands_.insert(cmd).second)
+    callbacks_->onUnsupportedCommand(cmd, pc_ > 0 ? pc_ - 1 : 0, registered);
 }
 
 bool PonscripterVm::stepStatement() {
@@ -462,6 +479,9 @@ bool PonscripterVm::stepStatement() {
 void PonscripterVm::tick(double dtMs, std::size_t maxInstructions) {
   if (dtMs < 0.0)
     dtMs = 0.0;
+  scriptTimerMs_ += dtMs;
+  if (waitState_ == WaitState::WaitButton)
+    buttonTimerMs_ += dtMs;
 
   // 1. Advance multi-cell sprite animations (loopMode 0, 1, 2 only; never 3!)
   for (auto &sp : sprites_) {
@@ -567,6 +587,11 @@ void PonscripterVm::tick(double dtMs, std::size_t maxInstructions) {
     } else {
       return;
     }
+  }
+
+  if (waitState_ == WaitState::WaitButton && buttonTimeoutMs_ > 0 &&
+      buttonTimerMs_ >= static_cast<double>(buttonTimeoutMs_)) {
+    selectButton(autoMode_ ? 0 : -2);
   }
 
   // 4. Execute statements while Running
@@ -745,6 +770,7 @@ bool PonscripterVm::clickAt(int x, int y, bool isRightClick) {
 bool PonscripterVm::selectButton(int buttonId) {
   if (waitState_ != WaitState::WaitButton)
     return false;
+  buttonTimeoutMs_ = 0;
   if (btnwaitDestVar_ >= 0) {
     const bool globalChanged = vars_.setNum(btnwaitDestVar_, buttonId);
     if (globalChanged && callbacks_)
@@ -962,6 +988,8 @@ SlotSaveData PonscripterVm::exportSlotSave() const {
   data.statementIndex = pc_;
   data.currentLabel = currentLabel_;
   data.locals = vars_.exportLocals();
+  data.strings = vars_.exportStrings();
+  data.arrays = vars_.exportArrays();
   data.callStack = callStack_;
   data.forStack = forStack_;
   data.bg = bg_;
@@ -985,9 +1013,17 @@ SlotSaveData PonscripterVm::exportSlotSave() const {
   data.textWindowVisible = textWindowVisible_;
   data.pageSpans = pageSpans_;
   data.pagePlainText = pagePlainText_;
+  data.backlog = backlog_;
+  data.scriptTimerMs = scriptTimerMs_;
+  data.buttonTimerMs = buttonTimerMs_;
+  data.waitTargetMs = waitTargetMs_;
+  data.waitElapsedMs = waitElapsedMs_;
+  data.waitSkippable = waitSkippable_;
   data.activeBgm = activeBgm_;
   data.activeBgmLoop = activeBgmLoop_;
   data.loopingWaves = loopingWaves_;
+  data.loadedWaves = loadedWaves_;
+  data.buttonTimeoutMs = buttonTimeoutMs_;
   data.waitState = (waitState_ == WaitState::WaitSystemCall)
                        ? preSystemCallWaitState_
                        : waitState_;
@@ -1007,6 +1043,8 @@ void PonscripterVm::importSlotSave(const SlotSaveData &data) {
   pc_ = data.statementIndex;
   currentLabel_ = data.currentLabel;
   vars_.importLocals(data.locals);
+  vars_.importStrings(data.strings);
+  vars_.importArrays(data.arrays);
   callStack_ = data.callStack;
   forStack_ = data.forStack;
   bg_ = data.bg;
@@ -1043,6 +1081,12 @@ void PonscripterVm::importSlotSave(const SlotSaveData &data) {
       pageLineKeys_.push_back(s.lineKey);
   }
   pagePlainText_ = data.pagePlainText;
+  backlog_ = data.backlog;
+  scriptTimerMs_ = data.scriptTimerMs;
+  buttonTimerMs_ = data.buttonTimerMs;
+  waitTargetMs_ = data.waitTargetMs;
+  waitElapsedMs_ = data.waitElapsedMs;
+  waitSkippable_ = data.waitSkippable;
   totalPageChars_ = 0;
   for (const auto &s : pageSpans_)
     totalPageChars_ += s.text.size();
@@ -1051,6 +1095,8 @@ void PonscripterVm::importSlotSave(const SlotSaveData &data) {
   activeBgm_ = data.activeBgm;
   activeBgmLoop_ = data.activeBgmLoop;
   loopingWaves_ = data.loopingWaves;
+  loadedWaves_ = data.loadedWaves;
+  buttonTimeoutMs_ = std::max(0, data.buttonTimeoutMs);
 
   btnwaitDestVar_ = data.btnwaitDestVar;
   btnwaitPreserveButtons_ = data.btnwaitPreserveButtons;

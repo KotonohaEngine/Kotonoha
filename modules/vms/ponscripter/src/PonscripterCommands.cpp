@@ -63,6 +63,7 @@ void PonscripterVm::registerCommands() {
                         "humanz",
                         "underline",
                         "windowback",
+                        "roff",
                         "filelog",
                         "labellog",
                         "kidokuskip",
@@ -95,7 +96,9 @@ void PonscripterVm::registerCommands() {
         "mov9", "mov10",    "movl",  "movz", "inc",      "dec",      "add",
         "sub",  "mul",      "div",   "mod",  "rnd",      "rnd2",     "cmp",
         "atoi", "itoa",     "itoa2", "len",  "mid",      "sin",      "cos",
-        "tan",  "intlimit", "date",  "time", "savetime", "fileexist"}) {
+        "tan",  "intlimit", "date",  "time", "savetime", "fileexist",
+        "split", "isskip", "gettextspeed", "gettext", "getlog", "checkpage",
+        "ispage", "tachistate"}) {
     registerCommand(c, &PonscripterVm::cmdVars);
   }
 
@@ -111,7 +114,7 @@ void PonscripterVm::registerCommands() {
         "blt",         "draw",       "drawbg",       "drawbg2",   "drawsp",
         "drawsp2",     "drawsp3",    "drawfill",     "drawclear", "drawtext",
         "monocro",     "nega",       "quake",        "quakex",    "quakey",
-        "tal"}) {
+        "tal", "repaint"}) {
     registerCommand(c, &PonscripterVm::cmdGraphics);
   }
 
@@ -256,6 +259,10 @@ void PonscripterVm::cmdLifecycle(LineLexer &lexer, const std::string &cmd) {
     underlineValue_ = lexer.parseIntExpr();
     return;
   }
+  if (cmd == "roff") {
+    rmode_ = false;
+    return;
+  }
   if (cmd == "windowback") {
     windowback_ = true;
     return;
@@ -268,6 +275,7 @@ void PonscripterVm::cmdLifecycle(LineLexer &lexer, const std::string &cmd) {
     textGosubLabel_ = lexer.parseLabelTarget();
     return;
   }
+  reportUnsupportedCommand(cmd, true);
 }
 
 void PonscripterVm::cmdAlias(LineLexer &lexer, const std::string &cmd) {
@@ -366,6 +374,7 @@ void PonscripterVm::cmdAlias(LineLexer &lexer, const std::string &cmd) {
     }
     return;
   }
+  reportUnsupportedCommand(cmd, true);
 }
 
 void PonscripterVm::cmdFlow(LineLexer &lexer, const std::string &cmd) {
@@ -733,6 +742,7 @@ void PonscripterVm::cmdFlow(LineLexer &lexer, const std::string &cmd) {
     }
     return;
   }
+  reportUnsupportedCommand(cmd, true);
 }
 
 void PonscripterVm::cmdVars(LineLexer &lexer, const std::string &cmd) {
@@ -740,6 +750,112 @@ void PonscripterVm::cmdVars(LineLexer &lexer, const std::string &cmd) {
     if (globalChanged && callbacks_)
       callbacks_->onPersistGlobals();
   };
+
+  if (cmd == "isskip" || cmd == "gettextspeed" || cmd == "ispage") {
+    const int dest = lexer.parseVarRef();
+    const int result = cmd == "isskip" ? (autoMode_ ? 2 : (skipMode_ ? 1 : 0))
+        : cmd == "gettextspeed" ? window_.textSpeed
+        : (textGosubPagePending_ ? 1 : 0);
+    if (dest >= 0)
+      notifyIfGlobal(vars_.setNum(dest, result));
+    return;
+  }
+  if (cmd == "gettext") {
+    const int dest = lexer.parseStrVarRef();
+    std::string text = pagePlainText_;
+    text.erase(std::remove(text.begin(), text.end(), '\n'), text.end());
+    if (dest >= 0)
+      vars_.setStr(dest, text);
+    return;
+  }
+  if (cmd == "getlog" || cmd == "checkpage") {
+    const int dest = cmd == "getlog" ? lexer.parseStrVarRef() : lexer.parseVarRef();
+    if (!lexer.consumeComma())
+      return;
+    const auto page = static_cast<std::size_t>(std::max(0, lexer.parseIntExpr()));
+    if (dest >= 0) {
+      if (cmd == "checkpage")
+        notifyIfGlobal(vars_.setNum(dest, page <= backlog_.size() ? 1 : 0));
+      else
+        vars_.setStr(dest, page == 0 ? pagePlainText_
+            : page <= backlog_.size() ? backlog_[backlog_.size() - page]
+                                      : std::string{});
+    }
+    return;
+  }
+  if (cmd == "tachistate") {
+    bool changed = false;
+    for (std::size_t i = 0; i < standing_.size(); ++i) {
+      if (i != 0 && !lexer.consumeComma())
+        break;
+      const int dest = lexer.parseVarRef();
+      if (dest >= 0)
+        changed = vars_.setNum(dest, standing_[i].loaded &&
+            !standing_[i].spec.imagePath.empty() ? 1 : 0) || changed;
+    }
+    notifyIfGlobal(changed);
+    return;
+  }
+  if (cmd == "fileexist") {
+    const int dest = lexer.parseVarRef();
+    if (!lexer.consumeComma())
+      return;
+    const std::string path = lexer.parseStringExpr();
+    if (dest >= 0)
+      notifyIfGlobal(vars_.setNum(dest, callbacks_ &&
+          callbacks_->queryAssetExists(path) ? 1 : 0));
+    return;
+  }
+  if (cmd == "sin" || cmd == "cos" || cmd == "tan") {
+    const int dest = lexer.parseVarRef();
+    if (!lexer.consumeComma())
+      return;
+    constexpr double pi = 3.14159265358979323846;
+    const double radians = (lexer.parseIntExpr() % 360) * pi / 180.0;
+    const double value = 1000.0 * (cmd == "sin" ? std::sin(radians)
+        : cmd == "cos" ? std::cos(radians) : std::tan(radians));
+    // Avoid undefined floating-to-int conversion near tangent poles.
+    const int result = static_cast<int>(std::clamp(value,
+        static_cast<double>(INT_MIN), static_cast<double>(INT_MAX)));
+    if (dest >= 0)
+      notifyIfGlobal(vars_.setNum(dest, result));
+    return;
+  }
+  if (cmd == "split") {
+    const std::string source = lexer.parseStringExpr();
+    if (!lexer.consumeComma())
+      return;
+    std::string delimiter = lexer.parseStringExpr();
+    delimiter.resize(utf8Offset(delimiter, 1));
+    std::size_t cursor = 0;
+    bool changed = false;
+    while (lexer.consumeComma()) {
+      std::string field;
+      if (cursor != std::string::npos) {
+        const auto next = delimiter.empty() ? std::string::npos
+                                           : source.find(delimiter, cursor);
+        field = source.substr(cursor, next == std::string::npos
+            ? std::string::npos : next - cursor);
+        cursor = next == std::string::npos ? next : next + delimiter.size();
+      }
+      lexer.skipWhitespace();
+      if (lexer.peek() == '$') {
+        const int dest = lexer.parseStrVarRef();
+        if (dest >= 0)
+          vars_.setStr(dest, field);
+      } else {
+        const int dest = lexer.parseVarRef();
+        if (dest >= 0) {
+          const long parsed = std::strtol(field.c_str(), nullptr, 10);
+          const int value = static_cast<int>(std::clamp(parsed,
+              static_cast<long>(INT_MIN), static_cast<long>(INT_MAX)));
+          changed = vars_.setNum(dest, value) || changed;
+        }
+      }
+    }
+    notifyIfGlobal(changed);
+    return;
+  }
 
   if (cmd == "len") {
     const int dest = lexer.parseVarRef();
@@ -1019,9 +1135,15 @@ void PonscripterVm::cmdVars(LineLexer &lexer, const std::string &cmd) {
       vars_.setNum(minVar, ts.minute);
     return;
   }
+  reportUnsupportedCommand(cmd, true);
 }
 
 void PonscripterVm::cmdGraphics(LineLexer &lexer, const std::string &cmd) {
+  if (cmd == "repaint") {
+    if (callbacks_)
+      callbacks_->onSceneDirty();
+    return;
+  }
   auto queueManual = [this](ManualDrawOp op) {
     constexpr std::size_t kMaxDrawOps = 4096;
     if (manualDraftOps_.size() < kMaxDrawOps)
@@ -1776,6 +1898,7 @@ void PonscripterVm::cmdGraphics(LineLexer &lexer, const std::string &cmd) {
       callbacks_->onSceneDirty();
     return;
   }
+  reportUnsupportedCommand(cmd, true);
 }
 
 void PonscripterVm::cmdEffects(LineLexer &lexer, const std::string &cmd) {
@@ -1805,6 +1928,7 @@ void PonscripterVm::cmdEffects(LineLexer &lexer, const std::string &cmd) {
     triggerEffect(eff);
     return;
   }
+  reportUnsupportedCommand(cmd, true);
 }
 
 void PonscripterVm::cmdTextAndWindow(LineLexer &lexer, const std::string &cmd) {
@@ -1944,6 +2068,7 @@ void PonscripterVm::cmdTextAndWindow(LineLexer &lexer, const std::string &cmd) {
     executeTextLine(s, pc_ > 0 ? pc_ - 1 : 0);
     return;
   }
+  reportUnsupportedCommand(cmd, true);
 }
 
 void PonscripterVm::cmdButtonsAndInput(LineLexer &lexer,
@@ -2005,9 +2130,14 @@ void PonscripterVm::cmdButtonsAndInput(LineLexer &lexer,
     return;
   }
 
+  if (cmd == "btntime") {
+    buttonTimeoutMs_ = std::max(0, lexer.parseIntExpr());
+    return;
+  }
   if (cmd == "btnwait" || cmd == "btnwait2") {
     btnwaitDestVar_ = lexer.parseVarRef();
     btnwaitPreserveButtons_ = (cmd == "btnwait2");
+    buttonTimerMs_ = 0.0;
     updateButtonHover();
     waitState_ = WaitState::WaitButton;
     return;
@@ -2029,8 +2159,22 @@ void PonscripterVm::cmdButtonsAndInput(LineLexer &lexer,
     return;
   }
 
+  if (cmd == "resettimer") {
+    scriptTimerMs_ = 0.0;
+    return;
+  }
+  if (cmd == "gettimer" || cmd == "getbtntimer") {
+    const int dest = lexer.parseVarRef();
+    const double ms = cmd == "gettimer" ? scriptTimerMs_ : buttonTimerMs_;
+    if (dest >= 0 && vars_.setNum(dest, static_cast<int>(std::min(
+            ms, static_cast<double>(INT_MAX)))) && callbacks_)
+      callbacks_->onPersistGlobals();
+    return;
+  }
   if (cmd == "wait" || cmd == "delay" || cmd == "waittimer") {
-    const int ms = std::max(0, lexer.parseIntExpr());
+    const double requested = std::max(0, lexer.parseIntExpr());
+    const double ms = std::max(0.0, requested -
+        (cmd == "waittimer" ? scriptTimerMs_ : 0.0));
     if (ms <= 0 || (skipMode_ && cmd == "delay"))
       return;
     waitTargetMs_ = static_cast<double>(ms);
@@ -2039,6 +2183,7 @@ void PonscripterVm::cmdButtonsAndInput(LineLexer &lexer,
     waitState_ = WaitState::WaitTimer;
     return;
   }
+  reportUnsupportedCommand(cmd, true);
 }
 
 void PonscripterVm::cmdAudioAndVideo(LineLexer &lexer, const std::string &cmd) {
@@ -2092,10 +2237,37 @@ void PonscripterVm::cmdAudioAndVideo(LineLexer &lexer, const std::string &cmd) {
     return;
   }
 
+  if (cmd == "dwaveplay" || cmd == "dwaveplayloop") {
+    const int ch = std::clamp(lexer.parseIntExpr(), 0, 49);
+    const auto it = loadedWaves_.find(ch);
+    if (it == loadedWaves_.end())
+      return;
+    const bool loop = cmd == "dwaveplayloop";
+    if (loop)
+      loopingWaves_[ch] = it->second;
+    else
+      loopingWaves_.erase(ch);
+    if (ch == 0 || it->second.rfind("voice/", 0) == 0)
+      lastVoicePath_ = it->second;
+    else
+      lastSePath_ = it->second;
+    if (callbacks_)
+      callbacks_->onPlayWave(ch, it->second, loop);
+    return;
+  }
+
   if (cmd == "dwave" || cmd == "dwaveloop" || cmd == "dwaveload") {
     const int ch = std::clamp(lexer.parseIntExpr(), 0, 49);
     lexer.consumeComma();
     const std::string path = normalizeAudioPath(lexer.parseStringExpr());
+    loadedWaves_[ch] = path;
+    if (cmd == "dwaveload") {
+      // Retain the logical asset for later playback; the host loads it lazily.
+      loopingWaves_.erase(ch);
+      if (callbacks_)
+        callbacks_->onStopWave(ch);
+      return;
+    }
     const bool loop = (cmd == "dwaveloop");
     if (loop)
       loopingWaves_[ch] = path;
@@ -2105,7 +2277,7 @@ void PonscripterVm::cmdAudioAndVideo(LineLexer &lexer, const std::string &cmd) {
       lastVoicePath_ = path;
     else
       lastSePath_ = path;
-    if (cmd != "dwaveload" && callbacks_)
+    if (callbacks_)
       callbacks_->onPlayWave(ch, path, loop);
     return;
   }
@@ -2113,6 +2285,7 @@ void PonscripterVm::cmdAudioAndVideo(LineLexer &lexer, const std::string &cmd) {
   if (cmd == "dwavestop") {
     const int ch = lexer.eof() ? 0 : std::clamp(lexer.parseIntExpr(), 0, 49);
     loopingWaves_.erase(ch);
+    loadedWaves_.erase(ch);
     if (callbacks_)
       callbacks_->onStopWave(ch);
     return;
@@ -2122,6 +2295,7 @@ void PonscripterVm::cmdAudioAndVideo(LineLexer &lexer, const std::string &cmd) {
     activeBgm_.clear();
     activeBgmLoop_ = false;
     loopingWaves_.clear();
+    loadedWaves_.clear();
     if (callbacks_) {
       callbacks_->onStopBgm(0);
       callbacks_->onStopWave(-1);
@@ -2192,6 +2366,7 @@ void PonscripterVm::cmdAudioAndVideo(LineLexer &lexer, const std::string &cmd) {
       callbacks_->onPlayVideo(path, canCancel);
     return;
   }
+  reportUnsupportedCommand(cmd, true);
 }
 
 void PonscripterVm::cmdMenusAndSystem(LineLexer &lexer,
@@ -2357,11 +2532,12 @@ void PonscripterVm::cmdMenusAndSystem(LineLexer &lexer,
       callbacks_->onSaveScreenshot(path);
     return;
   }
+  reportUnsupportedCommand(cmd, true);
 }
 
 void PonscripterVm::cmdNoOp(LineLexer &lexer, const std::string &cmd) {
   (void)lexer;
-  (void)cmd;
+  reportUnsupportedCommand(cmd, true);
 }
 
 } // namespace Ponscripter

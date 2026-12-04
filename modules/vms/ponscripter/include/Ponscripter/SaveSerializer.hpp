@@ -2,6 +2,7 @@
 #pragma once
 
 #include <Ponscripter/PonscripterTypes.hpp>
+#include <Ponscripter/VariableStore.hpp>
 
 #include <cstdint>
 #include <map>
@@ -47,6 +48,8 @@ struct SlotSaveData {
   std::size_t statementIndex = 0;
   std::string currentLabel;
   std::unordered_map<int, int> locals; // %0 .. %199
+  std::map<int, std::string> strings;
+  std::map<int, ArraySnapshot> arrays;
   std::vector<CallStackEntry> callStack;
   std::vector<ForLoopFrame> forStack;
 
@@ -68,12 +71,20 @@ struct SlotSaveData {
   bool textWindowVisible = false;
   std::vector<TextSpan> pageSpans;
   std::string pagePlainText;
+  std::vector<std::string> backlog;
 
   std::string activeBgm;
   bool activeBgmLoop = false;
   std::map<int, std::string> loopingWaves;
+  std::map<int, std::string> loadedWaves;
+  int buttonTimeoutMs = 0;
 
   WaitState waitState = WaitState::WaitClickInline;
+  double scriptTimerMs = 0.0;
+  double buttonTimerMs = 0.0;
+  double waitTargetMs = 0.0;
+  double waitElapsedMs = 0.0;
+  bool waitSkippable = true;
   int btnwaitDestVar = -1;
   bool btnwaitPreserveButtons = false;
   std::vector<ButtonDef> buttons;

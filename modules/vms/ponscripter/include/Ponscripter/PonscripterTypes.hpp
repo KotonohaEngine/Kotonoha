@@ -241,6 +241,12 @@ class HostCallbacks {
 public:
   virtual ~HostCallbacks() = default;
 
+  // Query logical asset existence without decoding an image.
+  virtual bool queryAssetExists(const std::string &path) const {
+    (void)path;
+    return false;
+  }
+
   // Query image pixel dimensions (raw image size before cell splitting).
   // Returns true if asset exists and dimensions were populated.
   virtual bool queryImageSize(const std::string &path, int &outW, int &outH,
@@ -250,6 +256,14 @@ public:
     outH = 0;
     outHasAlpha = true;
     return false;
+  }
+
+  // Report first occurrence of unsupported commands per loaded script.
+  virtual void onUnsupportedCommand(const std::string &name,
+                                    std::size_t statementIndex, bool registered) {
+    (void)name;
+    (void)statementIndex;
+    (void)registered;
   }
 
   // Scene & transition hooks
