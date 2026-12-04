@@ -67,6 +67,7 @@ public:
   // Read an entry's complete contents.
   std::vector<std::uint8_t> read(const PakEntry &entry) const;
   std::vector<std::uint8_t> read(std::string_view name) const;
+  std::unique_ptr<Kotonoha::AssetStream> openEntry(const PakEntry &entry) const;
 
   // Rebuild an archive without changing its entries, names or IDs. Keys in
   // replacements are numeric entry IDs; payloads are streamed from disk.
@@ -164,6 +165,7 @@ private:
   std::map<uint32_t, const PakArchive *> voiceIdToPak_;
   std::map<uint32_t, const PakArchive *> bgmIdToPak_;
   std::map<uint32_t, const PakArchive *> seIdToPak_;
+  std::map<std::string, const PakArchive *> movieIdToPak_;
   std::string resolveLooseId(const std::string &id) const;
   void mountPak(const std::string &file);
 };

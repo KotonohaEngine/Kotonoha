@@ -259,6 +259,7 @@ void changeGlyph(char **argv, bool add) {
 
 void usage(std::ostream &output) {
   output << "Usage: LucaPak list INPUT.pak\n"
+            "       LucaPak movie-extract GAME_DIR movie:NAME_OR_ID OUTPUT.webm\n"
             "       LucaPak repack INPUT.pak OUTPUT.pak"
             " [name:NAME|id:ID FILE]...\n"
             "       LucaPak patch-air SCRIPT.PAK OUTPUT.pak"
@@ -279,17 +280,27 @@ int main(int argc, char **argv) {
     return 0;
   }
   const bool list = command == "list" && argc == 3;
+  const bool movie = command == "movie-extract" && argc == 5;
   const bool repack = command == "repack" && argc >= 4 && (argc - 4) % 2 == 0;
   const bool patch = command == "patch-air" && argc >= 7 && (argc - 4) % 3 == 0;
   const bool raw = command == "patch-raw" && argc >= 7 && (argc - 4) % 3 == 0;
   const bool glyph =
       (command == "edit-glyph" || command == "add-glyph") && argc == 13;
-  if (!list && !repack && !patch && !raw && !glyph) {
+  if (!list && !repack && !patch && !raw && !glyph && !movie) {
     usage(std::cerr);
     return 2;
   }
 
   try {
+    if (movie) {
+      const std::string id(argv[3]);
+      if (id.rfind("movie:", 0) != 0)
+        throw std::runtime_error("Expected movie:NAME_OR_ID");
+      const Kotonoha::Providers::LucaSystemAssets assets(argv[2], {});
+      const auto size = assets.dumpAsset(id, argv[4]);
+      std::cout << "Extracted " << size << " WebM bytes\n";
+      return 0;
+    }
     if (glyph) {
       changeGlyph(argv, command == "add-glyph");
       return 0;
