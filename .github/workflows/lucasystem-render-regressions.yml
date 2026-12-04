@@ -11,6 +11,8 @@ on:
       - 'games/luca-system/tests/ScriptProfileTest.cpp'
       - 'games/luca-system/tools/luca_siglus_bridge.py'
       - 'games/luca-system/tools/test_luca_siglus_bridge.py'
+      - 'games/luca-system/tools/luca_menu_catalog.py'
+      - 'games/luca-system/tools/test_luca_menu_catalog.py'
       - 'games/luca-system/src/LucaSystemScript.cpp'
       - 'games/luca-system/include/LucaSystem/LucaSystemScript.hpp'
       - 'games/luca-system/include/LucaSystem/OpcodeTable.hpp'
@@ -29,6 +31,8 @@ on:
       - 'games/luca-system/tests/ScriptProfileTest.cpp'
       - 'games/luca-system/tools/luca_siglus_bridge.py'
       - 'games/luca-system/tools/test_luca_siglus_bridge.py'
+      - 'games/luca-system/tools/luca_menu_catalog.py'
+      - 'games/luca-system/tools/test_luca_menu_catalog.py'
       - 'games/luca-system/src/LucaSystemScript.cpp'
       - 'games/luca-system/include/LucaSystem/LucaSystemScript.hpp'
       - 'games/luca-system/include/LucaSystem/OpcodeTable.hpp'
@@ -89,3 +93,6 @@ jobs:
 
       - name: Verify Siglus translation bridge and review reports
         run: python3 games/luca-system/tools/test_luca_siglus_bridge.py
+
+      - name: Verify native menu dictionary import
+        run: python3 games/luca-system/tools/test_luca_menu_catalog.py
