@@ -41,6 +41,10 @@ if(BUILD_TESTING)
   target_compile_features(LucaSystemOpcodeTableTests PRIVATE cxx_std_17)
   add_test(NAME LucaSystem.OpcodeTable COMMAND LucaSystemOpcodeTableTests)
 
+  add_executable(LucaSystemScriptProfileTests tests/ScriptProfileTest.cpp)
+  target_link_libraries(LucaSystemScriptProfileTests PRIVATE luca_system_formats)
+  add_test(NAME LucaSystem.ScriptProfiles COMMAND LucaSystemScriptProfileTests)
+
   add_executable(LucaSystemFormatTests tests/LucaSystemTest.cpp)
   target_link_libraries(LucaSystemFormatTests PRIVATE luca_system_formats)
   add_test(NAME LucaSystemFormatTests COMMAND LucaSystemFormatTests)

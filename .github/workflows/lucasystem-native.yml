@@ -1,0 +1,76 @@
+name: LucaSystem native host tools and format tests
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [dev]
+    paths:
+      - 'games/luca-system/**'
+      - 'modules/providers/pak/**'
+      - 'modules/formats/image/cz/**'
+      - 'lib/src/components/SettingsMenu.cpp'
+      - 'lib/include/Kotonoha/components/SettingsMenu.hpp'
+      - '.github/workflows/lucasystem-native.yml'
+  pull_request:
+    paths:
+      - 'games/luca-system/**'
+      - 'modules/providers/pak/**'
+      - 'modules/formats/image/cz/**'
+      - 'lib/src/components/SettingsMenu.cpp'
+      - 'lib/include/Kotonoha/components/SettingsMenu.hpp'
+      - '.github/workflows/lucasystem-native.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    container: debian:trixie
+    timeout-minutes: 45
+    env:
+      SDL_VIDEO_DRIVER: dummy
+      SDL_AUDIO_DRIVER: dummy
+      SDL_VIDEODRIVER: dummy
+      SDL_AUDIODRIVER: dummy
+    steps:
+      - name: Install native build dependencies
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            ca-certificates git cmake ninja-build g++ pkg-config python3 python3-dev \
+            libsdl3-dev libsdl3-ttf-dev libass-dev libavformat-dev libavcodec-dev \
+            libavutil-dev libswscale-dev libswresample-dev libjson-c-dev \
+            libgl-dev libfreetype-dev libharfbuzz-dev zlib1g-dev ffmpeg fonts-dejavu-core
+      - uses: actions/checkout@v4
+        with:
+          submodules: false
+      - name: Configure LucaSystem and host tools only
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          cmake -S . -B build-luca -G Ninja \
+            -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON \
+            -DKOTONOHA_BUILD_LUCA_SYSTEM=ON -DKOTONOHA_BUILD_ALL=OFF \
+            -DKOTONOHA_BUILD_LAUNCHER=OFF -DKOTONOHA_BUILD_HOST_TOOLS=ON \
+            -DKOTONOHA_BUNDLE_LOCAL_GAME_ASSETS=OFF \
+            -DKOTONOHA_DEPS_PROVIDER=SYSTEM -DKOTONOHA_SDL_PROVIDER=SYSTEM \
+            -DKOTONOHA_IMGUI_PROVIDER=SUBMODULES -DKOTONOHA_AUTO_FETCH_SUBMODULES=ON
+      - name: Compile native LucaSystem runtime, tools and synthetic tests
+        run: cmake --build build-luca --target LucaSystem LucaPak LucaInspect LucaSystemFormatTests LucaSystemOpcodeTableTests LucaSystemScriptProfileTests LucaSystemCzParityTests LucaSystemGpuSceneTests LucaSystemSaveCodecTests LucaSystemDebugCatalogTests LucaSystemSceneLayersTests LucaSystemSpriteBaseTests --parallel 2
+      - name: Stage test font
+        run: |
+          mkdir -p build-luca/bin/assets/fonts
+          cp assets/fonts/NotoSansJP-Regular.ttf build-luca/bin/assets/fonts/
+      - name: Run asset-free LucaSystem tests
+        run: ctest --test-dir build-luca -R '^LucaSystem' -LE retail --exclude-regex 'Retail' --output-on-failure --no-tests=error --timeout 120
+      - name: Test host CLI and translation bridge
+        run: |
+          find build-luca -type f -name LucaPak -exec {} --help \;
+          python3 games/luca-system/tools/test_luca_siglus_bridge.py
+      - name: Preserve CTest diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lucasystem-native-diagnostics
+          path: build-luca/Testing/Temporary/
+          if-no-files-found: ignore

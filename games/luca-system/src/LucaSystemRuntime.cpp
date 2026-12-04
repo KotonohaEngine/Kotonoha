@@ -3611,11 +3611,15 @@ struct LucaSystemRuntime::Impl {
         size_t cursor = 0;
         std::string targetScenario =
             !ins.text.empty() ? ins.text : ReadLsUtf8(ins.paramBytes, cursor);
+        // Loading another scenario replaces the instruction vector.
+        // Copy the old instruction's target before invalidating its reference.
+        const auto address = cursor + 4 <= ins.paramBytes.size()
+                                 ? std::optional<uint32_t>(paramU32(ins, cursor))
+                                 : std::nullopt;
         if (!targetScenario.empty() && loadScenarioScript(targetScenario)) {
           callStack.push_back({prevScenario, next});
-          if (cursor + 4 <= ins.paramBytes.size()) {
-            if (const auto idx = FindInstructionAtOffset(instructions,
-                                                         paramU32(ins, cursor)))
+          if (address) {
+            if (const auto idx = FindInstructionAtOffset(instructions, *address))
               instructionIndex = *idx;
           }
         } else if (jumpFrom(ins)) {
@@ -3628,10 +3632,12 @@ struct LucaSystemRuntime::Impl {
         size_t cursor = 0;
         std::string targetScenario =
             !ins.text.empty() ? ins.text : ReadLsUtf8(ins.paramBytes, cursor);
+        const auto address = cursor + 4 <= ins.paramBytes.size()
+                                 ? std::optional<uint32_t>(paramU32(ins, cursor))
+                                 : std::nullopt;
         if (!targetScenario.empty() && loadScenarioScript(targetScenario)) {
-          if (cursor + 4 <= ins.paramBytes.size()) {
-            if (const auto idx = FindInstructionAtOffset(instructions,
-                                                         paramU32(ins, cursor)))
+          if (address) {
+            if (const auto idx = FindInstructionAtOffset(instructions, *address))
               instructionIndex = *idx;
           }
         } else {
