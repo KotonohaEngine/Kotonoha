@@ -718,6 +718,14 @@ int main(int argc, char **argv) {
               newGlyph.x == 396 && newGlyph.y == 0 && newGlyph.offsetX == -2 &&
               newGlyph.advance == 8 && prior && prior->advance == 17,
           "Luca font appends through the 100-glyph marker without losing data");
+    auto target = bytes;
+    target[0] = 5;
+    target[2] = 6;
+    const auto alias = restored.aliasFor(LucaSystem::BitmapFont(target));
+    const auto aliasGlyph = alias.glyph('A');
+    check(alias.cellSize() == 6 && alias.bytes()[0] == 5 && aliasGlyph &&
+              aliasGlyph->x == 98 * 6 && aliasGlyph->advance == 17,
+          "Font alias preserves glyph indices and metrics at target size");
     const auto next = font.appendGlyph(U'\uE001', 0, 0, 4, 4);
     check(next.x == 0 && next.y == 4 && font.bytes()[6] == 101,
           "Luca font adds the next glyph on a new 100-column row");

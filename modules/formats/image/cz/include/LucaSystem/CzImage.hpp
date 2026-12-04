@@ -38,6 +38,13 @@ std::vector<std::uint8_t> PatchCz2Alpha(const std::vector<std::uint8_t> &atlas,
                                         int x, int y, int width, int height,
                                         const std::vector<std::uint8_t> &alpha);
 
+// Copy 100-column glyph cells without scaling into a larger target cell
+// grid. Preserve target palette/width and minimum encoded length.
+std::vector<std::uint8_t>
+AliasCz2FontAtlas(const std::vector<std::uint8_t> &source,
+                  const std::vector<std::uint8_t> &target, int sourceCell,
+                  int targetCell);
+
 // Grow an indexed font atlas without changing existing palette indices.
 std::vector<std::uint8_t> GrowCz2Atlas(const std::vector<std::uint8_t> &atlas,
                                        int minWidth, int minHeight);

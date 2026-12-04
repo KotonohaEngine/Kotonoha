@@ -630,4 +630,75 @@ ReplaceCzDeltaImage(const std::vector<std::uint8_t> &original,
   return result;
 }
 
+std::vector<std::uint8_t>
+AliasCz2FontAtlas(const std::vector<std::uint8_t> &source,
+                  const std::vector<std::uint8_t> &target, int sourceCell,
+                  int targetCell) {
+  const AtlasLayout src(source), dst(target);
+  if (sourceCell <= 0 || targetCell <= sourceCell || targetCell > 655 ||
+      src.width < 100 * sourceCell || dst.width < 100 * targetCell ||
+      src.height % sourceCell)
+    throw std::runtime_error("CZ2: incompatible font alias cell geometry");
+  const auto rows = src.height / sourceCell;
+  if (rows > UINT16_MAX / targetCell)
+    throw std::runtime_error("CZ2: font alias height exceeds format");
+  const auto height = rows * targetCell;
+  // Validate both original block tables before rebuilding the target.
+  const auto sourceImage = DecodeCzImage(source);
+  const auto targetTail = dst.visitBlocks(target, [](auto...) {});
+  const auto colorKey = [](const uint8_t *rgba) {
+    if (rgba[3] == 0)
+      return uint32_t(0); // fully transparent pixels are interchangeable
+    return uint32_t(rgba[0]) | (uint32_t(rgba[1]) << 8) |
+           (uint32_t(rgba[2]) << 16) | (uint32_t(rgba[3]) << 24);
+  };
+  std::unordered_map<uint32_t, uint8_t> palette;
+  for (unsigned i = 0; i < 256; ++i) {
+    const auto p = dst.header + i * 4;
+    const uint8_t rgba[] = {target[p + 2], target[p + 1], target[p],
+                            target[p + 3]};
+    palette.emplace(colorKey(rgba), static_cast<uint8_t>(i));
+  }
+  const auto transparent = palette.find(0);
+  if (transparent == palette.end())
+    throw std::runtime_error("CZ2: target font palette lacks transparency");
+  const int rowsPerBlock = std::max(1, (128 * 1024) / dst.width);
+  const size_t blocks = (height + rowsPerBlock - 1) / rowsPerBlock;
+  std::vector<uint8_t> result(target.begin(), target.begin() + dst.table);
+  result.resize(dst.table + blocks * 8);
+  putLE(result, 10, height, 2);
+  putLE(result, dst.table - 4, blocks, 4);
+  for (size_t block = 0; block < blocks; ++block) {
+    const auto first = int(block) * rowsPerBlock;
+    const auto lines = std::min(rowsPerBlock, height - first);
+    std::vector<uint8_t> pixels(size_t(lines) * dst.width,
+                                transparent->second);
+    for (int y = 0; y < lines; ++y) {
+      const int dy = first + y;
+      if (dy % targetCell >= sourceCell)
+        continue;
+      const int sy = (dy / targetCell) * sourceCell + dy % targetCell;
+      for (int col = 0; col < 100; ++col) {
+        for (int x = 0; x < sourceCell; ++x) {
+          const auto offset = (size_t(sy) * src.width +
+                               col * sourceCell + x) * 4;
+          const auto it = palette.find(colorKey(sourceImage.rgba.data() +
+                                                 offset));
+          if (it == palette.end())
+            throw std::runtime_error("CZ2: source glyph color absent in target");
+          pixels[size_t(y) * dst.width + col * targetCell + x] = it->second;
+        }
+      }
+    }
+    const auto encoded = encodeLzw2(pixels);
+    putLE(result, dst.table + block * 8, encoded.size(), 4);
+    putLE(result, dst.table + block * 8 + 4, pixels.size(), 4);
+    result.insert(result.end(), encoded.begin(), encoded.end());
+  }
+  result.insert(result.end(), target.begin() + targetTail, target.end());
+  if (result.size() < target.size())
+    result.resize(target.size(), 0);
+  return result;
+}
+
 } // namespace LucaSystem

@@ -96,8 +96,36 @@ void testCz2Length() {
   for (size_t i = 3; i < decoded.rgba.size(); i += 4)
     check(decoded.rgba[i] == 255, "CZ2 padded atlas retains edited alpha");
 }
+void testFontAlias() {
+  const auto atlas = [](unsigned width, unsigned height, bool source) {
+    constexpr size_t header = 18, table = header + 1024;
+    const auto count = width * height;
+    std::vector<uint8_t> bytes(table + 12 + count * 2, 0);
+    bytes[0] = 'C'; bytes[1] = 'Z'; bytes[2] = '2';
+    write32(bytes, 4, header);
+    write16(bytes, 8, width);
+    write16(bytes, 10, height);
+    write16(bytes, 12, 8);
+    bytes[header + 4 + 3] = 255;
+    write32(bytes, table, 1);
+    write32(bytes, table + 4, count * 2);
+    write32(bytes, table + 8, count);
+    if (source)
+      bytes[table + 12 + 2 * 2] = 2; // opaque index at glyph 1, x=0
+    return bytes;
+  };
+  const auto source = atlas(200, 2, true);
+  const auto target = atlas(300, 3, false);
+  const auto aliased = LucaSystem::AliasCz2FontAtlas(source, target, 2, 3);
+  const auto image = LucaSystem::DecodeCzImage(aliased);
+  check(aliased.size() >= target.size() && image.width == 300 &&
+            image.height == 3 && image.rgba[3 * 4 + 3] == 255 &&
+            image.rgba[2 * 4 + 3] == 0 && image.rgba[4 * 4 + 3] == 0,
+        "CZ2 alias regrids glyphs with transparent margins");
+}
 void test() {
   testCz2Length();
+  testFontAlias();
   // 1x4 RGB: delta lines restart every ceil(4/3)=2 rows.
   const auto cz3 =
       sampleCz('3', 24, 1, 4, {10, 20, 30, 5, 6, 7, 1, 2, 3, 2, 3, 4});
