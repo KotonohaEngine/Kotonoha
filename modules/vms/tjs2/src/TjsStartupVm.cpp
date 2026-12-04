@@ -84,6 +84,7 @@ struct Object {
     Array,
     Window,
     Layer,
+    Timer,
     ScriptClass
   } kind = Kind::Dictionary;
   std::string className;
@@ -91,6 +92,7 @@ struct Object {
   std::weak_ptr<Object> parent;
   std::vector<Value> elements; // bounded source TJS2 Array values
   std::size_t layerId = 0;
+  double timerElapsed = 0.0;
   std::vector<TjsUiText> texts;
   std::vector<TjsUiRect> rectangles;
 };
@@ -302,7 +304,7 @@ public:
   std::vector<ObjectPtr> instances;
   std::vector<std::unordered_map<std::string, Value>> frames;
   std::vector<std::string> active;
-  std::vector<ObjectPtr> windows, layers;
+  std::vector<ObjectPtr> windows, layers, timers;
   std::size_t nextLayerId = 1;
   std::size_t nextAnonymousFunction = 1;
   std::size_t nextBoundMethod = 1;
@@ -440,6 +442,18 @@ public:
         const auto owner = get(rootName);
         if (const auto obj = std::get_if<ObjectPtr>(&owner.data); obj && *obj) {
           const auto member = name.substr(dot + 1);
+          if ((*obj)->kind == Object::Kind::Timer) {
+            if (member == "interval") {
+              const auto interval = value.number();
+              if (!std::isfinite(interval) || interval < 0 ||
+                  interval > 86400000.0)
+                throw std::runtime_error("TJS2 subset: invalid Timer interval");
+              (*obj)->timerElapsed = 0.0;
+            } else if (member == "enabled" &&
+                       (*obj)->members.at("enabled").truthy() != value.truthy()) {
+              (*obj)->timerElapsed = 0.0;
+            }
+          }
           if ((*obj)->kind == Object::Kind::Array &&
               (member == "length" || member == "count")) {
             const auto size = value.number();
@@ -1183,6 +1197,30 @@ Value Interpreter::construct(const std::string &type,
     }
     return Value(instance);
   }
+  if (type == "Timer") {
+    if (args.size() > 2 || timers.size() >= 64)
+      throw std::runtime_error("TJS2 subset: Timer arity or count limit");
+    auto timer = std::make_shared<Object>();
+    timer->kind = Object::Kind::Timer;
+    timer->members["interval"] = integer(1000);
+    timer->members["enabled"] = Value(false);
+    if (!args.empty()) {
+      if (auto owner = std::get_if<ObjectPtr>(&args.front().data);
+          owner && *owner) {
+        const auto method = args.size() == 2 ? args[1].string() : "action";
+        const auto found = (*owner)->members.find(method);
+        if (found == (*owner)->members.end())
+          throw std::runtime_error("TJS2 subset: Timer action not found");
+        timer->members["onTimer"] = found->second;
+      } else if (args.size() == 1) {
+        timer->members["onTimer"] = args.front();
+      } else {
+        throw std::runtime_error("TJS2 subset: invalid Timer owner");
+      }
+    }
+    timers.push_back(timer);
+    return Value(std::move(timer));
+  }
   if (type == "Array") {
     if (args.size() > 1)
       throw std::runtime_error("TJS2 subset: Array accepts 0 or 1 lengths");
@@ -1252,6 +1290,12 @@ Value Interpreter::construct(const std::string &type,
 
 void Interpreter::snapshotLayers() {
   result.layers.clear();
+  result.hasActiveTimers = false;
+  for (const auto &timer : timers) {
+    if (timer->members.at("enabled").truthy() &&
+        timer->members.at("interval").number() > 0.0)
+      result.hasActiveTimers = true;
+  }
   result.onKeyDown.clear();
   for (const auto &window : windows) {
     const auto callback = window->members.find("onKeyDown");
@@ -1765,6 +1809,53 @@ bool executeTjsInlineSubset(TjsStartupResult &result,
   result = vm.result;
   result.uiSession = std::move(session);
   return success;
+}
+
+bool advanceTjsTimers(TjsStartupResult &result, std::uint32_t elapsedMs) {
+  auto session = result.uiSession;
+  if (!session || !result.subsetCompleted || !result.error.empty() ||
+      !result.kagEntry.empty() || !result.hasActiveTimers || elapsedMs == 0)
+    return false;
+  auto &vm = session->vm;
+  vm.remaining = session->eventBudget;
+  bool fired = false;
+  try {
+    // Snapshot the timer list: a callback may construct another timer.
+    const auto timers = vm.timers;
+    for (const auto &timer : timers) {
+      if (!timer->members.at("enabled").truthy())
+        continue;
+      const auto interval = timer->members.at("interval").number();
+      if (interval <= 0.0)
+        continue;
+      timer->timerElapsed += elapsedMs;
+      if (timer->timerElapsed < interval)
+        continue;
+      // Coalesce overdue events, rather than running an unbounded backlog.
+      timer->timerElapsed = std::fmod(timer->timerElapsed, interval);
+      const auto callback = timer->members.find("onTimer");
+      if (callback == timer->members.end() ||
+          !vm.hasCallable(callback->second.string()))
+        throw std::runtime_error("TJS2 subset: Timer callback not found");
+      const auto name = callback->second.string();
+      if (vm.callableArity(name) != 0)
+        throw std::runtime_error("TJS2 subset: Timer callback must take no arguments");
+      fired = true;
+      vm.call(name, {}, {}, true);
+      if (!vm.result.kagEntry.empty())
+        break;
+    }
+    if (fired)
+      vm.snapshotLayers();
+  } catch (const std::exception &error) {
+    vm.result.error = std::string("TJS2 timer: ") + error.what();
+    fired = true;
+  }
+  if (fired) {
+    result = vm.result;
+    result.uiSession = std::move(session);
+  }
+  return fired;
 }
 
 bool dispatchTjsUiClick(TjsStartupResult &result, float x, float y) {

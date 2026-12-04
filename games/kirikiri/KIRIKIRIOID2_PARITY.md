@@ -40,3 +40,7 @@ Dynamic Dictionary indexing and missing-member void, Dictionary.clear, Array.cou
 ## Second implementation slice
 
 Added bounded relative negative Array indexing, insert/erase/find/remove/join, strict comparison of the subset's value types, unary numeric plus and pure Math functions/constants. Token matching distinguishes quoted text from keywords and punctuation. Full TJS integer/real and object coercion, RNG, sort/split/serialization, native dispatch and bytecode remain pending. Added a synthetic regression for the collection and math APIs, plus negative-index validation. CI pending for this commit.
+
+## Third implementation slice
+
+Added bounded source Timer objects with interval/enabled and a zero-argument script callback or bound owner method, deterministic elapsed-time pumping on the title runtime thread, coalescing of overdue events, a shared event instruction budget and a synthetic scheduling test. Full upstream Timer capacity/mode, invalidation, event-object arguments and gameplay event dispatch are not implemented. CI pending.

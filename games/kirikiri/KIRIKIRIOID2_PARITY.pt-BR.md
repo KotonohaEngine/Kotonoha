@@ -40,3 +40,7 @@ Indexação dinâmica e membro ausente void de Dictionary, Dictionary.clear, red
 ## Segunda etapa implementada
 
 Índices relativos negativos limitados de Array, insert/erase/find/remove/join, comparação estrita dos tipos da VM parcial, sinal unário positivo e funções/constantes Math puras. O reconhecimento de tokens diferencia texto entre aspas de palavras-chave e pontuação. Conversões completas inteiro/real/objeto, RNG, sort/split/serialização, despacho nativo e bytecode permanecem pendentes. Regressão sintética para coleções e Math e validação de índices negativos adicionadas. CI deste commit pendente.
+
+## Terceira etapa implementada
+
+Objetos Timer de fonte limitados com interval/enabled e callback sem argumentos ou método associado ao objeto, atualização determinística no thread do runtime do título, agrupamento de eventos atrasados, orçamento compartilhado de instruções por atualização e teste sintético de agendamento. Capacity/mode, invalidação, argumentos de evento e despacho durante gameplay da referência ainda não implementados. CI pendente.

@@ -1973,6 +1973,31 @@ int main() {
     }
   }
 
+  // Deterministic runtime-thread timer dispatch; no sleep or native worker.
+  {
+    Kotonoha::Providers::KirikiriAssets provider(tempDir);
+    Kotonoha::Providers::TjsStartupResult output;
+    const std::string source =
+        "var count = 0; function tick() { count += 1; "
+        "System.title = count; if (count == 2) timer.enabled = false; }"
+        "var timer = new Timer(tick); timer.interval = 25;"
+        "timer.enabled = true;";
+    if (!Kotonoha::Providers::executeTjsInlineSubset(
+            output, provider, source, "timer-menu.tjs") ||
+        !output.hasActiveTimers ||
+        Kotonoha::Providers::advanceTjsTimers(output, 24) ||
+        !Kotonoha::Providers::advanceTjsTimers(output, 1) ||
+        output.title != "1" ||
+        !Kotonoha::Providers::advanceTjsTimers(output, 100) ||
+        output.title != "2" || output.hasActiveTimers ||
+        Kotonoha::Providers::advanceTjsTimers(output, 100) ||
+        !output.error.empty()) {
+      std::printf("FAIL: TJS2 timer scheduling: %s\n",
+                  output.error.c_str());
+      ++failures;
+    }
+  }
+
   // A synthetic Window and clickable Layer use the same TLG image provider
   // as the KAG renderer. The VM retains function state for click dispatch
   // without calling any platform-native Window/Layer constructor.
