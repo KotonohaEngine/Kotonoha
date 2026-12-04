@@ -60,22 +60,99 @@ std::string_view conditionOf(std::string_view text, std::string_view keyword) {
   return {};
 }
 
-// Lower the braced, line-oriented NSS control subset to the existing
-// cooperative executor. This is not a replacement for a full NSS parser.
-std::string expandControlFlow(std::string source) {
-  std::vector<std::string> input;
-  std::istringstream in(source);
-  for (std::string line; std::getline(in, line);) {
-    auto body = trim(line);
-    // Accept both "} else {" and the two-line form.
-    if (!body.empty() && body.front() == '}' &&
-        trim(body.substr(1)).substr(0, 4) == "else") {
-      input.emplace_back("}");
-      input.emplace_back(trim(body.substr(1)));
+// Normalize statement boundaries without treating strings, comments or
+// parenthesized arguments as code delimiters. This is a lexical front end
+// for the existing lowerer, not a complete NSS AST/NSX compiler.
+std::vector<std::string> statementLines(std::string_view source) {
+  std::vector<std::string> lines;
+  std::string current;
+  char quote = 0;
+  int parens = 0, brackets = 0;
+  auto flush = [&] {
+    auto body = trim(current);
+    if (!body.empty()) lines.emplace_back(body);
+    current.clear();
+  };
+  auto labelPrefix = [](std::string_view body) {
+    body = trim(body);
+    if (body.substr(0, 5) == "case ") body = trim(body.substr(5));
+    if (body.empty()) return false;
+    for (unsigned char c : body)
+      if (!(std::isalnum(c) || c == '_' || c >= 128)) return false;
+    return true;
+  };
+  // Remove a UTF-8 BOM before adding synthesized line boundaries.
+  if (source.substr(0, 3) == "\xef\xbb\xbf") source.remove_prefix(3);
+  for (std::size_t i = 0; i < source.size(); ++i) {
+    const char c = source[i];
+    if (quote) {
+      current.push_back(c);
+      if (c == '\\' && i + 1 < source.size())
+        current.push_back(source[++i]);
+      else if (c == quote) quote = 0;
+      continue;
+    }
+    if (c == '"' || c == '\'') {
+      quote = c;
+      current.push_back(c);
+      continue;
+    }
+    if (source.substr(i, 2) == "//") {
+      const auto end = source.find_first_of("\r\n", i + 2);
+      if (end == std::string_view::npos) break;
+      i = end - 1;
+      current.push_back(' ');
+      continue;
+    }
+    if (source.substr(i, 2) == "/*") {
+      const auto end = source.find("*/", i + 2);
+      if (end == std::string_view::npos)
+        throw std::runtime_error("N2System: unterminated NSS comment");
+      i = end + 1;
+      current.push_back(' ');
+      continue;
+    }
+    if (c == '(') ++parens;
+    if (c == ')') --parens;
+    if (c == '[') ++brackets;
+    if (c == ']') --brackets;
+    const bool top = parens == 0 && brackets == 0;
+    if (top && c == '{') {
+      // A declaration or control header may put its brace on the next line.
+      if (trim(current).empty() && !lines.empty()) {
+        auto previous = trim(lines.back());
+        const auto word = previous.substr(0, previous.find_first_of(" \t("));
+        if (word == "chapter" || word == "scene" || word == "function" ||
+            word == "if" || word == "else" || word == "while" || word == "select") {
+          current = std::move(lines.back());
+          lines.pop_back();
+        }
+      }
+      current.push_back('{');
+      flush();
+    } else if (top && c == '}') {
+      flush();
+      lines.emplace_back("}");
+    } else if (top && c == ';') {
+      current.push_back(c);
+      flush();
+    } else if (top && c == ':' && labelPrefix(current)) {
+      current.push_back(c);
+      flush();
+    } else if (c == '\r' || c == '\n') {
+      if (top) flush();
+      else current.push_back(' ');
     } else {
-      input.push_back(std::move(line));
+      current.push_back(c);
     }
   }
+  if (quote) throw std::runtime_error("N2System: unterminated NSS string");
+  flush();
+  return lines;
+}
+
+std::string expandControlFlow(std::string source) {
+  auto input = statementLines(source);
 
   enum class Kind { Ordinary, If, Else, Loop };
   struct Block {
@@ -188,6 +265,10 @@ std::string expandControlFlow(std::string source) {
         continue;
       }
       blocks.push_back({Kind::Ordinary, {}, {}});
+    }
+    if (body == "return;") {
+      out << "Return();\n";
+      continue;
     }
     if (body == "break;" || body == "continue;") {
       bool lowered = false;

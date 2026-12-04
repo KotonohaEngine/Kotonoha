@@ -182,7 +182,7 @@ ScriptIndex ScriptIndex::Parse(std::string_view source) {
       break;
     if (!active) {
       if (t.kind != Kind::Identifier ||
-          (t.text != "chapter" && t.text != "function"))
+          (t.text != "chapter" && t.text != "scene" && t.text != "function"))
         continue;
       const bool isFunction = t.text == "function";
       const Token name = scanner.next();
@@ -242,6 +242,8 @@ ScriptIndex ScriptIndex::Parse(std::string_view source) {
       } else if (previous.kind == Kind::Identifier) {
         result.chapters_.back().invocations.push_back(
             {previous.text, previous.offset, previous.line});
+        // Nested expression calls are operands, not separate statements.
+        controlParen = 1;
       }
     } else if (t.text == ")" && controlParen > 0) {
       --controlParen;

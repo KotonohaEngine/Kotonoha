@@ -240,23 +240,37 @@ std::vector<std::string> looseArguments(const Invocation &inv,
                                         std::string_view source) {
   std::vector<std::string> result;
   auto pos = source.find('(', inv.offset);
-  if (pos == std::string_view::npos || pos > inv.offset + inv.function.size())
+  if (pos == std::string_view::npos ||
+      source.substr(inv.offset + inv.function.size(),
+                    pos - inv.offset - inv.function.size()).find_first_not_of(" \t\r\n") != std::string_view::npos)
     return result;
   ++pos;
   std::string current;
   int depth = 0;
   char quote = 0;
+  bool hasArgument = false;
   for (; pos < source.size(); ++pos) {
     const char ch = source[pos];
     if (quote) {
-      if (ch == quote)
+      if (ch == '\\' && pos + 1 < source.size()) {
+        const char escaped = source[++pos];
+        switch (escaped) {
+        case 'n': current.push_back('\n'); break;
+        case 'r': current.push_back('\r'); break;
+        case 't': current.push_back('\t'); break;
+        case '\\': case '"': case '\'': current.push_back(escaped); break;
+        default: current.push_back('\\'); current.push_back(escaped); break;
+        }
+      } else if (ch == quote) {
         quote = 0;
-      else
+      } else {
         current.push_back(ch);
+      }
       continue;
     }
     if (ch == '"' || ch == '\'') {
       quote = ch;
+      hasArgument = true;
       continue;
     }
     if (ch == '(' || ch == '[')
@@ -268,11 +282,13 @@ std::vector<std::string> looseArguments(const Invocation &inv,
     if (ch == ',' && depth == 0) {
       result.push_back(current);
       current.clear();
+      hasArgument = false;
       continue;
     }
+    if (!std::isspace(static_cast<unsigned char>(ch))) hasArgument = true;
     current.push_back(ch);
   }
-  if (!current.empty())
+  if (hasArgument)
     result.push_back(current);
   for (auto &value : result) {
     const auto first = value.find_first_not_of(" \t\r\n");

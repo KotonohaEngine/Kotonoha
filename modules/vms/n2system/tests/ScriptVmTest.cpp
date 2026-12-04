@@ -368,6 +368,47 @@ while (true) {
 )NSS", "main");
     check(endlessVm.step(20) == 20, "infinite loop honors cooperative budget");
 
+    // Lexical boundaries are independent of line layout and trivia.
+    const std::string formatted = R"NSS(
+function helper()
+{
+  $n += 2; return; $n = 999;
+}
+scene scene1 { $n += 3; }
+chapter main {
+  $i = 0; $n = 0;
+  while (
+      $i < 3
+  ) /* comment with { ; } */
+  {
+    $i++; if ($i == 2) { continue; } // ignored }
+    helper (); $n += 1;
+  }
+  if ($n == 6)
+  { Call("scene1"); } else { $n = 999; }
+  SetDialogue("System", "literal { ; } // text");
+  Finish();
+}
+)NSS";
+    for (bool permissive : {false, true}) {
+      N2System::ScriptVm lexicalVm;
+      lexicalVm.loadScript(formatted, "main", permissive);
+      lexicalVm.step(128);
+      check(lexicalVm.variables().getInt("$n") == 9,
+            "same-line blocks, multiline condition, scene and bare return");
+      check(lexicalVm.dialogueSystem().fullText() == "literal { ; } // text",
+            "delimiters and comment marker inside quoted string preserved");
+    }
+    N2System::ScriptVm quotedVm;
+    quotedVm.loadScript(R"NSS(chapter main {
+SetDialogue ("A", "say \"hi\"", "");
+Finish();
+})NSS", "main", true);
+    quotedVm.step(8);
+    check(quotedVm.dialogueSystem().fullText() == "say \"hi\"" &&
+          quotedVm.dialogueSystem().voicePath().empty(),
+          "permissive escapes and empty last argument");
+
     std::cout << "All N2System VM tests passed!\n";
     return 0;
   } catch (const std::exception &e) {
