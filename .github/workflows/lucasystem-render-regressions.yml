@@ -9,6 +9,8 @@ on:
       - 'games/luca-system/tests/SceneLayersTest.cpp'
       - 'games/luca-system/tests/CzImageParityTest.cpp'
       - 'games/luca-system/tests/ScriptProfileTest.cpp'
+      - 'games/luca-system/tools/luca_siglus_bridge.py'
+      - 'games/luca-system/tools/test_luca_siglus_bridge.py'
       - 'games/luca-system/src/LucaSystemScript.cpp'
       - 'games/luca-system/include/LucaSystem/LucaSystemScript.hpp'
       - 'games/luca-system/include/LucaSystem/OpcodeTable.hpp'
@@ -25,6 +27,8 @@ on:
       - 'games/luca-system/tests/SceneLayersTest.cpp'
       - 'games/luca-system/tests/CzImageParityTest.cpp'
       - 'games/luca-system/tests/ScriptProfileTest.cpp'
+      - 'games/luca-system/tools/luca_siglus_bridge.py'
+      - 'games/luca-system/tools/test_luca_siglus_bridge.py'
       - 'games/luca-system/src/LucaSystemScript.cpp'
       - 'games/luca-system/include/LucaSystem/LucaSystemScript.hpp'
       - 'games/luca-system/include/LucaSystem/OpcodeTable.hpp'
@@ -82,3 +86,6 @@ jobs:
             -o /tmp/kotonoha-luca-script-profiles
       - name: Verify profile relocation and malformed operand rejection
         run: /tmp/kotonoha-luca-script-profiles
+
+      - name: Verify Siglus translation bridge and review reports
+        run: python3 games/luca-system/tools/test_luca_siglus_bridge.py
