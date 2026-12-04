@@ -164,6 +164,62 @@ int main() {
             vm.findVar("$historyEnabled")->asInt() == 1, "enable backlog result");
   }
 
+  // Numeric values in bytecode retain fractional operands and avoid UB.
+  {
+    Bytes nsb, map;
+    addMap(map, 0, "chapter.main");
+    std::uint32_t line = 0;
+    auto emit = [&](std::uint16_t op, std::vector<std::string> args) {
+      addInsn(nsb, ++line, op, args);
+    };
+    auto literal = [&](const std::string &type, const std::string &value) {
+      emit(0x0d0, {type, value});
+    };
+    auto save = [&](const std::string &name) {
+      emit(0x0b0, {name}); emit(0x08e, {});
+    };
+    emit(0x094, {"chapter.main"});
+    literal("FLOAT", "3.5"); literal("FLOAT", "0.5");
+    emit(0x0a8, {}); save("$quotient");
+    literal("FLOAT", "5.5"); literal("FLOAT", "2.0");
+    emit(0x0a9, {}); save("$remainder");
+    literal("FLOAT", "1.25"); literal("FLOAT", "1.75");
+    emit(0x0c0, {}); save("$equal");
+    literal("FLOAT", "1.25"); literal("FLOAT", "1.75");
+    emit(0x0c1, {}); save("$unequal");
+    literal("FLOAT", "1.5"); save("$compound");
+    literal("FLOAT", "0.25"); emit(0x0b1, {"$compound"}); emit(0x08e, {});
+    literal("INT", "-9223372036854775808"); literal("INT", "-1");
+    emit(0x0a8, {}); save("$overflowDiv");
+    literal("INT", "9223372036854775807"); literal("INT", "1");
+    emit(0x0a5, {}); save("$overflowAdd");
+    literal("INT", "-4"); literal("INT", "1");
+    emit(0x0af, {}); save("$shift");
+    emit(0x0d4, {"chapter.main"});
+    N2System::NsbVm vm;
+    vm.setLoader([&](std::string_view, Bytes &out, Bytes &symbols) {
+      out = nsb; symbols = map; return true;
+    });
+    require(vm.boot("nss/0_boot.nss"), "numeric builtin boot");
+    vm.step(1024);
+    require(vm.findVar("$quotient") && vm.findVar("$quotient")->asFloat() == 7.0,
+            "fractional division");
+    require(vm.findVar("$remainder") && vm.findVar("$remainder")->asFloat() == 1.5,
+            "fractional remainder");
+    require(vm.findVar("$equal") && vm.findVar("$equal")->asInt() == 0 &&
+            vm.findVar("$unequal") && vm.findVar("$unequal")->asInt() == 1,
+            "numeric equality does not truncate fractional values");
+    require(vm.findVar("$compound") && vm.findVar("$compound")->asFloat() == 1.75,
+            "fractional compound assignment");
+    require(vm.findVar("$overflowDiv") && vm.findVar("$overflowDiv")->asInt() == 0 &&
+            vm.findVar("$overflowAdd") && vm.findVar("$overflowAdd")->asInt() == 0,
+            "integer overflow returns deterministic zero");
+    require(vm.findVar("$shift") && vm.findVar("$shift")->asInt() == -2,
+            "arithmetic right shift");
+    require(N2System::NsbValue::makeFloat(1e100).asInt() == 0,
+            "out-of-range float conversion is safe");
+  }
+
   // 3. Test .nsb bytecode execution: vars, arithmetic, texture, PreCreate,
   // WaitKey, Phone
   {

@@ -8,6 +8,7 @@
 #include <N2System/SceneGraph.hpp>
 #include <N2System/VariableStore.hpp>
 
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <deque>
@@ -38,11 +39,16 @@ struct NsbValue {
     out.floatVal = static_cast<double>(v);
     return out;
   }
+  static std::int64_t floatToInt(double v) {
+    // The upper bound is exclusive: double rounds INT64_MAX to 2^63.
+    return std::isfinite(v) && v >= -9223372036854775808.0 &&
+           v < 9223372036854775808.0 ? static_cast<std::int64_t>(v) : 0;
+  }
   static NsbValue makeFloat(double v) {
     NsbValue out;
     out.kind = Kind::Float;
-    out.floatVal = v;
-    out.intVal = static_cast<std::int64_t>(v);
+    out.floatVal = std::isfinite(v) ? v : 0.0;
+    out.intVal = floatToInt(out.floatVal);
     return out;
   }
   static NsbValue makeString(std::string v) {

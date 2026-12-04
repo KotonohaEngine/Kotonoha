@@ -32,30 +32,107 @@ std::string normalizeAssetPath(std::string_view raw) {
 
 bool parseNumber(std::string_view s, std::int64_t &outInt, double &outFloat,
                  bool &isFloat) {
-  if (s.empty())
-    return false;
-  std::string str(s);
-  isFloat = (str.find('.') != std::string::npos);
+  outInt = 0;
+  outFloat = 0;
+  isFloat = false;
+  if (s.empty()) return false;
+  const std::string str(s);
   try {
-    if (str.size() > 2 && str[0] == '0' && (str[1] == 'x' || str[1] == 'X')) {
-      outInt = std::stoll(str, nullptr, 16);
-      outFloat = static_cast<double>(outInt);
-      isFloat = false;
-      return true;
-    }
-    if (isFloat) {
-      std::size_t idx = 0;
-      outFloat = std::stod(str, &idx);
-      outInt = static_cast<std::int64_t>(outFloat);
-      return idx == str.size();
-    }
     std::size_t idx = 0;
-    outInt = std::stoll(str, &idx, 10);
-    outFloat = static_cast<double>(outInt);
-    return idx == str.size();
+    const auto prefix = (s.front() == '-' || s.front() == '+') ? 1u : 0u;
+    const bool hex = s.substr(prefix, 2) == "0x" || s.substr(prefix, 2) == "0X";
+    if (!hex && str.find_first_of(".eE") != std::string::npos) {
+      const auto n = std::stod(str, &idx);
+      if (idx != str.size() || !std::isfinite(n)) return false;
+      isFloat = true;
+      outFloat = n;
+      outInt = NsbValue::floatToInt(n);
+    } else {
+      const auto n = std::stoll(str, &idx, hex ? 16 : 10);
+      if (idx != str.size()) return false;
+      outInt = n;
+      outFloat = static_cast<double>(n);
+    }
+    return true;
   } catch (...) {
     return false;
   }
+}
+
+constexpr auto kMinInt = std::numeric_limits<std::int64_t>::min();
+constexpr auto kMaxInt = std::numeric_limits<std::int64_t>::max();
+
+// Preserve existing NSB integer results when both operands are integers,
+// while allowing fractional calculations when a FLOAT operand is present.
+// The legacy VM returns zero on invalid arithmetic; avoid C++ UB as well.
+NsbValue numericBinary(const NsbValue &l, const NsbValue &r, char op) {
+  if (op == '+' && (l.kind == NsbValue::Kind::String ||
+                    r.kind == NsbValue::Kind::String))
+    return NsbValue::makeString(l.asString() + r.asString());
+  if (l.kind == NsbValue::Kind::Float || r.kind == NsbValue::Kind::Float) {
+    const auto a = l.asFloat(), b = r.asFloat();
+    double n = 0;
+    switch (op) {
+    case '+': n = a + b; break;
+    case '-': n = a - b; break;
+    case '*': n = a * b; break;
+    case '/': n = b == 0 ? 0 : a / b; break;
+    case '%': n = b == 0 ? 0 : std::fmod(a, b); break;
+    }
+    return NsbValue::makeFloat(n);
+  }
+  const auto a = l.asInt(), b = r.asInt();
+  std::int64_t n = 0;
+  switch (op) {
+  case '+':
+    if (!((b > 0 && a > kMaxInt - b) || (b < 0 && a < kMinInt - b)))
+      n = a + b;
+    break;
+  case '-':
+    if (!((b < 0 && a > kMaxInt + b) || (b > 0 && a < kMinInt + b)))
+      n = a - b;
+    break;
+  case '*':
+    if (!((a > 0 && b > 0 && a > kMaxInt / b) ||
+          (a > 0 && b < 0 && b < kMinInt / a) ||
+          (a < 0 && b > 0 && a < kMinInt / b) ||
+          (a < 0 && b < 0 && a < kMaxInt / b)))
+      n = a * b;
+    break;
+  case '/':
+  case '%':
+    if (b != 0 && !(a == kMinInt && b == -1))
+      n = op == '/' ? a / b : a % b;
+    break;
+  }
+  return NsbValue::makeInt(n);
+}
+
+std::int64_t signedBits(std::uint64_t bits) {
+  return bits <= static_cast<std::uint64_t>(kMaxInt)
+      ? static_cast<std::int64_t>(bits)
+      : -1 - static_cast<std::int64_t>(~bits);
+}
+std::int64_t shiftBits(std::int64_t a, std::int64_t b, bool left) {
+  const auto count = static_cast<unsigned>(static_cast<std::uint64_t>(b) & 63u);
+  auto bits = static_cast<std::uint64_t>(a);
+  if (left) return signedBits(bits << count);
+  if (count == 0) return a;
+  bits >>= count;
+  if (a < 0) bits |= (~std::uint64_t{0}) << (64u - count);
+  return signedBits(bits);
+}
+bool equalValues(const NsbValue &l, const NsbValue &r) {
+  if (l.kind == NsbValue::Kind::String && r.kind == NsbValue::Kind::String)
+    return l.strVal == r.strVal;
+  if (l.kind == NsbValue::Kind::String || r.kind == NsbValue::Kind::String)
+    return l.asString() == r.asString() ||
+        (l.isTruthy() == r.isTruthy() &&
+         (l.asString() == "true" || l.asString() == "false" ||
+          r.asString() == "true" || r.asString() == "false"));
+  if (l.kind == NsbValue::Kind::Float || r.kind == NsbValue::Kind::Float)
+    return l.asFloat() == r.asFloat();
+  return l.asInt() == r.asInt();
 }
 
 float resolveCoord(const NsbValue &val, float current, float screenDim,
@@ -117,7 +194,7 @@ std::int64_t NsbValue::asInt() const {
   if (kind == Kind::Int)
     return intVal;
   if (kind == Kind::Float)
-    return static_cast<std::int64_t>(floatVal);
+    return floatToInt(floatVal);
   if (strVal == "true" || strVal == "TRUE")
     return 1;
   if (strVal == "false" || strVal == "FALSE" || strVal == "null" ||
@@ -822,7 +899,7 @@ void NsbVm::execInstruction(Thread &t, const NsbInstruction &ins,
     if (v.kind == NsbValue::Kind::Float)
       t.stack.push_back(NsbValue::makeFloat(-v.floatVal));
     else
-      t.stack.push_back(NsbValue::makeInt(-v.asInt()));
+      t.stack.push_back(numericBinary(NsbValue::makeInt(0), v, '-'));
     break;
   }
   case 0x0d3: { // PosiExpressionStrategy
@@ -833,49 +910,15 @@ void NsbVm::execInstruction(Thread &t, const NsbInstruction &ins,
     t.stack.push_back(NsbValue::makeInt(v.isTruthy() ? 0 : 1));
     break;
   }
-  case 0x0a5: { // AddExpressionStrategy (+)
-    auto r = popOne(t);
-    auto l = popOne(t);
-    if (l.kind == NsbValue::Kind::String || r.kind == NsbValue::Kind::String) {
-      t.stack.push_back(NsbValue::makeString(l.asString() + r.asString()));
-    } else if (l.kind == NsbValue::Kind::Float ||
-               r.kind == NsbValue::Kind::Float) {
-      t.stack.push_back(NsbValue::makeFloat(l.asFloat() + r.asFloat()));
-    } else {
-      t.stack.push_back(NsbValue::makeInt(l.asInt() + r.asInt()));
-    }
-    break;
-  }
-  case 0x0a6: { // SubExpressionStrategy (-)
-    auto r = popOne(t);
-    auto l = popOne(t);
-    if (l.kind == NsbValue::Kind::Float || r.kind == NsbValue::Kind::Float)
-      t.stack.push_back(NsbValue::makeFloat(l.asFloat() - r.asFloat()));
-    else
-      t.stack.push_back(NsbValue::makeInt(l.asInt() - r.asInt()));
-    break;
-  }
-  case 0x0a7: { // MulExpressionStrategy (*)
-    auto r = popOne(t);
-    auto l = popOne(t);
-    if (l.kind == NsbValue::Kind::Float || r.kind == NsbValue::Kind::Float)
-      t.stack.push_back(NsbValue::makeFloat(l.asFloat() * r.asFloat()));
-    else
-      t.stack.push_back(NsbValue::makeInt(l.asInt() * r.asInt()));
-    break;
-  }
-  case 0x0a8: { // DivExpressionStrategy (/)
-    auto r = popOne(t);
-    auto l = popOne(t);
-    const auto rv = r.asInt();
-    t.stack.push_back(NsbValue::makeInt(rv == 0 ? 0 : l.asInt() / rv));
-    break;
-  }
-  case 0x0a9: { // ModExpressionStrategy (%)
-    auto r = popOne(t);
-    auto l = popOne(t);
-    const auto rv = r.asInt();
-    t.stack.push_back(NsbValue::makeInt(rv == 0 ? 0 : l.asInt() % rv));
+  case 0x0a5: // Add
+  case 0x0a6: // Sub
+  case 0x0a7: // Mul
+  case 0x0a8: // Div
+  case 0x0a9: { // Mod
+    const auto r = popOne(t);
+    const auto l = popOne(t);
+    constexpr char operators[] = {'+', '-', '*', '/', '%'};
+    t.stack.push_back(numericBinary(l, r, operators[op - 0x0a5]));
     break;
   }
   case 0x0aa: { // AndExpressionStrategy (&)
@@ -899,46 +942,23 @@ void NsbVm::execInstruction(Thread &t, const NsbInstruction &ins,
   case 0x0ae: { // LShiftExpressionStrategy (<<)
     auto r = popOne(t);
     auto l = popOne(t);
-    t.stack.push_back(NsbValue::makeInt(l.asInt() << (r.asInt() & 63)));
+    t.stack.push_back(NsbValue::makeInt(shiftBits(l.asInt(), r.asInt(), true)));
     break;
   }
   case 0x0af: { // RShiftExpressionStrategy (>>)
     auto r = popOne(t);
     auto l = popOne(t);
-    t.stack.push_back(NsbValue::makeInt(l.asInt() >> (r.asInt() & 63)));
+    t.stack.push_back(NsbValue::makeInt(shiftBits(l.asInt(), r.asInt(), false)));
     break;
   }
 
   // --- Comparisons & Logical ---
-  case 0x0c0: { // CmpEqualStrategy (==)
-    auto r = popOne(t);
-    auto l = popOne(t);
-    bool eq = false;
-    if (l.kind == NsbValue::Kind::String && r.kind == NsbValue::Kind::String)
-      eq = (l.strVal == r.strVal);
-    else if (l.kind == NsbValue::Kind::String ||
-             r.kind == NsbValue::Kind::String)
-      eq = (l.asString() == r.asString()) ||
-           (l.isTruthy() == r.isTruthy() &&
-            (l.asString() == "true" || l.asString() == "false" ||
-             r.asString() == "true" || r.asString() == "false"));
-    else
-      eq = (l.asInt() == r.asInt());
-    t.stack.push_back(NsbValue::makeInt(eq ? 1 : 0));
-    break;
-  }
-  case 0x0c1: { // CmpNEStrategy (!=)
-    auto r = popOne(t);
-    auto l = popOne(t);
-    bool eq = false;
-    if (l.kind == NsbValue::Kind::String && r.kind == NsbValue::Kind::String)
-      eq = (l.strVal == r.strVal);
-    else if (l.kind == NsbValue::Kind::String ||
-             r.kind == NsbValue::Kind::String)
-      eq = (l.asString() == r.asString());
-    else
-      eq = (l.asInt() == r.asInt());
-    t.stack.push_back(NsbValue::makeInt(eq ? 0 : 1));
+  case 0x0c0: // Equal
+  case 0x0c1: { // NotEqual
+    const auto r = popOne(t);
+    const auto l = popOne(t);
+    const bool eq = equalValues(l, r);
+    t.stack.push_back(NsbValue::makeInt((op == 0x0c0 ? eq : !eq) ? 1 : 0));
     break;
   }
   case 0x0c2: { // <=
@@ -988,52 +1008,15 @@ void NsbVm::execInstruction(Thread &t, const NsbInstruction &ins,
     t.stack.push_back(rhs);
     break;
   }
-  case 0x0b1: { // AddAssign (+=)
-    auto rhs = popOne(t);
+  case 0x0b1: // AddAssign
+  case 0x0b2: // SubAssign
+  case 0x0b3: // MulAssign
+  case 0x0b4: // DivAssign
+  case 0x0b5: { // ModAssign
+    const auto rhs = popOne(t);
     if (!args.empty()) {
-      auto cur = readVar(args[0]);
-      NsbValue res = (cur.kind == NsbValue::Kind::String ||
-                      rhs.kind == NsbValue::Kind::String)
-                         ? NsbValue::makeString(cur.asString() + rhs.asString())
-                         : NsbValue::makeInt(cur.asInt() + rhs.asInt());
-      assignVar(t, args[0], res);
-      t.stack.push_back(res);
-    }
-    break;
-  }
-  case 0x0b2: { // SubAssign (-=)
-    auto rhs = popOne(t);
-    if (!args.empty()) {
-      auto res = NsbValue::makeInt(readVar(args[0]).asInt() - rhs.asInt());
-      assignVar(t, args[0], res);
-      t.stack.push_back(res);
-    }
-    break;
-  }
-  case 0x0b3: { // MulAssign (*=)
-    auto rhs = popOne(t);
-    if (!args.empty()) {
-      auto res = NsbValue::makeInt(readVar(args[0]).asInt() * rhs.asInt());
-      assignVar(t, args[0], res);
-      t.stack.push_back(res);
-    }
-    break;
-  }
-  case 0x0b4: { // DivAssign (/=)
-    auto rhs = popOne(t);
-    if (!args.empty()) {
-      const auto rv = rhs.asInt();
-      auto res = NsbValue::makeInt(rv == 0 ? 0 : readVar(args[0]).asInt() / rv);
-      assignVar(t, args[0], res);
-      t.stack.push_back(res);
-    }
-    break;
-  }
-  case 0x0b5: { // ModAssign (%=)
-    auto rhs = popOne(t);
-    if (!args.empty()) {
-      const auto rv = rhs.asInt();
-      auto res = NsbValue::makeInt(rv == 0 ? 0 : readVar(args[0]).asInt() % rv);
+      constexpr char operators[] = {'+', '-', '*', '/', '%'};
+      const auto res = numericBinary(readVar(args[0]), rhs, operators[op - 0x0b1]);
       assignVar(t, args[0], res);
       t.stack.push_back(res);
     }
@@ -1066,9 +1049,9 @@ void NsbVm::execInstruction(Thread &t, const NsbInstruction &ins,
       else if (op == 0x0b9)
         r = lv ^ rv;
       else if (op == 0x0ba)
-        r = lv << (rv & 63);
+        r = shiftBits(lv, rv, true);
       else if (op == 0x0bb)
-        r = lv >> (rv & 63);
+        r = shiftBits(lv, rv, false);
       auto res = NsbValue::makeInt(r);
       assignVar(t, args[0], res);
       t.stack.push_back(res);
@@ -1087,12 +1070,11 @@ void NsbVm::execInstruction(Thread &t, const NsbInstruction &ins,
       key = args[0];
     }
     if (!key.empty()) {
-      const auto oldVal = readVar(key).asInt();
+      const auto oldVal = readVar(key);
       const auto delta = (op == 0x0bc || op == 0x0be) ? 1 : -1;
-      const auto newVal = oldVal + delta;
-      vars_[key] = NsbValue::makeInt(newVal);
-      t.stack.push_back(
-          NsbValue::makeInt((op == 0x0bc || op == 0x0bd) ? newVal : oldVal));
+      const auto newVal = numericBinary(oldVal, NsbValue::makeInt(delta), '+');
+      assignVar(t, key, newVal);
+      t.stack.push_back((op == 0x0bc || op == 0x0bd) ? newVal : oldVal);
     }
     break;
   }
@@ -1148,6 +1130,11 @@ void NsbVm::execInstruction(Thread &t, const NsbInstruction &ins,
       try {
         dims = static_cast<std::size_t>(std::stoul(args[1]));
       } catch (...) {
+      }
+      // Reject corrupt dimension counts before allocating the operand array.
+      if (dims == 0 || dims > 64 || dims > t.stack.size()) {
+        t.stack.push_back(NsbValue::makeInt(0));
+        break;
       }
       auto indices = popArgs(t, dims);
       std::string fullKey = args[0];
