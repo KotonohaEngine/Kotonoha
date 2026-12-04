@@ -128,6 +128,8 @@ public:
                                            uint32_t clipIndex = 0) const;
   std::vector<std::uint8_t> readBgmAsset(uint32_t id) const;
   std::vector<std::uint8_t> readSeAsset(uint32_t id) const;
+  // Validates every OggPak record, including trailing records.
+  size_t voiceClipCount(uint32_t id) const;
   bool hasVoiceAsset(uint32_t id) const;
   bool hasBgmAsset(uint32_t id) const;
   bool hasSeAsset(uint32_t id) const;

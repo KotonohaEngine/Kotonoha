@@ -186,7 +186,8 @@ bool hasOggCapture(const std::vector<std::uint8_t> &bytes, size_t offset) {
 }
 
 std::vector<std::uint8_t> selectVoiceClip(std::vector<std::uint8_t> bytes,
-                                          uint32_t clipIndex) {
+                                          uint32_t clipIndex,
+                                          size_t *clipCount = nullptr) {
   // LuckSystem's voice/oggpak.go skips seven header bytes, then reads
   // repeated LE (sample rate, byte length, Ogg data) records until EOF.
   // It leaves the header opaque. Detect a named OggPak header or an Ogg
@@ -202,6 +203,8 @@ std::vector<std::uint8_t> selectVoiceClip(std::vector<std::uint8_t> bytes,
       (!knownHeader && !hasOggCapture(bytes, headerSize + recordSize))) {
     if (clipIndex != 0)
       throw std::runtime_error("LucaSystem: voice clip index out of range");
+    if (clipCount)
+      *clipCount = 1;
     return bytes;
   }
 
@@ -229,6 +232,8 @@ std::vector<std::uint8_t> selectVoiceClip(std::vector<std::uint8_t> bytes,
   }
   if (selectedLength == 0)
     throw std::runtime_error("OggPak: voice clip index out of range");
+  if (clipCount)
+    *clipCount = index;
   return {bytes.begin() + selected, bytes.begin() + selected + selectedLength};
 }
 
@@ -849,6 +854,18 @@ std::vector<std::uint8_t> LucaSystemAssets::readImageAsset(uint32_t id) const {
     return sit->second->read(std::to_string(id));
   throw std::runtime_error("LucaSystem: image asset not found: " +
                            std::to_string(id));
+}
+
+size_t LucaSystemAssets::voiceClipCount(uint32_t id) const {
+  const auto it = voiceIdToPak_.find(id);
+  if (it == voiceIdToPak_.end())
+    throw std::runtime_error("LucaSystem: voice asset not found");
+  const auto *entry = it->second->findById(id);
+  if (!entry)
+    throw std::runtime_error("LucaSystem: voice entry not found");
+  size_t count = 0;
+  (void)selectVoiceClip(it->second->read(*entry), 0, &count);
+  return count;
 }
 
 bool LucaSystemAssets::hasVoiceAsset(uint32_t id) const {

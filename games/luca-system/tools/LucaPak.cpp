@@ -6,7 +6,14 @@
 #include <LucaSystem/LucaSystemScript.hpp>
 #include <LucaSystem/OpcodeTable.hpp>
 
+extern "C" {
+#include <libavcodec/avcodec.h>
+}
+
 #include <algorithm>
+#include <array>
+#include <cstring>
+#include <memory>
 #include <charconv>
 #include <chrono>
 #include <filesystem>
@@ -334,6 +341,122 @@ void aliasFont(char **argv) {
   fs::rename(staging.archive, destination);
 }
 
+std::vector<uint8_t> encodePng(const LucaSystem::CzImage &image) {
+  struct FreeCodec {
+    void operator()(AVCodecContext *p) const { avcodec_free_context(&p); }
+  };
+  struct FreeFrame {
+    void operator()(AVFrame *p) const { av_frame_free(&p); }
+  };
+  struct FreePacket {
+    void operator()(AVPacket *p) const { av_packet_free(&p); }
+  };
+  const auto *encoder = avcodec_find_encoder(AV_CODEC_ID_PNG);
+  if (!encoder)
+    throw std::runtime_error("FFmpeg PNG encoder unavailable");
+  std::unique_ptr<AVCodecContext, FreeCodec> codec(
+      avcodec_alloc_context3(encoder));
+  std::unique_ptr<AVFrame, FreeFrame> frame(av_frame_alloc());
+  std::unique_ptr<AVPacket, FreePacket> packet(av_packet_alloc());
+  if (!codec || !frame || !packet)
+    throw std::bad_alloc();
+  codec->width = image.width;
+  codec->height = image.height;
+  codec->pix_fmt = AV_PIX_FMT_RGBA;
+  codec->time_base = AVRational{1, 1};
+  if (avcodec_open2(codec.get(), encoder, nullptr) < 0)
+    throw std::runtime_error("Cannot initialize PNG encoder");
+  frame->format = codec->pix_fmt;
+  frame->width = codec->width;
+  frame->height = codec->height;
+  if (av_frame_get_buffer(frame.get(), 32) < 0)
+    throw std::runtime_error("Cannot allocate PNG frame");
+  for (int y = 0; y < image.height; ++y)
+    std::memcpy(frame->data[0] + size_t(y) * frame->linesize[0],
+                image.rgba.data() + size_t(y) * image.width * 4,
+                size_t(image.width) * 4);
+  if (avcodec_send_frame(codec.get(), frame.get()) < 0 ||
+      avcodec_receive_packet(codec.get(), packet.get()) < 0 ||
+      packet->size <= 0)
+    throw std::runtime_error("Cannot encode PNG frame");
+  return {packet->data, packet->data + packet->size};
+}
+
+void extractImages(const LucaSystem::PakArchive &archive, const fs::path &dest,
+                   const LucaSystem::PakEntry *single) {
+  requireNewFile(dest);
+  Staging staging(dest.parent_path());
+  if (single) {
+    writePayload(staging.archive,
+                 encodePng(LucaSystem::DecodeCzImage(archive.read(*single))));
+    requireNewFile(dest);
+    fs::rename(staging.archive, dest);
+    return;
+  }
+  const auto output = staging.directory / "images";
+  fs::create_directory(output);
+  staging.payloads.push_back(output);
+  size_t count = 0;
+  for (const auto &entry : archive.entries()) {
+    if (entry.length < 4)
+      continue;
+    auto stream = archive.openEntry(entry);
+    std::array<uint8_t, 4> magic{};
+    if (stream->read(magic.data(), magic.size()) != magic.size() ||
+        magic[0] != 'C' || magic[1] != 'Z' ||
+        magic[2] < '0' || magic[2] > '4')
+      continue;
+    const auto path = output / (std::to_string(entry.id) + ".png");
+    staging.payloads.push_back(path);
+    writePayload(path, encodePng(LucaSystem::DecodeCzImage(archive.read(entry))));
+    ++count;
+  }
+  if (!count)
+    throw std::runtime_error("No CZ images found");
+  requireNewFile(dest);
+  fs::rename(output, dest);
+  std::cout << "Exported " << count << " PNG images\n";
+}
+
+void extractAudioBatch(char **argv) {
+  const Kotonoha::Providers::LucaSystemAssets assets(argv[2], {});
+  const std::string kind(argv[3]);
+  if (kind != "voice" && kind != "bgm" && kind != "se")
+    throw std::runtime_error("Expected voice, bgm or se");
+  const auto destination = fs::absolute(argv[4]);
+  requireNewFile(destination);
+  Staging staging(destination.parent_path());
+  const auto output = staging.directory / "audio";
+  fs::create_directory(output);
+  staging.payloads.push_back(output);
+  size_t count = 0;
+  for (const auto &id : assets.listAsset(kind + ":")) {
+    const auto number = parseNumber<uint32_t>(
+        std::string_view(id).substr(kind.size() + 1));
+    const auto clips = kind == "voice" ? assets.voiceClipCount(number) : 1;
+    for (size_t i = 0; i < clips; ++i) {
+      const auto logical = kind == "voice" ? id + ":" + std::to_string(i) : id;
+      const auto bytes = assets.read(logical);
+      const bool ogg = bytes.size() >= 4 &&
+                       std::memcmp(bytes.data(), "OggS", 4) == 0;
+      const bool wav = bytes.size() >= 12 &&
+                       std::memcmp(bytes.data(), "RIFF", 4) == 0 &&
+                       std::memcmp(bytes.data() + 8, "WAVE", 4) == 0;
+      const auto file = output / (std::to_string(number) + "_" +
+                                 std::to_string(i) +
+                                 (ogg ? ".ogg" : wav ? ".wav" : ".bin"));
+      staging.payloads.push_back(file);
+      writePayload(file, bytes);
+      ++count;
+    }
+  }
+  if (!count)
+    throw std::runtime_error("No audio entries found");
+  requireNewFile(destination);
+  fs::rename(output, destination);
+  std::cout << "Exported " << count << " native audio clips\n";
+}
+
 void replaceImage(char **argv) {
   const LucaSystem::PakArchive archive(argv[2]);
   const auto &entry = select(archive, argv[3]);
@@ -369,6 +492,9 @@ void usage(std::ostream &output) {
   output << "Usage: LucaPak list INPUT.pak\n"
             "       LucaPak movie-extract GAME_DIR movie:NAME_OR_ID OUTPUT.webm\n"
             "       LucaPak replace-image INPUT.pak SELECTOR IMAGE.png OUTPUT.pak\n"
+            "       LucaPak image-extract INPUT.pak SELECTOR OUTPUT.png\n"
+            "       LucaPak image-extract-all INPUT.pak OUTPUT_DIR\n"
+            "       LucaPak audio-extract-all GAME_DIR voice|bgm|se OUTPUT_DIR\n"
             "       LucaPak audio-extract GAME_DIR voice:ID[:CLIP]|bgm:ID|se:ID OUTPUT\n"
             "       LucaPak font-alias INPUT.pak SRC_INFO SRC_ATLAS DST_INFO DST_ATLAS OUTPUT.pak\n"
             "       LucaPak repack INPUT.pak OUTPUT.pak"
@@ -395,6 +521,9 @@ int main(int argc, char **argv) {
   const bool list = command == "list" && argc == 3;
   const bool movie = command == "movie-extract" && argc == 5;
   const bool image = command == "replace-image" && argc == 6;
+  const bool extractImage = command == "image-extract" && argc == 5;
+  const bool extractAllImages = command == "image-extract-all" && argc == 4;
+  const bool extractAllAudio = command == "audio-extract-all" && argc == 5;
   const bool audio = command == "audio-extract" && argc == 5;
   const bool alias = command == "font-alias" && argc == 8;
   const bool repack = command == "repack" && argc >= 4 && (argc - 4) % 2 == 0;
@@ -405,12 +534,23 @@ int main(int argc, char **argv) {
   const bool glyph =
       (command == "edit-glyph" || command == "add-glyph") && argc == 13;
   if (!list && !repack && !patch && !raw && !glyph && !movie && !image &&
-      !audio && !alias && !profile) {
+      !audio && !alias && !profile && !extractImage && !extractAllImages &&
+      !extractAllAudio) {
     usage(std::cerr);
     return 2;
   }
 
   try {
+    if (extractAllAudio) {
+      extractAudioBatch(argv);
+      return 0;
+    }
+    if (extractImage || extractAllImages) {
+      const LucaSystem::PakArchive archive(argv[2]);
+      const auto *entry = extractImage ? &select(archive, argv[3]) : nullptr;
+      extractImages(archive, fs::absolute(argv[extractImage ? 4 : 3]), entry);
+      return 0;
+    }
     if (alias) {
       aliasFont(argv);
       return 0;

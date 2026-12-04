@@ -689,6 +689,8 @@ int main(int argc, char **argv) {
               assets.readVoiceAsset(100, 1) == tone &&
               assets.read("voice:104:1") == tone,
           "OggPak selects distinct clips and accepts variant headers");
+    check(assets.voiceClipCount(100) == 2 && assets.voiceClipCount(101) == 1,
+          "Voice batch export enumerates bundled and direct clips");
     check(assets.contains("voice:100:1") && !assets.contains("voice:100:2") &&
               !assets.contains("voice:100:") &&
               !assets.contains("voice:100x") &&
