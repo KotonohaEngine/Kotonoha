@@ -3240,7 +3240,8 @@ bool RealLiveRuntime::Impl::command(const libreallive::CommandElement &c) {
         if (!p.IsComplexParameter() || parts.size() != 2)
           throw std::runtime_error("Invalid REALLIVE frame read");
         const int id = parts[0].GetIntegerValue(machine);
-        parts[1].SetIntegerValue(machine, frames.read(op == 630, id, now));
+        auto destination = parts[1];
+        destination.SetIntegerValue(machine, frames.read(op == 630, id, now));
         active |= frames.active(op == 630, id, now);
       }
       machine.set_store_register(active);
@@ -3499,9 +3500,6 @@ bool RealLiveRuntime::Impl::command(const libreallive::CommandElement &c) {
       Parameter(c, 1).SetStringValue(machine, raw);
       return true;
     }
-    case 624:
-      // Unknown system command; no side effect needed in this port.
-      return true;
     default:
       // Try system module handler for module 4 commands (e.g., 2207)
       if (systemCommand(machine, c,
