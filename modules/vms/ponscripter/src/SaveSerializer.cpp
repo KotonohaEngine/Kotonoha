@@ -219,6 +219,7 @@ std::string SaveSerializer::serializeSlot(const SlotSaveData &data) {
       << '\n';
   out << "WINRECT\t" << data.window.winW << '\t' << data.window.winH
       << '\t' << data.window.pixelWidth << '\t' << data.window.pixelHeight << '\n';
+  out << "TEXTHIDDEN\t" << (data.textHidden ? 1 : 0) << '\n';
   out << "PAGETEXT\t" << escapeLine(data.pagePlainText) << '\n';
   for (const auto &span : data.pageSpans) {
     out << "SPAN\t" << (span.isLineBreak ? 1 : 0) << '\t' << span.style.fontSlot
@@ -594,6 +595,10 @@ bool SaveSerializer::deserializeSlot(std::string_view text,
           outData.window.pixelWidth >> outData.window.pixelHeight;
       outData.window.pixelWidth = std::clamp(outData.window.pixelWidth, 0, 32768);
       outData.window.pixelHeight = std::clamp(outData.window.pixelHeight, 0, 32768);
+    } else if (kind == "TEXTHIDDEN") {
+      int hidden = 0;
+      ls >> hidden;
+      outData.textHidden = hidden != 0;
     } else if (kind == "PAGETEXT") {
       std::string t;
       std::getline(ls, t);

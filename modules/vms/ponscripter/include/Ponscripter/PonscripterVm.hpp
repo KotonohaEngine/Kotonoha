@@ -142,6 +142,7 @@ public:
   // Text & Window State
   const WindowSpec &windowSpec() const { return window_; }
   bool isTextWindowVisible() const { return textWindowVisible_; }
+  bool isTextHidden() const { return textHidden_; }
   const std::vector<TextSpan> &currentPageSpans() const { return pageSpans_; }
   const std::string &currentPagePlainText() const { return pagePlainText_; }
   const std::vector<std::string> &backlogPages() const { return backlog_; }
@@ -327,6 +328,7 @@ private:
   WindowSpec window_;
   std::unordered_map<std::string, WindowSpec> namedWindows_;
   bool textWindowVisible_ = false;
+  bool textHidden_ = false;
   bool windowback_ = false;
   TextStyle currentTextStyle_;
   std::vector<TextSpan> pageSpans_;

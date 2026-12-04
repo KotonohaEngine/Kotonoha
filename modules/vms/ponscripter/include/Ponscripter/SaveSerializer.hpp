@@ -72,6 +72,7 @@ struct SlotSaveData {
   int negativeMode = 0;
   WindowSpec window;
   bool textWindowVisible = false;
+  bool textHidden = false;
   std::vector<TextSpan> pageSpans;
   std::string pagePlainText;
   std::vector<std::string> backlog;

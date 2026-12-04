@@ -414,7 +414,7 @@ struct PonscripterRuntime::Impl final : public HostCallbacks {
   Kotonoha::HeldSkipInput heldSkip;
 
   // Fonts mapped via h_mapfont
-  std::array<std::unique_ptr<Kotonoha::UI>, 2> mappedUiFonts;
+  std::array<std::unique_ptr<Kotonoha::UI>, 8> mappedUiFonts;
 
   // System menu state (rmenu / save / load / lookback)
   int systemMenuHoverIndex = -1;
@@ -1168,7 +1168,7 @@ void PonscripterRuntime::init(Kotonoha::Engine &engine) {
   impl_->buildKotonohaScriptIndex();
   impl_->loadPersistedGlobals();
 
-  for (int i = 0; i < 2; ++i) {
+  for (int i = 0; i < static_cast<int>(impl_->mappedUiFonts.size()); ++i) {
     const std::string &fontRel = vm_.mappedFont(i);
     if (!fontRel.empty() && assets_) {
       const std::string localFont = assets_->localPath(fontRel);
@@ -1284,7 +1284,9 @@ void PonscripterRuntime::renderGameplay(Kotonoha::RendererRef renderer,
 
   auto &ui =
       impl_->engine ? impl_->engine->GetVNUI() : *impl_->mappedUiFonts[0];
-  auto pickFont = [&](bool italic) -> Kotonoha::UI & {
+  auto pickFont = [&](bool italic, int slot = 0) -> Kotonoha::UI & {
+    if (slot > 0 && slot < static_cast<int>(impl_->mappedUiFonts.size()) && impl_->mappedUiFonts[slot])
+      return *impl_->mappedUiFonts[slot];
     if (italic && impl_->mappedUiFonts[1])
       return *impl_->mappedUiFonts[1];
     if (impl_->mappedUiFonts[0])
@@ -1671,11 +1673,12 @@ void PonscripterRuntime::renderGameplay(Kotonoha::RendererRef renderer,
         SDL_SetRenderDrawColor(&renderer, c.r, c.g, c.b, c.a);
         SDL_FRect box{static_cast<float>(win.winX),
                       static_cast<float>(win.winY),
-                      static_cast<float>(win.textAreaWidth() + 40),
-                      static_cast<float>(win.textAreaHeight() + 40)};
+                      static_cast<float>(win.winW > 0 ? win.winW : win.textAreaWidth() + 40),
+                      static_cast<float>(win.winH > 0 ? win.winH : win.textAreaHeight() + 40)};
         SDL_RenderFillRect(&renderer, &box);
       }
 
+      if (!vm_.isTextHidden()) {
       const float startX = static_cast<float>(win.textX);
       const float maxX = startX + static_cast<float>(win.textAreaWidth());
       const float lineStep = static_cast<float>(win.fontH + win.pitchY);
@@ -1726,7 +1729,8 @@ void PonscripterRuntime::renderGameplay(Kotonoha::RendererRef renderer,
           continue;
 
         const std::string visibleRun = spanText.substr(0, revealLen);
-        auto &fontUi = pickFont(span.style.italic);
+        auto &fontUi = pickFont(span.style.italic, span.style.fontSlot);
+        const float runSize = span.style.fontSizePx > 0 ? static_cast<float>(span.style.fontSizePx) : fontSize;
         const SDL_Color fg = rgb24ToSdl(span.style.colorRgb, 255);
 
         std::size_t p = 0;
@@ -1739,16 +1743,18 @@ void PonscripterRuntime::renderGameplay(Kotonoha::RendererRef renderer,
                                                : (nextSpace + 1);
 
           const SDL_FPoint measured =
-              fontUi.measureSized(word, 2000.0f, fontSize);
+              fontUi.measureSized(word, 2000.0f, runSize);
           if (penX > startX && penX + measured.x > maxX) {
             penX = startX;
             penY += lineStep;
           }
           if (win.shadow) {
-            fontUi.textSized(renderer, word, penX + 1.0f, penY + 1.0f, 2000.0f,
-                             fontSize, SDL_Color{0, 0, 0, 255});
+            fontUi.textSized(renderer, word, penX + span.style.offsetX + 1.0f,
+                             penY + span.style.offsetY + 1.0f, 2000.0f,
+                             runSize, SDL_Color{0, 0, 0, 255});
           }
-          fontUi.textSized(renderer, word, penX, penY, 2000.0f, fontSize, fg);
+          fontUi.textSized(renderer, word, penX + span.style.offsetX,
+                           penY + span.style.offsetY, 2000.0f, runSize, fg);
           penX += measured.x;
         }
       }
@@ -1813,6 +1819,7 @@ void PonscripterRuntime::renderGameplay(Kotonoha::RendererRef renderer,
           }
         }
       }
+      } // text visible; backdrop remains visible for texthide
     }
   };
 

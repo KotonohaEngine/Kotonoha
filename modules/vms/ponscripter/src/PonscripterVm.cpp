@@ -33,6 +33,7 @@ std::pair<int, int> PonscripterVm::quakeOffset() const {
 void PonscripterVm::clear() {
   reportedUnsupportedCommands_.clear();
   namedWindows_.clear();
+  textHidden_ = false;
   window_ = WindowSpec{};
   useWheel_ = useEscSpace_ = false;
   buttonCaptureMask_ = 0;
@@ -1151,6 +1152,7 @@ SlotSaveData PonscripterVm::exportSlotSave() const {
   }
   data.window = window_;
   data.textWindowVisible = textWindowVisible_;
+  data.textHidden = textHidden_;
   data.pageSpans = pageSpans_;
   data.pagePlainText = pagePlainText_;
   data.backlog = backlog_;
@@ -1238,6 +1240,7 @@ void PonscripterVm::importSlotSave(const SlotSaveData &data) {
   }
   window_ = data.window;
   textWindowVisible_ = data.textWindowVisible;
+  textHidden_ = data.textHidden;
   pageSpans_ = data.pageSpans;
   pageLineKeys_.clear();
   for (const auto &s : pageSpans_) {

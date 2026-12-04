@@ -135,7 +135,7 @@ void PonscripterVm::registerCommands() {
                         "gettextheight",   "localestring", "setwindow",
                         "setwindow2",      "setwindow3",   "setcursor",
                         "abssetcursor",    "br",           "br2",
-                        "textoff",         "texton",       "textclear",
+                        "textoff",         "texton",       "textclear", "texthide", "textshow",
                         "erasetextwindow", "textspeed",    "defaultspeed",
                         "defaultfont",     "automode",     "automode_time",
                         "autoclick",       "skipoff",      "locate",
@@ -1431,7 +1431,7 @@ void PonscripterVm::cmdGraphics(LineLexer &lexer, const std::string &cmd) {
         op.height = std::max(1, window_.winH);
         captured.push_back(std::move(op));
       }
-      if (textWindowVisible_ && !pagePlainText_.empty()) {
+      if (textWindowVisible_ && !textHidden_ && !pagePlainText_.empty()) {
         ManualDrawOp op;
         op.kind = ManualDrawOp::Kind::Text;
         op.text = pagePlainText_;
@@ -2210,6 +2210,13 @@ void PonscripterVm::cmdTextAndWindow(LineLexer &lexer, const std::string &cmd) {
     brSpan.style = currentTextStyle_;
     pageSpans_.push_back(std::move(brSpan));
     pagePlainText_.push_back('\n');
+    return;
+  }
+
+  if (cmd == "texthide" || cmd == "textshow") {
+    textHidden_ = cmd == "texthide";
+    if (callbacks_)
+      callbacks_->onSceneDirty();
     return;
   }
 

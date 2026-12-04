@@ -1354,6 +1354,31 @@ int main() {
             "named window dimensions survive save round trip");
     }
 
+    {
+      Ponscripter::PonscripterVm visibility;
+      visibility.appendScriptFile("0.utf",
+          "*define\n"
+          "game\n"
+          "*start\n"
+          "texton\n"
+          "texthide\n"
+          "wait 10\n"
+          "textshow\n"
+          "wait 10\n"
+          "end\n");
+      check(visibility.start(), "text visibility fixture starts");
+      visibility.tick(0);
+      check(visibility.isTextWindowVisible() && visibility.isTextHidden(),
+            "texthide leaves the window visible");
+      Ponscripter::SlotSaveData saved;
+      check(Ponscripter::SaveSerializer::deserializeSlot(
+                Ponscripter::SaveSerializer::serializeSlot(visibility.exportSlotSave()),
+                saved) && saved.textHidden, "text hidden state survives save");
+      visibility.tick(10);
+      check(visibility.isTextWindowVisible() && !visibility.isTextHidden(),
+            "textshow reveals text");
+    }
+
     std::cout << "Ponscripter.VmFlowAndMenu passed\n";
     return 0;
   } catch (const std::exception &e) {
