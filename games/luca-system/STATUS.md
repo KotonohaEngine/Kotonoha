@@ -61,3 +61,5 @@ Additional tools: `image-extract`, `image-extract-all`, `audio-extract-all`, and
 `patch-text` imports UTF-8 dialogue via catalog profiles; `font-adjust` changes metrics for selected Unicode characters. Optional `tools/luca_convert_audio.py` converts extracted native audio to MP3 or Ogg Vorbis with a host FFmpeg executable. No full non-AIR compatibility claim.
 
 `font-create` rebuilds target-compatible CZ2 alpha atlases and BMP glyph metrics from an external font and charset. Host-tool and retail validation pending.
+
+Added typed SELECT and recognized LBEE BATTLE text pairs, multi-field TSV dialogue export/import with source/target checks, conservative Siglus bridge and native menu dictionary conversion. AIR menu/settings labels support native translation while preserving unchanged artwork. Independent native LucaSystem CI added; non-AIR gameplay and menu behavior remain unverified. See the parity plan for commands.
