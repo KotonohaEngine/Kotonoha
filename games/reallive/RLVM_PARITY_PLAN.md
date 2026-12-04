@@ -62,3 +62,7 @@ Sys 1003, 1004, 1005, 1006 and 1010 now implement power, scaled sine, coordinate
 ### Save slot queries
 
 Implemented Sys 1410–1414 for Kotonoha .vn slots, using an isolated Session to read validated VM snapshots without changing the running game, file modification timestamps as legacy metadata, saved title bytes, bounded staged integer/packed/string copies, and menu aliases 3100/3101. Missing/invalid slots return zero without overwriting outputs. Original AVG/RealLive save import/export, native savepoint behavior, and native slot UI remain open. Added portable regressions for binary snapshot extraction and saved flag copies.
+
+### RealLiveMax EventLoop and G00 preloading
+
+Implemented EventLoop dialogue pause/page aliases, VM return aliases 300–302, cooperative yield, BGM loops with queued fade-out/fade-in, PCM playback with channel selection and fade-in, skip control, individual/all text-window visual overrides and interface toggle. Unsupported interrupts and unknown signatures now report unsupported rather than silently succeeding. G00 1000–1002 preload and clear explicit 256-slot registrations, warming the existing decoded/texture cache without unlocking CGs. Added independent tests. Multi-window page histories, object interface-hide tags, exact audio cross-transition timing, implicit cache eviction and persistence of queued audio remain verification gates.

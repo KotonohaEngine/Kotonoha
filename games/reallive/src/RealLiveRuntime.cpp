@@ -9,6 +9,7 @@
 #include "RealLiveFrameCounters.hpp"
 #include "RealLiveWait.hpp"
 #include "RealLiveSaveQueries.hpp"
+#include "RealLiveEventLoopState.hpp"
 #include "RealLivePersistentHistory.hpp"
 #include "RealLiveReadProgress.hpp"
 #include "RealLiveSelectRules.hpp"
@@ -168,6 +169,7 @@ struct Text : VNTextBox {
   Image buttonImage;
   ImageButtonBar controls;
   bool concealed = false;
+  EventLoopVisualState scriptVisual;
   std::function<bool()> autoActive, skipActive;
   std::map<SDL_Surface *, TexturePtr> imageTextures;
   std::vector<Uint8> fontData;
@@ -536,11 +538,11 @@ struct Text : VNTextBox {
       VNTextBox::update();
   }
   void render(RendererRef r, float scale) override {
-    if (!concealed)
+    if (!concealed && scriptVisual.visible(activeWindow))
       VNTextBox::render(r, scale);
   }
   bool handleEvent(EventRef event) override {
-    if (!isVisible() || concealed)
+    if (!isVisible() || concealed || !scriptVisual.visible(activeWindow))
       return false;
     updateLayout(canvasW, canvasH);
     if (event.type == SDL_EVENT_KEY_DOWN || event.type == SDL_EVENT_KEY_UP)
@@ -806,6 +808,13 @@ struct RealLiveRuntime::Impl {
   int fadeElapsed = 0, fadeDuration = 0;
   bool fadeStops = false;
   bool bgmScriptPaused = false; // independent of gameplay/menu suspension
+  struct PendingBgm {
+    std::string id;
+    int64_t from, to, loop;
+    int fadeIn;
+    float gain;
+  };
+  std::optional<PendingBgm> pendingBgm;
   // RealLive opcode numbers vary by generation; default to the working
   // Kotonoha table unless the game's config explicitly selects rlvm's table.
   BgmCommandDialect bgmDialect = BgmCommandDialect::KotonohaLegacy;
@@ -814,6 +823,7 @@ struct RealLiveRuntime::Impl {
   Uint64 audioTick = 0;
   std::map<int, std::unique_ptr<PcmPlayer>> sounds;
   std::map<std::string, Graphic> graphics;
+  PreloadedGraphics preloadedGraphics;
   TexturePtr canvasTexture;
   SurfacePtr canvasPixels;
   TexturePtr compositionTexture, backgroundTexture;
@@ -2319,6 +2329,7 @@ struct RealLiveRuntime::Impl {
     if (end > 0 && uint64_t(end) < count)
       clip.samples.resize(size_t(end) * clip.channels);
     if (&p == &bgm) {
+      pendingBgm.reset();
       // Track changes preserve the script's gain, but cancel an old fade.
       // A pending/complete fade-to-stop left bgmGain at zero; restore it or
       // the new track inherits silence (Kanon title -> new game).
@@ -2371,6 +2382,7 @@ struct RealLiveRuntime::Impl {
   }
   void setBgmVolume(int nativeVolume, int duration = 0,
                     bool stopAtSilence = false) {
+    pendingBgm.reset();
     fadeFrom = bgmGain;
     fadeTo = nativeBgmToGain(nativeVolume);
     fadeElapsed = 0;
@@ -2384,6 +2396,7 @@ struct RealLiveRuntime::Impl {
     }
   }
   void stopBgm() {
+    pendingBgm.reset();
     bgm.Stop();
     // A fade-out leaves bgmGain at zero; without this reset the next
     // explicitly requested track would inherit silence because playClip()
@@ -2394,6 +2407,44 @@ struct RealLiveRuntime::Impl {
     fadeStops = false;
     bgmScriptPaused = false;
     musicID.clear();
+  }
+  void playEventLoopBgm(PendingBgm track) {
+    bgmGain = track.gain;
+    play(bgm, track.id, "BGM", true, track.from, track.to, track.loop);
+    if (track.fadeIn > 0) {
+      fadeFrom = 0;
+      fadeTo = track.gain;
+      fadeElapsed = 0;
+      fadeDuration = track.fadeIn;
+      fadeStops = false;
+      bgmGain = 0;
+      bgm.SetGain(0);
+    }
+  }
+  void queueEventLoopBgm(const std::string &rawName, int fadeIn, int fadeOut) {
+    std::string name = rawName;
+    for (auto &ch : name)
+      if (ch >= 'A' && ch <= 'Z') ch = static_cast<char>(ch + 32);
+    const auto track = audio.tracks.find(name);
+    if (track == audio.tracks.end())
+      throw std::runtime_error("REALLIVE BGM missing: " + name);
+    std::string id = "BGM/" + track->second.file;
+    if (!assets->contains(id)) id += ".NWA";
+    if (!assets->contains(id))
+      throw std::runtime_error("REALLIVE BGM asset missing: " + id);
+    if (bgm.Playing() && musicID == id && !pendingBgm)
+      return;
+    const float gain = pendingBgm ? pendingBgm->gain :
+                       fadeStops ? bgmGainAfterStop(bgmGain) : bgmGain;
+    PendingBgm next{id, track->second.from, track->second.to,
+                    track->second.loop, std::max(0, fadeIn), gain};
+    if (fadeOut > 0 && bgm.Playing()) {
+      setBgmVolume(0, fadeOut, true);
+      pendingBgm = std::move(next);
+    } else {
+      pendingBgm.reset();
+      playEventLoopBgm(std::move(next));
+    }
   }
   int value(const libreallive::CommandElement &c, int n, int fallback = 0) {
     return n >= 0 && static_cast<size_t>(n) < c.GetParamCount()
@@ -2630,6 +2681,8 @@ struct RealLiveRuntime::Impl {
       autoDeadline = 0;
       textbox->controls.reset();
       textbox->concealed = false;
+      textbox->scriptVisual.reset();
+      preloadedGraphics.clearAll();
       fg.clear();
       bg.clear();
       dc.clear();
@@ -2647,6 +2700,7 @@ struct RealLiveRuntime::Impl {
       audioWait.clear();
       voice.Stop();
       bgm.Stop();
+      pendingBgm.reset();
       musicID.clear();
       fadeDuration = fadeElapsed = 0;
       bgmGain = 1;
@@ -2927,8 +2981,8 @@ struct RealLiveRuntime::Impl {
   }
 };
 bool RealLiveRuntime::Impl::command(const libreallive::CommandElement &c) {
-  const int type = c.modtype(), m = c.module(), op = c.opcode(),
-            over = c.overload();
+  int type = c.modtype(), m = c.module(), op = c.opcode();
+  const int over = c.overload();
   auto &machine = vm.machine();
   auto audioAsset = [this](const std::string &base) {
     if (assets->contains(base))
@@ -2938,8 +2992,105 @@ bool RealLiveRuntime::Impl::command(const libreallive::CommandElement &c) {
         return base + extension;
     return std::string();
   };
-  if (type == 0 && m == 4)
-    return true;
+  if (type == 0 && m == 4) {
+    switch (op) {
+    case 48: case 163:
+      if (over != 0 || c.GetParamCount() != 0) return false;
+      // Reuse the active dialogue pause path. Distinct multi-window page
+      // histories still require a native RealLiveMax trace.
+      m = 3;
+      op = 17;
+      break;
+    case 289:
+      if (over > 2 || c.GetParamCount() != static_cast<std::size_t>(over + 1))
+        return false;
+      queueEventLoopBgm(str(c, 0), value(c, 1), value(c, 2));
+      return true;
+    case 303:
+      if (over != 0 || c.GetParamCount() != 0) return false;
+      refreshRequested = true;
+      return true;
+    case 371: {
+      if (over > 2 || c.GetParamCount() != static_cast<std::size_t>(over + 1))
+        return false;
+      int channel = value(c, 1, -1);
+      if (over == 0) {
+        for (int n = 0; n < 256; ++n) {
+          auto it = sounds.find(n);
+          if (it == sounds.end() || !it->second || !it->second->Playing()) {
+            channel = n;
+            break;
+          }
+        }
+      }
+      if (channel < 0 || channel >= 256)
+        throw std::out_of_range("REALLIVE EventLoop PCM channel");
+      const auto id = audioAsset("WAV/" + str(c, 0));
+      if (id.empty()) throw std::runtime_error("REALLIVE EventLoop PCM missing");
+      const int fadeIn = std::max(0, value(c, 2));
+      const int target = soundLevels.volume(channel);
+      auto &player = sounds[channel];
+      if (!player) player = std::make_unique<PcmPlayer>();
+      play(*player, id, "PCM");
+      if (fadeIn > 0) {
+        setSoundVolume(channel, 0);
+        setSoundVolume(channel, target, fadeIn);
+      } else {
+        player->SetGain(soundLevels.gain(channel));
+      }
+      return true;
+    }
+    case 1000:
+      if (over != 0 || c.GetParamCount() != 0) return false;
+      textbox->scriptVisual.toggleInterface();
+      return true;
+    case 1100: case 1101: case 1102:
+      if (over != 0 || c.GetParamCount() != 0) return false;
+      if (op == 1102) machine.set_store_register(skipMode);
+      else {
+        skipMode = op == 1100;
+        if (skipMode) autoMode = false;
+      }
+      return true;
+    case 1200: case 1201:
+      if (over == 0 && c.GetParamCount() == 1)
+        textbox->scriptVisual.setWindow(value(c, 0), op == 1200);
+      else if (over == 2 && c.GetParamCount() == 0)
+        textbox->scriptVisual.setAll(op == 1200);
+      else return false;
+      return true;
+    case 1202:
+      if (over != 0 || c.GetParamCount() != 0) return false;
+      textbox->scriptVisual.clearOverrides();
+      return true;
+    default:
+      // The old broad success fallback concealed unsupported interrupts
+      // and arbitrary EventLoop commands. Keep these diagnosable.
+      return false;
+    }
+  }
+  if (type == 1 && m == 14) {
+    if (over != 0) return false;
+    if (op == 1000 && c.GetParamCount() == 2) {
+      const int slot = value(c, 0);
+      PreloadedGraphics::validate(slot);
+      const auto name = str(c, 1);
+      const auto id = assets->graphic(name);
+      if (id.empty()) throw std::runtime_error("REALLIVE G00 preload missing: " + name);
+      prepareGraphic(graphic(name));
+      preloadedGraphics.set(slot, id);
+      return true;
+    }
+    if (op == 1001 && c.GetParamCount() == 1) {
+      preloadedGraphics.clear(value(c, 0));
+      return true;
+    }
+    if (op == 1002 && c.GetParamCount() == 0) {
+      preloadedGraphics.clearAll();
+      return true;
+    }
+    return false;
+  }
   if (type == 0 && m == 3) {
     switch (op) {
     case 0:
@@ -3933,6 +4084,7 @@ bool RealLiveRuntime::Impl::command(const libreallive::CommandElement &c) {
       return true;
     }
     if (op == 101 || op == 102 || op == 103) {
+      pendingBgm.reset();
       fadeFrom = bgmGain;
       fadeTo = nativeBgmToGain(value(c, 0, 0));
       fadeElapsed = 0;
@@ -3949,6 +4101,7 @@ bool RealLiveRuntime::Impl::command(const libreallive::CommandElement &c) {
       return true;
     }
     if (op == 105 || op == 106 || op == 107) {
+      pendingBgm.reset();
       fadeFrom = bgmGain;
       fadeTo = 0.0f;
       fadeElapsed = 0;
@@ -5253,6 +5406,8 @@ void RealLiveRuntime::shutdown() {
     impl->mouseCursor = nullptr;
   }
   impl->bgm.Stop();
+  impl->pendingBgm.reset();
+  impl->preloadedGraphics.clearAll();
   impl->voice.Stop();
   impl->sounds.clear();
   impl->audioWait.clear();
@@ -5371,8 +5526,19 @@ void RealLiveRuntime::update() {
     i.bgm.SetGain(i.bgmGain);
     if (i.fadeElapsed == i.fadeDuration) {
       i.fadeDuration = 0;
-      if (i.fadeStops)
+      if (i.fadeStops) {
+        auto next = std::move(i.pendingBgm);
         i.stopBgm();
+        if (next) {
+          try {
+            i.playEventLoopBgm(std::move(*next));
+          } catch (const std::exception &error) {
+            i.error = error.what();
+            SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "REALLIVE queued BGM: %s",
+                        i.error.c_str());
+          }
+        }
+      }
     }
   }
   i.bgm.SetPaused(paused || i.bgmScriptPaused);
@@ -5806,6 +5972,9 @@ void RealLiveRuntime::loadGame(const std::string &path) {
   i.soundLevels.clear();
   i.voiceLevels.clear();
   i.bgm.Stop();
+  i.pendingBgm.reset();
+  i.preloadedGraphics.clearAll();
+  i.textbox->scriptVisual.reset();
   i.musicID.clear();
   auto translatedSpeaker =
       i.engine->GetTranslation().text(i.vm.scenario(), i.speakerName);

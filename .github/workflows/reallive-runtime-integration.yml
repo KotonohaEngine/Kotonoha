@@ -18,6 +18,8 @@ on:
       - 'games/reallive/tests/WaitTest.cpp'
       - 'games/reallive/src/RealLiveSaveQueries.hpp'
       - 'games/reallive/tests/SaveQueryTest.cpp'
+      - 'games/reallive/src/RealLiveEventLoopState.hpp'
+      - 'games/reallive/tests/EventLoopTest.cpp'
       - 'games/reallive/vendor/machine/reference.h'
       - 'games/reallive/include/RealLive/Cgm.hpp'
       - 'games/reallive/tests/CgmTest.cpp'
@@ -132,3 +134,9 @@ jobs:
             -Imodules/vms/reallive/include games/reallive/tests/SaveQueryTest.cpp \
             -o /tmp/reallive-save-query-test
           /tmp/reallive-save-query-test
+      - name: Compile and run EventLoop and G00 cache slot regressions
+        run: |
+          ${{ matrix.compiler }} -std=c++17 -O2 -Wall -Wextra -Werror -pedantic \
+            -Igames/reallive/src games/reallive/tests/EventLoopTest.cpp \
+            -o /tmp/reallive-event-loop-test
+          /tmp/reallive-event-loop-test

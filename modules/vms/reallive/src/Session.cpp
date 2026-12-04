@@ -102,9 +102,13 @@ void Session::target(const CommandElement &c, int which, bool call) {
   pc_ = static_cast<std::size_t>(it - s.begin());
 }
 bool Session::flow(const CommandElement &c) {
-  if (c.modtype() != 0 || (c.module() != 1 && c.module() != 6))
+  const bool eventReturn = c.modtype() == 0 && c.module() == 4 &&
+      c.opcode() >= 300 && c.opcode() <= 302 && c.overload() == 0 &&
+      c.GetParamCount() == 0;
+  if (!eventReturn &&
+      (c.modtype() != 0 || (c.module() != 1 && c.module() != 6)))
     return false;
-  int op = c.opcode();
+  int op = eventReturn ? 13 : c.opcode();
   if (c.module() == 6 && op < 2)
     op = 1 - op;
   auto value = [&](int i) {
