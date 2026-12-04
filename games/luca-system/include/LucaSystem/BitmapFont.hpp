@@ -3,6 +3,7 @@
 #include <SDL3/SDL_render.h>
 #include <SDL3/SDL_stdinc.h>
 
+#include <algorithm>
 #include <cstdint>
 #include <optional>
 #include <stdexcept>
@@ -52,6 +53,36 @@ public:
     return result;
   }
   const std::vector<std::uint8_t> &bytes() const { return bytes_; }
+
+  // Apply signed offsets to each shared draw slot only once. Advances
+  // belong to individual Unicode mappings, not the shared atlas slot.
+  void adjustMetrics(const std::vector<uint32_t> &characters, int xOffset,
+                     int yOffset, int advanceOffset,
+                     std::optional<int> absoluteY = std::nullopt) {
+    std::vector<bool> seenDraw(count_), seenCodepoint(kUnicodeCount);
+    for (const auto cp : characters) {
+      if (cp >= kUnicodeCount || seenCodepoint[cp] || !glyph(cp))
+        continue;
+      seenCodepoint[cp] = true;
+      const auto id = word(index_ + 2 * cp);
+      const auto draw = draw_ + 3 * id;
+      if (!seenDraw[id]) {
+        seenDraw[id] = true;
+        const auto clamp = [](int64_t value) {
+          return static_cast<uint8_t>(std::clamp<int64_t>(value, -128, 127));
+        };
+        bytes_[draw] = clamp(int64_t(signedByte(bytes_[draw])) + xOffset);
+        bytes_[draw + 2] = clamp(int64_t(absoluteY.value_or(
+                                     signedByte(bytes_[draw + 2]))) + yOffset);
+      }
+      if (advanceOffset) {
+        const auto advance = metrics_ + 2 * cp + 1;
+        const auto width = bytes_[advance] ? bytes_[advance] : bytes_[draw + 1];
+        bytes_[advance] = static_cast<uint8_t>(
+            std::clamp<int64_t>(int64_t(width) + advanceOffset, 1, 255));
+      }
+    }
+  }
 
   void setGlyphMetrics(std::uint32_t codepoint, int offsetX, int offsetY,
                        int drawWidth, int advance) {

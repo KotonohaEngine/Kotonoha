@@ -791,6 +791,15 @@ int main(int argc, char **argv) {
               glyph->offsetY == -2 && glyph->advance == 7 &&
               font.glyph(' ')->advance == 8,
           "Bitmap font maps legacy cells, signed offsets and advances");
+    auto shared = info;
+    shared[index + 2 * 'B'] = 1;
+    LucaSystem::BitmapFont adjusted(shared);
+    adjusted.adjustMetrics({'A', 'B', 'A'}, 2, 3, 4, -7);
+    const auto ga = adjusted.glyph('A');
+    const auto gb = adjusted.glyph('B');
+    check(ga && gb && ga->offsetX == 1 && ga->offsetY == -4 &&
+              ga->advance == 11 && gb->advance == 10,
+          "Font metrics adjust shared draw slot once and each Unicode advance");
     check(font.fitsAtlas(32, 16) && !font.fitsAtlas(31, 16),
           "Bitmap font validates atlas dimensions");
     check(!font.forEachGlyph("A🙂", [](const auto &) {}),

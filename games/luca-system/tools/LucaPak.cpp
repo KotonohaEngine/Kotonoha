@@ -308,6 +308,39 @@ void changeGlyph(char **argv, bool add) {
             << '\n';
 }
 
+void adjustFont(char **argv, int argc) {
+  const LucaSystem::PakArchive archive(argv[2]);
+  const auto &entry = select(archive, argv[3]);
+  const auto text = Kotonoha::Filesystem::readLocalFile(argv[4], 1024 * 1024);
+  std::vector<uint32_t> chars;
+  const char *next = reinterpret_cast<const char *>(text.data());
+  size_t left = text.size();
+  while (left) {
+    const auto before = left;
+    const auto cp = SDL_StepUTF8(&next, &left);
+    if (cp == SDL_INVALID_UNICODE_CODEPOINT && before - left != 3)
+      throw std::runtime_error("Invalid UTF-8 charset");
+    if (cp != 0xfeff && cp != '\r' && cp != '\n')
+      chars.push_back(cp);
+  }
+  if (chars.empty())
+    throw std::runtime_error("Empty font charset");
+  LucaSystem::BitmapFont font(archive.read(entry));
+  const auto destination = fs::absolute(argv[8]);
+  requireNewFile(destination);
+  font.adjustMetrics(chars, parseNumber<int>(argv[5]),
+                     parseNumber<int>(argv[6]), parseNumber<int>(argv[7]),
+                     argc == 10 ? std::optional<int>(parseNumber<int>(argv[9]))
+                                : std::nullopt);
+  Staging staging(destination.parent_path());
+  const auto payload = staging.directory / "metrics";
+  staging.payloads.push_back(payload);
+  writePayload(payload, font.bytes());
+  writePak(archive, staging.archive, {{entry.id, payload}});
+  requireNewFile(destination);
+  fs::rename(staging.archive, destination);
+}
+
 void aliasFont(char **argv) {
   const LucaSystem::PakArchive archive(argv[2]);
   const auto &srcInfo = select(archive, argv[3]);
@@ -497,6 +530,7 @@ void usage(std::ostream &output) {
             "       LucaPak audio-extract-all GAME_DIR voice|bgm|se OUTPUT_DIR\n"
             "       LucaPak audio-extract GAME_DIR voice:ID[:CLIP]|bgm:ID|se:ID OUTPUT\n"
             "       LucaPak font-alias INPUT.pak SRC_INFO SRC_ATLAS DST_INFO DST_ATLAS OUTPUT.pak\n"
+            "       LucaPak font-adjust INPUT.pak INFO_SELECTOR CHARSET_UTF8 X_OFFSET Y_OFFSET ADVANCE_OFFSET OUTPUT.pak [ABSOLUTE_Y]\n"
             "       LucaPak repack INPUT.pak OUTPUT.pak"
             " [name:NAME|id:ID FILE]...\n"
             "       LucaPak patch-air SCRIPT.PAK OUTPUT.pak"
@@ -526,6 +560,7 @@ int main(int argc, char **argv) {
   const bool extractAllAudio = command == "audio-extract-all" && argc == 5;
   const bool audio = command == "audio-extract" && argc == 5;
   const bool alias = command == "font-alias" && argc == 8;
+  const bool adjust = command == "font-adjust" && (argc == 9 || argc == 10);
   const bool repack = command == "repack" && argc >= 4 && (argc - 4) % 2 == 0;
   const bool patch = command == "patch-air" && argc >= 7 && (argc - 4) % 3 == 0;
   const bool raw = command == "patch-raw" && argc >= 7 && (argc - 4) % 3 == 0;
@@ -535,7 +570,7 @@ int main(int argc, char **argv) {
       (command == "edit-glyph" || command == "add-glyph") && argc == 13;
   if (!list && !repack && !patch && !raw && !glyph && !movie && !image &&
       !audio && !alias && !profile && !extractImage && !extractAllImages &&
-      !extractAllAudio) {
+      !extractAllAudio && !adjust) {
     usage(std::cerr);
     return 2;
   }
@@ -549,6 +584,10 @@ int main(int argc, char **argv) {
       const LucaSystem::PakArchive archive(argv[2]);
       const auto *entry = extractImage ? &select(archive, argv[3]) : nullptr;
       extractImages(archive, fs::absolute(argv[extractImage ? 4 : 3]), entry);
+      return 0;
+    }
+    if (adjust) {
+      adjustFont(argv, argc);
       return 0;
     }
     if (alias) {
