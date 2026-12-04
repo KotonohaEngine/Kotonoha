@@ -140,6 +140,14 @@ PatchProfileRaw(const std::map<std::string, Script> &scripts,
                 const ProfileRawEdits &edits, const OpcodeTable &opcodes,
                 ScriptBranchProfile profile);
 
+struct ProfileDialogue {
+  std::string source, target;
+};
+// Returns no field for unknown or non-text opcode variants.
+std::optional<ProfileDialogue>
+ReadProfileDialogue(const ScriptInstruction &ins, const OpcodeTable &opcodes,
+                    ScriptBranchProfile profile);
+
 // Replace the documented English field (or the sole dialogue field on SP
 // and Cartagra) from UTF-8 text, retaining all other operands verbatim.
 std::map<std::string, std::vector<uint8_t>>

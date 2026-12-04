@@ -32,7 +32,7 @@ template <class F> void rejects(F f) {
 }
 void test() {
   const auto table = LucaSystem::OpcodeTable::parse(
-      "MESSAGE\nONGOTO\nGOTO\nLOG_BEGIN\nRETURN\nFARCALL\nIFY\n");
+      "MESSAGE\nONGOTO\nGOTO\nLOG_BEGIN\nRETURN\nFARCALL\nIFY\nSELECT\nBATTLE\n");
   for (auto profile : {P::Cartagra, P::LittleBusters, P::Air}) {
     Bytes scenario;
     append(scenario, 0, {1});
@@ -78,6 +78,36 @@ void test() {
     check(patched.valid() && patched.instructions()[0].rawBytes.back() == 0xab &&
               patched.instructions()[0].len > scripts.at("s").instructions()[0].len,
           "typed MESSAGE grows and preserves opaque trailing bytes");
+  }
+  {
+    Bytes select(8, 0);
+    select.insert(select.end(), {'J', 0, 0, 0, 'E', 0, 0, 0, 1, 0, 2, 0, 3, 0});
+    Bytes battle{103, 0, 'J', 0, 0, 0, 'E', 0, 0, 0, '#', '1', 0,
+                 'K', 0, 0, 0, 'F', 0, 0, 0};
+    Bytes code;
+    append(code, 7, select);
+    append(code, 8, battle);
+    const LucaSystem::Script script("s", code);
+    const auto &instructions = script.instructions();
+    const auto a = LucaSystem::ReadProfileDialogue(instructions[0], table,
+                                                     P::LittleBusters);
+    const auto b = LucaSystem::ReadProfileDialogue(instructions[1], table,
+                                                     P::LittleBusters);
+    check(a && b && a->source == "J" && a->target == "E" &&
+              b->source == "J" && b->target == "E",
+          "SELECT and BATTLE first bilingual fields decode");
+    const std::map<std::string, LucaSystem::Script> scripts{{"s", script}};
+    const auto result = LucaSystem::PatchProfileText(
+        scripts, {{"s", {{0, "choice"},
+                         {uint32_t(instructions[1].pos), "battle"}}}},
+        table, P::LittleBusters);
+    const LucaSystem::Script patched("s", result.at("s"));
+    check(LucaSystem::ReadProfileDialogue(patched.instructions()[0], table,
+              P::LittleBusters)->target == "choice" &&
+          LucaSystem::ReadProfileDialogue(patched.instructions()[1], table,
+              P::LittleBusters)->target == "battle" &&
+          patched.instructions()[1].rawBytes.back() == 0,
+          "SELECT/BATTLE typed round trip");
   }
   Bytes a, b;
   append(a, 0, {1});
