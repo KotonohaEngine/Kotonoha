@@ -169,6 +169,19 @@ void VariableStore::dimArray(int arrayId, const std::vector<int> &dimensions) {
       return;
     total *= extent;
   }
+  // Bound total allocation as well as each individual array, including loads
+  // of untrusted save files. Preserve the old declaration on rejection.
+  constexpr std::size_t maxTotalCells = 4000000;
+  std::size_t used = 0;
+  for (const auto &[id, array] : arrays_) {
+    if (id != arrayId) {
+      if (array.values.size() > maxTotalCells - used)
+        return;
+      used += array.values.size();
+    }
+  }
+  if (total > maxTotalCells - used)
+    return;
   data.values.assign(total, 0);
   arrays_[arrayId] = std::move(data);
 }
