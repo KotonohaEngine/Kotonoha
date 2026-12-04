@@ -3024,7 +3024,7 @@ bool RealLiveRuntime::Impl::command(const libreallive::CommandElement &c) {
       selectMouseCursor(value(c, 0));
       return true;
     case 210:
-      machine.set_store_register(1);
+      machine.set_store_register(SDL_CursorVisible() ? 1 : 0);
       return true;
     case 211:
       if (c.GetParamCount() > 0 && value(c, 0) == 0)
@@ -3556,7 +3556,19 @@ bool RealLiveRuntime::Impl::command(const libreallive::CommandElement &c) {
     textbox->hide();
     return true;
   }
-  if (type == 1 && (m == 12 || m == 13 || m == 40 || m == 41 || m == 255))
+  if (type == 1 && m == 255) {
+    if (op != 10 || over > 1 || c.GetParamCount() != 1)
+      return false;
+    // Debug messages are conditional on the Gameexe MEMORY setting.
+    // Validate the argument even when logging is disabled.
+    const auto message = over == 0
+        ? std::to_string(value(c, 0))
+        : decodeText(str(c, 0), archive.Scenario(vm.scenario()).encoding());
+    if (assets->settings().contains("MEMORY"))
+      SDL_Log("REALLIVE DebugMessage: %s", message.c_str());
+    return true;
+  }
+  if (type == 1 && (m == 12 || m == 13 || m == 40 || m == 41))
     return true;
   if (type == 1 && m == 5) {
     if (op == 0) {

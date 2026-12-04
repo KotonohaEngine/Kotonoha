@@ -8,6 +8,7 @@ class Config {
 
 public:
   explicit Config(const std::string &text);
+  bool contains(const std::string &key) const;
   const std::vector<std::string> &get(const std::string &key) const;
   int integer(const std::string &key, int fallback = 0, size_t item = 0) const;
   std::string text(const std::string &key, const std::string &fallback = "",

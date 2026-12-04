@@ -38,3 +38,7 @@ Implemented independent CP932/ASCII integer formatting for Str 14–17, includin
 ### Second implementation batch
 
 Added Sys SceneNum (1120), timer comparisons (115/125), live Ctrl/Shift queries (353/354), and complete frame-counter dispatch families (500–504, 510–514, 520–524, 530–534, 600–604, 610, 620–624, 630). The normal and extended frame banks are separate. Turn and easing modes are bounded and zero-duration/large signed ranges are safe. Added helper regressions to CTest and dedicated compiler CI; native timing curves, wait/click timer semantics, frame persistence, and actual game execution remain verification gates. AnyFrameActive deliberately checks the entire requested layer, rather than replicating the apparent upstream repeated-counter bug.
+
+### CI repair and debug dispatch
+
+Restored the shared rlcompression include path in the standalone parser workflow after the formats split. Added Debug 1:255:10/0,1 with Gameexe MEMORY gating and explicit rejection of other Debug signatures. Cursor visibility query 210 now reflects SDL state. Other broad module fallbacks and remaining mouse/graphics contracts still require individual review.

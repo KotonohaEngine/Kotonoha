@@ -8,6 +8,7 @@ on:
       - 'games/reallive/vendor/libreallive/scenario.cc'
       - 'games/reallive/vendor/libreallive/scenario_internals.h'
       - 'games/reallive/tests/CompressionTest.cpp'
+      - 'modules/formats/data/rlcompression/**'
       - 'games/reallive/tests/ScriptTest.cpp'
       - 'games/reallive/CMakeLists.txt'
       - '.github/workflows/reallive-parser-regressions.yml'
@@ -15,6 +16,7 @@ on:
     paths:
       - 'games/reallive/vendor/libreallive/**'
       - 'games/reallive/tests/CompressionTest.cpp'
+      - 'modules/formats/data/rlcompression/**'
       - 'games/reallive/tests/ScriptTest.cpp'
       - '.github/workflows/reallive-parser-regressions.yml'
   workflow_dispatch:
@@ -33,7 +35,7 @@ jobs:
         run: |
           c++ -std=c++17 -O1 -g -Wall -Wextra -Werror -pedantic \
             -f${{ matrix.char_mode }}-char \
-            -Igames/reallive/vendor \
+            -Igames/reallive/vendor -Imodules/formats/data/rlcompression/include \
             games/reallive/vendor/libreallive/compression.cc \
             games/reallive/tests/CompressionTest.cpp \
             -o /tmp/reallive-compression-test

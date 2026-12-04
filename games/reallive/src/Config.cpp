@@ -59,6 +59,10 @@ Config::Config(const std::string &source) {
   }
 }
 
+bool Config::contains(const std::string &key) const {
+  return values.find(canonical(key)) != values.end();
+}
+
 const std::vector<std::string> &Config::get(const std::string &key) const {
   static const std::vector<std::string> empty;
   auto i = values.find(canonical(key));
