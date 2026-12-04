@@ -353,7 +353,8 @@ class Emitter {
     case T::If: {
       expr(*s.expression);auto no=jump(0x32);statement(s.children[0]);
       if(s.children.size()==2){auto done=jump(0x30);patch(no,pos());statement(s.children[1]);patch(done,pos());}
-      else patch(no,pos());break;
+      else { patch(no,pos()); }
+      break;
     }
     case T::While: {
       auto loop=pos();expr(*s.expression);auto done=jump(0x32);

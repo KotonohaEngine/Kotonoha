@@ -5,6 +5,7 @@
 #include <N2System/NsxWriter.hpp>
 #include <N2System/NsxGlobals.hpp>
 #include <N2System/NsxCompiler.hpp>
+#include <N2System/NsxGameHost.hpp>
 #include <N2System/NsbVm.hpp>
 #include <N2System/DialogueMarkup.hpp>
 #include <algorithm>
@@ -465,6 +466,45 @@ chapter main {
     const auto before=globals.encode();
     require(!N2System::compileNsx("chapter main { $new=1; missing(); }","bad",globals,error) &&
             !error.empty() && globals.encode()==before,"compiler rejects unresolved calls atomically");
+  }
+
+  // Compile real builtin calls and run them against the shared scene graph.
+  {
+    N2System::NsxGlobals globals;
+    std::string error;
+    auto module=N2System::compileNsx(R"NSS(
+chapter main {
+  CreateColor("panel",1,0,0,100,50,Red);
+  Move("panel",1000,200,100,0,1);
+  Position("panel",$x,$y);
+  SetTone("panel",Monochrome);
+  SetShade("panel",Heavy);
+  WaitKey();
+  CreateChoice("start");
+  select { case start: { Delete("panel"); } }
+  Exit();
+}
+)NSS","host",globals,error);
+    require(module.has_value(),"compile NSX game builtins");
+    N2System::NsxGameHost host;
+    require(host.boot(std::make_shared<N2System::NsxModule>(std::move(*module)),"main"),"boot NSX game host");
+    host.run();
+    require(host.vm().state()==N2System::NsxRunState::Yielded &&
+            host.sceneGraph().findEntity("panel")->isMoving,"NSX move yields");
+    host.update(.5f);
+    require(host.run()==0 && host.sceneGraph().findEntity("panel")->x==100,"NSX wait holds midpoint");
+    host.update(.5f); host.run();
+    require(host.vm().getSlot(*globals.find("x")).number==200 &&
+            host.vm().getSlot(*globals.find("y")).number==100 &&
+            host.sceneGraph().findEntity("panel")->monochrome &&
+            host.sceneGraph().findEntity("panel")->boxBlurPasses==16,
+            "NSX position outputs and effects");
+    require(host.run()==0 && host.advance(),"NSX input wait");
+    host.run();
+    require(host.choices().size()==1 && host.select(0),"NSX choice exposed");
+    for(int i=0;i<4 && host.vm().state()!=N2System::NsxRunState::Finished;++i) host.run();
+    require(host.vm().state()==N2System::NsxRunState::Finished &&
+            !host.sceneGraph().findEntity("panel"),"NSX selected branch and exit");
   }
 
   // Execute the native NSX stack instruction stream, not translated NSB.
