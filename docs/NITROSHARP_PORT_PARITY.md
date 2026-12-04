@@ -7,6 +7,8 @@ Reference: [CommitteeOfZero/nitrosharp](https://github.com/CommitteeOfZero/nitro
 branch `rebuild`. Additional opcode evidence:
 [FGRE/libnpa](https://github.com/FGRE/libnpa), `include/nsbmagic.hpp`.
 
+See the [updated roadmap and implementation log](N2SYSTEM_PARITY_ROADMAP.md) for subsequent December 2026 changes and their regression evidence. The table below describes the earlier baseline; newer partial implementations do not imply complete parity.
+
 ## Status by subsystem
 
 | Area | Implemented in Kotonoha | Still needed for full 1:1 |

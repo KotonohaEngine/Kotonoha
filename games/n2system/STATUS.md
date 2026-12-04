@@ -10,7 +10,8 @@
 - **Scene Graph**: Entity tree (Container, Sprite, Text, Choice) with transforms (`x`, `y`, `z`, `scale`, `angle`, `opacity`, `tint`) and animations (`fade`, `move`, `zoom`).
 - **Audio & Dialogue Systems**: BGM, Voice, and SE channels with fading, looping, and volume control; typewriter text animation, speaker tracking, and backlog buffer.
 - **Save State**: Binary (`N2SV`) and JSON save state serialization.
-- **NSS control flow**: generated `__assign`, `__if`, `__goto` builtins execute assignments, `if`/`else` and one pass of `while`. This is the path that lets title-menu choices set their destination variable and continue into authored gameplay; it is not full NitroSharp condition/loop parity.
+- **NSS control flow**: generated `__assign`, `__if`, `__goto` execute braced line-oriented assignments, if/else-if/else, repeated/nested while, break and continue. Compound assignments and expression precedence have regression tests. This is still a source lowering subset, not a complete NSS parser or NSX compiler.
+- **Incremental compatibility**: UTF-8 scalar reveal, structured dialogue markup (plain-text presentation), composite Bezier scene API, native position/backlog/scrollbar builtins, and N2RS v3 audio fade restoration. See the [parity roadmap](../../docs/N2SYSTEM_PARITY_ROADMAP.md) for exact scope and validation.
 - **System modules and PAK entry**: PAK titles discover `script/main.nps` before `script/minigame_start.nps`, and NPS HREFs are case-insensitive with normalized separators. Module discovery follows NitroSharp's `GameProfile`/`SystemScripts` layout (`boot.nss`, `sys_menu.nss`, `sys_save.nss`, `sys_load.nss`, `sys_config.nss`, `sys_backlog.nss`, `sys_close.nss`, `sys_reset.nss`).
 
 ### 2. PONscripter / `Saya no Uta PT-BR` (`00.utf` / `01.utf` / `arc.nsa`)

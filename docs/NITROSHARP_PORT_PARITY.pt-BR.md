@@ -8,6 +8,8 @@ Referência: [CommitteeOfZero/nitrosharp](https://github.com/CommitteeOfZero/nit
 branch `rebuild`. Evidência adicional de opcodes:
 [FGRE/libnpa](https://github.com/FGRE/libnpa), `include/nsbmagic.hpp`.
 
+Consulte o [plano atualizado e histórico de implementação](N2SYSTEM_PARITY_ROADMAP.md) para as alterações de dezembro de 2026 e suas evidências de regressão. A tabela abaixo descreve a base anterior; os avanços incrementais não implicam paridade completa.
+
 ## Estado por subsistema
 
 | Área | Implementado no Kotonoha | Ainda necessário para paridade 1:1 completa |

@@ -10,7 +10,8 @@
 - **Grafo de Cena**: Árvore de entidades (Contêiner, Sprite, Texto, Escolha) com transformações (`x`, `y`, `z`, `scale`, `angle`, `opacity`, `tint`) e animações (`fade`, `move`, `zoom`).
 - **Sistemas de Áudio e Diálogo**: Canais de BGM, Voz e SE com fading, loops e controle de volume; animação de texto estilo máquina de escrever, oradores e histórico (*backlog*).
 - **Save State**: Serialização de save state em formato binário (`N2SV`) e JSON.
-- **Controle de fluxo NSS**: os builtins gerados `__assign`, `__if` e `__goto` executam atribuições, `if`/`else` e uma passagem de `while`. É o caminho que permite às escolhas do menu de título definir a variável de destino e seguir para o gameplay autoral; não é paridade completa de condições/loops do NitroSharp.
+- **Controle de fluxo NSS**: os builtins gerados `__assign`, `__if`, `__goto` executam atribuições, if/else-if/else, while repetido/aninhado, break e continue em blocos reconhecidos por linha. Atribuições compostas e precedência têm testes de regressão. Ainda não é um parser NSS completo nem um compilador NSX.
+- **Compatibilidade incremental**: revelação de escalares UTF-8, markup estruturado (apresentação em texto simples), API de Bézier composta, builtins de posição/histórico/scrollbar e restauração de fades N2RS v3. Consulte o [plano de paridade](../../docs/N2SYSTEM_PARITY_ROADMAP.md) para o escopo e a validação.
 - **Módulos do sistema e entrada PAK**: títulos PAK descobrem `script/main.nps` antes de `script/minigame_start.nps`, e HREFs NPS são insensíveis a maiúsculas com separadores normalizados. A descoberta de módulos segue o layout `GameProfile`/`SystemScripts` do NitroSharp (`boot.nss`, `sys_menu.nss`, `sys_save.nss`, `sys_load.nss`, `sys_config.nss`, `sys_backlog.nss`, `sys_close.nss`, `sys_reset.nss`).
 
 ### 2. PONscripter / `Saya no Uta PT-BR` (`00.utf` / `01.utf` / `arc.nsa`)

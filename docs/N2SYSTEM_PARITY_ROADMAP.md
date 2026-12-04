@@ -25,3 +25,27 @@ Reference: [NitroSharp rebuild](https://github.com/CommitteeOfZero/nitrosharp/tr
 6. Validate title-to-ending paths, save/resume and reference output on Windows, Linux, macOS, iOS, Android and WebAssembly where supported.
 
 Use C++17 and existing modules/vms/n2system, modules/providers/n2 and games/n2system boundaries. Preserve existing NSB and PONscripter behavior. Record unsupported cases explicitly; synthetic success is not a retail compatibility claim. Do not commit retail game assets. Keep upstream licensing notices if adapting code.
+
+## Incremental implementation log — 2026-12-03
+
+| Change | Evidence | Remaining limitation |
+| --- | --- | --- |
+| Braced source control flow and expressions | [68a40e8](https://github.com/Ruaneri-Portela/Kotonoha/commit/68a40e80e2f2cb008459508259852faae2b21645), [8d722d9](https://github.com/Ruaneri-Portela/Kotonoha/commit/8d722d9601630864442aa629bcb5d9934cec29c5); ScriptVmTest | Line-oriented subset, not complete grammar, AST or NSX compiler |
+| Unicode scalar reveal and restore | [570a6d9](https://github.com/Ruaneri-Portela/Kotonoha/commit/570a6d9706fa60b3e908ccd4d418c2043da54109); ScriptVmTest | Grapheme clusters, line breaking and shaping require renderer work |
+| Dialogue markup | [7de226a](https://github.com/Ruaneri-Portela/Kotonoha/commit/7de226a44e8c52adc586a107d959510d80d3e9b5); NsbVmTest | Structured ranges/commands, flattened presentation; ruby/font/style rendering and timed voice/halt remain |
+| Composite Bezier | [7d27232](https://github.com/Ruaneri-Portela/Kotonoha/commit/7d27232adef81c5f01c58c5843611cee7e9ce2f4); AnimationTimingTest, NsbVmTest | SceneGraph API with equal-time segments and N2RS v2; authored composite operand dispatch and exact reference timing remain |
+| Audio gain ramps | [af3f701](https://github.com/Ruaneri-Portela/Kotonoha/commit/af3f701dbe7724407b65f64ded91b91c883ca9d5); ScriptVmTest, NsbVmTest | N2RS v3 persists master gain and fade origin; old gain ramps are reconstructed approximately; playback clocks, seek, loop regions and per-sound routing remain |
+| Original UI builtins | [3bd345c](https://github.com/Ruaneri-Portela/Kotonoha/commit/3bd345c782780d3742b4bd6cec950630a00ef770); NsbVmTest | Position/CursorPosition output refs, backlog and scrollbar value; host UI/menu and platform-specific variants still need integration |
+| NSB numeric operations | [e815e90](https://github.com/Ruaneri-Portela/Kotonoha/commit/e815e900cd85ced249a53eab6da9bc9fce001421); new NsbVmTest fixtures | Fractional arithmetic, symmetric equality and safe integer operations; exact reference conversion/overflow policies remain unverified |
+
+CI evidence: [port-contracts run 47247578944](https://github.com/Ruaneri-Portela/Kotonoha/actions/runs/47247578944) passed the targeted N2System VM, NSB, animation and image-effects test executables before failing in a shared Web frontend test (addEventListener). The [Linux SDL3 run 47247229658](https://github.com/Ruaneri-Portela/Kotonoha/actions/runs/47247229658) passed for the audio change. The latest numeric patch has new regression fixtures but needs its own CI result. A cancelled full CTest run is not a pass. No retail game validation was performed here.
+
+### Known unimplemented or incomplete execution paths
+
+- NSS grammar/AST, NSX generation/loading, function parameter and return semantics across processes, full builtin overloads.
+- NSB fallback dispatch still silently consumes unsupported opcodes; explicitly partial families include image/font/file loading, mask/camera/effect creation, render targets, shader and vertex operations, sound amplitude, loop region, pan, frequency, reset and console-specific operations.
+- Composite movement requires an authored script adapter; native text ranges/commands require a renderer and scheduler consumer.
+- Original UI still needs exact authored input/focus, scrollbar skin/attachment and save/load/backlog integration.
+- No claim of parity for original save formats, Japanese typography, GPU effects, media time synchronization, archive/profile variations or all target platforms.
+
+Keep issue #83 open. Advance a subsystem to complete only after its acceptance tests and representative legally obtained title data have passed.
