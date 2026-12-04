@@ -11,6 +11,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <unordered_set>
 #include <vector>
 
 namespace N2System {
@@ -218,6 +219,7 @@ public:
       std::stable_sort(module.sourceMappings.begin(), module.sourceMappings.end(),
                        [](const auto &a, const auto &b) { return a.codeStart < b.codeStart; });
 
+      std::unordered_set<std::string> names;
       for (std::size_t i = 0; i < subOffsets.size(); ++i) {
         NsxSubroutine sub;
         const auto infoEnd = i + 1 < rtiOffsets.size() ?
@@ -227,7 +229,7 @@ public:
         check(kind <= 2, "unknown NSX subroutine kind");
         sub.kind = static_cast<NsxSubroutineKind>(kind);
         sub.name = info.str();
-        check(!sub.name.empty() && !module.findSubroutine(sub.name),
+        check(!sub.name.empty() && names.insert(sub.name).second,
               "empty or duplicate NSX subroutine");
         const auto dialogueCount = info.u16();
         for (unsigned j = 0; j < dialogueCount; ++j) {

@@ -2,6 +2,8 @@
 #include <N2System/NsbScript.hpp>
 #include <N2System/NsxModule.hpp>
 #include <N2System/NsxVm.hpp>
+#include <N2System/NsxWriter.hpp>
+#include <N2System/NsxGlobals.hpp>
 #include <N2System/NsbVm.hpp>
 #include <N2System/DialogueMarkup.hpp>
 #include <algorithm>
@@ -369,6 +371,7 @@ int main() {
     std::string error;
     auto parsed = N2System::NsxModule::parse(file,"fixture",error);
     require(parsed && error.empty(), "NSX fixture parses");
+    require(N2System::serializeNsx(*parsed) == file, "NSX canonical wire round-trip");
     require(parsed->sourceModificationTime == 123 &&
             parsed->imports.size() == 1 && parsed->imports[0] == "common",
             "NSX timestamp and imports");
@@ -393,8 +396,29 @@ int main() {
     require(!N2System::NsxModule::parse(corrupt,"bad",error), "NSX bad magic rejected");
     corrupt=file; corrupt[12]=0;
     require(!N2System::NsxModule::parse(corrupt,"bad",error), "NSX bad offset rejected");
-    corrupt=file; corrupt[codeStart+11]=9;
+    corrupt=file; corrupt[codeStart+12]=9;
     require(!N2System::NsxModule::parse(corrupt,"bad",error), "NSX bad markup token rejected");
+  }
+
+  // Global slot lookup is a separate wire file shared across modules.
+  {
+    N2System::NsxGlobals globals;
+    require(globals.ensure("SYSTEM_test") == 0 &&
+            globals.ensure("other") == 1 &&
+            globals.ensure("SYSTEM_test",true) == 0,
+            "NSX variables and flags have independent token spaces");
+    const auto bytes=globals.encode();
+    std::string error;
+    auto parsed=N2System::NsxGlobals::parse(bytes,error);
+    require(parsed && parsed->encode()==bytes &&
+            parsed->find("other")==1 &&
+            parsed->systemVariables==std::vector<uint16_t>{0} &&
+            parsed->systemFlags==std::vector<uint16_t>{0},
+            "NSX globals wire round-trip");
+    for (std::size_t n=0;n<bytes.size();++n) {
+      Bytes cut(bytes.begin(),bytes.begin()+n);
+      require(!N2System::NsxGlobals::parse(cut,error),"truncated globals rejected");
+    }
   }
 
   // Execute the native NSX stack instruction stream, not translated NSB.
