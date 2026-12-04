@@ -342,6 +342,32 @@ int main() {
     }
   }
 
+  // Native KAG storage arguments and expression dispatch use the host APIs.
+  {
+    const auto script = Kirikiri::KagScript::parse(
+        "[playbgm storage=theme.ogg loop=true][playse storage=click.wav]"
+        "[stopse][stopbgm][eval exp=\"System.title = 'Menu'\"][end]",
+        "audio-eval.ks");
+    std::vector<std::string> events;
+    Kirikiri::KagScript::Callbacks cb;
+    cb.playBgm = [&](std::string file, bool loop) {
+      events.push_back(file + (loop ? ":loop" : ":once"));
+    };
+    cb.playSe = [&](std::string file) { events.push_back(file); };
+    cb.stopSe = [&] { events.push_back("stopse"); };
+    cb.stopBgm = [&] { events.push_back("stopbgm"); };
+    cb.executeInlineTjs = [&](std::string code) { events.push_back(code); };
+    Kirikiri::KagScript::Runner runner(script, cb);
+    runner.run();
+    const std::vector<std::string> expected = {
+        "theme.ogg:loop", "click.wav", "stopse", "stopbgm",
+        "System.title = 'Menu';"};
+    if (!runner.isFinished() || events != expected) {
+      std::printf("FAIL: KAG storage audio and eval dispatch\n");
+      ++failures;
+    }
+  }
+
   // Layer options must mutate an existing image rather than calling
   // hideChar (which permanently destroys the retained texture).
   {

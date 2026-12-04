@@ -44,3 +44,7 @@ Indexação dinâmica e membro ausente void de Dictionary, Dictionary.clear, red
 ## Terceira etapa implementada
 
 Objetos Timer de fonte limitados com interval/enabled e callback sem argumentos ou método associado ao objeto, atualização determinística no thread do runtime do título, agrupamento de eventos atrasados, orçamento compartilhado de instruções por atualização e teste sintético de agendamento. Capacity/mode, invalidação, argumentos de evento e despacho durante gameplay da referência ainda não implementados. CI pendente.
+
+## Quarta etapa implementada
+
+Atributos storage de KAG para BGM/SE, stopse pelo player compartilhado e despacho de eval exp pela VM TJS de fonte retida. Aliases file e loop explícito preservados. Transição de cenário por timer copia o destino antes de invocar o runtime. Regressão sintética de callbacks adicionada. Múltiplos buffers SE, controles de áudio completos e avaliação TJS integral continuam pendentes.

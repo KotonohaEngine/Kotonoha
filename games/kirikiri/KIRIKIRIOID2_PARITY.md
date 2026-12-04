@@ -44,3 +44,7 @@ Added bounded relative negative Array indexing, insert/erase/find/remove/join, s
 ## Third implementation slice
 
 Added bounded source Timer objects with interval/enabled and a zero-argument script callback or bound owner method, deterministic elapsed-time pumping on the title runtime thread, coalescing of overdue events, a shared event instruction budget and a synthetic scheduling test. Full upstream Timer capacity/mode, invalidation, event-object arguments and gameplay event dispatch are not implemented. CI pending.
+
+## Fourth implementation slice
+
+Standard KAG storage attributes for BGM/SE, stopse through the shared audio player, and eval exp dispatch through the existing retained source TJS VM. Existing file aliases and explicit loop behavior remain intact. Fixed timer-driven scenario transitions to copy the requested target before invoking the runtime. Added a synthetic callback regression. Multiple SE buffers, full audio controls and complete TJS evaluation remain pending.

@@ -86,6 +86,7 @@ public:
     PlayBgmCallback playBgm;
     PlaySeCallback playSe;
     StopBgmCallback stopBgm;
+    std::function<void()> stopSe;
     // Executes an inline KAG [iscript] block in a retained bounded TJS2 VM.
     std::function<void(std::string)> executeInlineTjs;
     std::function<void(std::string)> setTitle;

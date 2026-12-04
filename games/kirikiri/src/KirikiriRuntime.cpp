@@ -699,12 +699,12 @@ void KirikiriRuntime::update() {
       Kotonoha::Providers::advanceTjsTimers(
           impl.startupExecution, static_cast<std::uint32_t>(elapsedMs))) {
     impl.failedNativePictures.clear();
-    const auto &run = impl.startupExecution;
-    if (!run.error.empty() ||
-        (!run.kagEntry.empty() && !startScenario(run.kagEntry))) {
+    const auto target = impl.startupExecution.kagEntry;
+    const auto error = impl.startupExecution.error;
+    if (!error.empty() || (!target.empty() && !startScenario(target))) {
       SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
                   "KiriKiri: scripted title timer failed: %s",
-                  run.error.c_str());
+                  error.empty() ? target.c_str() : error.c_str());
       impl.nativeTitleUi = false;
       impl.nativeTitleDisabled = true;
       impl.titleShown = false;
@@ -712,7 +712,7 @@ void KirikiriRuntime::update() {
       initGameplay(*impl.engine);
       return;
     }
-    if (!run.kagEntry.empty()) {
+    if (!target.empty()) {
       impl.nativeTitleUi = false;
       impl.choiceScene->hide();
       return;
@@ -2278,6 +2278,7 @@ bool KirikiriRuntime::startScenario(
   };
 
   callbacks.stopBgm = [this]() { impl_->bgm.Stop(); };
+  callbacks.stopSe = [this]() { impl_->sound.Stop(); };
 
   callbacks.setTitle = [this](std::string title) {
     if (title.empty())
