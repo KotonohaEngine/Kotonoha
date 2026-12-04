@@ -2,6 +2,7 @@
 #pragma once
 
 #include <N2System/NsxModule.hpp>
+#include <N2System/NsxSymbols.hpp>
 #include <array>
 #include <cmath>
 #include <cstring>
@@ -67,8 +68,11 @@ struct NsxValue {
     if (kind == NsxValueKind::String) return text;
     if (kind == NsxValueKind::Null) return "null";
     if (kind == NsxValueKind::Boolean) return number > 0 ? "true" : "false";
-    if (kind == NsxValueKind::Constant)
-      throw std::runtime_error("NSX constant name requires host mapping");
+    if (kind == NsxValueKind::Constant) {
+      const auto name = nsxConstantName(constant);
+      if (name.empty()) throw std::runtime_error("unknown NSX constant");
+      return std::string(name);
+    }
     if (kind == NsxValueKind::Bezier)
       throw std::runtime_error("cannot stringify NSX curve");
     std::ostringstream s;

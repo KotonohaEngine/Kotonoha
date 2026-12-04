@@ -4,6 +4,7 @@
 #include <N2System/NsxVm.hpp>
 #include <N2System/NsxWriter.hpp>
 #include <N2System/NsxGlobals.hpp>
+#include <N2System/NsxCompiler.hpp>
 #include <N2System/NsbVm.hpp>
 #include <N2System/DialogueMarkup.hpp>
 #include <algorithm>
@@ -419,6 +420,51 @@ int main() {
       Bytes cut(bytes.begin(),bytes.begin()+n);
       require(!N2System::NsxGlobals::parse(cut,error),"truncated globals rejected");
     }
+  }
+
+  // NSS source -> typed NSX compiler -> serialized module -> NSX execution.
+  {
+    N2System::NsxGlobals globals;
+    std::string error;
+    const auto source=R"NSS(
+function helper($arg) { $sum += $arg; return; $sum = 999; }
+chapter main {
+  $sum=0; $i=0;
+  while ($i < 5) {
+    $i++;
+    if ($i == 2) continue;
+    else if ($i == 4) break;
+    helper($i);
+  }
+  #done = true;
+  $fraction = 3.5 / 0.5;
+  $msg = "value" + "!";
+  select { case start: { $sum += 10; } }
+  return;
+}
+)NSS";
+    auto module=N2System::compileNsx(source,"compiled",globals,error);
+    require(module && error.empty(),"compile NSS grammar to NSX");
+    auto bytes=N2System::serializeNsx(*module);
+    auto decoded=N2System::NsxModule::parse(bytes,"compiled",error);
+    require(decoded && !decoded->sourceMappings.empty(),"serialized compiler module");
+    N2System::NsxVm vm;
+    vm.setChoiceQuery([](std::string_view choice){return choice=="start";});
+    require(vm.boot(std::make_shared<N2System::NsxModule>(std::move(*decoded)),"main"),
+            "boot compiler output");
+    vm.run(1000);
+    require(vm.state()==N2System::NsxRunState::Yielded,"compiled select yields");
+    vm.run(1000);
+    require(vm.state()==N2System::NsxRunState::Finished &&
+            vm.getSlot(*globals.find("sum")).number==14 &&
+            vm.getSlot(*globals.find("i")).number==4 &&
+            vm.getSlot(*globals.find("done",true),true).asBool()==true &&
+            vm.getSlot(*globals.find("fraction")).number==7 &&
+            vm.getSlot(*globals.find("msg")).text=="value!",
+            "compiled loops, function parameters, flags, arithmetic and select");
+    const auto before=globals.encode();
+    require(!N2System::compileNsx("chapter main { $new=1; missing(); }","bad",globals,error) &&
+            !error.empty() && globals.encode()==before,"compiler rejects unresolved calls atomically");
   }
 
   // Execute the native NSX stack instruction stream, not translated NSB.
