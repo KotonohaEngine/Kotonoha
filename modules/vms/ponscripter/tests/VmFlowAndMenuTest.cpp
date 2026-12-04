@@ -1127,6 +1127,45 @@ int main() {
             "standing order persists across slots");
     }
 
+    {
+      struct SaveHost final : Ponscripter::HostCallbacks {
+        Ponscripter::SaveTimestamp querySaveSlot(int slot) const override {
+          Ponscripter::SaveTimestamp ts;
+          if (slot == 1) {
+            ts.exists = true;
+            ts.month = 12; ts.day = 3; ts.hour = 21; ts.minute = 8;
+          }
+          return ts;
+        }
+      } host;
+      Ponscripter::PonscripterVm limits(&host);
+      limits.appendScriptFile("0.utf",
+          "*define\n"
+          "intlimit 1,2,8\n"
+          "intlimit 2,9,1\n"
+          "game\n"
+          "*start\n"
+          "mov %1,20\n"
+          "mov %2,50\n"
+          "sub %1,30\n"
+          "savetime 1,%3,%4,%5,%6\n"
+          "mov %7,99:mov %8,88\n"
+          "savetime 9,%7,%8,%9,%10\n"
+          "savetime 1,%11,%12,%13,%14,%15\n"
+          "end\n");
+      check(limits.start(), "limits and timestamp fixture starts");
+      limits.tick(0);
+      auto &vars = limits.variables();
+      check(vars.getNum(1) == 2 && vars.getNum(2) == 50,
+            "intlimit clamps later writes and rejects reversed limits");
+      check(vars.getNum(3) == 12 && vars.getNum(4) == 3 &&
+                vars.getNum(5) == 21 && vars.getNum(6) == 8 &&
+                vars.getNum(7) == 0 && vars.getNum(8) == 88,
+            "upstream savetime four outputs and missing-slot behavior");
+      check(vars.getNum(11) == 1 && vars.getNum(12) == 12 &&
+                vars.getNum(15) == 8, "legacy five-output savetime");
+    }
+
     std::cout << "Ponscripter.VmFlowAndMenu passed\n";
     return 0;
   } catch (const std::exception &e) {

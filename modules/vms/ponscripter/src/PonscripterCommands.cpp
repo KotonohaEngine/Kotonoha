@@ -1064,8 +1064,7 @@ void PonscripterVm::cmdVars(LineLexer &lexer, const std::string &cmd) {
     lexer.consumeComma();
     const int hi = lexer.parseIntExpr();
     if (varId >= 0)
-      notifyIfGlobal(
-          vars_.setNum(varId, std::clamp(vars_.getNum(varId), lo, hi)));
+      vars_.setNumLimit(varId, lo, hi);
     return;
   }
 
@@ -1109,30 +1108,32 @@ void PonscripterVm::cmdVars(LineLexer &lexer, const std::string &cmd) {
 
   if (cmd == "savetime") {
     const int slot = lexer.parseIntExpr();
-    lexer.consumeComma();
-    const int exVar = lexer.parseVarRef();
-    int mVar = -1, dVar = -1, hVar = -1, minVar = -1;
-    if (lexer.consumeComma())
-      mVar = lexer.parseVarRef();
-    if (lexer.consumeComma())
-      dVar = lexer.parseVarRef();
-    if (lexer.consumeComma())
-      hVar = lexer.parseVarRef();
-    if (lexer.consumeComma())
-      minVar = lexer.parseVarRef();
-    SaveTimestamp ts;
-    if (callbacks_)
-      ts = callbacks_->querySaveSlot(slot);
-    if (exVar >= 0)
-      vars_.setNum(exVar, ts.exists ? 1 : 0);
-    if (mVar >= 0)
-      vars_.setNum(mVar, ts.month);
-    if (dVar >= 0)
-      vars_.setNum(dVar, ts.day);
-    if (hVar >= 0)
-      vars_.setNum(hVar, ts.hour);
-    if (minVar >= 0)
-      vars_.setNum(minVar, ts.minute);
+    std::vector<int> destinations;
+    while (destinations.size() < 5 && lexer.consumeComma())
+      destinations.push_back(lexer.parseVarRef());
+    const SaveTimestamp ts = callbacks_ ? callbacks_->querySaveSlot(slot) : SaveTimestamp{};
+    bool changed = false;
+    auto write = [&](std::size_t i, int value) {
+      if (i < destinations.size() && destinations[i] >= 0)
+        changed = vars_.setNum(destinations[i], value) || changed;
+    };
+    if (destinations.size() == 5) {
+      // Retain the older Kotonoha extension: exists, month, day, hour, minute.
+      write(0, ts.exists ? 1 : 0);
+      write(1, ts.month);
+      write(2, ts.day);
+      write(3, ts.hour);
+      write(4, ts.minute);
+    } else if (ts.exists) {
+      write(0, ts.month);
+      write(1, ts.day);
+      write(2, ts.hour);
+      write(3, ts.minute);
+    } else {
+      // Upstream signals a missing slot by zero month only.
+      write(0, 0);
+    }
+    notifyIfGlobal(changed);
     return;
   }
   reportUnsupportedCommand(cmd, true);

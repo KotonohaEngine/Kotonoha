@@ -15,6 +15,7 @@ void VariableStore::resetAll() {
   for (auto &s : strVars_)
     s.clear();
   numAliases_.clear();
+  numLimits_.clear();
   strAliases_.clear();
   arrays_.clear();
   globalOn_ = false;
@@ -132,9 +133,19 @@ int VariableStore::getNum(std::string_view aliasOrId) const {
 bool VariableStore::setNum(int id, int value) {
   if (id < 0 || id >= kTotalVariables)
     return false;
+  const auto limit = numLimits_.find(id);
+  if (limit != numLimits_.end())
+    value = std::clamp(value, limit->second.first, limit->second.second);
   const bool changed = (numVars_[id] != value);
   numVars_[id] = value;
   return changed && globalOn_ && (id >= globalBorder_);
+}
+
+bool VariableStore::setNumLimit(int id, int lower, int upper) {
+  if (id < 0 || id >= kTotalVariables || lower > upper)
+    return false;
+  numLimits_[id] = {lower, upper};
+  return true;
 }
 
 bool VariableStore::setNum(std::string_view aliasOrId, int value) {
@@ -311,7 +322,7 @@ void VariableStore::importGlobals(const std::unordered_map<int, int> &globals) {
     numVars_[i] = 0;
   for (const auto &[id, val] : globals) {
     if (id >= globalBorder_ && id < kTotalVariables)
-      numVars_[id] = val;
+      setNum(id, val);
   }
 }
 
@@ -331,7 +342,7 @@ void VariableStore::importLocals(const std::unordered_map<int, int> &locals) {
     numVars_[i] = 0;
   for (const auto &[id, val] : locals) {
     if (id >= 0 && id < limit)
-      numVars_[id] = val;
+      setNum(id, val);
   }
 }
 

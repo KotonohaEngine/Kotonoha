@@ -8,6 +8,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace Ponscripter {
@@ -47,6 +48,7 @@ public:
   int getNum(std::string_view aliasOrId) const;
   // Returns true if a global variable (>= globalBorder) was modified.
   bool setNum(int id, int value);
+  bool setNumLimit(int id, int lower, int upper);
   bool setNum(std::string_view aliasOrId, int value);
 
   // Resolves a variable reference after '%', e.g. "111", "volmp3", or "%0"
@@ -82,6 +84,7 @@ private:
   bool globalOn_ = false;
   int globalBorder_ = kDefaultGlobalBorder;
   std::vector<int> numVars_;
+  std::map<int, std::pair<int, int>> numLimits_;
   std::vector<std::string> strVars_;
   std::unordered_map<std::string, int> numAliases_;
   std::unordered_map<std::string, std::string> strAliases_;
