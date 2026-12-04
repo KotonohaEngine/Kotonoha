@@ -65,21 +65,30 @@ void VariableStore::set(std::string_view name, const VarValue &value) {
   const auto norm = normalizeName(name);
   if (norm.empty())
     return;
-  if (!norm.empty() && norm.front() == '@') {
-    if (auto p = std::get_if<std::string>(&value))
+  integers_.erase(norm);
+  strings_.erase(norm);
+  flags_.erase(norm);
+  if (norm.front() == '@') {
+    if (const auto *p = std::get_if<std::string>(&value))
       strings_[norm] = *p;
-    else if (auto pi = std::get_if<int64_t>(&value))
-      strings_[norm] = std::to_string(*pi);
-  } else if (!norm.empty() && norm.front() == '#') {
-    if (auto pb = std::get_if<bool>(&value))
-      flags_[norm] = *pb;
-    else if (auto pi = std::get_if<int64_t>(&value))
-      flags_[norm] = (*pi != 0);
+    else if (const auto *p = std::get_if<int64_t>(&value))
+      strings_[norm] = std::to_string(*p);
+    else
+      strings_[norm] = std::get<bool>(value) ? "true" : "false";
+  } else if (norm.front() == '#') {
+    if (const auto *p = std::get_if<bool>(&value))
+      flags_[norm] = *p;
+    else if (const auto *p = std::get_if<int64_t>(&value))
+      flags_[norm] = *p != 0;
+    else
+      flags_[norm] = !std::get<std::string>(value).empty();
+  } else if (const auto *p = std::get_if<std::string>(&value)) {
+    strings_[norm] = *p;
+  } else if (const auto *p = std::get_if<int64_t>(&value)) {
+    integers_[norm] = *p;
   } else {
-    if (auto pi = std::get_if<int64_t>(&value))
-      integers_[norm] = *pi;
-    else if (auto pb = std::get_if<bool>(&value))
-      integers_[norm] = *pb ? 1 : 0;
+    // Preserve the numeric behavior of existing $ boolean assignments.
+    integers_[norm] = std::get<bool>(value) ? 1 : 0;
   }
 }
 
@@ -89,6 +98,8 @@ VarValue VariableStore::get(std::string_view name) const {
     return getString(norm);
   if (!norm.empty() && norm.front() == '#')
     return getFlag(norm);
+  if (const auto it = strings_.find(norm); it != strings_.end())
+    return it->second;
   return getInt(norm);
 }
 
@@ -212,6 +223,13 @@ VarValue VariableStore::evaluate(std::string_view expr) const {
   if (auto pos = findOp("/"); pos != std::string::npos) {
     auto denom = evaluateInt(s.substr(pos + 1));
     return denom == 0 ? 0 : evaluateInt(s.substr(0, pos)) / denom;
+  }
+
+  if (auto pos = findOp("%"); pos != std::string::npos) {
+    const auto denom = evaluateInt(s.substr(pos + 1));
+    const auto numerator = evaluateInt(s.substr(0, pos));
+    // Avoid signed overflow for INT64_MIN % -1.
+    return denom == 0 || denom == -1 ? 0 : numerator % denom;
   }
 
   // Logical NOT !

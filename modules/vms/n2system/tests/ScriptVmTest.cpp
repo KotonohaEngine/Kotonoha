@@ -232,6 +232,68 @@ int main() {
     check(flowVm.variables().getString("$destination") == "start",
           "NSS assignment must update the variable store");
 
+    const std::string loops = R"NSS(chapter main {
+$i = 0;
+$sum = 0;
+while ($i < 6) {
+  $i++;
+  if ($i == 2) {
+    continue;
+  } else if ($i == 5) {
+    break;
+  } else {
+    $sum += $i;
+  }
+}
+while ($i < 0) {
+  $sum = 999;
+}
+$destination = "start";
+if ($destination == "start") {
+  $sum += 10;
+} else {
+  $sum = 999;
+}
+Finish();
+}
+)NSS";
+    for (bool permissive : {false, true}) {
+      N2System::ScriptVm loopVm;
+      loopVm.loadScript(loops, "main", permissive);
+      for (int frame = 0; frame < 100; ++frame)
+        loopVm.step(3);
+      check(loopVm.variables().getInt("$i") == 5, "loop break and increment");
+      check(loopVm.variables().getInt("$sum") == 18, "loop continue/else/zero iterations");
+      check(loopVm.variables().getString("$destination") == "start",
+            "quoted assignment in strict and permissive paths");
+    }
+    N2System::ScriptVm nestedVm;
+    nestedVm.loadScript(R"NSS(chapter main {
+$i = 0;
+$n = 0;
+while ($i < 3) {
+  $i++;
+  $j = 0;
+  while ($j < 2) {
+    $j++;
+    $n++;
+  }
+}
+Finish();
+}
+)NSS", "main");
+    nestedVm.step(128);
+    check(nestedVm.variables().getInt("$n") == 6, "nested loops");
+
+    N2System::ScriptVm endlessVm;
+    endlessVm.loadScript(R"NSS(chapter main {
+while (true) {
+  $n++;
+}
+}
+)NSS", "main");
+    check(endlessVm.step(20) == 20, "infinite loop honors cooperative budget");
+
     std::cout << "All N2System VM tests passed!\n";
     return 0;
   } catch (const std::exception &e) {

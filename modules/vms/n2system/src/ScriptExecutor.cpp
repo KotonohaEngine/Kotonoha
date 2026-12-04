@@ -301,6 +301,16 @@ bool containsWord(std::string_view text, std::string_view word) {
   return false;
 }
 
+std::vector<std::string> executionArguments(const Invocation &inv,
+                                            std::string_view source) {
+  if (inv.function == "__assign" || inv.function == "__if" ||
+      inv.function == "__ifnot" || inv.function == "__goto") {
+    LiteralParser reader(source, inv.offset + inv.function.size(), source.size());
+    return reader.arguments();
+  }
+  return looseArguments(inv, source);
+}
+
 } // namespace
 
 ScriptExecutor::ScriptExecutor(std::string source,
@@ -322,7 +332,7 @@ void ScriptExecutor::validate() {
     // interpret unsupported statements.
     for (const auto &chapter : index_.chapters())
       for (const auto &inv : chapter.invocations)
-        arguments_.emplace(inv.offset, looseArguments(inv, source_));
+        arguments_.emplace(inv.offset, executionArguments(inv, source_));
     return;
   }
   for (const auto &chapter : index_.chapters()) {
@@ -335,7 +345,7 @@ void ScriptExecutor::validate() {
                                chapter.name);
     if (chapter.isFunction) {
       for (const auto &inv : chapter.invocations)
-        arguments_.emplace(inv.offset, looseArguments(inv, source_));
+        arguments_.emplace(inv.offset, executionArguments(inv, source_));
       continue;
     }
     LiteralParser reader(source_, chapter.start, chapter.end);
