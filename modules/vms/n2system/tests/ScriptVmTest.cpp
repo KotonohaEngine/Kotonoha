@@ -27,6 +27,18 @@ int main() {
     check(vars.evaluateString("@name + ' Rintarou'") == "Okabe Rintarou",
           "Expression evaluateString +");
 
+    check(vars.evaluateInt("20 - 5 - 3") == 12, "left associative subtraction");
+    check(vars.evaluateInt("24 / 4 * 2") == 12, "equal precedence multiply/divide");
+    check(vars.evaluateInt("2 + 3 * 4") == 14, "operator precedence");
+    check(vars.evaluateInt("20 % 6 * 2") == 4, "remainder precedence");
+    check(vars.evaluateInt("2 * -3") == -6, "unary minus after operator");
+    check(vars.evaluateInt("-(2 + 3)") == -5, "unary minus on group");
+    check(vars.evaluateBool("\"start\" == \"start\""), "string comparison");
+    check(!vars.evaluateBool("\"start\" == \"end\""), "string inequality");
+    check(vars.evaluateString("\"a\" + \"b\"") == "ab", "literal concatenation");
+    check(vars.evaluateInt("9223372036854775807 + 1") == 0,
+          "overflow is deterministic");
+
     // Test SceneGraph
     N2System::SceneGraph scene;
     auto *bg = scene.createEntity("bg", N2System::EntityType::Sprite);
