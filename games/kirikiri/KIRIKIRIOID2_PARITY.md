@@ -48,3 +48,7 @@ Added bounded source Timer objects with interval/enabled and a zero-argument scr
 ## Fourth implementation slice
 
 Standard KAG storage attributes for BGM/SE, stopse through the shared audio player, and eval exp dispatch through the existing retained source TJS VM. Existing file aliases and explicit loop behavior remain intact. Fixed timer-driven scenario transitions to copy the requested target before invoking the runtime. Added a synthetic callback regression. Multiple SE buffers, full audio controls and complete TJS evaluation remain pending.
+
+## Fifth implementation slice
+
+Corrected TJS2100 container chunk sizes (including headers) and exact file extent. Bootstrap inspection reads typed DATA pools with alignment, 32-bit string counts and UTF-16 surrogate decoding. Malformed or excessive pools are rejected without partial results. Added container and provider regressions. Inspection only, not OBJS or opcode execution. CI pending.

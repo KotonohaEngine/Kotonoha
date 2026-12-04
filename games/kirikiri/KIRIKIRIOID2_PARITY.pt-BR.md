@@ -48,3 +48,7 @@ Objetos Timer de fonte limitados com interval/enabled e callback sem argumentos 
 ## Quarta etapa implementada
 
 Atributos storage de KAG para BGM/SE, stopse pelo player compartilhado e despacho de eval exp pela VM TJS de fonte retida. Aliases file e loop explícito preservados. Transição de cenário por timer copia o destino antes de invocar o runtime. Regressão sintética de callbacks adicionada. Múltiplos buffers SE, controles de áudio completos e avaliação TJS integral continuam pendentes.
+
+## Quinta etapa implementada
+
+Correção dos tamanhos dos chunks TJS2100 (incluindo cabeçalhos) e tamanho exato do arquivo. Inspeção de bootstrap lê pools tipados de DATA com alinhamento, contagens de 32 bits e pares substitutos UTF-16. Pools inválidos ou excessivos são rejeitados sem resultados parciais. Regressões adicionadas. É inspeção, não execução de OBJS ou opcodes. CI pendente.

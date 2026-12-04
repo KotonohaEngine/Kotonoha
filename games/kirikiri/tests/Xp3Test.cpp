@@ -3,6 +3,7 @@
 #include <Kirikiri/KirikiriRuntime.hpp>
 #include <Kirikiri/PsbFile.hpp>
 #include <Kirikiri/ScnRunner.hpp>
+#include <Kirikiri/TjsBootstrap.hpp>
 #include <Kirikiri/TjsStartupVm.hpp>
 #include <Kotonoha/Formats/Tlg.hpp>
 
@@ -338,6 +339,48 @@ int main() {
         "hide:0",      "fg:2:hero.png:30:40", "hide:2"};
     if (calls != expected || !runner.isFinished()) {
       std::printf("FAIL: KAG graphical tag callbacks did not run\n");
+      ++failures;
+    }
+  }
+
+  // TJS2100 compiler layout: header-inclusive chunks and padded typed pools.
+  {
+    std::vector<std::uint8_t> bytes{'T', 'J', 'S', '2', '1', '0', '0', 0};
+    const auto put32 = [&](std::uint32_t v) {
+      for (unsigned i = 0; i < 4; ++i)
+        bytes.push_back(static_cast<std::uint8_t>(v >> (i * 8)));
+    };
+    const auto patch32 = [&](std::size_t offset, std::uint32_t v) {
+      for (unsigned i = 0; i < 4; ++i)
+        bytes[offset + i] = static_cast<std::uint8_t>(v >> (i * 8));
+    };
+    put32(0);
+    bytes.insert(bytes.end(), {'D', 'A', 'T', 'A'});
+    put32(0);
+    put32(1); // byte pool, padded to four bytes
+    put32(42);
+    for (int i = 0; i < 4; ++i)
+      put32(0);
+    put32(2);
+    put32(1);
+    put32(0x732b);
+    put32(2);
+    put32(0xde00d83d);
+    put32(0); // octet pool
+    patch32(16, static_cast<std::uint32_t>(bytes.size() - 12));
+    bytes.insert(bytes.end(), {'O', 'B', 'J', 'S'});
+    put32(16);
+    put32(0xffffffffu);
+    put32(0);
+    patch32(8, static_cast<std::uint32_t>(bytes.size()));
+    const auto strings = Kotonoha::Providers::extractTjs2CompiledStrings(bytes);
+    if (strings != std::vector<std::string>({u8"猫", u8"😀"})) {
+      std::printf("FAIL: TJS2100 padded UTF-16 constant pool\n");
+      ++failures;
+    }
+    bytes[16] = 4;
+    if (!Kotonoha::Providers::extractTjs2CompiledStrings(bytes).empty()) {
+      std::printf("FAIL: TJS2100 invalid chunk accepted\n");
       ++failures;
     }
   }

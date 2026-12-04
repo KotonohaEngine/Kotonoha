@@ -30,13 +30,15 @@ bool parseTjs2100(const std::vector<std::uint8_t> &bytes, TjsCompiled *out,
   for (std::size_t i = 0; i < 8; ++i)
     if (bytes[i] != static_cast<std::uint8_t>(kMagic[i]))
       return fail(error, "TJS2100: bad magic");
-  out->declaredSize = u32(bytes, 8);
-  if (out->declaredSize < 12 || out->declaredSize > bytes.size())
+  TjsCompiled parsed;
+  parsed.declaredSize = u32(bytes, 8);
+  if (parsed.declaredSize < 12 || parsed.declaredSize != bytes.size())
     return fail(error, "TJS2100: declared size out of range");
 
-  out->chunks.clear();
   std::size_t at = 12;
-  while (at + 8 <= out->declaredSize) {
+  while (at < parsed.declaredSize) {
+    if (parsed.declaredSize - at < 8)
+      return fail(error, "TJS2100: truncated chunk header");
     std::string tag;
     for (std::size_t i = 0; i < 4; ++i) {
       const auto ch = bytes[at + i];
@@ -45,18 +47,22 @@ bool parseTjs2100(const std::vector<std::uint8_t> &bytes, TjsCompiled *out,
       tag.push_back(static_cast<char>(ch));
     }
     const auto size = u32(bytes, at + 4);
-    at += 8;
-    if (size > out->declaredSize - at)
+    // The original compiler includes the eight-byte chunk header in size.
+    if (size < 8 || size > parsed.declaredSize - at)
       return fail(error, "TJS2100: chunk exceeds declared size");
     TjsChunk chunk;
     chunk.tag = std::move(tag);
-    chunk.payload.assign(bytes.begin() + static_cast<std::ptrdiff_t>(at),
+    chunk.payload.assign(bytes.begin() + static_cast<std::ptrdiff_t>(at + 8),
                          bytes.begin() + static_cast<std::ptrdiff_t>(at + size));
-    out->chunks.push_back(std::move(chunk));
+    parsed.chunks.push_back(std::move(chunk));
     at += size;
   }
-  if (out->chunks.empty())
-    return fail(error, "TJS2100: no chunks");
+  if (parsed.chunks.size() != 2 || parsed.chunks[0].tag != "DATA" ||
+      parsed.chunks[1].tag != "OBJS")
+    return fail(error, "TJS2100: expected DATA and OBJS chunks");
+  *out = std::move(parsed);
+  if (error)
+    error->clear();
   return true;
 }
 
