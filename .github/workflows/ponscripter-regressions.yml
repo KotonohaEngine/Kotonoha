@@ -8,6 +8,13 @@ on:
       - 'games/ponscripter/src/**'
       - 'games/ponscripter/include/**'
       - '.github/workflows/ponscripter-regressions.yml'
+  pull_request:
+    branches: [dev]
+    paths:
+      - 'modules/vms/ponscripter/**'
+      - 'modules/providers/ponscripter/**'
+      - 'games/ponscripter/**'
+      - '.github/workflows/ponscripter-regressions.yml'
   workflow_dispatch:
 
 jobs:
