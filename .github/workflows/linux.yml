@@ -365,12 +365,15 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
           root = Path("build-web/outputs")
-          game_js = sorted(root.glob("*/*.js"))
-          assert len(game_js) >= 10, f"Expected at least 10 WASM game entrypoints, found {len(game_js)}"
-          for js in game_js:
-              assert (js.parent / "index.html").is_file(), f"Missing HTML for {js}"
-              assert js.with_suffix(".wasm").is_file(), f"Missing WASM for {js}"
-          print(f"Validated {len(game_js)} WASM entrypoints")
+          # Each game has its own directory and a same-named entrypoint.
+          # PWA workers and shared cache scripts are not WASM entrypoints.
+          games = sorted(p for p in root.iterdir() if p.is_dir())
+          assert len(games) >= 10, f"Expected at least 10 WASM game directories, found {len(games)}"
+          for game in games:
+              for name in ("index.html", game.name + ".js", game.name + ".wasm"):
+                  artifact = game / name
+                  assert artifact.is_file() and artifact.stat().st_size > 0, f"Missing or empty WASM output: {artifact}"
+          print(f"Validated {len(games)} WASM entrypoints")
           PY
 
       - name: Run synthetic HTTP Range server unit tests
