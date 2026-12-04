@@ -80,6 +80,23 @@ int main() {
     audio.playSe("se.ogg");
     check(audio.seChannels().at(0).volume == 0.25f, "idle SE master volume");
 
+    audio.playVoice("same.ogg");
+    const auto firstVoiceId = audio.voiceChannel().playbackId;
+    audio.playVoice("same.ogg");
+    check(audio.voiceChannel().playbackId > firstVoiceId,
+          "identical voice requests have distinct playback identities");
+    const auto firstSeId = audio.seChannels().at(0).playbackId;
+    audio.playSe("se.ogg", 1);
+    check(audio.seChannels().at(1).playbackId > firstSeId,
+          "SE request order is deterministic");
+    const auto voiceIdBeforeRestore = audio.voiceChannel().playbackId;
+    const auto savedBgm = audio.bgmChannel();
+    const auto savedVoice = audio.voiceChannel();
+    const auto savedSe = audio.seChannels();
+    audio.restore(savedBgm, savedVoice, savedSe);
+    check(audio.voiceChannel().playbackId > voiceIdBeforeRestore,
+          "restored active voice is a new host playback request");
+
     // Test DialogueSystem
     N2System::DialogueSystem dialogue;
     dialogue.setDialogue("Okabe", "El Psy Kongroo", "voice01.ogg");

@@ -31,6 +31,7 @@ AudioSystem::AudioSystem() {
 
 void AudioSystem::playBgm(std::string_view path, bool loop, float fadeMs) {
   bgmChannel_.assetPath = std::string(path);
+  bgmChannel_.playbackId = nextPlaybackId_++;
   bgmChannel_.isPlaying = true;
   bgmChannel_.loop = loop;
   bgmChannel_.stopAfterFade = false;
@@ -71,6 +72,7 @@ void AudioSystem::stopBgm(float fadeMs) {
 
 void AudioSystem::playVoice(std::string_view path) {
   voiceChannel_.assetPath = std::string(path);
+  voiceChannel_.playbackId = nextPlaybackId_++;
   voiceChannel_.isPlaying = true;
   voiceChannel_.loop = false;
   voiceChannel_.volume = masterVoiceVolume_;
@@ -88,6 +90,7 @@ void AudioSystem::stopVoice() {
 void AudioSystem::playSe(std::string_view path, int channelIdx, bool loop) {
   auto &channel = seChannels_[channelIdx];
   channel.assetPath = std::string(path);
+  channel.playbackId = nextPlaybackId_++;
   channel.isPlaying = true;
   channel.loop = loop;
   channel.volume = masterSeVolume_;
@@ -185,6 +188,13 @@ void AudioSystem::restore(const AudioChannel &bgm, const AudioChannel &voice,
   bgmChannel_ = bgm;
   voiceChannel_ = voice;
   seChannels_ = se;
+  // Restoring is a new host playback request even when the asset is unchanged.
+  if (bgmChannel_.isPlaying) bgmChannel_.playbackId = nextPlaybackId_++;
+  if (voiceChannel_.isPlaying) voiceChannel_.playbackId = nextPlaybackId_++;
+  for (auto &[idx, channel] : seChannels_) {
+    (void)idx;
+    if (channel.isPlaying) channel.playbackId = nextPlaybackId_++;
+  }
 }
 
 void AudioSystem::update(float dtSeconds) {

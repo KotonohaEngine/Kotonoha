@@ -184,6 +184,7 @@ struct N2Runtime::Impl {
   std::string currentBgm;
   std::string currentVoice;
   std::string currentSe;
+  std::uint64_t bgmPlaybackId = 0, voicePlaybackId = 0, sePlaybackId = 0;
   std::string currentMovie;
   std::string lastBacklogText;
   std::string nativeScript;
@@ -978,96 +979,76 @@ void N2Runtime::update() {
       return;
     }
 
-    // Sync BGM / Voice / SE via streaming MediaPlayer. The NSB VM owns a
-    // single BGM channel across title and gameplay, so the music heard on the
-    // title legitimately continues into the game. Loop/volume/retrigger are
-    // VM state, however, and must be applied here: MediaPlayer has no implicit
-    // loop and does not read the VM channel gain.
-    const auto &audio = nvm.audioSystem();
-    if (impl_->bgmPlayer && assets_) {
-      const auto &channel = audio.bgmChannel();
-      static bool bgmProbeLogged = false;
-      if (!bgmProbeLogged &&
-          (channel.isPlaying || !channel.assetPath.empty())) {
-        bgmProbeLogged = true;
-        SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
-                    "N2System BGM probe: playing=%d path='%s' contains=%d",
-                    channel.isPlaying ? 1 : 0, channel.assetPath.c_str(),
-                    assets_->contains(channel.assetPath) ? 1 : 0);
+    // A Play request has an identity independent of its asset path.
+    // Repeated identical voice/SE clips must replay, but a completed
+    // non-looping track must not be opened again on the following frame.
+    auto &audio = nvm.audioSystem();
+    auto syncAudio = [&](Kotonoha::MediaPlayer &player,
+                         const AudioChannel &channel, std::string &current,
+                         std::uint64_t &currentId, const char *name,
+                         auto finish) {
+      if (!channel.isPlaying || channel.assetPath.empty()) {
+        if (player.isOpen()) player.stop();
+        current.clear();
+        currentId = 0;
+        return;
       }
-      if (channel.isPlaying && !channel.assetPath.empty() &&
-          assets_->contains(channel.assetPath)) {
-        const bool pathChanged = impl_->currentBgm != channel.assetPath;
-        const bool ended =
-            impl_->bgmPlayer->isOpen() && impl_->bgmPlayer->finished();
-        if (pathChanged || (ended && channel.loop) ||
-            (channel.isPlaying && !impl_->bgmPlayer->isOpen())) {
-          // MediaPlayer::open() swallows decoder failures and leaves the
-          // player closed. Keep currentBgm empty so the next frame retries
-          // instead of latching a dead path (the title music never starting).
-          impl_->currentBgm.clear();
-          try {
-            impl_->bgmPlayer->open(*assets_, channel.assetPath, true, "bgm");
-            if (impl_->bgmPlayer->isOpen())
-              impl_->currentBgm = channel.assetPath;
-          } catch (...) {
-          }
-        } else if (ended && !channel.loop) {
-          impl_->bgmPlayer->stop();
-          impl_->currentBgm.clear();
-        }
-        if (auto mixerChannel = impl_->bgmPlayer->getChannel())
-          mixerChannel->setVolume(channel.volume);
-      } else if (!impl_->currentBgm.empty()) {
-        impl_->bgmPlayer->stop();
-        impl_->currentBgm.clear();
+      if (!assets_ || !assets_->contains(channel.assetPath)) {
+        if (player.isOpen()) player.stop();
+        current.clear();
+        currentId = 0;
+        return;
       }
-    }
-    if (impl_->voicePlayer && assets_) {
-      const auto &channel = audio.voiceChannel();
-      if (channel.isPlaying && !channel.assetPath.empty()) {
-        if (impl_->currentVoice != channel.assetPath &&
-            assets_->contains(channel.assetPath)) {
-          impl_->currentVoice = channel.assetPath;
-          try {
-            impl_->voicePlayer->open(*assets_, impl_->currentVoice, true,
-                                     "voice");
-          } catch (...) {
-          }
-        }
-        if (auto mixerChannel = impl_->voicePlayer->getChannel())
-          mixerChannel->setVolume(channel.volume);
-      } else if (!impl_->currentVoice.empty()) {
-        // Without this branch a repeated identical voice path never replays.
-        impl_->voicePlayer->stop();
-        impl_->currentVoice.clear();
+      const bool changed = current != channel.assetPath ||
+                           currentId != channel.playbackId;
+      if (!changed && player.isOpen() && player.finished() && !channel.loop) {
+        player.stop();
+        current.clear();
+        currentId = 0;
+        finish();
+        return;
       }
-    }
-    if (impl_->sePlayer && assets_) {
-      std::string latestSe;
-      for (const auto &[seId, ch] : audio.seChannels()) {
-        (void)seId;
-        if (ch.isPlaying && !ch.assetPath.empty())
-          latestSe = ch.assetPath;
-      }
-      if (!latestSe.empty() && latestSe != impl_->currentSe &&
-          assets_->contains(latestSe)) {
-        impl_->currentSe = latestSe;
+      if (changed || !player.isOpen() || player.finished()) {
+        current.clear();
+        currentId = 0;
         try {
-          impl_->sePlayer->open(*assets_, impl_->currentSe, true, "se");
+          player.open(*assets_, channel.assetPath, true, name);
+          if (player.isOpen()) {
+            current = channel.assetPath;
+            currentId = channel.playbackId;
+          }
         } catch (...) {
+          // Do not latch a failed decoder as a successful playback request.
         }
-      } else if (latestSe.empty() && !impl_->currentSe.empty()) {
-        impl_->sePlayer->stop();
-        impl_->currentSe.clear();
       }
-      for (const auto &[seId, ch] : audio.seChannels()) {
-        (void)seId;
-        if (!ch.assetPath.empty() && ch.assetPath == impl_->currentSe) {
-          if (auto mixerChannel = impl_->sePlayer->getChannel())
-            mixerChannel->setVolume(ch.volume);
-          break;
+      if (auto mixerChannel = player.getChannel())
+        mixerChannel->setVolume(channel.volume);
+    };
+    if (impl_->bgmPlayer)
+      syncAudio(*impl_->bgmPlayer, audio.bgmChannel(), impl_->currentBgm,
+                impl_->bgmPlaybackId, "bgm", [&] { audio.stopBgm(); });
+    if (impl_->voicePlayer)
+      syncAudio(*impl_->voicePlayer, audio.voiceChannel(), impl_->currentVoice,
+                impl_->voicePlaybackId, "voice", [&] { audio.stopVoice(); });
+    if (impl_->sePlayer) {
+      // The current host still exposes one SE decoder. Choose the newest
+      // request deterministically rather than unordered_map iteration order.
+      const AudioChannel *latest = nullptr;
+      int latestIndex = 0;
+      for (const auto &[idx, ch] : audio.seChannels()) {
+        if (ch.isPlaying && (!latest || ch.playbackId > latest->playbackId)) {
+          latest = &ch;
+          latestIndex = idx;
         }
+      }
+      if (latest) {
+        syncAudio(*impl_->sePlayer, *latest, impl_->currentSe,
+                  impl_->sePlaybackId, "se",
+                  [&] { audio.stopSe(latestIndex); });
+      } else {
+        if (impl_->sePlayer->isOpen()) impl_->sePlayer->stop();
+        impl_->currentSe.clear();
+        impl_->sePlaybackId = 0;
       }
     }
 

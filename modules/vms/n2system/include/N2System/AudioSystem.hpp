@@ -17,6 +17,8 @@ enum class AudioChannelKind {
 
 struct AudioChannel {
   std::string assetPath;
+  // Host-only identity of an authored Play request, not persisted in N2RS.
+  std::uint64_t playbackId = 0;
   bool isPlaying = false;
   bool loop = false;
   float volume = 1.0f;
@@ -64,6 +66,7 @@ public:
                float seMaster = -1.0f);
 
 private:
+  std::uint64_t nextPlaybackId_ = 1;
   AudioChannel bgmChannel_;
   AudioChannel voiceChannel_;
   std::unordered_map<int, AudioChannel> seChannels_;
