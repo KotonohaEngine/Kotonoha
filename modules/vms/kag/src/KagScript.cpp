@@ -981,7 +981,7 @@ bool KagScript::Runner::executeTag(const Tag &tag) {
   // Audio
   if (name == "playbgm" || name == "bgm") {
     if (cb_.playBgm)
-      cb_.playBgm(getAttr(tag, "file", std::string()),
+      cb_.playBgm(getAttr(tag, "storage", getAttr(tag, "file", "")),
                   getAttrBool(tag, "loop", false));
     return false;
   }
@@ -992,7 +992,12 @@ bool KagScript::Runner::executeTag(const Tag &tag) {
   }
   if (name == "playse" || name == "se") {
     if (cb_.playSe)
-      cb_.playSe(getAttr(tag, "file", std::string()));
+      cb_.playSe(getAttr(tag, "storage", getAttr(tag, "file", "")));
+    return false;
+  }
+  if (name == "stopse") {
+    if (cb_.stopSe)
+      cb_.stopSe();
     return false;
   }
   if (name == "title") {
@@ -1010,6 +1015,13 @@ bool KagScript::Runner::executeTag(const Tag &tag) {
       vars_[key] = value;
       if (cb_.setVar)
         cb_.setVar(key, value);
+    } else if (name == "eval" && cb_.executeInlineTjs) {
+      auto expression = trim(getAttr(tag, "exp", ""));
+      if (!expression.empty()) {
+        if (expression.back() != ';')
+          expression += ';';
+        cb_.executeInlineTjs(std::move(expression));
+      }
     }
     return false;
   }

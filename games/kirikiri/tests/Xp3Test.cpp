@@ -3,6 +3,7 @@
 #include <Kirikiri/KirikiriRuntime.hpp>
 #include <Kirikiri/PsbFile.hpp>
 #include <Kirikiri/ScnRunner.hpp>
+#include <Kirikiri/TjsBootstrap.hpp>
 #include <Kirikiri/TjsStartupVm.hpp>
 #include <Kotonoha/Formats/Tlg.hpp>
 
@@ -338,6 +339,74 @@ int main() {
         "hide:0",      "fg:2:hero.png:30:40", "hide:2"};
     if (calls != expected || !runner.isFinished()) {
       std::printf("FAIL: KAG graphical tag callbacks did not run\n");
+      ++failures;
+    }
+  }
+
+  // TJS2100 compiler layout: header-inclusive chunks and padded typed pools.
+  {
+    std::vector<std::uint8_t> bytes{'T', 'J', 'S', '2', '1', '0', '0', 0};
+    const auto put32 = [&](std::uint32_t v) {
+      for (unsigned i = 0; i < 4; ++i)
+        bytes.push_back(static_cast<std::uint8_t>(v >> (i * 8)));
+    };
+    const auto patch32 = [&](std::size_t offset, std::uint32_t v) {
+      for (unsigned i = 0; i < 4; ++i)
+        bytes[offset + i] = static_cast<std::uint8_t>(v >> (i * 8));
+    };
+    put32(0);
+    bytes.insert(bytes.end(), {'D', 'A', 'T', 'A'});
+    put32(0);
+    put32(1); // byte pool, padded to four bytes
+    put32(42);
+    for (int i = 0; i < 4; ++i)
+      put32(0);
+    put32(2);
+    put32(1);
+    put32(0x732b);
+    put32(2);
+    put32(0xde00d83d);
+    put32(0); // octet pool
+    patch32(16, static_cast<std::uint32_t>(bytes.size() - 12));
+    bytes.insert(bytes.end(), {'O', 'B', 'J', 'S'});
+    put32(16);
+    put32(0xffffffffu);
+    put32(0);
+    patch32(8, static_cast<std::uint32_t>(bytes.size()));
+    const auto strings = Kotonoha::Providers::extractTjs2CompiledStrings(bytes);
+    if (strings != std::vector<std::string>({u8"猫", u8"😀"})) {
+      std::printf("FAIL: TJS2100 padded UTF-16 constant pool\n");
+      ++failures;
+    }
+    bytes[16] = 4;
+    if (!Kotonoha::Providers::extractTjs2CompiledStrings(bytes).empty()) {
+      std::printf("FAIL: TJS2100 invalid chunk accepted\n");
+      ++failures;
+    }
+  }
+
+  // Native KAG storage arguments and expression dispatch use the host APIs.
+  {
+    const auto script = Kirikiri::KagScript::parse(
+        "[playbgm storage=theme.ogg loop=true][playse storage=click.wav]"
+        "[stopse][stopbgm][eval exp=\"System.title = 'Menu'\"][end]",
+        "audio-eval.ks");
+    std::vector<std::string> events;
+    Kirikiri::KagScript::Callbacks cb;
+    cb.playBgm = [&](std::string file, bool loop) {
+      events.push_back(file + (loop ? ":loop" : ":once"));
+    };
+    cb.playSe = [&](std::string file) { events.push_back(file); };
+    cb.stopSe = [&] { events.push_back("stopse"); };
+    cb.stopBgm = [&] { events.push_back("stopbgm"); };
+    cb.executeInlineTjs = [&](std::string code) { events.push_back(code); };
+    Kirikiri::KagScript::Runner runner(script, cb);
+    runner.run();
+    const std::vector<std::string> expected = {
+        "theme.ogg:loop", "click.wav", "stopse", "stopbgm",
+        "System.title = 'Menu';"};
+    if (!runner.isFinished() || events != expected) {
+      std::printf("FAIL: KAG storage audio and eval dispatch\n");
       ++failures;
     }
   }
@@ -1908,6 +1977,92 @@ int main() {
         output, provider, "var a = []; a[4096] = 1;", "array-bounds.tjs");
     if (overflow || output.error.find("Array index") == std::string::npos) {
       std::printf("FAIL: TJS2 Array out-of-bounds access accepted\n");
+      ++failures;
+    }
+  }
+
+  // Dynamic Dictionary keys and Array operations used by menu scripts.
+  {
+    Kotonoha::Providers::KirikiriAssets provider(tempDir);
+    Kotonoha::Providers::TjsStartupResult output;
+    const std::string source =
+        "var d = new Dictionary(); var key = \"start\";"
+        "d[key] = \"Play\"; d[key] += \"!\";"
+        "var alias = d; alias.extra = \"X\";"
+        "var a = []; a.push(\"B\", \"C\"); a.unshift(\"A\");"
+        "var first = a.shift(); var slot = a.add(\"D\");"
+        "a.reverse(); a.count = 2; a.length = 3;"
+        "if (d.missing == void && a[2] == void && slot == 2) "
+        "System.title = d.start + first + a[0] + a[1] + d[\"extra\"];"
+        "d.clear(); a.clear();"
+        "if (alias.start == void && a.length == 0) System.title += \"OK\";";
+    if (!Kotonoha::Providers::executeTjsInlineSubset(
+            output, provider, source, "collections-menu.tjs") ||
+        !output.error.empty() || output.title != "Play!ADCXOK") {
+      std::printf("FAIL: TJS2 collection operations: %s\n",
+                  output.error.c_str());
+      ++failures;
+    }
+    Kotonoha::Providers::TjsStartupResult invalid;
+    if (Kotonoha::Providers::executeTjsInlineSubset(
+            invalid, provider, "var a = []; a.count = 4097;",
+            "array-length-limit.tjs") ||
+        invalid.error.find("invalid Array length") == std::string::npos) {
+      std::printf("FAIL: TJS2 Array length limit\n");
+      ++failures;
+    }
+  }
+
+  // Native collection methods, strict comparison and pure Math functions.
+  {
+    Kotonoha::Providers::KirikiriAssets provider(tempDir);
+    Kotonoha::Providers::TjsStartupResult output;
+    const std::string source =
+        "var a = [\"if\", \"+\", \"x\", \"x\"];"
+        "a[-1] = \"last\"; a.insert(1, \"new\"); a.erase(2);"
+        "var removed = a.remove(\"x\"); var at = a.find(\"last\", -2);"
+        "var n = Math.max(2, Math.pow(2, 3), Math.floor(6.9));"
+        "if (1 !== \"1\" && 1 === 1 && at == 2 && removed == 1"
+        " && Math.PI > 3 && +n == 8) "
+        "System.title = a.join(\":\") + n;";
+    if (!Kotonoha::Providers::executeTjsInlineSubset(
+            output, provider, source, "native-collections.tjs") ||
+        output.title != "if:new:last8" || !output.error.empty()) {
+      std::printf("FAIL: TJS2 collection/math subset: %s\n",
+                  output.error.c_str());
+      ++failures;
+    }
+    Kotonoha::Providers::TjsStartupResult invalid;
+    if (Kotonoha::Providers::executeTjsInlineSubset(
+            invalid, provider, "var a = [1]; a[-2] = 3;",
+            "negative-index.tjs") ||
+        invalid.error.find("invalid Array index") == std::string::npos) {
+      std::printf("FAIL: TJS2 negative Array index limit\n");
+      ++failures;
+    }
+  }
+
+  // Deterministic runtime-thread timer dispatch; no sleep or native worker.
+  {
+    Kotonoha::Providers::KirikiriAssets provider(tempDir);
+    Kotonoha::Providers::TjsStartupResult output;
+    const std::string source =
+        "var count = 0; function tick() { count += 1; "
+        "System.title = count; if (count == 2) timer.enabled = false; }"
+        "var timer = new Timer(tick); timer.interval = 25;"
+        "timer.enabled = true;";
+    if (!Kotonoha::Providers::executeTjsInlineSubset(
+            output, provider, source, "timer-menu.tjs") ||
+        !output.hasActiveTimers ||
+        Kotonoha::Providers::advanceTjsTimers(output, 24) ||
+        !Kotonoha::Providers::advanceTjsTimers(output, 1) ||
+        output.title != "1" ||
+        !Kotonoha::Providers::advanceTjsTimers(output, 100) ||
+        output.title != "2" || output.hasActiveTimers ||
+        Kotonoha::Providers::advanceTjsTimers(output, 100) ||
+        !output.error.empty()) {
+      std::printf("FAIL: TJS2 timer scheduling: %s\n",
+                  output.error.c_str());
       ++failures;
     }
   }

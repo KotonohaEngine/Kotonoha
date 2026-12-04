@@ -57,6 +57,7 @@ struct TjsStartupResult {
   // TJS2 bytecode are NOT handled.
   bool subsetCompleted = false;
   bool requiresNativeRuntime = false;
+  bool hasActiveTimers = false;
   std::size_t statements = 0;
   std::vector<std::string> visitedScripts;
   std::vector<std::string> requestedPlugins;
@@ -79,6 +80,9 @@ bool executeTjsInlineSubset(TjsStartupResult &result,
                             const std::string &source,
                             const std::string &sourceName,
                             std::size_t instructionBudget = 4096);
+
+// Advance bounded source Timer callbacks on the runtime thread.
+bool advanceTjsTimers(TjsStartupResult &result, std::uint32_t elapsedMs);
 
 // Execute one topmost hit-tested named onClick handler on the retained VM.
 // A callback may change layers, or request a KAG entry via Scripts.execStorage.

@@ -138,43 +138,96 @@ extractTjs2CompiledStrings(const std::vector<std::uint8_t> &bytes) {
            (std::uint32_t(p[2]) << 16) | (std::uint32_t(p[3]) << 24);
   };
 
-  std::size_t pos = 12;
-  while (pos + 8 <= bytes.size()) {
-    if (std::memcmp(bytes.data() + pos, "DATA", 4) == 0) {
-      const std::uint32_t dsz = readU32LE(bytes.data() + pos + 4);
-      pos += 8;
-      if (dsz > bytes.size() - pos || dsz < 28)
-        break;
-      const std::uint8_t *dbuf = bytes.data() + pos;
-      const std::uint32_t numStr = readU32LE(dbuf + 20);
-      std::size_t sp = 24;
-      for (std::uint32_t i = 0; i < numStr && sp + 2 <= dsz; ++i) {
-        const std::uint16_t slen = readU16LE(dbuf + sp);
-        sp += 2;
-        if (static_cast<std::size_t>(slen) * 2 > dsz - sp)
-          break;
-        std::string str;
-        for (std::size_t k = 0; k < slen; ++k) {
-          const std::uint16_t ch = readU16LE(dbuf + sp + k * 2);
-          if (ch <= 0x7f)
-            str.push_back(static_cast<char>(ch));
-          else if (ch <= 0x7ff) {
-            str.push_back(static_cast<char>(0xc0 | (ch >> 6)));
-            str.push_back(static_cast<char>(0x80 | (ch & 0x3f)));
-          } else {
-            str.push_back(static_cast<char>(0xe0 | (ch >> 12)));
-            str.push_back(static_cast<char>(0x80 | ((ch >> 6) & 0x3f)));
-            str.push_back(static_cast<char>(0x80 | (ch & 0x3f)));
-          }
-        }
-        strings.push_back(std::move(str));
-        sp += static_cast<std::size_t>(slen) * 2;
-      }
-      break;
+  if (readU32LE(bytes.data() + 8) != bytes.size() ||
+      std::memcmp(bytes.data() + 12, "DATA", 4) != 0)
+    return {};
+  const std::size_t dataSize = readU32LE(bytes.data() + 16);
+  if (dataSize < 8 || dataSize > bytes.size() - 12)
+    return {};
+  const std::size_t end = 12 + dataSize;
+  if (bytes.size() - end < 8 ||
+      std::memcmp(bytes.data() + end, "OBJS", 4) != 0 ||
+      readU32LE(bytes.data() + end + 4) != bytes.size() - end)
+    return {};
+
+  std::size_t pos = 20;
+  const auto readCount = [&](std::uint32_t &count) {
+    if (end - pos < 4)
+      return false;
+    count = readU32LE(bytes.data() + pos);
+    pos += 4;
+    return count <= 0x7fffffffu;
+  };
+  const auto skipAligned = [&](std::uint32_t count, std::size_t stride) {
+    if (count > (end - pos) / stride)
+      return false;
+    const std::size_t length = std::size_t(count) * stride;
+    const std::size_t padding = (4 - length % 4) % 4;
+    if (padding > end - pos - length)
+      return false;
+    pos += length + padding;
+    return true;
+  };
+  // DATA pools: byte, short, integer, long, real, string and octet.
+  std::uint32_t count = 0;
+  for (const std::size_t stride : {1u, 2u, 4u, 8u, 8u})
+    if (!readCount(count) || !skipAligned(count, stride))
+      return {};
+  if (!readCount(count) || count > (end - pos) / 4 || count > 65536)
+    return {};
+  strings.reserve(count);
+  const auto appendUtf8 = [](std::string &out, std::uint32_t cp) {
+    if (cp < 0x80) {
+      out.push_back(static_cast<char>(cp));
+    } else if (cp < 0x800) {
+      out.push_back(static_cast<char>(0xc0 | (cp >> 6)));
+      out.push_back(static_cast<char>(0x80 | (cp & 0x3f)));
+    } else if (cp < 0x10000) {
+      out.push_back(static_cast<char>(0xe0 | (cp >> 12)));
+      out.push_back(static_cast<char>(0x80 | ((cp >> 6) & 0x3f)));
+      out.push_back(static_cast<char>(0x80 | (cp & 0x3f)));
+    } else {
+      out.push_back(static_cast<char>(0xf0 | (cp >> 18)));
+      out.push_back(static_cast<char>(0x80 | ((cp >> 12) & 0x3f)));
+      out.push_back(static_cast<char>(0x80 | ((cp >> 6) & 0x3f)));
+      out.push_back(static_cast<char>(0x80 | (cp & 0x3f)));
     }
-    const std::uint32_t csz = readU32LE(bytes.data() + pos + 4);
-    pos += 8 + csz;
+  };
+  std::size_t totalUnits = 0;
+  for (std::uint32_t i = 0; i < count; ++i) {
+    std::uint32_t units = 0;
+    if (!readCount(units) || units > (end - pos) / 2 ||
+        units > 1048576 - totalUnits)
+      return {};
+    totalUnits += units;
+    std::string str;
+    for (std::uint32_t k = 0; k < units; ++k) {
+      std::uint32_t cp = readU16LE(bytes.data() + pos + std::size_t(k) * 2);
+      if (cp >= 0xd800 && cp <= 0xdbff) {
+        if (++k == units)
+          return {};
+        const auto low = readU16LE(bytes.data() + pos + std::size_t(k) * 2);
+        if (low < 0xdc00 || low > 0xdfff)
+          return {};
+        cp = 0x10000 + ((cp - 0xd800) << 10) + (low - 0xdc00);
+      } else if (cp >= 0xdc00 && cp <= 0xdfff) {
+        return {};
+      }
+      appendUtf8(str, cp);
+    }
+    strings.push_back(std::move(str));
+    if (!skipAligned(units, 2))
+      return {};
   }
+  if (!readCount(count) || count > (end - pos) / 4)
+    return {};
+  for (std::uint32_t i = 0; i < count; ++i) {
+    std::uint32_t length = 0;
+    if (!readCount(length) || !skipAligned(length, 1))
+      return {};
+  }
+  if (pos != end)
+    return {};
   return strings;
 }
 

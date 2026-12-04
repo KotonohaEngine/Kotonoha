@@ -30,10 +30,10 @@ std::vector<std::uint8_t> build() {
   append(out, "TJS2100", 8);
   put32(out, 0x24); // 12 + (8+4) + (8+4)
   append(out, "DATA", 4);
-  put32(out, 4);
+  put32(out, 12);
   append(out, "data", 4);
   append(out, "OBJS", 4);
-  put32(out, 4);
+  put32(out, 12);
   append(out, "code", 4);
   return out;
 }
@@ -63,6 +63,19 @@ int main() {
     require(!Kirikiri::parseTjs2100(std::vector<std::uint8_t>(8, 0), &compiled,
                                     &error),
             "truncated header must be rejected");
+
+    bad = build();
+    bad[16] = 4;
+    require(!Kirikiri::parseTjs2100(bad, &compiled, &error),
+            "chunk size shorter than its header must fail");
+    bad = build();
+    bad.push_back(0);
+    require(!Kirikiri::parseTjs2100(bad, &compiled, &error),
+            "trailing bytes must fail");
+    bad = build();
+    bad[24] = 'X';
+    require(!Kirikiri::parseTjs2100(bad, &compiled, &error),
+            "invalid object chunk tag must fail");
 
     std::cout << "TJS2100 container regressions passed\n";
     return 0;

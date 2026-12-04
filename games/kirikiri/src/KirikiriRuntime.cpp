@@ -613,7 +613,8 @@ void KirikiriRuntime::initGameplay(Kotonoha::Engine &engine) {
           });
       impl.nativeTitleUi = !impl.nativeTitleDisabled && ui.subsetCompleted &&
                            ui.error.empty() && imagePresent &&
-                           (hasClickTarget || !ui.onKeyDown.empty());
+                           (hasClickTarget || !ui.onKeyDown.empty() ||
+                            ui.hasActiveTimers);
       SDL_Log("KiriKiri: TJS2 title projection: %zu layers, interactive=%d",
               ui.layers.size(), impl.nativeTitleUi ? 1 : 0);
       impl.titlePicture = {findTitlePicture(*impl.assets), 0, 0, false};
@@ -693,6 +694,30 @@ void KirikiriRuntime::update() {
                                   nowMs - impl.lastTickMs, 250))
                             : 16;
   impl.lastTickMs = nowMs;
+  if (impl.nativeTitleUi && impl.engine && impl.currentScenario.empty() &&
+      !impl.engine->isStoryPaused() &&
+      Kotonoha::Providers::advanceTjsTimers(
+          impl.startupExecution, static_cast<std::uint32_t>(elapsedMs))) {
+    impl.failedNativePictures.clear();
+    const auto target = impl.startupExecution.kagEntry;
+    const auto error = impl.startupExecution.error;
+    if (!error.empty() || (!target.empty() && !startScenario(target))) {
+      SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
+                  "KiriKiri: scripted title timer failed: %s",
+                  error.empty() ? target.c_str() : error.c_str());
+      impl.nativeTitleUi = false;
+      impl.nativeTitleDisabled = true;
+      impl.titleShown = false;
+      impl.choiceScene->hide();
+      initGameplay(*impl.engine);
+      return;
+    }
+    if (!target.empty()) {
+      impl.nativeTitleUi = false;
+      impl.choiceScene->hide();
+      return;
+    }
+  }
   if (impl.scnRunner && impl.engine && !impl.engine->isStoryPaused() &&
       impl.screenMode == Impl::ScreenMode::None) {
     impl.scnRunner->tickAnimations(elapsedMs);
@@ -2253,6 +2278,7 @@ bool KirikiriRuntime::startScenario(
   };
 
   callbacks.stopBgm = [this]() { impl_->bgm.Stop(); };
+  callbacks.stopSe = [this]() { impl_->sound.Stop(); };
 
   callbacks.setTitle = [this](std::string title) {
     if (title.empty())
