@@ -37,6 +37,7 @@
 #include <Kotonoha/media/SurfaceBlend.hpp>
 #include <Kotonoha/media/upscaling/Upscaler.hpp>
 #include <RealLive/Images.hpp>
+#include <RealLive/Cgm.hpp>
 #include <RealLive/Session.hpp>
 #include <RealLive/System.hpp>
 #include <RealLive/Voice.hpp>
@@ -788,6 +789,7 @@ struct RealLiveRuntime::Impl {
   std::pair<int, std::size_t> currentPage;
   std::set<std::pair<int, std::size_t>> readPages;
   bool readHistoryLoaded = false;
+  CgmTable cgm;
   bool refreshRequested = false;
   std::string speakerName, musicID, saveName;
   std::map<std::string, std::string> selectionLabels;
@@ -1097,6 +1099,20 @@ struct RealLiveRuntime::Impl {
       i = graphics.emplace(id, std::move(g)).first;
     }
     return i->second;
+  }
+  // Mark only successful script-driven graphics loads, not cache preparation,
+  // cursor rendering or save reconstruction.
+  Graphic &viewGraphic(const std::string &name) {
+    auto &g = graphic(name);
+    if (g.surface) {
+      const int id = cgm.flag(name);
+      if (id >= 0) {
+        vm.machine().SetIntValue(libreallive::IntMemRef('Z', id), 1);
+        if (cgm.mark(id))
+          persistCgm();
+      }
+    }
+    return g;
   }
   // objOfFile can name either a graphic (G00/PDT) or an ANM animation that
   // references one. Resolve the ANM up front so a missing animation never
@@ -2455,11 +2471,70 @@ struct RealLiveRuntime::Impl {
                   "REALLIVE read-history save: %s", error.what());
     }
   }
+  std::filesystem::path cgmProgressPath() const {
+    auto path = readHistoryPath();
+    path.replace_extension(".cgm-progress");
+    return path;
+  }
+  void syncCgmFlags() {
+    for (int id : cgm.flags())
+      if (vm.machine().GetIntValue(libreallive::IntMemRef('Z', id)) != 0)
+        cgm.mark(id);
+    for (int id : cgm.viewedFlags())
+      vm.machine().SetIntValue(libreallive::IntMemRef('Z', id), 1);
+  }
+  void loadCgm() {
+    try {
+      const auto filename = assets->settings().text("CGTABLE_FILENAME");
+      if (filename.empty()) return;
+      auto id = std::string("DAT/") + filename;
+      if (!assets->contains(id)) id = filename;
+      if (!assets->contains(id))
+        throw std::runtime_error("Configured CG table not found");
+      cgm = CgmTable::decode(assets->read(id));
+      const auto path = cgmProgressPath();
+      std::error_code ec;
+      if (std::filesystem::exists(path, ec)) {
+        if (ec || !std::filesystem::is_regular_file(path, ec) ||
+            std::filesystem::file_size(path, ec) > 16u * 1024u * 1024u || ec)
+          throw std::runtime_error("Invalid RealLive CG progress file");
+        Kotonoha::Filesystem::InputFile input(path, std::ios::binary);
+        cgm.merge(readCgmProgress(input));
+      }
+      syncCgmFlags();
+    } catch (const std::exception &error) {
+      SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "REALLIVE CGM: %s", error.what());
+    }
+  }
+  void persistCgm() const {
+    if (cgm.viewedFlags().empty()) return;
+    try {
+      auto merged = cgm.viewedFlags();
+      const auto path = cgmProgressPath();
+      std::error_code ec;
+      if (std::filesystem::is_regular_file(path, ec) &&
+          std::filesystem::file_size(path, ec) <= 16u * 1024u * 1024u && !ec) {
+        try {
+          Kotonoha::Filesystem::InputFile input(path, std::ios::binary);
+          for (int flag : readCgmProgress(input))
+            if (cgm.flags().count(flag)) merged.insert(flag);
+        } catch (const std::exception &) {
+          // Replace an invalid journal with the valid in-memory progress.
+        }
+      }
+      std::ostringstream out;
+      writeCgmProgress(out, merged);
+      Kotonoha::writeTextFileAtomically(path.string(), out.str());
+    } catch (const std::exception &error) {
+      SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "REALLIVE CGM save: %s", error.what());
+    }
+  }
   void bind(Engine &e) {
     engine = &e;
     if (!readHistoryLoaded) {
       readHistoryLoaded = true;
       loadReadHistory();
+      loadCgm();
     }
     selectMouseCursor(mouseCursorNumber);
     if (!stage) {
@@ -3427,12 +3502,18 @@ bool RealLiveRuntime::Impl::command(const libreallive::CommandElement &c) {
     case 1006:
       machine.set_store_register(0);
       return true;
-    case 1502:
-      machine.set_store_register(0);
+    case 1500: case 1501: case 1502: case 1503: case 1504: {
+      if (over != 0 || c.GetParamCount() != (op >= 1503 ? 1u : 0u))
+        return false;
+      syncCgmFlags();
+      const int result = op == 1500 ? cgm.total() :
+                         op == 1501 ? cgm.viewed() :
+                         op == 1502 ? cgm.percent() :
+                         op == 1503 ? cgm.flag(str(c, 0)) :
+                                      cgm.status(str(c, 0));
+      machine.set_store_register(result);
       return true;
-    case 1504:
-      machine.set_store_register(0);
-      return true;
+    }
     case 2375:
       machine.set_store_register(
           (SDL_GetWindowFlags(&engine->GetWindow()) & SDL_WINDOW_FULLSCREEN)
@@ -3544,7 +3625,7 @@ bool RealLiveRuntime::Impl::command(const libreallive::CommandElement &c) {
                           SDL_MapSurfaceRGBA(&destination, 0, 0, 0, 0));
       lastGraphic.clear();
     } else if (!name.empty() && name != "?") {
-      auto &g = graphic(name);
+      auto &g = viewGraphic(name);
       if (g.surface)
         blit(*g.surface, surface(0));
       lastGraphic = name;
@@ -4538,7 +4619,7 @@ bool RealLiveRuntime::Impl::command(const libreallive::CommandElement &c) {
       if (name != "?") {
         blit(surface(0), surface(1));
         lastGraphic = name;
-        auto &image = graphic(name);
+        auto &image = viewGraphic(name);
         SDL_Rect source{value(c, 1), value(c, 2), value(c, 3), value(c, 4)};
         SDL_Rect dest{value(c, 5), value(c, 6), 0, 0};
         blit(*image.surface, surface(1), &source, &dest, value(c, 15), false);
@@ -4572,7 +4653,7 @@ bool RealLiveRuntime::Impl::command(const libreallive::CommandElement &c) {
         if (name == "???")
           name = lastGraphic;
         if (name != "?" && !name.empty()) {
-          auto &g = graphic(name);
+          auto &g = viewGraphic(name);
           if (g.surface) {
             const bool useSelRect =
                 mainEffect.src.w > 0 && mainEffect.src.h > 0;
@@ -4598,7 +4679,7 @@ bool RealLiveRuntime::Impl::command(const libreallive::CommandElement &c) {
         auto filename = pieces[0].GetStringValue(machine);
         if (filename.empty())
           continue;
-        auto &image = graphic(filename);
+        auto &image = viewGraphic(filename);
         if (!image.surface)
           continue;
         SDL_Rect sr{0, 0, image.surface->w, image.surface->h}, dst{0, 0, 0, 0};
@@ -4783,7 +4864,7 @@ bool RealLiveRuntime::Impl::command(const libreallive::CommandElement &c) {
       // empty source as a completed no-op; do not manufacture a 0x0 DC.
       if (graphicName.empty())
         return true;
-      auto &g = graphic(graphicName);
+      auto &g = viewGraphic(graphicName);
       int n = value(c, 1);
       if (n < 0 || n > 15)
         throw std::runtime_error("Invalid REALLIVE DC");
@@ -4873,7 +4954,7 @@ bool RealLiveRuntime::Impl::command(const libreallive::CommandElement &c) {
       if (name != "?" && !name.empty()) {
         if (op != 74)
           lastGraphic = name;
-        auto &g = graphic(name);
+        auto &g = viewGraphic(name);
         SDL_Rect sr{value(c, 1), value(c, 2), value(c, 3) + int(op < 1000),
                     value(c, 4) + int(op < 1000)},
             dst{value(c, 5), value(c, 6), 0, 0};
@@ -5502,6 +5583,8 @@ void RealLiveRuntime::loadGame(const std::string &path) {
   if (!music.empty() && !i.assets->contains(music))
     invalid();
   i.vm.restore(state);
+  i.syncCgmFlags();
+  i.persistCgm();
   if (version != "REALLIVE-PRESENTATION-4" &&
       version != "REALLIVE-PRESENTATION-5" &&
       version != "REALLIVE-PRESENTATION-6" &&

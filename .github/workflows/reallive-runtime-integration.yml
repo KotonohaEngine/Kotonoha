@@ -14,6 +14,8 @@ on:
       - 'games/reallive/src/RealLiveNumeric.hpp'
       - 'games/reallive/src/RealLiveFrameCounters.hpp'
       - 'games/reallive/tests/FrameCounterTest.cpp'
+      - 'games/reallive/include/RealLive/Cgm.hpp'
+      - 'games/reallive/tests/CgmTest.cpp'
       - 'games/reallive/tests/StringOpsTest.cpp'
       - 'games/reallive/tests/NumericCompatTest.cpp'
       - 'games/reallive/src/RealLiveSelectRules.hpp'
@@ -106,3 +108,9 @@ jobs:
             -Imodules/vms/reallive/include games/reallive/tests/StringOpsTest.cpp \
             -o /tmp/reallive-string-test
           /tmp/reallive-string-test
+      - name: Compile and run CGM table and progress regression
+        run: |
+          ${{ matrix.compiler }} -std=c++17 -O2 -Wall -Wextra -Werror -pedantic \
+            -Igames/reallive/include -Imodules/formats/data/rlcompression/include \
+            games/reallive/tests/CgmTest.cpp -o /tmp/reallive-cgm-test
+          /tmp/reallive-cgm-test

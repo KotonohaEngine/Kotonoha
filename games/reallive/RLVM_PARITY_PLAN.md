@@ -42,3 +42,7 @@ Added Sys SceneNum (1120), timer comparisons (115/125), live Ctrl/Shift queries 
 ### CI repair and debug dispatch
 
 Restored the shared rlcompression include path in the standalone parser workflow after the formats split. Added Debug 1:255:10/0,1 with Gameexe MEMORY gating and explicit rejection of other Debug signatures. Cursor visibility query 210 now reflects SDL state. Other broad module fallbacks and remaining mouse/graphics contracts still require individual review.
+
+### CG table and gallery progress
+
+Implemented bounded CGTABLE v1/v2 decoding through the existing RealLive compression codec, filename-to-flag lookup, Sys 1500–1504, script-driven graphic load tracking, intZ synchronization and an edition-specific atomic progress journal that merges on load. The existing shared save/menu UI is unchanged; original native gallery navigation and title-by-title CG unlock timing require retail verification. Added independent synthetic tests for both record layouts, invalid input and merge behavior.
