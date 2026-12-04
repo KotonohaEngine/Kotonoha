@@ -80,3 +80,26 @@ Inventário de despacho, não auditoria linha a linha de toda a semântica. A do
 - Validação: primeira etapa passou o workflow Ponscripter VM regressions (Linux/macOS, sanitizers e smoke CMake); os commits subsequentes requerem suas próprias execuções de CI. A verificação geral de inicialização apresentou falha independente em tools/web/test_web_locales.js (mock DOM sem dialog.addEventListener). Não há certificação de jogos comerciais ou todos os dispositivos.
 
 Os 72 nomes upstream ainda ausentes da tabela local, bem como handlers parciais, permanecem no backlog de paridade. A matriz inicial deve ser interpretada como inventário estático; os nomes implementados nesta e na primeira etapa são as exceções explicitadas acima.
+
+
+## Terceira etapa — controles e compositor (PR #104)
+
+- Sprites: bancos primário e secundário independentes, IDs simultâneos, transformações relativas/absolutas, visibilidade condicionada ao modo automático, ordem dos personagens, humanz, intervalos de limpeza e visibilidade. Os campos novos são opcionais em saves V1, com migração dos slots que armazenavam o banco secundário junto do primário.
+- Texto: setwindow2, humanorder, autoclick, maxkaisoupage, lookbackflush, janelas proporcionais nomeadas h_defwindow/pdefwindow e h_usewindow/pusewindow (incluindo variantes 3), separação entre ocultação da janela e ocultação do texto, mapeamento de oito fontes e tamanho por span. Geometria e ocultação da janela são persistidas. A composição ainda não equivale à tipografia original (quebra, kerning, ruby e idiomas).
+- Fluxo: jumpb/jumpf, gettag, zenkakko e splitstring; intlimit efetivo e savetime com quatro destinos e extensão local de cinco.
+- Input: getcursor, getpage, getpageup, getenter, gettab, getfunction, getinsert, getzxc, usewheel, useescspc, spclclk, isdown e btndown, com roteamento SDL3 e persistência da captura.
+- Áudio: loopbgm/loopbgmstop usam intro e trecho repetido no player PCM; mp3save não inicia loop; mp3fadeout aplica ganho decrescente no host e espera na VM. Posição exata no áudio após save/load ainda não certificada.
+- Testes sintéticos de regressão para as alterações acima. Linux/macOS, GCC/Clang, ASan/UBSan e runtime CMake foram aprovados em revisões intermediárias; cada novo commit exige validação própria.
+- Limitações: ordem e alpha do compositor ainda precisam de comparação pixel a pixel; semântica de todos os handlers parciais, suporte de plataformas e jogos comerciais não certificada. Não incorporar código GPL nem executar comandos externos arbitrários.
+
+### Inventário nominal atualizado
+
+- Upstream: 348 nomes únicos.
+- Kotonoha: 317 nomes registrados (inclui extensões locais).
+- Interseção: 301 nomes.
+- Ausentes: 47 (25 nomes a menos que no fim da segunda etapa).
+- A interseção não é percentual de compatibilidade semântica.
+
+`endroll`, `exec_dll`, `getcursorpos`, `getreadlang`, `getreg`, `getret`, `getversion`, `h_breakstr`, `h_centreline`, `h_indentstr`, `h_ligate`, `h_speedpercent`, `h_textextent`, `h_textheight`, `indent`, `input`, `langall`, `langen`, `langjp`, `loadgosub`, `logsp`, `logsp2`, `logsp2utf`, `lr_trap`, `movemousecursor`, `nsadir`, `ofscopy`, `ofscpy`, `rubyoff`, `rubyon`, `sar`, `savedir`, `say`, `selectbtnwait`, `shell`, `showlangen`, `showlangjp`, `soundpressplgin`, `sp_rgb_gradation`, `spi`, `spreload`, `steamsetachieve`, `tateyoko`, `textbtnwait`, `transmode`, `trap`, `watch_var`.
+
+O inventário original acima permanece como referência histórica. Não considerar a paridade concluída até eliminar os itens restantes, verificar os handlers parciais e realizar testes diferenciais de VM, gráficos, áudio, arquivos e saves em relação ao upstream.
