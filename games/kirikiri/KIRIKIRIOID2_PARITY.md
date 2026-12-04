@@ -52,3 +52,23 @@ Standard KAG storage attributes for BGM/SE, stopse through the shared audio play
 ## Fifth implementation slice
 
 Corrected TJS2100 container chunk sizes (including headers) and exact file extent. Bootstrap inspection reads typed DATA pools with alignment, 32-bit string counts and UTF-16 surrogate decoding. Malformed or excessive pools are rejected without partial results. Added container and provider regressions. Inspection only, not OBJS or opcode execution. CI pending.
+
+## Sixth implementation slice
+
+Added bounded break/continue, do-while, corrected for/while body execution, script throw/try/catch (explicit script values only, not VM resource failures), Dictionary literals, compound arithmetic assignments and named/bound function aliases. Token scanning distinguishes quoted braces and punctuation. Parser nesting and instruction underflow are bounded. Synthetic conformance cases cover nested flow and budget isolation. Full TJS2 exceptions, scoping, arbitrary expression lvalues and bytecode remain pending.
+
+## Seventh implementation slice
+
+Added a bounded, typed TJS2100 DATA/OBJS reader and initial execution of single-context compiled top-level code (constants, register moves, arithmetic, comparisons, branches, limited global/native namespace reads/writes and direct calls). Instruction boundaries and operands are checked before dispatch. Unsupported code reports an error rather than inferring a KAG entry from an unused constant. A synthetic compiler-shaped fixture exercises real opcode execution and rejects a jump into an operand. This is NOT a general compiler or VM: multiple contexts, functions/classes, full dispatch, integer fidelity, exception opcodes, properties and native objects remain pending.
+
+## Eighth implementation slice
+
+Source classes can inherit other registered source classes with a bounded, cycle-checked chain. Methods share one object receiver, derived definitions override inherited methods, and explicit super.method calls use the declaring class rather than redispatching to the override. Added synthetic three-level inheritance and cycle rejection cases. Implicit superclass initialization, native super dispatch, class-body expressions, properties and compiled classes remain unsupported.
+
+## Ninth implementation slice
+
+Compiled functions now retain their decoded program, bind receivers, register in the global namespace, take arguments in the TJS frame, return values and can be called from source or bytecode. Added CALL/CALLD/NEW, CHGTHIS, direct/indirect property opcodes and native object dispatch through the existing Window/Layer/Timer/collection bridge. Program retention and recursion are bounded. A two-context fixture checks compiler-shaped registration and function invocation. Compiled class/property contexts, lexical closures, implicit object-scope proxy semantics, expanded argument arrays and general exception opcodes are still pending.
+
+## Tenth implementation slice
+
+Added compiled exception entry/exit/throw dispatch across function contexts, validated handler targets, bounded exception nesting, and register-range clearing. Resource and unsupported-opcode errors are deliberately not script-catchable. The fixture throws from a compiled function and verifies the caller receives the value. Fixed active storage stack cleanup on asset-read failure. General native exception object conversion remains pending.

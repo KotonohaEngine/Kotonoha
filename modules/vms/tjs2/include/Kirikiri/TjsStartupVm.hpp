@@ -54,7 +54,7 @@ struct TjsStartupResult {
   // True when every visited TJS2 statement was handled by the subset VM.
   // Supports bounded script functions/classes plus virtual Window/Layer
   // and Dictionary objects. Complete native class semantics, plugins and
-  // TJS2 bytecode are NOT handled.
+  // general TJS2 bytecode are NOT handled (bounded function subset only).
   bool subsetCompleted = false;
   bool requiresNativeRuntime = false;
   bool hasActiveTimers = false;
@@ -105,8 +105,8 @@ bool dispatchTjsUiKeyDown(TjsStartupResult &result, int virtualKey);
 // Returns true only if a source handler was invoked.
 bool dispatchTjsUiHover(TjsStartupResult &result, float x, float y);
 
-// Evaluate only supported TJS2 bootstrap expressions, variables, control
-// flow and safe native storage calls. No arbitrary system/plugin execution.
+// Evaluate supported source and bounded bytecode bootstrap operations.
+// No arbitrary system/plugin execution.
 // Always stops on unsupported syntax instead of silently skipping it.
 TjsStartupResult runTjsStartupSubset(const KirikiriAssets &assets,
                                     std::size_t instructionBudget = 4096);

@@ -2,6 +2,7 @@
 // Bounded TJS2 *source subset*, not a substitute for upstream TJS2 bytecode.
 #include <Kirikiri/KirikiriAssets.hpp>
 #include <Kirikiri/TjsBootstrap.hpp>
+#include <Kirikiri/Tjs2100Program.hpp>
 #include <Kirikiri/TjsStartupVm.hpp>
 
 #include <algorithm>
@@ -85,6 +86,7 @@ struct Object {
     Window,
     Layer,
     Timer,
+    NativeNamespace,
     ScriptClass
   } kind = Kind::Dictionary;
   std::string className;
@@ -218,7 +220,8 @@ std::vector<Token> lex(const std::string &source) {
       const auto two = source.substr(i, 2);
       if (two == "==" || two == "!=" || two == "<=" || two == ">=" ||
           two == "&&" || two == "||" || two == "+=" || two == "-=" ||
-          two == "++" || two == "--") {
+          two == "++" || two == "--" || two == "=>" ||
+          two == "*=" || two == "/=" || two == "%=") {
         add(Token::Symbol, two, i);
         i += 2;
         continue;
@@ -274,9 +277,18 @@ struct SourceFunction {
   std::string source;
   std::string body;
   std::vector<std::string> parameters;
+  std::string ownerClass{};
 };
 struct FunctionReturn {
   Value value;
+};
+
+enum class LoopControl { Break, Continue };
+struct ScriptThrow : std::runtime_error {
+  Value value;
+  explicit ScriptThrow(Value v)
+      : std::runtime_error("TJS2 subset: uncaught script exception: " +
+                           v.string()), value(std::move(v)) {}
 };
 
 struct SourceClass {
@@ -290,6 +302,13 @@ struct BoundMethod {
   SourceFunction function;
 };
 
+struct CompiledCallable {
+  std::shared_ptr<const ::Kirikiri::TjsProgram> program;
+  std::size_t context = 0;
+  Value receiver;
+  std::string source;
+};
+
 class Parser;
 class Interpreter {
 public:
@@ -301,8 +320,13 @@ public:
   std::unordered_map<std::string, SourceFunction> functions;
   std::unordered_map<std::string, SourceClass> classes;
   std::unordered_map<std::string, BoundMethod> boundMethods;
+  std::unordered_map<std::string, CompiledCallable> compiledFunctions;
+  std::unordered_map<std::string,
+                     std::shared_ptr<const ::Kirikiri::TjsProgram>> compiledPrograms;
+  std::size_t nextCompiledFunction = 1;
   std::vector<ObjectPtr> instances;
   std::vector<std::unordered_map<std::string, Value>> frames;
+  std::vector<std::string> methodOwners;
   std::vector<std::string> active;
   std::vector<ObjectPtr> windows, layers, timers;
   std::size_t nextLayerId = 1;
@@ -316,13 +340,21 @@ public:
                      const std::vector<Value> &args,
                      const ObjectPtr &receiver = {});
   bool hasCallable(const std::string &name) const {
-    return functions.count(name) != 0 || boundMethods.count(name) != 0;
+    return functions.count(name) != 0 || boundMethods.count(name) != 0 ||
+           compiledFunctions.count(name) != 0;
   }
   std::size_t callableArity(const std::string &name) const {
     if (const auto it = functions.find(name); it != functions.end())
       return it->second.parameters.size();
     if (const auto it = boundMethods.find(name); it != boundMethods.end())
       return it->second.function.parameters.size();
+    if (const auto it = compiledFunctions.find(name);
+        it != compiledFunctions.end()) {
+      const auto arity = it->second.program->objects[it->second.context].header[6];
+      if (arity < 0 || arity > 16)
+        throw std::runtime_error("TJS2 bytecode: invalid callback arity");
+      return static_cast<std::size_t>(arity);
+    }
     throw std::runtime_error("TJS2 subset: callback not found: " + name);
   }
   void snapshotLayers();
@@ -487,8 +519,9 @@ public:
     variables[name] = std::move(value);
   }
   void tick() {
-    if (!remaining--)
+    if (remaining == 0)
       throw std::runtime_error("TJS2 subset: instruction budget exhausted");
+    --remaining;
     ++result.statements;
   }
   std::string resolve(const std::string &requested,
@@ -504,6 +537,11 @@ public:
     }
     return normalized;
   }
+  Value bindCompiled(CompiledCallable callable);
+  Value invokeCompiled(const CompiledCallable &callable,
+                       const std::vector<Value> &arguments);
+  void runCompiled(const std::vector<std::uint8_t> &bytes,
+                   const std::string &source);
   void runFile(std::string id, std::size_t depth);
   Value call(const std::string &name, const std::vector<Value> &params,
              const std::string &current, bool activeFlag);
@@ -515,13 +553,28 @@ class Parser {
   std::string sourceCode;
   std::vector<Token> tokens;
   std::size_t pc = 0;
+  unsigned loopDepth = 0;
+  unsigned syntaxDepth = 0;
+
+  struct DepthGuard {
+    unsigned &depth;
+    explicit DepthGuard(unsigned &value) : depth(value) {
+      if (depth >= 128)
+        throw std::runtime_error("TJS2 subset: syntax nesting limit exceeded");
+      ++depth;
+    }
+    ~DepthGuard() { --depth; }
+  };
 
   const Token &look(std::size_t offset = 0) const {
     return tokens[std::min(pc + offset, tokens.size() - 1)];
   }
+  bool at(const std::string &text) const {
+    return (look().kind == Token::Symbol || look().kind == Token::Identifier) &&
+           look().text == text;
+  }
   bool match(const std::string &text) {
-    if (look().kind == Token::String || look().kind == Token::Number ||
-        look().kind == Token::End || look().text != text)
+    if (!at(text))
       return false;
     ++pc;
     return true;
@@ -558,16 +611,16 @@ class Parser {
         } while (match(","));
         expect(")");
       }
-      if (look().text != "{")
+      if (!at("{"))
         throw std::runtime_error("TJS2 UI: function expression body expected");
       const auto start = look().offset;
       std::size_t braces = 0;
       do {
         if (look().kind == Token::End)
           throw std::runtime_error("TJS2 UI: unterminated event handler");
-        if (look().text == "{")
+        if (at("{"))
           ++braces;
-        else if (look().text == "}")
+        else if (at("}"))
           --braces;
         ++pc;
       } while (braces);
@@ -583,6 +636,24 @@ class Parser {
           functionName, sourceName, sourceCode.substr(start, finish - start),
           std::move(parameters)};
       return Value(functionName);
+    }
+    if (match("%")) {
+      expect("[");
+      auto dictionary = std::make_shared<Object>();
+      std::size_t count = 0;
+      if (!match("]")) {
+        do {
+          if (++count > 1024)
+            throw std::runtime_error("TJS2 subset: Dictionary literal limit");
+          const auto key = expression(active);
+          expect("=>");
+          auto value = expression(active);
+          if (active)
+            dictionary->members[key.string()] = std::move(value);
+        } while (match(",") && !at("]"));
+        expect("]");
+      }
+      return active ? Value(std::move(dictionary)) : Value();
     }
     if (match("[")) {
       auto array = std::make_shared<Object>();
@@ -674,6 +745,7 @@ class Parser {
     return active ? machine.get(name) : Value();
   }
   Value unary(bool active) {
+    DepthGuard depth(syntaxDepth);
     if (match("!")) {
       const auto rhs = unary(active);
       return active ? Value(!rhs.truthy()) : Value();
@@ -775,6 +847,7 @@ class Parser {
     return lhs;
   }
   Value expression(bool active) {
+    DepthGuard depth(syntaxDepth);
     auto test = disjunction(active);
     if (!match("?"))
       return test;
@@ -785,12 +858,100 @@ class Parser {
     return !active ? Value() : (condition ? whenTrue : whenFalse);
   }
 
+  static Value compound(const std::string &op, const Value &lhs,
+                        const Value &rhs) {
+    if (op == "+=" &&
+        (std::holds_alternative<std::string>(lhs.data) ||
+         std::holds_alternative<std::string>(rhs.data)))
+      return Value(lhs.string() + rhs.string());
+    const double x = lhs.number(), y = rhs.number();
+    if ((op == "/=" || op == "%=") && y == 0.0)
+      throw std::runtime_error("TJS2 subset: division by zero");
+    if (op == "+=") return Value(x + y);
+    if (op == "-=") return Value(x - y);
+    if (op == "*=") return Value(x * y);
+    if (op == "/=") return Value(x / y);
+    return Value(std::fmod(x, y));
+  }
+
+  // Parse every loop body once without side effects to determine its end.
+  // Runtime loop-control signals never cross a function parser boundary.
+  bool loopBody(bool active) {
+    ++loopDepth;
+    try {
+      statement(active);
+    } catch (LoopControl signal) {
+      --loopDepth;
+      return signal != LoopControl::Break;
+    } catch (...) {
+      --loopDepth;
+      throw;
+    }
+    --loopDepth;
+    return true;
+  }
+
   void statement(bool active) {
+    DepthGuard depth(syntaxDepth);
     machine.tick();
     if (match(";"))
       return;
+    if (match("break") || match("continue")) {
+      const auto signal = tokens[pc - 1].text == "break"
+                              ? LoopControl::Break : LoopControl::Continue;
+      expect(";");
+      if (loopDepth == 0)
+        throw std::runtime_error("TJS2 subset: loop control outside loop");
+      if (active)
+        throw signal;
+      return;
+    }
+    if (match("throw")) {
+      auto value = expression(active);
+      expect(";");
+      if (active)
+        throw ScriptThrow(std::move(value));
+      return;
+    }
+    if (match("try")) {
+      const auto tryAt = pc;
+      statement(false);
+      const auto tryEnd = pc;
+      expect("catch");
+      std::string variable;
+      if (match("(")) {
+        (void)match("var");
+        variable = identifier();
+        expect(")");
+      }
+      const auto catchAt = pc;
+      statement(false);
+      const auto afterCatch = pc;
+      if (!active)
+        return;
+      pc = tryAt;
+      try {
+        statement(true);
+        if (pc != tryEnd)
+          throw std::runtime_error("TJS2 subset: unstable try body");
+      } catch (const ScriptThrow &thrown) {
+        pc = catchAt;
+        machine.frames.emplace_back();
+        if (!variable.empty())
+          machine.frames.back().emplace(variable, thrown.value);
+        try {
+          statement(true);
+        } catch (...) {
+          machine.frames.pop_back();
+          throw;
+        }
+        machine.frames.pop_back();
+      }
+      pc = afterCatch;
+      return;
+    }
     if (match("return")) {
-      const auto value = look().text == ";" ? Value() : expression(active);
+      const auto value = at(";") ? Value() : expression(active);
       expect(";");
       if (active) {
         if (machine.functionDepth == 0)
@@ -829,16 +990,16 @@ class Parser {
           } while (match(","));
           expect(")");
         }
-        if (look().text != "{")
+        if (!at("{"))
           throw std::runtime_error("TJS2 subset: class method body expected");
         const auto start = look().offset;
         std::size_t braces = 0;
         do {
           if (look().kind == Token::End)
             throw std::runtime_error("TJS2 subset: unterminated class method");
-          if (look().text == "{")
+          if (at("{"))
             ++braces;
-          else if (look().text == "}")
+          else if (at("}"))
             --braces;
           ++pc;
         } while (braces);
@@ -852,7 +1013,8 @@ class Parser {
                        methodName,
                        SourceFunction{methodName, sourceName,
                                       sourceCode.substr(start, finish - start),
-                                      std::move(parameters)})
+                                      std::move(parameters),
+                                      definition.name})
                    .second)
             throw std::runtime_error("TJS2 subset: duplicate class method");
         }
@@ -884,16 +1046,16 @@ class Parser {
         } while (match(","));
         expect(")");
       }
-      if (look().text != "{")
+      if (!at("{"))
         throw std::runtime_error("TJS2 subset: function body expected");
       const auto start = look().offset;
       std::size_t braces = 0;
       do {
         if (look().kind == Token::End)
           throw std::runtime_error("TJS2 subset: unterminated function body");
-        if (look().text == "{")
+        if (at("{"))
           ++braces;
-        else if (look().text == "}")
+        else if (at("}"))
           --braces;
         ++pc;
       } while (braces);
@@ -927,58 +1089,47 @@ class Parser {
     }
     if (match("for")) {
       expect("(");
-      // The initializer uses the same bounded statement subset as ordinary
-      // declarations/assignments, including its terminating semicolon.
       if (!match(";"))
         statement(active);
       const auto checkAt = pc;
-      const bool hasCondition = look().text != ";";
-      auto checked = hasCondition ? expression(active) : Value(true);
+      const bool hasCondition = !at(";");
+      if (hasCondition)
+        (void)expression(false);
       expect(";");
-
-      // Preserve the update expression text, then execute it as a statement
-      // only after an active iteration. This avoids running disabled branches.
       const auto updateStart = look().offset;
       std::size_t nested = 0;
       while (look().kind != Token::End) {
-        if (look().text == ")" && nested == 0)
+        if (at(")") && nested == 0)
           break;
-        if (look().text == "(")
+        if (at("("))
           ++nested;
-        if (look().text == ")")
+        if (at(")"))
           --nested;
         ++pc;
       }
       if (look().kind == Token::End)
         throw std::runtime_error("TJS2 subset: unterminated for header");
-      const auto updateEnd = look().offset;
-      const auto updateText =
-          sourceCode.substr(updateStart, updateEnd - updateStart);
+      const auto updateText = sourceCode.substr(updateStart,
+                                                look().offset - updateStart);
       expect(")");
-
       const auto bodyAt = pc;
-      statement(active && checked.truthy());
+      (void)loopBody(false);
       const auto afterBody = pc;
-      if (!active)
-        return;
-
-      unsigned iterations = checked.truthy() ? 1 : 0;
-      while (checked.truthy()) {
-        if (iterations++ >= 256)
-          throw std::runtime_error("TJS2 subset: for iteration cap exceeded");
-        if (!updateText.empty()) {
-          Parser update(machine, sourceName, updateText + ";");
-          update.run();
+      if (active) {
+        for (unsigned iterations = 0;; ++iterations) {
+          pc = checkAt;
+          if (hasCondition && !expression(true).truthy())
+            break;
+          if (iterations >= 256)
+            throw std::runtime_error("TJS2 subset: for iteration cap exceeded");
+          pc = bodyAt;
+          if (!loopBody(true))
+            break;
+          if (!updateText.empty()) {
+            Parser update(machine, sourceName, updateText + ";");
+            update.run();
+          }
         }
-        pc = checkAt;
-        checked = hasCondition ? expression(true) : Value(true);
-        expect(";");
-        if (!checked.truthy())
-          break;
-        pc = bodyAt;
-        statement(true);
-        if (pc != afterBody)
-          throw std::runtime_error("TJS2 subset: unstable for body");
       }
       pc = afterBody;
       return;
@@ -986,29 +1137,49 @@ class Parser {
     if (match("while")) {
       expect("(");
       const auto checkAt = pc;
-      // First iteration must still parse a disabled body to find its end.
-      auto test = expression(active);
+      (void)expression(false);
       expect(")");
       const auto bodyAt = pc;
-      statement(active && test.truthy());
-      const auto pastBody = pc;
-      if (!active)
-        return;
-      unsigned iterations = test.truthy() ? 1 : 0;
-      while (test.truthy()) {
-        if (++iterations > 256)
-          throw std::runtime_error("TJS2 subset: loop iteration cap exceeded");
-        pc = checkAt;
-        test = expression(true);
-        expect(")");
-        if (!test.truthy())
-          break;
-        pc = bodyAt;
-        statement(true);
-        if (pc != pastBody)
-          throw std::runtime_error("TJS2 subset: unstable loop body");
+      (void)loopBody(false);
+      const auto afterBody = pc;
+      if (active) {
+        for (unsigned iterations = 0;; ++iterations) {
+          pc = checkAt;
+          if (!expression(true).truthy())
+            break;
+          if (iterations >= 256)
+            throw std::runtime_error("TJS2 subset: loop iteration cap exceeded");
+          pc = bodyAt;
+          if (!loopBody(true))
+            break;
+        }
       }
-      pc = pastBody;
+      pc = afterBody;
+      return;
+    }
+    if (match("do")) {
+      const auto bodyAt = pc;
+      (void)loopBody(false);
+      expect("while");
+      expect("(");
+      const auto checkAt = pc;
+      (void)expression(false);
+      expect(")");
+      expect(";");
+      const auto afterBody = pc;
+      if (active) {
+        for (unsigned iterations = 0;; ++iterations) {
+          if (iterations >= 256)
+            throw std::runtime_error("TJS2 subset: do iteration cap exceeded");
+          pc = bodyAt;
+          if (!loopBody(true))
+            break;
+          pc = checkAt;
+          if (!expression(true).truthy())
+            break;
+        }
+      }
+      pc = afterBody;
       return;
     }
     const bool declaration = match("var") || match("const");
@@ -1031,21 +1202,21 @@ class Parser {
       while (match("."))
         name += "." + identifier();
       if (match("[")) {
-        const auto index = expression(active);
+        const auto indexAt = pc;
+        (void)expression(false);
         expect("]");
-        if (match("=") || match("+=")) {
-          const auto op = tokens[pc - 1].text;
+        if (at("=") || at("+=") || at("-=") || at("*=") ||
+            at("/=") || at("%=")) {
+          pc = indexAt;
+          const auto index = expression(active);
+          expect("]");
+          const auto op = tokens[pc++].text;
           auto value = expression(active);
           expect(";");
           if (active) {
-            if (op == "+=") {
-              const auto before = machine.indexed(machine.get(name), index);
-              if (std::holds_alternative<std::string>(before.data) ||
-                  std::holds_alternative<std::string>(value.data))
-                value = Value(before.string() + value.string());
-              else
-                value = Value(before.number() + value.number());
-            }
+            if (op != "=")
+              value = compound(op, machine.indexed(machine.get(name), index),
+                               value);
             machine.setIndex(name, index, value);
           }
           return;
@@ -1063,19 +1234,14 @@ class Parser {
         }
         return;
       }
-      if (match("=") || match("+=")) {
-        const auto op = tokens[pc - 1].text;
+      if (at("=") || at("+=") || at("-=") || at("*=") ||
+          at("/=") || at("%=")) {
+        const auto op = tokens[pc++].text;
         auto value = expression(active);
         expect(";");
         if (active) {
-          if (op == "+=") {
-            const auto before = machine.get(name);
-            if (std::holds_alternative<std::string>(before.data) ||
-                std::holds_alternative<std::string>(value.data))
-              value = Value(before.string() + value.string());
-            else
-              value = Value(before.number() + value.number());
-          }
+          if (op != "=")
+            value = compound(op, machine.get(name), value);
           machine.set(name, value, false);
           if (name == "System.title")
             machine.result.title = value.string();
@@ -1112,6 +1278,7 @@ Value Interpreter::invokeSource(const SourceFunction &function,
   if (receiver)
     frame["this"] = Value(receiver);
   frames.push_back(std::move(frame));
+  methodOwners.push_back(function.ownerClass);
   ++functionDepth;
   try {
     Parser parser(*this, function.source, function.body);
@@ -1119,14 +1286,17 @@ Value Interpreter::invokeSource(const SourceFunction &function,
   } catch (const FunctionReturn &returned) {
     --functionDepth;
     frames.pop_back();
+    methodOwners.pop_back();
     return returned.value;
   } catch (...) {
     --functionDepth;
     frames.pop_back();
+    methodOwners.pop_back();
     throw;
   }
   --functionDepth;
   frames.pop_back();
+  methodOwners.pop_back();
   return {};
 }
 
@@ -1158,40 +1328,61 @@ Value Interpreter::construct(const std::string &type,
     return layer;
   };
   if (auto registered = classes.find(type); registered != classes.end()) {
-    // Only small source classes and their virtual Window/Layer/Dictionary
-    // ancestors are supported; arbitrary native class inheritance is not.
-    const SourceClass definition = registered->second;
     if (instances.size() >= 256)
       throw std::runtime_error("TJS2 subset: class instance limit exceeded");
+    // Resolve the inheritance chain before allocating presentation objects.
+    std::vector<SourceClass> chain;
+    std::string current = type;
+    std::string nativeBase;
+    while (!current.empty()) {
+      const auto found = classes.find(current);
+      if (found == classes.end()) {
+        nativeBase = current;
+        break;
+      }
+      if (chain.size() >= 16 ||
+          std::any_of(chain.begin(), chain.end(), [&](const SourceClass &c) {
+            return c.name == current;
+          }))
+        throw std::runtime_error("TJS2 subset: cyclic or deep source inheritance");
+      chain.push_back(found->second);
+      current = found->second.base;
+    }
+    std::size_t methods = 0;
+    for (const auto &definition : chain)
+      methods += definition.methods.size();
+    if (methods > 2048 - boundMethods.size())
+      throw std::runtime_error("TJS2 subset: bound method limit exceeded");
     ObjectPtr instance;
-    if (definition.base.empty()) {
+    if (nativeBase.empty()) {
       instance = std::make_shared<Object>();
       instance->kind = Object::Kind::ScriptClass;
-    } else if (definition.base == "Window" || definition.base == "Dictionary") {
-      const auto base = construct(definition.base, {});
-      instance = std::get<ObjectPtr>(base.data);
-    } else if (definition.base == "Layer") {
-      const auto base = construct("Layer", args);
-      instance = std::get<ObjectPtr>(base.data);
+    } else if (nativeBase == "Window" || nativeBase == "Dictionary") {
+      instance = std::get<ObjectPtr>(construct(nativeBase, {}).data);
+    } else if (nativeBase == "Layer") {
+      instance = std::get<ObjectPtr>(construct(nativeBase, args).data);
     } else {
       throw std::runtime_error("TJS2 subset: unsupported source class base: " +
-                               definition.base);
+                               nativeBase);
     }
     instance->className = type;
     instances.push_back(instance);
-    if (boundMethods.size() + definition.methods.size() > 2048)
-      throw std::runtime_error("TJS2 subset: bound method limit exceeded");
-    for (const auto &method : definition.methods) {
-      const auto alias = "__tjs_bound_" + std::to_string(nextBoundMethod++);
-      boundMethods.emplace(alias, BoundMethod{instance, method.second});
-      instance->members[method.first] = Value(alias);
+    // Install oldest methods first so derived overrides take precedence.
+    for (auto definition = chain.rbegin(); definition != chain.rend();
+         ++definition) {
+      for (const auto &method : definition->methods) {
+        const auto alias = "__tjs_bound_" + std::to_string(nextBoundMethod++);
+        boundMethods.emplace(alias, BoundMethod{instance, method.second});
+        instance->members[method.first] = Value(alias);
+      }
     }
+    const auto &definition = chain.front();
     auto ctor = definition.methods.find(type);
     if (ctor == definition.methods.end())
       ctor = definition.methods.find("constructor");
     if (ctor != definition.methods.end()) {
       (void)invokeSource(ctor->second, args, instance);
-    } else if (!args.empty() && definition.base != "Layer") {
+    } else if (!args.empty() && nativeBase != "Layer") {
       throw std::runtime_error(
           "TJS2 subset: constructor arguments without declared constructor");
     }
@@ -1386,6 +1577,35 @@ Value Interpreter::call(const std::string &name,
   if (!activeFlag)
     return {};
 
+  if (name.compare(0, 6, "super.") == 0) {
+    if (methodOwners.empty() || methodOwners.back().empty())
+      throw std::runtime_error("TJS2 subset: super outside source method");
+    const auto owner = classes.find(methodOwners.back());
+    if (owner == classes.end())
+      throw std::runtime_error("TJS2 subset: unknown super owner");
+    const auto self = get("this");
+    const auto receiver = std::get_if<ObjectPtr>(&self.data);
+    if (!receiver || !*receiver)
+      throw std::runtime_error("TJS2 subset: super receiver missing");
+    const auto method = name.substr(6);
+    auto base = owner->second.base;
+    for (unsigned depth = 0; !base.empty() && depth < 16; ++depth) {
+      const auto found = classes.find(base);
+      if (found == classes.end())
+        break;
+      auto entry = found->second.methods.find(method);
+      if (entry != found->second.methods.end()) {
+        const SourceFunction function = entry->second;
+        return invokeSource(function, params, *receiver);
+      }
+      base = found->second.base;
+    }
+    throw std::runtime_error("TJS2 subset: unsupported super method: " + method);
+  }
+  if (auto it = compiledFunctions.find(name); it != compiledFunctions.end()) {
+    const auto callable = it->second;
+    return invokeCompiled(callable, params);
+  }
   if (auto it = boundMethods.find(name); it != boundMethods.end()) {
     const BoundMethod bound = it->second;
     return invokeSource(bound.function, params, bound.receiver);
@@ -1394,9 +1614,8 @@ Value Interpreter::call(const std::string &name,
     const SourceFunction function = it->second;
     return invokeSource(function, params, {});
   }
-  // Dotted method calls are resolved through the object member table, so
-  // aliases like this.start() and controller.start() retain their receiver.
-  if (name.find('.') != std::string::npos) {
+  // Resolve callable aliases in variables and object members.
+  {
     Value candidate;
     bool resolved = false;
     try {
@@ -1408,9 +1627,18 @@ Value Interpreter::call(const std::string &name,
     }
     if (resolved) {
       if (const auto id = std::get_if<std::string>(&candidate.data)) {
+        if (auto compiled = compiledFunctions.find(*id);
+            compiled != compiledFunctions.end()) {
+          const auto callable = compiled->second;
+          return invokeCompiled(callable, params);
+        }
         if (auto bound = boundMethods.find(*id); bound != boundMethods.end()) {
           const BoundMethod method = bound->second;
           return invokeSource(method.function, params, method.receiver);
+        }
+        if (auto fn = functions.find(*id); fn != functions.end()) {
+          const SourceFunction function = fn->second;
+          return invokeSource(function, params, {});
         }
       }
     }
@@ -1704,6 +1932,408 @@ Value Interpreter::call(const std::string &name,
   throw std::runtime_error("TJS2 subset: native call not implemented: " + name);
 }
 
+Value Interpreter::bindCompiled(CompiledCallable callable) {
+  for (const auto &item : compiledFunctions)
+    if (item.second.program == callable.program &&
+        item.second.context == callable.context &&
+        item.second.receiver.data == callable.receiver.data)
+      return Value(item.first);
+  if (compiledFunctions.size() >= 2048)
+    throw std::runtime_error("TJS2 bytecode: callable limit exceeded");
+  const auto alias = "__tjs_compiled_" + std::to_string(nextCompiledFunction++);
+  compiledFunctions.emplace(alias, std::move(callable));
+  return Value(alias);
+}
+
+void Interpreter::runCompiled(const std::vector<std::uint8_t> &bytes,
+                              const std::string &source) {
+  auto found = compiledPrograms.find(source);
+  if (found == compiledPrograms.end()) {
+    if (compiledPrograms.size() >= 16 || bytes.size() > 8u * 1024u * 1024u)
+      throw std::runtime_error("TJS2 bytecode: retained program limit");
+    auto program = std::make_shared<const ::Kirikiri::TjsProgram>(
+        ::Kirikiri::decodeTjs2100Program(bytes));
+    found = compiledPrograms.emplace(source, std::move(program)).first;
+  }
+  const auto program = found->second;
+  if (program->top < 0)
+    throw std::runtime_error("TJS2 bytecode: missing top-level context");
+  (void)invokeCompiled({program, static_cast<std::size_t>(program->top),
+                        Value(), source}, {});
+}
+
+Value Interpreter::invokeCompiled(const CompiledCallable &callable,
+                                  const std::vector<Value> &arguments) {
+  if (functionDepth >= 16)
+    throw std::runtime_error("TJS2 bytecode: function recursion limit exceeded");
+  struct CallGuard {
+    std::size_t &depth;
+    explicit CallGuard(std::size_t &d) : depth(d) { ++depth; }
+    ~CallGuard() { --depth; }
+  } guard(functionDepth);
+  const auto &program = *callable.program;
+  const auto &object = program.objects.at(callable.context);
+  const auto &code = object.code;
+  const auto &meta = object.header;
+  if (meta[2] < 0 || meta[2] > 2 || meta[5] < 0 || meta[5] > 4096 ||
+      meta[3] < 0 || meta[3] > 4096 || meta[4] < 0 || meta[4] > 16 ||
+      meta[6] < 0 || meta[6] > 16 || meta[8] >= 0 ||
+      !object.properties.empty() || code.empty())
+    throw std::runtime_error("TJS2 bytecode: unsupported context frame");
+  // Opcode numbers from the TJS2100 wire format (not host pointer offsets).
+  enum Opcode {
+    Nop = 0, Const = 1, Copy = 2, Clear = 3, ClearRange = 4,
+    Test = 5, TestNot = 6,
+    Equal = 7, StrictEqual = 8, Less = 9, Greater = 10,
+    SetFlag = 11, SetNotFlag = 12, LogicalNot = 13, FlipFlag = 14,
+    JumpIf = 15, JumpIfNot = 16, Jump = 17, Inc = 18, Dec = 22,
+    Add = 58, Sub = 62, Mod = 66, Div = 70, IntDiv = 74, Mul = 78,
+    Number = 91, Negate = 92, String = 97,
+    Call = 99, CallDirect = 100, New = 102, GetDirect = 103, SetDirect = 104,
+    EnsureDirect = 105, EnsureHiddenDirect = 106, GetIndirect = 107,
+    SetIndirect = 108, EnsureIndirect = 109, GetDirectRaw = 110,
+    SetDirectRaw = 111, GetIndirectRaw = 112, SetIndirectRaw = 113,
+    ReturnValue = 118, Return = 119, EnterTry = 120, ExitTry = 121,
+    Throw = 122, ChangeThis = 123, Global = 124
+  };
+  const auto namespaceValue = [](const std::string &name) {
+    auto object = std::make_shared<Object>();
+    object->kind = Object::Kind::NativeNamespace;
+    object->className = name;
+    return Value(std::move(object));
+  };
+  const auto nativeObject = [](const Value &value) -> const Object * {
+    const auto p = std::get_if<ObjectPtr>(&value.data);
+    return p && *p && (*p)->kind == Object::Kind::NativeNamespace
+               ? p->get() : nullptr;
+  };
+  const auto global = namespaceValue("");
+  const auto qualified = [](const Object *native, const std::string &key) {
+    return native->className.empty() ? key : native->className + "." + key;
+  };
+  // Route existing native object APIs through the same source VM bindings.
+  // The temporary receiver is scoped to this dispatch and always restored.
+  const std::string temporary = "__tjs_bytecode_receiver";
+  const auto withReceiver = [&](const Value &receiver, auto operation) -> Value {
+    frames.emplace_back();
+    frames.back().emplace(temporary, receiver);
+    try {
+      auto value = operation();
+      frames.pop_back();
+      return value;
+    } catch (...) {
+      frames.pop_back();
+      throw;
+    }
+  };
+  const auto readProperty = [&](const Value &receiver, const Value &key,
+                                bool indirect) -> Value {
+    if (const auto native = nativeObject(receiver)) {
+      const auto name = qualified(native, key.string());
+      if (native->className.empty() &&
+          (name == "System" || name == "Scripts" || name == "Storages" ||
+           name == "Plugins" || name == "Math" || name == "Window" ||
+           name == "Layer" || name == "Timer" || name == "Array" ||
+           name == "Dictionary" || classes.count(name)))
+        return namespaceValue(name);
+      return get(name);
+    }
+    if (indirect)
+      return indexed(receiver, key);
+    return withReceiver(receiver, [&] { return get(temporary + "." + key.string()); });
+  };
+  const auto writeProperty = [&](const Value &receiver, const Value &key,
+                                 Value value, bool indirect) {
+    if (const auto native = nativeObject(receiver)) {
+      const auto name = qualified(native, key.string());
+      if (!native->className.empty() && name != "System.title")
+        throw std::runtime_error("TJS2 bytecode: unsupported native assignment");
+      set(name, value, false);
+      if (name == "System.title")
+        result.title = value.string();
+      return;
+    }
+    (void)withReceiver(receiver, [&] {
+      if (indirect)
+        setIndex(temporary, key, std::move(value));
+      else
+        set(temporary + "." + key.string(), std::move(value), false);
+      return Value();
+    });
+  };
+  const auto callProperty = [&](const Value &receiver, const std::string &key,
+                                const std::vector<Value> &args) -> Value {
+    if (const auto native = nativeObject(receiver))
+      return call(qualified(native, key), args, callable.source, true);
+    return withReceiver(receiver, [&] {
+      return call(temporary + "." + key, args, callable.source, true);
+    });
+  };
+  const auto constant = [&](int index, bool materialize = true) -> Value {
+    if (index < 0 || static_cast<std::size_t>(index) >= object.constants.size())
+      throw std::runtime_error("TJS2 bytecode: invalid constant operand");
+    const auto c = object.constants[static_cast<std::size_t>(index)];
+    if (c.type == 0 || c.type == 1)
+      return {};
+    if (c.type == 2 || c.type == 10) {
+      const auto target = static_cast<std::size_t>(c.index);
+      const auto kind = program.objects[target].header[2];
+      if (kind != 1 && kind != 2)
+        throw std::runtime_error("TJS2 bytecode: unsupported compiled object kind");
+      return materialize
+                 ? bindCompiled({callable.program, target, Value(), callable.source})
+                 : Value();
+    }
+    if (c.type == 3)
+      return Value(program.strings[static_cast<std::size_t>(c.index)]);
+    if (c.type == 5)
+      return Value(program.reals[static_cast<std::size_t>(c.index)]);
+    if (c.type >= 6 && c.type <= 9) {
+      const auto number = program.integers[c.type - 6][c.index];
+      if (number < -9007199254740992LL || number > 9007199254740992LL)
+        throw std::runtime_error("TJS2 bytecode: integer exceeds exact subset range");
+      return Value(static_cast<double>(number));
+    }
+    throw std::runtime_error("TJS2 bytecode: unsupported constant type");
+  };
+  const auto member = [&](int index) {
+    auto value = constant(index, false);
+    if (!std::holds_alternative<std::string>(value.data))
+      throw std::runtime_error("TJS2 bytecode: property name is not a string");
+    return value.string();
+  };
+  const int positive = object.header[5];
+  const int negative = std::max(2, meta[3] + std::max(2, meta[4]));
+  std::vector<Value> registers(static_cast<std::size_t>(positive + negative + 1));
+  const auto reg = [&](int n) -> Value & {
+    if (n < -negative || n > positive)
+      throw std::runtime_error("TJS2 bytecode: invalid register operand");
+    return registers[static_cast<std::size_t>(n + negative)];
+  };
+  reg(-2) = global;
+  reg(-1) = std::holds_alternative<std::monostate>(callable.receiver.data)
+                ? global : callable.receiver;
+  for (int i = 0; i < meta[6]; ++i)
+    reg(-3 - i) = static_cast<std::size_t>(i) < arguments.size()
+                       ? arguments[static_cast<std::size_t>(i)] : Value();
+  // Preflight all supported instructions, including unreachable code.
+  std::vector<std::size_t> lengths(code.size(), 0);
+  std::vector<std::pair<std::size_t, int>> jumps;
+  for (std::size_t pc = 0; pc < code.size();) {
+    const auto op = code[pc];
+    std::size_t length = 0;
+    switch (op) {
+    case Nop: case FlipFlag: case Return: case ExitTry: length = 1; break;
+    case Clear: case Test: case TestNot: case SetFlag: case SetNotFlag:
+    case LogicalNot: case JumpIf: case JumpIfNot: case Jump:
+    case Inc: case Dec: case Number: case Negate: case String:
+    case ReturnValue: case Global: case Throw: length = 2; break;
+    case Const: case Copy: case Equal: case StrictEqual: case Less: case Greater:
+    case Add: case Sub: case Mod: case Div: case IntDiv: case Mul:
+    case ChangeThis: case ClearRange: case EnterTry: length = 3; break;
+    case GetDirect: case SetDirect: case EnsureDirect: case EnsureHiddenDirect:
+    case GetDirectRaw: case SetDirectRaw: case GetIndirect: case GetIndirectRaw:
+    case SetIndirect: case EnsureIndirect: case SetIndirectRaw:
+      length = 4; break;
+    case Call: case New: case CallDirect: {
+      const std::size_t prefix = op == CallDirect ? 5 : 4;
+      if (code.size() - pc < prefix || code[pc + prefix - 1] < 0 ||
+          code[pc + prefix - 1] > 8)
+        throw std::runtime_error("TJS2 bytecode: unsupported call arguments");
+      length = prefix + static_cast<std::size_t>(code[pc + prefix - 1]);
+      break;
+    }
+    default:
+      throw std::runtime_error("TJS2 bytecode: unsupported opcode " +
+                               std::to_string(op) + " at word " + std::to_string(pc));
+    }
+    if (length > code.size() - pc)
+      throw std::runtime_error("TJS2 bytecode: truncated instruction");
+    lengths[pc] = length;
+    if (op == JumpIf || op == JumpIfNot || op == Jump || op == EnterTry) {
+      jumps.emplace_back(pc, code[pc + 1]);
+      if (op == EnterTry)
+        (void)reg(code[pc + 2]);
+    } else if (length > 1) {
+      (void)reg(code[pc + 1]);
+      if (op == ClearRange) {
+        const int count = code[pc + 2];
+        if (count < 0 || count > 4096)
+          throw std::runtime_error("TJS2 bytecode: invalid clear count");
+        if (count)
+          (void)reg(int(code[pc + 1]) + count - 1);
+      } else if (op == Const) {
+        (void)constant(code[pc + 2], false);
+      } else if (op == GetDirect || op == GetDirectRaw || op == CallDirect) {
+        (void)reg(code[pc + 2]);
+        (void)member(code[pc + 3]);
+        if (op == CallDirect)
+          for (std::size_t i = 5; i < length; ++i)
+            (void)reg(code[pc + i]);
+      } else if (op == SetDirect || op == EnsureDirect ||
+                 op == EnsureHiddenDirect || op == SetDirectRaw) {
+        (void)member(code[pc + 2]);
+        (void)reg(code[pc + 3]);
+      } else if (op == Call || op == New) {
+        (void)reg(code[pc + 2]);
+        for (std::size_t i = 4; i < length; ++i)
+          (void)reg(code[pc + i]);
+      } else if (length == 4) {
+        (void)reg(code[pc + 2]);
+        (void)reg(code[pc + 3]);
+      } else if (length == 3) {
+        (void)reg(code[pc + 2]);
+      }
+    }
+    pc += length;
+  }
+  for (const auto &jump : jumps) {
+    const auto target = static_cast<std::int64_t>(jump.first) + jump.second;
+    if (target < 0 || target >= static_cast<std::int64_t>(code.size()) ||
+        lengths[static_cast<std::size_t>(target)] == 0)
+      throw std::runtime_error("TJS2 bytecode: invalid jump target");
+  }
+
+  struct ExceptionHandler { std::size_t target; int destination; };
+  std::vector<ExceptionHandler> handlers;
+  bool flag = false;
+  Value returned;
+  for (std::size_t pc = 0; pc < code.size();) {
+    tick();
+    const auto op = code[pc];
+    const auto length = lengths[pc];
+    if (op == Return)
+      return returned;
+    if (op == Nop || op == ReturnValue) {
+      if (op == ReturnValue)
+        returned = reg(code[pc + 1]);
+      pc += length;
+      continue;
+    }
+    if (op == EnterTry) {
+      if (handlers.size() >= 32)
+        throw std::runtime_error("TJS2 bytecode: exception nesting limit");
+      handlers.push_back({
+          static_cast<std::size_t>(static_cast<std::int64_t>(pc) + code[pc + 1]),
+          code[pc + 2]});
+      pc += length;
+      continue;
+    }
+    if (op == ExitTry) {
+      if (handlers.empty())
+        throw std::runtime_error("TJS2 bytecode: unmatched exception exit");
+      handlers.pop_back();
+      pc += length;
+      continue;
+    }
+    try {
+      if (op == FlipFlag) {
+        flag = !flag;
+      } else if (op == Jump || op == JumpIf || op == JumpIfNot) {
+        if (op == Jump || (op == JumpIf && flag) || (op == JumpIfNot && !flag)) {
+          pc = static_cast<std::size_t>(static_cast<std::int64_t>(pc) + code[pc + 1]);
+          continue;
+        }
+      } else {
+        auto &dst = reg(code[pc + 1]);
+        if (op == Const) dst = constant(code[pc + 2]);
+        else if (op == Copy) dst = reg(code[pc + 2]);
+        else if (op == Clear) dst = Value();
+        else if (op == ClearRange) {
+          for (int i = 0; i < code[pc + 2]; ++i)
+            reg(int(code[pc + 1]) + i) = Value();
+        } else if (op == Throw) {
+          throw ScriptThrow(dst);
+        } else if (op == Test || op == TestNot)
+          flag = op == Test ? dst.truthy() : !dst.truthy();
+        else if (op == SetFlag || op == SetNotFlag)
+          dst = Value(op == SetFlag ? flag : !flag);
+        else if (op == LogicalNot) dst = Value(!dst.truthy());
+        else if (op == Inc || op == Dec)
+          dst = Value(dst.number() + (op == Inc ? 1.0 : -1.0));
+        else if (op == Number) dst = Value(dst.number());
+        else if (op == Negate) dst = Value(-dst.number());
+        else if (op == String) dst = Value(dst.string());
+        else if (op == Global) dst = global;
+        else if (op == ChangeThis) {
+          const auto found = compiledFunctions.find(dst.string());
+          if (found == compiledFunctions.end())
+            throw std::runtime_error("TJS2 bytecode: unsupported receiver binding");
+          auto bound = found->second;
+          bound.receiver = reg(code[pc + 2]);
+          dst = bindCompiled(std::move(bound));
+        } else if (op == GetDirect || op == GetDirectRaw) {
+          dst = readProperty(reg(code[pc + 2]), Value(member(code[pc + 3])), false);
+        } else if (op == GetIndirect || op == GetIndirectRaw) {
+          dst = readProperty(reg(code[pc + 2]), reg(code[pc + 3]), true);
+        } else if (op == SetDirect || op == EnsureDirect ||
+                   op == EnsureHiddenDirect || op == SetDirectRaw) {
+          writeProperty(dst, Value(member(code[pc + 2])), reg(code[pc + 3]), false);
+        } else if (op == SetIndirect || op == EnsureIndirect || op == SetIndirectRaw) {
+          writeProperty(dst, reg(code[pc + 2]), reg(code[pc + 3]), true);
+        } else if (op == CallDirect || op == Call || op == New) {
+          std::vector<Value> args;
+          for (std::size_t i = op == CallDirect ? 5 : 4; i < length; ++i)
+            args.push_back(reg(code[pc + i]));
+          const auto receiver = reg(code[pc + 2]);
+          Value value;
+          if (op == CallDirect) {
+            value = callProperty(receiver, member(code[pc + 3]), args);
+          } else if (op == New) {
+            const auto native = nativeObject(receiver);
+            if (!native || native->className.empty())
+              throw std::runtime_error("TJS2 bytecode: unsupported constructor");
+            value = construct(native->className, args);
+          } else {
+            const auto name = receiver.string();
+            if (!hasCallable(name))
+              throw std::runtime_error("TJS2 bytecode: value is not callable");
+            value = call(name, args, callable.source, true);
+          }
+          if (code[pc + 1] != 0)
+            dst = std::move(value);
+        } else {
+          const auto rhs = reg(code[pc + 2]);
+          if (op == Equal || op == StrictEqual) {
+            flag = dst.data.index() == rhs.data.index()
+                       ? dst.data == rhs.data
+                       : op == Equal && dst.string() == rhs.string();
+          } else if (op == Less || op == Greater) {
+            flag = op == Less ? dst.number() < rhs.number()
+                              : dst.number() > rhs.number();
+          } else if (op == Add && (std::holds_alternative<std::string>(dst.data) ||
+                                    std::holds_alternative<std::string>(rhs.data))) {
+            dst = Value(dst.string() + rhs.string());
+          } else {
+            const double a = dst.number(), b = rhs.number();
+            if ((op == Mod || op == Div || op == IntDiv) && b == 0.0)
+              throw std::runtime_error("TJS2 bytecode: division by zero");
+            if (op == Add) dst = Value(a + b);
+            else if (op == Sub) dst = Value(a - b);
+            else if (op == Mul) dst = Value(a * b);
+            else if (op == Div) dst = Value(a / b);
+            else if (op == IntDiv) dst = Value(std::trunc(a / b));
+            else if (op == Mod) dst = Value(std::fmod(a, b));
+          }
+        }
+      }
+    } catch (const ScriptThrow &thrown) {
+      // Catch only explicit script values; resource/format/unsupported
+      // opcode failures must never become catchable by untrusted scripts.
+      if (handlers.empty())
+        throw;
+      const auto handler = handlers.back();
+      handlers.pop_back();
+      if (handler.destination != 0)
+        reg(handler.destination) = thrown.value;
+      pc = handler.target;
+      continue;
+    }
+    pc += length;
+  }
+  throw std::runtime_error("TJS2 bytecode: missing return");
+}
+
 void Interpreter::runFile(std::string id, std::size_t depth) {
   id = safeName(std::move(id));
   if (depth > 16)
@@ -1726,17 +2356,22 @@ void Interpreter::runFile(std::string id, std::size_t depth) {
     throw std::runtime_error("TJS2 subset: storage is not source TJS2: " + id);
   active.push_back(id);
   result.visitedScripts.push_back(id);
-  const auto rawBytes = assets.readAsset(id);
+  std::vector<std::uint8_t> rawBytes;
+  try {
+    rawBytes = assets.readAsset(id);
+  } catch (...) {
+    active.pop_back();
+    throw;
+  }
   if (rawBytes.size() >= 8 &&
       std::memcmp(rawBytes.data(), "TJS2100\0", 8) == 0) {
-    const auto compiledStrings = extractTjs2CompiledStrings(rawBytes);
-    for (const auto &str : compiledStrings) {
-      if (endsWith(str, ".ks") || endsWith(str, ".ks.scn")) {
-        if (result.kagEntry.empty())
-          result.kagEntry = str;
-      }
+    try {
+      runCompiled(rawBytes, id);
+    } catch (...) {
+      result.requiresNativeRuntime = true;
+      active.pop_back();
+      throw;
     }
-    result.requiresNativeRuntime = true;
     active.pop_back();
     return;
   }

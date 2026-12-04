@@ -52,3 +52,23 @@ Atributos storage de KAG para BGM/SE, stopse pelo player compartilhado e despach
 ## Quinta etapa implementada
 
 Correção dos tamanhos dos chunks TJS2100 (incluindo cabeçalhos) e tamanho exato do arquivo. Inspeção de bootstrap lê pools tipados de DATA com alinhamento, contagens de 32 bits e pares substitutos UTF-16. Pools inválidos ou excessivos são rejeitados sem resultados parciais. Regressões adicionadas. É inspeção, não execução de OBJS ou opcodes. CI pendente.
+
+## Sexta etapa implementada
+
+Adicionados break/continue, do-while, correção de execução de for/while, throw/try/catch de valores explícitos do script (não falhas de recursos da VM), literais Dictionary, atribuições aritméticas compostas e aliases de funções nomeadas/associadas. Tokens distinguem chaves e pontuação entre aspas. Limites de aninhamento e orçamento preservados. Casos sintéticos cobrem fluxo aninhado e isolamento do orçamento. Exceções TJS2 completas, escopo, lvalues arbitrários e bytecode continuam pendentes.
+
+## Sétima etapa implementada
+
+Leitor tipado e limitado DATA/OBJS do TJS2100 e execução inicial de bytecode compilado de contexto único (constantes, registradores, aritmética, comparações, saltos, acesso global/nativo limitado e chamadas diretas). Limites de instruções e operandos verificados antes do despacho. Código não suportado apresenta erro em vez de inferir cenário KAG de uma constante não utilizada. Fixture sintética executa opcodes reais e rejeita salto para operando. Não é compilador/VM geral: múltiplos contextos, funções/classes, despacho integral, fidelidade de inteiros, opcodes de exceções, propriedades e objetos nativos seguem pendentes.
+
+## Oitava etapa implementada
+
+Classes de fonte herdam outras classes registradas com cadeia limitada e verificação de ciclos. Métodos compartilham o mesmo objeto, definições derivadas sobrescrevem métodos herdados e super.method explícito usa a classe declarante sem redespachar para a sobrescrita. Casos sintéticos de três níveis e rejeição de ciclos adicionados. Inicialização implícita de superclasse, super nativo, expressões no corpo da classe, propriedades e classes compiladas continuam pendentes.
+
+## Nona etapa implementada
+
+Funções compiladas retêm o programa decodificado, vinculam receptores, registram-se no namespace global, recebem argumentos no frame TJS, retornam valores e são chamadas por fonte ou bytecode. Adicionados CALL/CALLD/NEW, CHGTHIS, opcodes de propriedades diretas/indiretas e despacho nativo pela ponte existente Window/Layer/Timer/coleções. Retenção de programas e recursão limitadas. Fixture de dois contextos verifica registro e chamada no formato do compilador. Classes/propriedades compiladas, closures léxicas, proxy de escopo implícito, argumentos expandidos e opcodes de exceções gerais permanecem pendentes.
+
+## Décima etapa implementada
+
+Despacho de entrada/saída/throw de exceções compiladas entre funções, destinos de handlers validados, limite de aninhamento e limpeza de faixa de registradores. Falhas de recursos e opcodes não suportados não são capturáveis pelo script. Fixture lança valor de função compilada e verifica a captura pelo chamador. Corrigida limpeza da pilha de storage em falha de leitura. Conversão geral de objetos de exceções nativas permanece pendente.
