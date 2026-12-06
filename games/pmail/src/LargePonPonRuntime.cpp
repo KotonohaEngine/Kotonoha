@@ -1213,6 +1213,19 @@ void LargePonPonRuntime::render(Kotonoha::RendererRef rendererRef, float) {
   if (mode_ == Mode::CgMode && engine_) {
     ensureCgModePack();
     auto &ui = engine_->GetUI();
+    Kotonoha::UI::ElementFrame elements(ui);
+    Kotonoha::UI::ElementOptions cgScopeOptions;
+    cgScopeOptions.modal = true;
+    Kotonoha::UI::ElementScope cgScope(ui, "lpp-cg", {0, 0, 800, 600},
+                                       cgScopeOptions);
+    const auto declareCg = [&](const char *key, SDL_FRect rect,
+                               const char *label) {
+      Kotonoha::UI::ElementOptions options;
+      options.key = key;
+      options.label = label;
+      options.focusable = true;
+      return ui.element(rect, options).id;
+    };
     const int p256Idx = cgPage_ / 4;
     const int baseInFile = (cgPage_ % 4) * 20;
     if (p256Idx >= 0 && p256Idx < 4 && !cgP256Raw_[p256Idx].empty()) {
@@ -1233,12 +1246,15 @@ void LargePonPonRuntime::render(Kotonoha::RendererRef rendererRef, float) {
         drawSurfaceAt(r, thumbSurface.get(), x, y);
       }
     }
+    declareCg("prev", {32.0f, 487.0f, 120.0f, 38.0f}, "Prev");
+    declareCg("next", {186.0f, 487.0f, 120.0f, 38.0f}, "Next");
     ui.button(rendererRef, {32.0f, 487.0f, 120.0f, 38.0f}, "Prev", false);
     ui.button(rendererRef, {186.0f, 487.0f, 120.0f, 38.0f}, "Next", false);
     char pageBuf[32];
     std::snprintf(pageBuf, sizeof(pageBuf), "Page %d / 16", cgPage_ + 1);
     ui.textSized(rendererRef, pageBuf, 330.0f, 495.0f, 160.0f, 22.0f,
                  {255, 255, 255, 255});
+    declareCg("exit", {653.0f, 487.0f, 115.0f, 38.0f}, "Exit");
     ui.button(rendererRef, {653.0f, 487.0f, 115.0f, 38.0f}, "Exit", false);
   }
 

@@ -96,6 +96,8 @@ private:
   int nameField_ = 0;
   std::string editableNameNO_, editableNameHO_;
   std::string nameEntryError_;
+  // UI children of the name-entry dialog (first field, second field, start).
+  std::uint64_t nameEntryElementIds_[3] = {0, 0, 0};
   uint32_t extrasVersion_ = 0;
   void chooseTitle(int index);
 };

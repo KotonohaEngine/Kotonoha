@@ -468,11 +468,13 @@ bool PmailSession::handleNameEntry(Kotonoha::EventRef event) {
   }
   if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
       event.button.button == SDL_BUTTON_LEFT) {
-    if (Kotonoha::UI::clicked(event, {170, 254, 465, 46}))
+    auto &ui = engine_.GetUI();
+    ui.routeEvent(event);
+    if (ui.consumeActivation(nameEntryElementIds_[0]))
       nameField_ = 0;
-    else if (Kotonoha::UI::clicked(event, {170, 333, 465, 46}))
+    else if (ui.consumeActivation(nameEntryElementIds_[1]))
       nameField_ = 1;
-    else if (Kotonoha::UI::clicked(event, {360, 420, 235, 50}))
+    else if (ui.consumeActivation(nameEntryElementIds_[2]))
       endNameEntry(true);
     return true;
   }
@@ -502,6 +504,22 @@ void PmailSession::drawNameEntry(Kotonoha::RendererRef renderer) {
   ui.text(renderer, "Pure Mail - name customization", 150, 174, 540,
           {255, 215, 110, 255});
   ui.text(renderer, "First name ($NO)", 170, 225, 450);
+  Kotonoha::UI::ElementFrame frame(ui);
+  Kotonoha::UI::ElementOptions scopeOptions;
+  scopeOptions.modal = true;
+  Kotonoha::UI::ElementScope dialog(ui, "pmail-name-entry",
+                                   {100, 143, 600, 365}, scopeOptions);
+  const auto declare = [&](const char *key, SDL_FRect rect,
+                           const char *label) {
+    Kotonoha::UI::ElementOptions options;
+    options.key = key;
+    options.label = label;
+    options.focusable = true;
+    return ui.element(rect, options).id;
+  };
+  nameEntryElementIds_[0] = declare("first", {170, 254, 465, 46}, "First name");
+  nameEntryElementIds_[1] = declare("second", {170, 333, 465, 46}, "Second name");
+  nameEntryElementIds_[2] = declare("start", {360, 420, 235, 50}, "Start game");
   ui.button(renderer, {170, 254, 465, 46},
             editableNameNO_ + (nameField_ == 0 ? " |" : ""), nameField_ == 0);
   ui.text(renderer, "Second name ($HO)", 170, 305, 450);
