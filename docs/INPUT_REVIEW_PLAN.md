@@ -67,7 +67,9 @@ Interactive widgets are now declared as children of `Kotonoha::UI`
 tree routes pointer, touch, keyboard and mapped gamepad input with stable
 focus IDs, modal isolation and one-shot activation; `Kotonoha.UIElements`
 covers parent/child paths, navigation wrapping, pointer/touch activation,
-gamepad mapping and identity stability.
+gamepad mapping and identity stability. Elements are hit-tested per
+coordinate space, so a 640×448 port cannot steal a click from the 1280×720
+engine overlay (or the reverse).
 Android
 `:app:assembleExampleDebug -Pabis=arm64-v8a` builds successfully. Installing the
 APK on the connected device was rejected by Android (`INSTALL_FAILED_USER_RESTRICTED`);

@@ -317,10 +317,13 @@ bool AmagamiBacklog::onEvent(Kotonoha::EventRef input) {
       break;
     }
   }
-  if (Kotonoha::UI::clicked(event, {44, 16, 552, 416})) {
-    const float y = event.button.y - 16 + scroll;
-    for (size_t i = 0; i < rows_.size(); ++i)
-      if (y >= rows_[i].top && y < rows_[i].top + rows_[i].height) {
+  if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN ||
+      event.type == SDL_EVENT_MOUSE_BUTTON_UP) {
+    auto &ui = engine.GetUI();
+    ui.routeEvent(event);
+    for (size_t i = 0; i < rowElementIds_.size(); ++i)
+      if (rowElementIds_[i] != 0 &&
+          ui.consumeActivation(rowElementIds_[i])) {
         focus(i);
         replayEntry(i);
         return true;
@@ -345,6 +348,12 @@ void AmagamiBacklog::renderEntries(Kotonoha::RendererRef r) {
   SDL_Rect clip{44, 16, 552, 416};
   SDL_SetRenderClipRect(&r, &clip);
   auto &ui = engine.GetVNUI();
+  Kotonoha::UI::ElementFrame frame(engine.GetUI());
+  Kotonoha::UI::ElementOptions scopeOptions;
+  scopeOptions.modal = true;
+  Kotonoha::UI::ElementScope logScope(engine.GetUI(), "amagami-backlog",
+                                     {44, 16, 552, 416}, scopeOptions);
+  rowElementIds_.assign(rows_.size(), 0);
   const auto &settings = engine.GetSettings();
   const SDL_Color textColor = settings.vnTextColorOverride
                                   ? settings.vnTextColor
@@ -354,6 +363,18 @@ void AmagamiBacklog::renderEntries(Kotonoha::RendererRef r) {
     const float y = 16 + row.top - scroll;
     if (y + row.height < 16 || y >= 432)
       continue;
+    {
+      const float top = std::max(y, 16.0f);
+      const float bottom = std::min(y + row.height, 432.0f);
+      if (bottom > top) {
+        Kotonoha::UI::ElementOptions options;
+        options.key = "row" + std::to_string(i);
+        options.focusable = true;
+        options.autofocus = i == focused_;
+        rowElementIds_[i] =
+            engine.GetUI().element({44, top, 552, bottom - top}, options).id;
+      }
+    }
     if (i == focused_)
       engine.GetUI().panel(r, {44, y, 552, row.height}, {204, 153, 102, 42});
     for (size_t line = 0; line < row.lines.size(); ++line)
@@ -510,10 +531,15 @@ bool AmagamiEventMap::onEvent(Kotonoha::EventRef input) {
       return false;
     }
   }
-  if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN ||
+  if (event.type == SDL_EVENT_MOUSE_MOTION ||
+      event.type == SDL_EVENT_MOUSE_BUTTON_DOWN ||
       event.type == SDL_EVENT_MOUSE_BUTTON_UP) {
-    for (size_t i = 0; i < options.size(); ++i)
-      if (Kotonoha::UI::clicked(event, options[i].hitBox)) {
+    // The base choice render declares one UI child per option; pointer and
+    // touch resolve through that tree instead of raw hit boxes.
+    auto &ui = engine.GetUI();
+    ui.routeEvent(event);
+    for (size_t i = 0; i < options.size() && i < optionElementIds.size(); ++i)
+      if (ui.consumeActivation(optionElementIds[i])) {
         if (selected == i)
           select(i);
         else {
@@ -1243,6 +1269,7 @@ void AmagamiRuntime::render(Kotonoha::RendererRef r, float scale) {
   }
   Kotonoha::UI::FrameScope frame(r, Kotonoha::UI::fit({640, 448}, viewport()));
   auto &ui = engine_->GetUI();
+  Kotonoha::UI::ElementFrame elements(ui);
   ui.panel(r, {0, 0, 640, 448}, {0, 0, 0, 255});
   if (!session_) {
     picture(&r, "bg/164_10.tm2", {0, 0, 640, 448});
@@ -1270,6 +1297,13 @@ void AmagamiRuntime::render(Kotonoha::RendererRef r, float scale) {
         ui.textSized(r, heading, 232, 260, 176, 22, {20, 25, 35, 255});
       }
       for (size_t i = 0; i < 3; ++i) {
+        // Keep the authored 200x38 hit area while drawing the 112x32 art.
+        Kotonoha::UI::ElementOptions itemOptions;
+        itemOptions.key = "title-item" + std::to_string(i);
+        itemOptions.focusable = true;
+        itemOptions.autofocus = focus_ == i;
+        titleItemElementIds_[i] =
+            ui.element({220, float(300 + i * 36), 200, 38}, itemOptions).id;
         SDL_FRect b{264, float(305 + i * 36), 112, 32};
         const std::string original = i == 0   ? "はじめから"
                                      : i == 1 ? "続きから"
@@ -1570,6 +1604,29 @@ bool AmagamiRuntime::onEvent(Kotonoha::EventRef event) {
         return true;
       }
     }
+    if (e.type == SDL_EVENT_MOUSE_MOTION ||
+        e.type == SDL_EVENT_MOUSE_BUTTON_DOWN ||
+        e.type == SDL_EVENT_MOUSE_BUTTON_UP) {
+      auto &elements = engine_->GetUI();
+      elements.routeEvent(e);
+      if (!session_) {
+        for (size_t i = 0; i < titleItemElementIds_.size(); ++i)
+          if (titleItemElementIds_[i] != 0 &&
+              elements.consumeActivation(titleItemElementIds_[i])) {
+            focus_ = i;
+            activate(i);
+            return true;
+          }
+      } else if (choices_ && choices_->isActive()) {
+        const auto &ids = choices_->uiOptionIds();
+        for (size_t i = 0; i < count && i < ids.size(); ++i)
+          if (elements.consumeActivation(ids[i])) {
+            focus_ = i;
+            activate(i);
+            return true;
+          }
+      }
+    }
     if (error_.empty() && Kotonoha::UI::clicked(e, {0, 0, 640, 448})) {
       if (backlog_) {
         backlog_ = false;
@@ -1579,15 +1636,7 @@ bool AmagamiRuntime::onEvent(Kotonoha::EventRef event) {
         activate(0);
         return true;
       }
-      for (size_t i = 0; i < count; ++i) {
-        SDL_FRect b = !session_ ? SDL_FRect{220, float(300 + i * 36), 200, 38}
-                                : SDL_FRect{55, float(70 + i * 49), 530, 44};
-        if (Kotonoha::UI::clicked(e, b)) {
-          focus_ = i;
-          activate(i);
-          return true;
-        }
-      }
+      // Choices and title entries are resolved by the UI tree above.
       if (count == 0) {
         activate(0);
         return true;

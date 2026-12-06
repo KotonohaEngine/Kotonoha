@@ -224,6 +224,27 @@ void testDisabledElement() {
           "the enabled element receives focus");
 }
 
+void testCoordinateSpaces() {
+  Kotonoha::UI ui;
+  ui.beginElements();
+  Kotonoha::UI::ElementOptions wide;
+  wide.key = "wide";
+  wide.focusable = true;
+  const auto wideId = ui.element({10, 10, 100, 40}, wide).id;
+  Kotonoha::UI::ElementOptions port;
+  port.key = "port";
+  port.focusable = true;
+  port.space = 1; // A 640x448 port viewport, declared later.
+  const auto portId = ui.element({10, 10, 100, 40}, port).id;
+  ui.endElements();
+  ui.routeEvent(motion(20, 20));
+  require(ui.hoveredElement() == wideId,
+          "space 0 must ignore overlapping elements from another space");
+  ui.routeEvent(pointer(SDL_EVENT_MOUSE_BUTTON_DOWN, 20, 20), 1);
+  require(ui.focusedElement() == portId,
+          "space 1 must hit only the port element");
+}
+
 } // namespace
 
 int main() {
@@ -236,6 +257,7 @@ int main() {
     testIdentityStability();
     testDuplicateKeys();
     testDisabledElement();
+    testCoordinateSpaces();
   } catch (const std::exception &error) {
     std::cerr << "FAILED: " << error.what() << '\n';
     return 1;

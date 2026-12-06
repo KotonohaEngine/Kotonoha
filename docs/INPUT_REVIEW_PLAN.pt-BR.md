@@ -68,7 +68,9 @@ janela SDL. Os widgets interativos agora são declarados como filhos de
 A árvore de elementos da UI roteia ponteiro, toque, teclado e gamepad mapeado
 com IDs de foco estáveis, isolamento modal e ativação única; `Kotonoha.UIElements`
 cobre caminhos pai/filho, navegação circular, ativação por ponteiro/toque,
-mapeamento de gamepad e estabilidade de identidade.
+mapeamento de gamepad e estabilidade de identidade. Cada elemento é testado no
+seu espaço de coordenadas, então um port 640×448 não rouba o clique do overlay
+1280×720 do motor (nem o contrário).
 O Android
 `:app:assembleExampleDebug -Pabis=arm64-v8a` compila. O Android recusou a
 instalação no dispositivo conectado (`INSTALL_FAILED_USER_RESTRICTED`); o dono

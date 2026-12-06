@@ -90,8 +90,9 @@ Desktop and Android keep the ImGui launcher unchanged.
 ## Incremental order
 
 1. Static contracts in the shell tests, then `arguments` plumbing and Play.
-2. Emscripten default off (done) and Chromium check that the ImGui launcher no
-   longer opens.
+2. Emscripten default off (done), the `KotonohaLaunchFlags('--launcher')`
+   console escape hatch, and the Chromium check that the ImGui launcher no
+   longer opens by default.
 3. Schema mechanism and the generic fields.
 4. School Days fields.
 5. Remaining ports, then the bilingual docs.

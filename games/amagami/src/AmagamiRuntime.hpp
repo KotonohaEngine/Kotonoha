@@ -41,6 +41,10 @@ public:
                  Kotonoha::Providers::AmagamiAssets &assets)
       : ChoiceQuestionScene(engine, "", {}, nullptr), assets_(assets) {}
   bool designSpace() const override { return false; }
+  // UI children declared by the shared choice render, in option order.
+  const std::vector<Kotonoha::UI::ElementId> &uiOptionIds() const {
+    return optionElementIds;
+  }
 
 protected:
   SDL_FRect listArea() const override { return {40, 284, 560, 132}; }
@@ -88,6 +92,8 @@ private:
   size_t focused_ = 0;
   bool layoutDirty_ = true;
   std::string fontKey_;
+  // UI children declared for the visible backlog rows, indexed like rows_.
+  std::vector<std::uint64_t> rowElementIds_;
   void ensureLayout();
   void focus(size_t);
   void stepFocus(size_t);
@@ -196,6 +202,8 @@ private:
   void openSaves(bool load);
   Kotonoha::Clock frameClock_;
   bool titleMenu_ = false;
+  // UI children for the three title-menu entries, declared by render().
+  std::array<std::uint64_t, 3> titleItemElementIds_{};
   void syncChoices();
   size_t displayed_ = 0;
   double presentationSeconds_ = 0;

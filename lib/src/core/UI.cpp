@@ -625,6 +625,7 @@ UI::Interaction UI::element(SDL_FRect rect, ElementOptions options) {
   entry.enabled = options.enabled;
   entry.visible = options.visible;
   entry.modal = options.modal;
+  entry.space = options.space;
   elements_.push_back(std::move(entry));
   const size_t index = elements_.size() - 1;
 
@@ -718,13 +719,14 @@ void UI::removeElement(ElementId id) {
   drop(pressedElement_);
 }
 
-bool UI::routeEvent(EventRef rawEvent) {
+bool UI::routeEvent(EventRef rawEvent, int space) {
   const SDL_Event event = MapControllerEvent(rawEvent);
   const auto activeFocusable = [&]() {
     std::vector<ElementId> result;
     for (size_t i = 0; i < elements_.size(); ++i) {
       const auto &entry = elements_[i];
-      if (entry.focusable && entry.enabled && ActiveElement(elements_, i))
+      if (entry.focusable && entry.enabled && entry.space == space &&
+          ActiveElement(elements_, i))
         result.push_back(entry.id);
     }
     return result;
@@ -733,7 +735,7 @@ bool UI::routeEvent(EventRef rawEvent) {
     const SDL_FPoint point{x, y};
     for (size_t i = elements_.size(); i-- > 0;) {
       const auto &entry = elements_[i];
-      if (entry.focusable && entry.enabled &&
+      if (entry.focusable && entry.enabled && entry.space == space &&
           ActiveElement(elements_, i) &&
           SDL_PointInRectFloat(&point, &entry.rect))
         return entry.id;

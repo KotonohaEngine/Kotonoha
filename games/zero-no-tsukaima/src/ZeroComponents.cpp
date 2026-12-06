@@ -359,12 +359,16 @@ bool ZeroChoice::onEvent(Kotonoha::EventRef event) {
   } else if ((event.type == SDL_EVENT_MOUSE_BUTTON_DOWN ||
               event.type == SDL_EVENT_MOUSE_BUTTON_UP) &&
              event.button.button == SDL_BUTTON_LEFT) {
-    if (const int i = hit(event.button.x, event.button.y);
-        i >= 0 &&
-        Kotonoha::UI::clicked(event, options[std::size_t(i)].hitBox)) {
-      select(std::size_t(i));
-      return true;
-    }
+    // The shared choice render declares one UI child per option; pointer and
+    // touch resolve through the engine tree.
+    auto &ui = engine.GetUI();
+    ui.routeEvent(event);
+    for (std::size_t i = 0; i < options.size() && i < optionElementIds.size();
+         ++i)
+      if (ui.consumeActivation(optionElementIds[i])) {
+        select(i);
+        return true;
+      }
   }
   return false;
 }

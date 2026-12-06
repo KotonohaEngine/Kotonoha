@@ -88,6 +88,10 @@ public:
     std::string key;
     std::string label;
     bool focusable = false;
+    // Elements are hit-tested only from events in the same coordinate
+    // space. Scenes with different viewports (e.g. 640x448 port vs the
+    // 1280x720 engine overlay) must not share a space token.
+    int space = 0;
     // A focused element receives Enter/Space activation and arrow
     // navigation starts from it. Menus set this on their initial item.
     bool autofocus = false;
@@ -108,6 +112,7 @@ public:
     bool enabled = true;
     bool visible = true;
     bool modal = false;
+    int space = 0;
   };
   // Element IDs are a stable hash of the scope path, so a menu item keeps
   // its identity when the menu is rebuilt in a different order.
@@ -175,7 +180,9 @@ public:
   Interaction buttonElement(RendererRef renderer, SDL_FRect rect,
                             const std::string &label, bool selected,
                             ElementOptions options);
-  bool routeEvent(EventRef event);
+  // space selects the coordinate space of the event; only elements declared
+  // with the same token are hovered, navigated or activated.
+  bool routeEvent(EventRef event, int space = 0);
   // Takes a one-shot activation queued by routeEvent for this element.
   bool consumeActivation(ElementId id);
   ElementId focusedElement() const { return focusedElement_; }

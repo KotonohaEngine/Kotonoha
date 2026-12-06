@@ -92,8 +92,9 @@ Desktop e Android mantêm o launcher ImGui sem mudanças.
 
 1. Contratos estáticos nos testes do shell, depois o encanamento de
    `arguments` e o Play.
-2. Padrão desligado no Emscripten (feito) e conferência no Chromium de que o
-   launcher ImGui não abre mais.
+2. Padrão desligado no Emscripten (feito), a saída de emergência
+   `KotonohaLaunchFlags('--launcher')` no console e a conferência no Chromium
+   de que o launcher ImGui não abre mais por padrão.
 3. Mecanismo de schema e os campos genéricos.
 4. Campos de School Days.
 5. Demais ports e, por fim, a documentação bilíngue.

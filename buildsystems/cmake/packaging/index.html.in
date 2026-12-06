@@ -251,6 +251,60 @@
             cursor: wait;
             opacity: 0.5;
         }
+        /* Launch options follow the shell's card language: same navy
+           surface, outline, radius and focus ring as the source buttons. */
+        #launch-options {
+            margin-top: 16px;
+            width: min(720px, 92vw);
+        }
+        #launch-options[hidden] { display: none !important; }
+        #launch-options fieldset {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 12px 18px;
+            margin: 0;
+            padding: 14px 18px 18px;
+            border: 1px solid var(--kotonoha-outline);
+            border-radius: 14px;
+            background: rgba(10, 14, 26, .72);
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06);
+            text-align: left;
+        }
+        #launch-options legend {
+            padding: 0 8px;
+            color: #fff;
+            font: 700 15px system-ui, sans-serif;
+        }
+        #launch-options label {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            color: var(--kotonoha-muted);
+            font: 600 13px system-ui, sans-serif;
+        }
+        #launch-options select,
+        #launch-options input[type="number"] {
+            min-height: 38px;
+            padding: 8px 10px;
+            border: 1px solid var(--kotonoha-outline);
+            border-radius: 10px;
+            background: var(--kotonoha-raised);
+            color: #fff;
+            font: 500 14px system-ui, sans-serif;
+        }
+        #launch-options input[type="checkbox"] {
+            width: 18px;
+            height: 18px;
+            accent-color: var(--kotonoha-magenta);
+        }
+        #launch-options input[type="range"] {
+            accent-color: var(--kotonoha-magenta);
+        }
+        #launch-options select:focus-visible,
+        #launch-options input:focus-visible {
+            outline: 2px solid var(--kotonoha-cyan);
+            outline-offset: 2px;
+        }
         #kotonoha-language {
             display: flex;
             align-items: center;
@@ -2439,6 +2493,17 @@
         // Emscripten keeps this exact array as programArgs. Initialize it once
         // (preserving arguments injected by tests) and only ever mutate it.
         if (!Array.isArray(Module.arguments)) Module.arguments = [];
+        // Console escape hatch, used before choosing the asset source:
+        //   KotonohaLaunchFlags("--launcher")
+        // re-enables the ImGui launcher on WASM (it is off by default there).
+        window.KotonohaLaunchFlags = function(...flags) {
+            const accepted = flags.filter(flag =>
+                typeof flag === "string" && flag.startsWith("--"));
+            Module.arguments.push(...accepted);
+            console.log("[Kotonoha] launch arguments:",
+                        Module.arguments.slice());
+            return Module.arguments.slice();
+        };
     </script>
     <script src="KotonohaWebLauncher.js"></script>
 
