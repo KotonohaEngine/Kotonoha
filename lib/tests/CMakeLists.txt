@@ -128,6 +128,12 @@ add_test(NAME Kotonoha.ComponentHooks COMMAND KotonohaComponentHooksTests)
 set_tests_properties(Kotonoha.ComponentHooks PROPERTIES
     ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy")
 
+add_executable(KotonohaUIElementsTests UIElementsTests.cpp)
+target_link_libraries(KotonohaUIElementsTests PRIVATE KotonohaEngine)
+add_test(NAME Kotonoha.UIElements COMMAND KotonohaUIElementsTests)
+set_tests_properties(Kotonoha.UIElements PROPERTIES
+    ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy")
+
 add_executable(KotonohaMediaFormatsTests MediaFormatsTests.cpp)
 target_link_libraries(KotonohaMediaFormatsTests PRIVATE KotonohaEngine)
 add_test(NAME Kotonoha.MediaFormats COMMAND KotonohaMediaFormatsTests)

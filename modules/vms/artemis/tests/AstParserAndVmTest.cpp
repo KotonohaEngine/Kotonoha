@@ -27,6 +27,60 @@ ipt = {
   assert(spec.frames[1] == "em_face/em_face_00001");
 }
 
+void testPredictiveImages() {
+  const std::string fixture = R"(
+ast = {
+  block_00000 = {
+    {"text"},
+    text = { en = { {"Pick a trail."} } },
+    linknext = "block_00001",
+  },
+  block_00001 = {
+    {"bg", file="trailhead"},
+    {"select"},
+    select = { en = {
+      { text="Left", block="block_00002" },
+      { text="Right", block="block_00003" },
+    } },
+  },
+  block_00002 = {
+    {"bg", file="shared"},
+    {"fg", file="left", path=":fg/", id=1},
+    {"text"},
+    text = { en = { {"Left trail."} } },
+  },
+  block_00003 = {
+    {"bg", file="shared"},
+    {"fg", file="right", path=":fg/", id=1},
+    {"text"},
+    text = { en = { {"Right trail."} } },
+  },
+}
+)";
+  using Images = std::vector<Artemis::ArtemisVm::ImageReference>;
+  for (bool unknownRoute : {false, true}) {
+    auto script = fixture;
+    if (unknownRoute) {
+      constexpr std::string_view local = R"(block="block_00003")";
+      script.replace(script.find(local), local.size(), R"(file="unloaded")");
+    }
+    Artemis::ArtemisVm vm;
+    vm.setScriptLoader([&](const std::string &id) {
+      assert(id == "test");
+      return script;
+    });
+    assert(vm.loadScript("test"));
+    assert(vm.step() == Artemis::VmWaitReason::Dialogue);
+    assert((vm.predictiveImages() == Images{{":bg/", "trailhead"}}));
+    assert(vm.advance() && vm.waitReason() == Artemis::VmWaitReason::Choice);
+    const Images expected =
+        unknownRoute ? Images{} : Images{{":bg/", "shared"}};
+    assert(vm.predictiveImages() == expected);
+    assert(vm.selectChoice(0));
+    assert(vm.dialogue().text == "Left trail." && vm.bg().file == "shared");
+  }
+}
+
 void testVmFlowChoicesAndSaveLoad() {
   std::unordered_map<std::string, std::string> scripts;
   scripts["gamestart"] = R"(
@@ -151,6 +205,7 @@ ast = {
 
 int main() {
   testIptParser();
+  testPredictiveImages();
   testVmFlowChoicesAndSaveLoad();
   std::cout << "[AstParserAndVmTest] All tests passed!\n";
   return 0;

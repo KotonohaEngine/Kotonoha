@@ -27,6 +27,8 @@ public:
   const std::string &DiscPath() const { return path_; }
 
   std::string name() const override;
+  std::optional<Kotonoha::DiscImage::RemoteRange>
+  predictiveRange(const std::string &id) const;
   bool containsAsset(const std::string &id) const override;
   std::vector<Uint8> readAsset(const std::string &id) const override;
   std::vector<std::string>

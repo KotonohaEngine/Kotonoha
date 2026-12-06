@@ -61,6 +61,7 @@ public:
 
   const std::string &currentScript() const { return scriptName_; }
   const std::string &background() const { return background_; }
+  std::vector<std::string> predictiveGraphics() const;
 
   struct Sprite {
     std::string name; // e.g. "stkgr1c" (file <name>.CHD)

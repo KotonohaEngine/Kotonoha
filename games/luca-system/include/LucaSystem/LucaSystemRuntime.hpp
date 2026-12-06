@@ -69,6 +69,7 @@ public:
   std::string dialogueSpeaker() const override { return dialogueSpeaker_; }
   bool hasGenericRuntimeName() const override { return true; }
   std::string debugNode() const override;
+  std::optional<std::vector<std::string>> predictiveAssets() const override;
   std::string debugNodeCatalogKey() const override;
   std::vector<Kotonoha::DebugNode> debugNodes() const override;
   void debugJumpToNode(const std::string &id) override;

@@ -617,8 +617,22 @@ void SettingsMenu::render(RendererRef renderer) {
   const auto kind = currentPage();
   const SDL_Color ink =
       skin ? SDL_Color{22, 53, 108, 255} : SDL_Color{240, 240, 245, 255};
+  // Every settings control is a child of the engine UI. The menu keeps its
+  // authored keyboard handling; the tree provides ownership, stable keys and
+  // the shared focus model for pointer/touch.
+  UI::ElementFrame frame(ui);
+  UI::ElementOptions menuOptions;
+  menuOptions.modal = true;
+  UI::ElementScope menu(ui, "settings-menu", {170, 25, 920, 670},
+                        menuOptions);
+  int controlIndex = 0;
   const auto button = [&](SDL_FRect area, const std::string &label,
                           bool focused) {
+    UI::ElementOptions options;
+    options.key = "control" + std::to_string(controlIndex++);
+    options.label = label;
+    options.focusable = true;
+    ui.element(area, options);
     if (!skin) {
       ui.button(renderer, area, label, focused);
       return;
@@ -646,8 +660,14 @@ void SettingsMenu::render(RendererRef renderer) {
 #else
     const char *pages[]{"Display", "Audio", "VN text", "Input"};
 #endif
-    for (int p = 0; p < tabs; ++p)
+    for (int p = 0; p < tabs; ++p) {
+      UI::ElementOptions options;
+      options.key = "tab" + std::to_string(p);
+      options.label = pages[p];
+      options.focusable = true;
+      ui.element(tabArea(p), options);
       ui.button(renderer, tabArea(p), pages[p], page == p);
+    }
   }
   auto items = rows();
   selected = std::clamp(selected, 0, int(items.size()) - 1);

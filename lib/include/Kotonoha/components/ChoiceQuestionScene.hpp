@@ -3,6 +3,7 @@
 
 #include <Kotonoha/core/Engine.hpp>
 #include <Kotonoha/core/Scene.hpp>
+#include <Kotonoha/core/UI.hpp>
 
 #include <functional>
 #include <stdexcept>
@@ -33,6 +34,8 @@ protected:
   std::size_t selected = 0;
   float scroll = 0;
   ScrollGesture scrollGesture;
+  // UI children declared for each visible option by the last render.
+  std::vector<UI::ElementId> optionElementIds;
   // Area the options scroll and receive clicks in.
   virtual SDL_FRect listArea() const { return {230, 190, 820, 440}; }
   virtual float scrollInputHeight() const { return 720; }

@@ -18,7 +18,16 @@ class SummerAssets final : public Kotonoha::AssetProvider {
   bool lostMLayout_ = false;
   bool imoutoLayout_ = false;
 
+  const SummerRadish::Pack *findEntry(const std::string &id,
+                                     std::string &name) const;
+
 public:
+  struct ArchiveRange {
+    std::string path;
+    std::uint64_t offset;
+    std::uint64_t length;
+  };
+
   explicit SummerAssets(std::filesystem::path root,
                         std::filesystem::path overlay = {});
   // Multi-disc installation: combine DISC1 and DISC2 as one layered VFS.
@@ -45,6 +54,7 @@ public:
   }
   bool containsAsset(const std::string &) const override;
   SummerRadish::Bytes readAsset(const std::string &) const override;
+  std::optional<ArchiveRange> predictiveRange(const std::string &id) const;
   // Lê o asset se existir; retorna nullopt quando ausente (útil para ativos
   // opcionais que diferem entre instalações do jogo).
   std::optional<SummerRadish::Bytes> tryReadAsset(const std::string &) const;

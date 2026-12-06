@@ -44,6 +44,9 @@
 
 namespace Kotonoha {
 namespace {
+// Latest live engine, so static error helpers can reach the engine-owned
+// alert UI. Cleared by the destructor; tests create engines sequentially.
+Engine *activeEngine = nullptr;
 // When HTML5 media is unexpectedly paused by the browser or its controls,
 // freeze the story clock as well. The browser bridge excludes intentional
 // pauses, loading, completed playback and failed media sessions.
@@ -1124,6 +1127,7 @@ Engine::Engine(Runtime &run, EngineOptions options)
 #endif
 #endif // !KOTONOHA_DISTRIBUTION_BUILD
   frameClock.reset();
+  activeEngine = this;
   SDL_LogInfo(LogCore, "Engine started (%s renderer)",
               SDL_GetRendererName(renderer.get()));
 }
@@ -1211,7 +1215,51 @@ bool Engine::setWindowIcon(const std::string &assetId) {
   }
 }
 
+void Engine::showError(const char *title, const char *message,
+                       SDL_Window *parent) {
+  // Once the engine exists, errors belong to its own modal UI so every
+  // platform (including the browser, which has no native message box) shows
+  // the same surface with mouse/touch/keyboard/gamepad support.
+  if (activeEngine != nullptr && activeEngine->ui) {
+    activeEngine->showAlert(title ? title : "", message ? message : "");
+    return;
+  }
+  if (!SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, title, message, parent))
+    SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "%s: %s (dialog: %s)", title,
+                 message, SDL_GetError());
+}
+
+void Engine::showAlert(const std::string &title, const std::string &message) {
+  alertTitle = title;
+  alertMessage = message;
+  alertOpen = true;
+}
+
+void Engine::renderAlert(RendererRef renderer) {
+  if (!alertOpen || !ui)
+    return;
+  auto &elements = *ui;
+  UI::ElementOptions panelOptions;
+  panelOptions.modal = true;
+  UI::ElementScope alert(elements, "engine-alert", {240, 180, 800, 360},
+                         panelOptions);
+  elements.panel(renderer, {240, 180, 800, 360}, {24, 25, 34, 250});
+  elements.text(renderer, alertTitle, 272, 204, 736, {255, 215, 100, 255});
+  elements.text(renderer, alertMessage, 272, 244, 736, {235, 235, 240, 255});
+  UI::ElementOptions okOptions;
+  okOptions.key = "ok";
+  okOptions.label = "OK";
+  okOptions.autofocus = true;
+  const auto ok = elements.buttonElement(renderer, {540, 476, 200, 44}, "OK",
+                                         true, okOptions);
+  alertButtonId = ok.id;
+  if (ok.activated)
+    alertOpen = false;
+}
+
 Engine::~Engine() {
+  if (activeEngine == this)
+    activeEngine = nullptr;
   // The runtime or launcher may retain a shared_ptr to this asset provider.
   // Drop its renderer-owned textures while SDL_Renderer is still live; member
   // destruction alone cannot guarantee this with shared ownership.
@@ -1795,6 +1843,22 @@ SDL_AppResult Engine::Event(EventPtr event) {
   const SDL_Event normalized =
       NormalizeControllerEvent(*event, settings.swapControllerAB);
   event = &normalized;
+  if (alertOpen) {
+    if (event->type == SDL_EVENT_QUIT)
+      return SDL_APP_SUCCESS;
+    // The alert is modal: it owns every event, and its OK button is a UI
+    // element resolved by the shared UI tree.
+    if (ui)
+      ui->routeEvent(*event);
+    const bool keyDismiss =
+        event->type == SDL_EVENT_KEY_DOWN && !event->key.repeat &&
+        (event->key.key == SDLK_ESCAPE || event->key.key == SDLK_RETURN ||
+         event->key.key == SDLK_KP_ENTER || event->key.key == SDLK_SPACE);
+    if (keyDismiss || (alertButtonId != 0 && ui &&
+                       ui->consumeActivation(alertButtonId)))
+      alertOpen = false;
+    return SDL_APP_CONTINUE;
+  }
   session.deviceEvent(*event);
   refreshBrowserPlaybackState();
   if (browserPlaybackBlockedCache_ && interactiveInput(*event))
@@ -2247,6 +2311,12 @@ SDL_AppResult Engine::Iterate() {
     SDL_SetRenderDrawColor(renderer.get(), 0, 0, 0, 0);
     SDL_RenderClear(renderer.get());
 
+    // One element tree per frame: every widget declared by the runtime, the
+    // settings menu or the debug UI becomes a child of Kotonoha::UI. It must
+    // span the Novel target pass as well as the final screen pass, because
+    // scenes render into both.
+    UI::ElementFrame elementFrame(*ui);
+
     const SDL_Point novelView = runtime.viewport();
     // Prevent low-resolution intermediate targets from enlarging TTF glyphs.
     const float novelScale =
@@ -2359,6 +2429,14 @@ SDL_AppResult Engine::Iterate() {
 #if defined(KOTONOHA_PLAYER_DUBBING)
     dubbing->render(*renderer);
 #endif
+    if (alertOpen) {
+      configureRenderSpace(RenderSpace::Novel);
+      {
+        UI::FrameScope scope(*renderer, design);
+        renderAlert(*renderer);
+      }
+      configureRenderSpace(RenderSpace::Screen);
+    }
     SDL_RenderPresent(renderer.get());
     assets->completeTextureFrame();
     notifyFirstFrame();

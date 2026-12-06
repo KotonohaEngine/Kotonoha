@@ -64,9 +64,10 @@ assert(!sceneJs.includes("== ="),
     "Scene notifications must not contain macro-split equality");
 const notify = new vm.Script("(function($0, $1) " + sceneJs + ")");
 let received = null;
+let payload = "current.png\nshared.ogg\n";
 const callback = notify.runInNewContext({
     window: {KotonohaSceneEntered(node, assets) { received = {node, assets}; }},
-    UTF8ToString: pointer => pointer === 12 ? "node:12" : "current.png\nshared.ogg"
+    UTF8ToString: pointer => pointer === 12 ? "node:12" : payload
 });
 callback(12);
 assert.deepEqual(received, {node: "node:12", assets: null},
@@ -74,6 +75,16 @@ assert.deepEqual(received, {node: "node:12", assets: null},
 callback(12, 34);
 assert.deepEqual(Array.from(received.assets), ["current.png", "shared.ogg"],
     "The browser must receive the dependency list from the script oracle");
+payload = "data/GRAPHIC.DAT\t1048577\t4096\ninvalid.dat\t\t4\n" +
+    "overflow.dat\t9007199254740991\t2\n";
+callback(12, 34);
+assert.deepEqual(JSON.parse(JSON.stringify(received.assets)),
+    [{path: "data/GRAPHIC.DAT", ranges: [[1048577, 4096]]}],
+    "Archive hints carry bounded numeric ranges, not entire-file paths");
+payload = "";
+callback(12, 34);
+assert.deepEqual(Array.from(received.assets), [],
+    "An empty oracle must suppress speculation from the authored successors");
 const missingCallback = notify.runInNewContext({
     window: {}, UTF8ToString: pointer => String(pointer)
 });

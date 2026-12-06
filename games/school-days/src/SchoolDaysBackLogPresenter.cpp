@@ -257,11 +257,11 @@ bool SchoolDaysBackLogPresenter::Render(SDL_Renderer *renderer,
     return Fail(error, "School Days BackLog text surface setup failed");
   }
   const auto clip = SchoolDaysBackLogRenderPlan::TextSurfaceClip();
-  SDL_Rect safeArea{};
-  safeArea.x = static_cast<int>(clip.x);
-  safeArea.y = static_cast<int>(clip.y);
-  safeArea.w = static_cast<int>(clip.w);
-  safeArea.h = static_cast<int>(clip.h);
+  const int clipX = static_cast<int>(clip.x);
+  const int clipY = static_cast<int>(clip.y);
+  const int clipW = static_cast<int>(clip.w);
+  const int clipH = static_cast<int>(clip.h);
+  const SDL_Rect safeArea{clipX, clipY, clipW, clipH};
   if (!SDL_SetSurfaceClipRect(scratch, &safeArea)) {
     SDL_DestroySurface(scratch);
     return Fail(error, "School Days BackLog text clipping setup failed");

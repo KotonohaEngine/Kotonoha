@@ -1328,6 +1328,29 @@ std::string ArtemisRuntime::debugNode() const {
   return vm_.currentScript() + ":" + vm_.currentBlock();
 }
 
+std::string ArtemisRuntime::predictiveNode() const {
+  if (GetState() != Kotonoha::GameState::Gameplay)
+    return "artemis:title";
+  return debugNode();
+}
+
+std::optional<std::vector<std::string>>
+ArtemisRuntime::predictiveAssets() const {
+  if (!assets_ || GetState() != Kotonoha::GameState::Gameplay)
+    return std::nullopt;
+
+  std::vector<std::string> files;
+  for (const auto &[path, file] : vm_.predictiveImages()) {
+    auto resolved = assets_->resolveImagePath(path, file);
+    // The HTTP manifest indexes loose files. PFS entries and local overrides
+    // must use demand reads rather than warming the whole archive/base file.
+    if (!resolved.empty() && !assets_->hasOverlay(resolved) &&
+        !assets_->localPath(resolved, Kotonoha::AssetSource::Original).empty())
+      files.push_back(std::move(resolved));
+  }
+  return files.empty() ? std::nullopt : std::optional{std::move(files)};
+}
+
 std::vector<Kotonoha::DebugNode> ArtemisRuntime::debugNodes() const {
   std::vector<Kotonoha::DebugNode> out;
   for (const auto &blk : vm_.currentScriptBlocks()) {

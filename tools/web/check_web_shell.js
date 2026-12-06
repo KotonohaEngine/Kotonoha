@@ -156,7 +156,7 @@ assert(html.includes('if (!indexed)') &&
         html.includes('window.KotonohaInitialPreloadReady = preloaded') &&
         html.includes('<script src="KotonohaPreloadCache.js"></script>'),
    'HTTP startup must await required ranges before releasing the game');
-assert(persistentCache.includes('async function clear()') &&
+assert(persistentCache.includes('function clear()') &&
        persistentCache.includes('KotonohaClearAssetCache = clear') &&
        persistentCache.includes('buildPreload, dumpPreload, clear') &&
        persistentCache.includes('db.transaction(stores, "readwrite")'),

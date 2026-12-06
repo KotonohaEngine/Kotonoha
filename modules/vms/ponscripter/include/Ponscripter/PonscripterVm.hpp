@@ -94,6 +94,7 @@ public:
   VariableStore &variables() { return vars_; }
   const VariableStore &variables() const { return vars_; }
   const ScriptBuffer &script() const { return script_; }
+  std::vector<std::string> predictiveImages() const;
 
   // Scene & Visual State
   const TaggedImageSpec &background() const { return bg_; }

@@ -92,6 +92,21 @@ ZeroDiscAssets::ZeroDiscAssets(std::shared_ptr<SceneSource> source,
 
 std::string ZeroDiscAssets::name() const { return "zero-no-tsukaima-disc"; }
 
+std::optional<DiscImage::RemoteRange>
+ZeroDiscAssets::predictiveRange(const std::string &id) const {
+  if (hasOverlay(id))
+    return std::nullopt;
+  std::string kind, key;
+  if (!Split(id, &kind, &key))
+    return std::nullopt;
+  int index = -1;
+  if (kind == "scenedat" && Number(key, &index))
+    return source_->PictureRange(index, false);
+  if (kind == "normal")
+    return source_->PictureRange(source_->NormalIndex(key), true);
+  return std::nullopt;
+}
+
 bool ZeroDiscAssets::Read(const std::string &id,
                           std::vector<uint8_t> *out) const {
   std::string kind, key;

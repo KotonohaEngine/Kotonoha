@@ -24,6 +24,34 @@ VmValue evaluate(Bytes code, std::vector<Value> constants = {}) {
 }
 int main() {
   try {
+    {
+      Vm vm;
+      Script script;
+      script.name = "Predictive";
+      script.constants = {{Value::Class, 0, "Predictive"},
+                          {Value::Symbol, 0, "cutIn"}};
+      script.methods.push_back({"linear", 0, false,
+                                {0x09, 0, 0, 9, 0x24, 7, 0x32, 1, 1, 0, 2}});
+      script.methods.push_back({"branch", 0, false,
+                                {0x40, 2, 0x08, 0, 9, 0x24, 7, 0x30, 1, 1, 2}});
+      vm.add(std::move(script));
+      const auto background = vm.instance("Background");
+      vm.classField("Predictive", 9) = background;
+      const auto receiver = vm.instance("Predictive");
+      vm.call(receiver, "linear");
+      vm.pause();
+      const auto hint = vm.nextLiteralSend();
+      require(hint && hint->receiver.object == background.object &&
+                  hint->selector == "cutIn" && hint->arguments.size() == 1 &&
+                  hint->arguments.front().number == 7 && vm.pc() == 0 &&
+                  vm.paused(),
+              "SCF lookahead reads a literal send without executing it");
+      vm.resetExecution();
+      vm.call(receiver, "branch");
+      vm.pause();
+      require(!vm.nextLiteralSend() && vm.pc() == 0,
+              "SCF lookahead stops at a branch");
+    }
     require(evaluate({0x6c, 0, 0x24, 5, 0x24, 3, 0x11, 3, 2}).number == 2,
             "Integer subtraction operand order");
     require(

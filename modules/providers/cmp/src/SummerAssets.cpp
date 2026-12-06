@@ -314,23 +314,39 @@ bool SummerAssets::containsAsset(const std::string &id) const {
   }
   return false;
 }
-Bytes SummerAssets::readAsset(const std::string &id) const {
-  auto s = canonical(id);
-  auto slash = s.find('/');
-  auto packIt = packs.find(s.substr(0, slash));
+const Pack *SummerAssets::findEntry(const std::string &id,
+                                   std::string &name) const {
+  const auto s = canonical(id);
+  const auto slash = s.find('/');
+  const auto packIt = packs.find(s.substr(0, slash));
   if (slash == s.npos || packIt == packs.end())
-    throw std::runtime_error("Unknown Summer asset: " + id);
-  const auto requested = s.substr(slash + 1);
-  for (const auto &pack : packIt->second) {
-    if (pack->contains(requested))
-      return pack->read(requested);
-    for (const auto &[entryName, entry] : pack->entries()) {
-      (void)entry;
-      if (canonical(entryName) == canonical(requested))
-        return pack->read(entryName);
-    }
-  }
+    return nullptr;
+  name = s.substr(slash + 1);
+  for (const auto &pack : packIt->second)
+    if (pack->contains(name))
+      return pack.get();
+  return nullptr;
+}
+
+Bytes SummerAssets::readAsset(const std::string &id) const {
+  std::string name;
+  if (const auto *pack = findEntry(id, name))
+    return pack->read(name);
   throw std::runtime_error("Unknown Summer asset: " + id);
+}
+
+std::optional<SummerAssets::ArchiveRange>
+SummerAssets::predictiveRange(const std::string &id) const {
+  if (hasOverlay(id))
+    return std::nullopt;
+  std::string name;
+  const auto *pack = findEntry(id, name);
+  if (!pack || source_->tryOpenLogicalOverride(pack->path()))
+    return std::nullopt;
+  const auto &entry = pack->entry(name);
+  if (!entry.size)
+    return std::nullopt;
+  return ArchiveRange{pack->path(), entry.offset, entry.size};
 }
 
 std::optional<Bytes> SummerAssets::tryReadAsset(const std::string &id) const {

@@ -1056,37 +1056,54 @@ void ZeroSession::DrawNormal(SDL_Renderer *r, const std::string &name, float x,
   DrawPicture(r, Picture(name), x, y, std::min(alpha, 1.0f));
 }
 
+std::string ZeroSession::SceneElementId(const Game::Element &e) const {
+  using E = Game::Element;
+  const auto &source = disc_->Source();
+  const auto &catalog = source.Catalog();
+  std::string image = e.image;
+  if (image.compare(0, 9, "scenedat/") == 0)
+    return image;
+  int index = -1;
+  if (e.kind == E::Stage) {
+    const auto special = catalog.SpecialStage(image);
+    if (special.empty())
+      index = catalog.ResolveStage(image);
+    else
+      image = special;
+  } else if (e.kind == E::Event) {
+    index = catalog.ResolveEvent(image);
+  } else if (e.kind == E::Character) {
+    index = catalog.ResolveSprite(image);
+    return index < 0 ? std::string{} : "scenedat/" + std::to_string(index);
+  }
+  if (image == "black" || image == "white")
+    return image;
+  if (index < 0) {
+    if (source.NormalIndex(image) >= 0)
+      return "normal/" + Upper(image);
+    index = source.ScenedatIndex(image);
+  }
+  return index < 0 ? std::string{} : "scenedat/" + std::to_string(index);
+}
+
 void ZeroSession::DrawElements(SDL_Renderer *r,
                                const std::vector<Game::Element> &scene) {
   using E = Game::Element;
-  const auto &catalog = disc_->Source().Catalog();
   for (const E &e : scene) {
-    std::string image = e.image;
-    if (image.compare(0, 9, "scenedat/") == 0) {
-      DrawPicture(r, Texture(image), e.x, e.y, e.alpha, e.tint);
+    const auto id = SceneElementId(e);
+    if (id.empty())
       continue;
-    }
-    int index = -1;
-    if (e.kind == E::Stage) {
-      const std::string special = catalog.SpecialStage(e.image);
-      if (special.empty())
-        index = catalog.ResolveStage(e.image);
-      else
-        image = special;
-    } else if (e.kind == E::Event) {
-      index = catalog.ResolveEvent(e.image);
+    if (e.image.compare(0, 9, "scenedat/") == 0) {
+      DrawPicture(r, Texture(id), e.x, e.y, e.alpha, e.tint);
     } else if (e.kind == E::Character) {
-      if (auto p = SceneIndexPicture(catalog.ResolveSprite(e.image)))
+      if (auto p = Texture(id))
         DrawPicture(r, p, std::floor((kW - p.Width()) / 2) + e.x,
                     kH - p.Height() + e.y, e.alpha, e.tint);
-      continue;
+    } else if (id == "black" || id == "white") {
+      Fill(r, id == "white" ? 255 : 0, e.alpha);
+    } else {
+      DrawPicture(r, Texture(id), e.x, e.y, e.alpha);
     }
-    if (image == "black" || image == "white") {
-      Fill(r, image == "white" ? 255 : 0, e.alpha);
-      continue;
-    }
-    DrawPicture(r, index >= 0 ? SceneIndexPicture(index) : Picture(image), e.x,
-                e.y, e.alpha);
   }
 }
 

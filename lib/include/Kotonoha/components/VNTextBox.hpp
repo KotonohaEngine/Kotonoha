@@ -5,6 +5,7 @@
 #include <Kotonoha/core/Clock.hpp>
 #include <Kotonoha/core/Engine.hpp>
 #include <Kotonoha/core/Scene.hpp>
+#include <Kotonoha/core/UI.hpp>
 
 #include <algorithm>
 #include <cstdint>
@@ -48,6 +49,11 @@ protected:
   std::uint64_t layoutUiId_ = 0;
   float layoutDensity_ = 0.0f;
   bool layoutValid_ = false;
+  // UI children for the box controls, so pointer and touch hit testing is
+  // shared with every other port element.
+  UI::ElementId hideElementId_ = 0;
+  UI::ElementId menuElementId_ = 0;
+  UI::ElementId logElementId_ = 0;
 
   virtual double charactersPerSecond() const { return cps; }
   // Draws one text run with the configured colour / optional outline. Keeps

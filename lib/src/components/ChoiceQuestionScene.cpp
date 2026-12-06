@@ -112,25 +112,22 @@ bool ChoiceQuestionScene::onEvent(EventRef rawEvent) {
                          std::max(0.f, last.y + last.h + scroll - bottom));
     return true;
   }
-  if (event.type == SDL_EVENT_MOUSE_MOTION &&
-      event.motion.which != SDL_TOUCH_MOUSEID && event.motion.y >= top &&
-      event.motion.y < bottom) {
-    const SDL_FPoint point{event.motion.x, event.motion.y};
-    for (std::size_t i = 0; i < options.size(); ++i)
-      if (options[i].enabled &&
-          SDL_PointInRectFloat(&point, &options[i].hitBox)) {
-        selected = i;
-        return true;
-      }
-    return false;
-  }
-  if ((event.type == SDL_EVENT_MOUSE_BUTTON_DOWN ||
-       event.type == SDL_EVENT_MOUSE_BUTTON_UP) &&
-      event.button.y >= top && event.button.y < bottom) {
-    for (std::size_t i = 0; i < options.size(); ++i)
-      if (UI::clicked(event, options[i].hitBox)) {
+  if (event.type == SDL_EVENT_MOUSE_MOTION ||
+      event.type == SDL_EVENT_MOUSE_BUTTON_DOWN ||
+      event.type == SDL_EVENT_MOUSE_BUTTON_UP) {
+    auto &ui = engine.GetUI();
+    ui.routeEvent(event);
+    for (std::size_t i = 0; i < optionElementIds.size() && i < options.size();
+         ++i)
+      if (ui.consumeActivation(optionElementIds[i])) {
         select(i);
         return true;
+      }
+    for (std::size_t i = 0; i < optionElementIds.size() && i < options.size();
+         ++i)
+      if (optionElementIds[i] == ui.focusedElement() && options[i].enabled) {
+        selected = i;
+        break;
       }
   }
   return false;
@@ -143,12 +140,25 @@ void ChoiceQuestionScene::render(RendererRef renderer, float) {
     return;
   renderPanel(renderer);
   layout();
+  auto &ui = engine.GetUI();
+  UI::ElementFrame frame(ui);
+  UI::ElementOptions panelOptions;
+  panelOptions.modal = true;
+  UI::ElementScope panel(ui, "choice", {210, 80, 860, 570}, panelOptions);
+  optionElementIds.clear();
   const auto area = listArea();
   const SDL_Rect clip{static_cast<int>(area.x), static_cast<int>(area.y),
                       static_cast<int>(area.w), static_cast<int>(area.h)};
   SDL_SetRenderClipRect(&renderer, &clip);
-  for (std::size_t i = 0; i < options.size(); ++i)
+  for (std::size_t i = 0; i < options.size(); ++i) {
+    UI::ElementOptions elementOptions;
+    elementOptions.key = "option" + std::to_string(i);
+    elementOptions.label = options[i].label;
+    elementOptions.focusable = options[i].enabled;
+    elementOptions.autofocus = selected == i;
+    optionElementIds.push_back(ui.element(options[i].hitBox, elementOptions).id);
     renderOption(renderer, i, selected == i);
+  }
   SDL_SetRenderClipRect(&renderer, nullptr);
 }
 

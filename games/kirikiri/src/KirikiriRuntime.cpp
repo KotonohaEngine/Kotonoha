@@ -2457,6 +2457,30 @@ std::string KirikiriRuntime::debugNode() const {
              : ("kirikiri | scenario " + impl.currentScenario);
 }
 
+std::size_t KirikiriRuntime::predictivePosition() const {
+  return impl_->runner ? impl_->runner->position() : 0;
+}
+
+std::optional<std::vector<std::string>>
+KirikiriRuntime::predictiveAssets() const {
+  const auto &impl = *impl_;
+  if (!impl.runner || !impl.assets ||
+      GetState() != Kotonoha::GameState::Gameplay)
+    return std::nullopt;
+  std::vector<std::string> files;
+  for (const auto &image : impl.runner->predictiveImages()) {
+    const auto id = resolveVisual(*impl.assets, image.file, image.foreground);
+    if (!id.empty() && !impl.assets->hasOverlay(id)) {
+      auto loose = impl.assets->looseAssetId(id);
+      if (!loose.empty())
+        files.push_back(std::move(loose));
+    }
+  }
+  if (files.empty() && !(impl.choiceScene && impl.choiceScene->isActive()))
+    return std::nullopt;
+  return files;
+}
+
 std::string KirikiriRuntime::debugNodeCatalogKey() const {
   return impl_->currentScenario;
 }

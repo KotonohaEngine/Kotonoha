@@ -471,7 +471,7 @@ void Game::StopActions() {
     stop(l.p);
 }
 
-bool Game::ApplyAction(const std::string &key, Props &p, bool isEvent) {
+bool Game::ApplyAction(const std::string &key, Props &p, bool isEvent) const {
   if (key == "reset") {
     p.shake = 0;
     return true;
@@ -512,8 +512,9 @@ void Game::AutoTransition(const SceneTag &tag, int ms, bool hideMessage) {
   WaitFor(ms);
 }
 
-bool Game::ExecuteStage(const SceneTag &tag, const std::string &bareName) {
-  const std::vector<Element> before = SceneAt(clock_);
+std::pair<std::string, std::string>
+Game::StageWords(const SceneTag &tag, const std::string &bareName,
+                 Props &props) const {
   std::string name = bareName, time;
   for (const auto &[k, v] : tag.attrs) {
     if (k == "stage")
@@ -522,11 +523,17 @@ bool Game::ExecuteStage(const SceneTag &tag, const std::string &bareName) {
       time = v;
     else if (IsTime(k))
       time = k;
-    else if (ApplyAction(k, stage_.p, false) || IsParam(k))
+    else if (ApplyAction(k, props, false) || IsParam(k))
       continue;
     else if (stageNames_.empty() || stageNames_.count(k))
       name = k;
   }
+  return {std::move(name), std::move(time)};
+}
+
+bool Game::ExecuteStage(const SceneTag &tag, const std::string &bareName) {
+  const std::vector<Element> before = SceneAt(clock_);
+  const auto [name, time] = StageWords(tag, bareName, stage_.p);
   if (const std::string *x = tag.Get("xpos"))
     stage_.p.x.Set(float(std::atoi(x->c_str())));
   if (const std::string *y = tag.Get("ypos"))
@@ -560,16 +567,21 @@ bool Game::ExecuteStage(const SceneTag &tag, const std::string &bareName) {
   return true;
 }
 
-void Game::ExecuteEvent(const SceneTag &tag) {
-  const std::vector<Element> before = SceneAt(clock_);
+std::string Game::EventName(const SceneTag &tag, Props &props) const {
   std::string name;
   if (const std::string *f = tag.Get("file"))
     name = *f;
   for (const auto &[k, v] : tag.attrs) {
-    if (ApplyAction(k, event_.p, true) || IsParam(k))
+    if (ApplyAction(k, props, true) || IsParam(k))
       continue;
     name = k;
   }
+  return name;
+}
+
+void Game::ExecuteEvent(const SceneTag &tag) {
+  const std::vector<Element> before = SceneAt(clock_);
+  const auto name = EventName(tag, event_.p);
   if (tag.Get("hide")) {
     event_.visible = false;
     ++version_;
@@ -1467,6 +1479,52 @@ const Game::Transition *Game::ActiveTransition(float *progress) const {
     *progress =
         std::clamp(float(elapsed) / float(transition_.duration), 0.0f, 1.0f);
   return &transition_;
+}
+
+std::optional<Game::Element> Game::PredictivePicture() const {
+  if (choosing_ || finished_)
+    return std::nullopt;
+  // Only inspect linear presentation tags. Never evaluate a condition or
+  // cross another input wait, choice, jump or unknown command.
+  for (size_t pc = pc_; pc < tags_.size() && pc - pc_ < 32; ++pc) {
+    const auto &tag = tags_[pc];
+    const auto &name = tag.name;
+    if (tag.Get("if") || tag.Get("hide"))
+      break;
+    if (name == "concerto_layer") {
+      if (const auto *image = tag.Get("image"); image && !image->empty())
+        return Element{Element::Layer, *image};
+      continue;
+    }
+    if (name == "newlay") {
+      if (const auto *file = tag.Get("file"); file && !file->empty())
+        return Element{Element::Layer, *file};
+      break;
+    }
+    if (name == "ev") {
+      Props props;
+      auto image = EventName(tag, props);
+      if (!image.empty())
+        return Element{Element::Event, std::move(image)};
+      break;
+    }
+    if (name == "stage" || stageNames_.count(name)) {
+      Props props;
+      const auto [stage, time] =
+          StageWords(tag, name == "stage" ? "" : name, props);
+      const auto &nextStage = stage.empty() ? stageName_ : stage;
+      const auto &nextTime = time.empty() ? stageTime_ : time;
+      if ((!stage.empty() || !time.empty()) && !nextStage.empty())
+        return Element{Element::Stage, nextStage +
+                                       (nextTime.empty() ? "" : " " + nextTime)};
+      break;
+    }
+    if (name != "ch" && name != "r" && name != "er" && name != "msgon" &&
+        name != "msgoff" && name != "dispname" && name != "begintrans" &&
+        name != "concerto_back" && name != "label")
+      break;
+  }
+  return std::nullopt;
 }
 
 void Game::Pump() {

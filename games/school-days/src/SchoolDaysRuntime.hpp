@@ -547,6 +547,7 @@ public:
   // Prefetch needs the full scene key: nodeClockKey() intentionally strips the
   // final dash component, which merges distinct A00/A01 scenes.
   std::string predictiveNode() const override;
+  std::optional<std::vector<std::string>> predictiveAssets() const override;
   bool usesTimedNodeClock() const override { return true; }
   std::optional<double> debugNodeSeconds() const override { return elapsed; }
   std::vector<Kotonoha::DebugNode> debugNodes() const override;

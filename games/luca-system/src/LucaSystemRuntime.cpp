@@ -95,6 +95,15 @@ uint16_t paramU16(const ScriptInstruction &ins, size_t offset) {
          (uint16_t(ins.paramBytes[offset + 1]) << 8);
 }
 
+std::optional<uint16_t> imageLoadId(const ScriptInstruction &ins) {
+  const auto size = ins.paramBytes.size();
+  if (size == 4 || size >= 14)
+    return paramU16(ins, 2);
+  if (size >= 6)
+    return paramU16(ins, 0);
+  return std::nullopt;
+}
+
 uint32_t paramU32(const ScriptInstruction &ins, size_t offset) {
   if (offset + 4 > ins.paramBytes.size())
     return 0;
@@ -3120,23 +3129,23 @@ struct LucaSystemRuntime::Impl {
       }
 
       case OP_IMAGELOAD: {
+        const auto id = imageLoadId(ins);
+        if (!id)
+          break;
         if (ins.paramBytes.size() == 4) {
           const uint8_t group = ins.paramBytes[0];
           const uint8_t slot = ins.paramBytes[1];
-          const uint16_t assetId = paramU16(ins, 2);
-          stageImage(group, slot, assetId, 0.0f, 0.0f, false);
+          stageImage(group, slot, *id, 0.0f, 0.0f, false);
         } else if (ins.paramBytes.size() >= 14) {
           const uint8_t group = ins.paramBytes[0];
           const uint8_t slot = ins.paramBytes[1];
-          const uint16_t assetId = paramU16(ins, 2);
           const float posX = paramFloat(ins, 6);
           const float posY = paramFloat(ins, 10);
-          stageImage(group, slot, assetId, posX, posY);
-        } else if (ins.paramBytes.size() >= 6) {
-          const uint32_t id = paramU16(ins, 0);
+          stageImage(group, slot, *id, posX, posY);
+        } else {
           const float x = float(int16_t(paramU16(ins, 2)));
           const float y = float(int16_t(paramU16(ins, 4)));
-          stageImage(0, 0, id, x, y);
+          stageImage(0, 0, *id, x, y);
         }
         break;
       }
@@ -4911,6 +4920,38 @@ std::string LucaSystemRuntime::debugNode() const {
              ? std::string()
              : ("luca_system | scenario " + impl.currentScenario + " @" +
                 std::to_string(impl.instructionIndex));
+}
+
+std::optional<std::vector<std::string>>
+LucaSystemRuntime::predictiveAssets() const {
+  const auto &impl = *impl_;
+  if (!assets_ || impl.originalTitle || impl.showingSplash || impl.choiceActive)
+    return std::nullopt;
+
+  std::vector<std::string> hints;
+  const auto start = impl.instructionIndex;
+  for (size_t pc = start; pc < impl.instructions.size() && pc - start < 32;
+       ++pc) {
+    const auto &ins = impl.instructions[pc];
+    if (ins.opcode == OP_INIT || ins.opcode == OP_MESSAGE_CLEAR ||
+        ins.opcode == OP_CLOSE_WINDOW || ins.opcode == OP_JUMPPOINT)
+      continue;
+    if (ins.opcode != OP_IMAGELOAD)
+      break;
+
+    const auto id = imageLoadId(ins);
+    if (!id || !*id || impl.objectImages.count(*id))
+      continue;
+    if (const auto range = assets_->predictiveImageRange(*id)) {
+      auto hint = predictiveRange(range->path, range->offset, range->length);
+      if (!hint.empty() &&
+          std::find(hints.begin(), hints.end(), hint) == hints.end())
+        hints.push_back(std::move(hint));
+    }
+  }
+  if (hints.empty())
+    return std::nullopt;
+  return hints;
 }
 
 std::string LucaSystemRuntime::debugNodeCatalogKey() const {

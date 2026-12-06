@@ -40,20 +40,96 @@ identity with revision-safe cache reuse, independent cache/RAM accounting, and
 an explicit opt-in full-catalog download. A published `preload.json` gates
 HTTP startup and the progress bar counts each completed required block.
 Slow demand reads suspend gameplay and surface a loading dialog; a failed
-network read can be retried without advancing the scene. The Example runtime
-supplies dependencies from its script; the other ports still need individual
-script integrations or authored graphs. Save export produces a versioned,
-integrity-checked `.json.gz` backup; import also accepts older `.json` files.
+network read can be retried without advancing the scene. The Example, Artemis,
+PONscripter, KiriKiri's source KAG runner, RealLive, and N2System's source NSS
+runner supply dependencies from their scripts. The native script formats use a
+bounded scan over parsed commands for loose backgrounds and sprites. At a
+choice they only anticipate images shared by all available destinations.
+RealLive recognizes direct
+`goto_on` and `gosub_on` dispatch from the choice register. NSS scans indexed
+`select`/`case` branches and only forecasts quoted image paths that resolve
+to loose files. PONscripter, KAG, RealLive, and NSS refresh predictions at the
+script cursor while preserving scene IDs. The ADV3 runtime in `SnowRadish`
+scans literal background and sprite calls up to the first unknown operation
+and warms only their compressed ranges from the DAT index. Demand reads of
+those entries use the same byte range without reading ahead into an adjacent
+entry. `SummerRadish` resolves literal background and sprite loads through
+the shared CMP index, including numbered patch packs. `MEO` uses the same
+index to warm literal music entries in upcoming timeline frames before a
+choice. The demand read requests the stored range, even for compressed
+entries. Opaque transitions can use demand reads or authored ranges.
+The `Amagami` SCF runtime previews a literal background call from the paused
+script cursor. For a contiguous archive in a 2048-byte-sector disc image,
+the ARC index and disc directory identify the HTTP byte range. Raw sectors,
+fragmented files, and unresolved SCF control flow keep the demand fallback.
+`ZeroNoTsukaima` previews stage and picture tags on the linear path. It uses
+the renderer's asset IDs and the `SCENEDAT` or `NORMAL` archive index to
+request the stored range on a contiguous 2048-byte-sector image.
+`Pmail` previews the next literal background or sprite call while the VM is
+paused. It uses the renderer's extension order and the shared DAT index to
+resolve the same range the renderer will read.
+`LucaSystem` previews literal `IMAGELOAD` calls on the linear path and uses
+the shared PAK image index to warm exactly the bytes requested by gameplay.
+The remaining ports still need individual script integrations or authored
+graphs. Save export
+produces a versioned, integrity-checked `.json.gz` backup; import also accepts
+older `.json` files.
 
 Automated evidence: `node tools/web/test_preload_cache.js`,
 `node tools/web/check_web_shell.js`, `python -m unittest discover -s tools/web`,
-`node tools/web/web_example_smoke.js` (mouse, touch, keyboard), and
-`node tools/web/test_save_backup.js` (fresh-profile restore, including
-corrupt-backup rejection and gzip import) pass. Cache tests cover
-hidden-tab/data-saver pause, offline-missing-asset recovery, transient HTTP
-retries, truncated ranges, and refusal to buffer a server's ignored large-file
-Range. Regression tests also verify active speculative GET cancellation and
-preservation of shared demand. The browser self-test adds `REQUIRED_PRELOAD`
+`node tools/web/web_example_smoke.js` (mouse, touch, keyboard, emulated gamepad), and
+`node tools/web/test_save_backup.js` (fresh-profile restore, corrupt-backup
+rejection, and gzip import) pass. The Chromium backup test also clears
+IndexedDB during an explicit full download, checks that the remaining queue
+stops, and verifies that a subsequent HTTP read and the save survive reload.
+Cache tests cover hidden-tab/data-saver pause, offline-missing-asset recovery,
+transient HTTP retries, truncated ranges, and refusal to buffer a server's
+ignored large-file Range. Regression tests also verify active speculative GET
+cancellation and preservation of shared demand.
+`node tools/web/web_story_prefetch.js <Wasm-output-directory>` passed in
+Chromium for `ArtemisGame`, `Kirikiri`, `PonscripterGame`, `RealLive`, and
+`N2SystemGame` with synthetic stories and intercepted HTTP Range responses.
+Each run issued one GET for the shared image, one for the selected route, and
+zero bytes for the other. The shared image renders after speculative
+cancellation while the same GET serves the game's demand read. RealLive uses
+SEEN bytecode and loose G00 images, keeping graph ID `0`. N2System uses a
+source NSS script with literal image paths, keeping `n2 | chapter main`.
+With a synthetic DAT file, the Chromium cache test issued only
+`Range: bytes=5-10`. The demand read survived speculative cancellation and
+the adjacent entries were absent from IndexedDB. The `SnowRadish` Wasm fixture
+also passed: it made one GET for `GRAPHIC.DAT` at `bytes=0-16`, transferred
+zero bytes of the adjacent image, and rendered the backdrop after speculative
+cancellation.
+The same Chromium test passed with synthetic CMP packs for `SummerRadish`
+and `MEO`. `SummerRadish` fetched `PACK/GRAPHIC001.CMP` at `bytes=0-60`
+and rendered the backdrop; `MEO` fetched `PACKS/SOUND.CMP` at `bytes=0-1660`
+and delivered the music bytes to the gameplay read. Each made one GET for
+the predicted entry, transferred zero bytes of its neighbor, and completed
+the demand read after speculative cancellation. The graph IDs stayed `START`
+and `A-00.XML`.
+The `Amagami` fixture served a synthetic cooked ISO as `Amagami.bin`. It
+issued one GET at `bytes=3784704-3785023`, transferred zero bytes of the
+adjacent ARC entry, and rendered the backdrop after speculative cancellation.
+The scenario kept the graph ID `PREFETCH`.
+The `ZeroNoTsukaima` fixture used a synthetic Concerto disc and kept graph ID
+`0005.KS`. Chromium made one GET for `ZeroNoTsukaima.bin` at
+`bytes=2144256-2144575`, transferred zero bytes of the adjacent `SCENEDAT`
+entry, and rendered the background after speculative cancellation.
+The `Pmail` fixture used synthetic DAT packs and kept the `start.obj | pc=…`
+graph ID format. Chromium made one GET for `GRAPHIC.DAT` at `bytes=0-16`,
+transferred zero bytes of the adjacent entry, and rendered the backdrop
+after speculative cancellation.
+The `LucaSystem` fixture used synthetic PAKs and kept
+`luca_system | scenario synthetic @1`. Chromium made one GET for `IMAGE.PAK`
+at `bytes=56-327`, transferred zero bytes of the adjacent entry, and rendered
+the backdrop after speculative cancellation.
+The `SchoolDays` fixture generated 29 synthetic GPKs behind a KTRF route and a
+synthetic ORS scene. Chromium made one GET for `Packs/Event00.GPK` at
+`bytes=0-245`, transferred zero bytes of the adjacent archive entry, and
+rendered the backdrop after speculative cancellation. The port publishes the
+predicted range from the authored `CREATE_BG` event, and the QA `--node` jump
+runs after the splash handoff so the scene stays in gameplay.
+The browser self-test adds `REQUIRED_PRELOAD`
 (failed and delayed chunks keep boot blocked, progress shows 50%) and
 `DEMAND_RETRY` (overlay, suspended frame, retry, resumed read). With
 `KOTONOHA_WEB_SMOKE_WEBGL=1`, the Example regains text and advances through

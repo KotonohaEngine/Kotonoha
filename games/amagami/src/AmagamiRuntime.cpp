@@ -1677,6 +1677,26 @@ std::string AmagamiRuntime::nodeClockKey() const {
   // event clock resets between blocks/events of a scenario.
   return session_ ? session_->name() : "title";
 }
+std::size_t AmagamiRuntime::predictivePosition() const {
+  return session_ ? session_->predictivePosition() : 0;
+}
+
+std::optional<std::vector<std::string>>
+AmagamiRuntime::predictiveAssets() const {
+  if (!session_)
+    return std::nullopt;
+  const auto id = session_->predictiveGraphic();
+  if (!id)
+    return std::nullopt;
+  const auto range = assets_->predictiveRange(*id);
+  if (!range)
+    return std::nullopt;
+  auto hint = predictiveRange(range->path, range->offset, range->length);
+  if (hint.empty())
+    return std::nullopt;
+  return std::vector<std::string>{std::move(hint)};
+}
+
 std::string AmagamiRuntime::debugNodeCatalogKey() const {
   return session_ ? session_->name() : std::string{};
 }

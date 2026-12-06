@@ -292,6 +292,33 @@ std::string expandControlFlow(std::string source) {
   return out.str();
 }
 
+bool isImageCommand(std::string_view name) {
+  return name == "CreateSprite" || name == "LoadImage" ||
+         name == "CreateTexture";
+}
+
+struct CaseRange {
+  const Label *start;
+  const Label *end;
+  std::size_t cutoff;
+};
+
+std::optional<CaseRange> choiceCaseRange(const Chapter &chapter,
+                                         std::string_view option) {
+  const auto *info = chapter.findCase(option);
+  const auto *start = chapter.findLabel(option);
+  const auto *end = info ? chapter.findLabel(info->endLabel) : nullptr;
+  if (!start || !end)
+    return std::nullopt;
+  auto cutoff = end->offset;
+  for (const auto &candidate : chapter.cases) {
+    const auto *label = chapter.findLabel(candidate.name);
+    if (label && label->offset > start->offset && label->offset < cutoff)
+      cutoff = label->offset;
+  }
+  return CaseRange{start, end, cutoff};
+}
+
 } // namespace
 
 void ScriptVm::loadScript(std::string source, std::string_view initialChapter,
@@ -346,6 +373,81 @@ std::string_view ScriptVm::currentChapter() const {
   return executor_ ? executor_->chapterName() : "";
 }
 
+std::size_t ScriptVm::predictivePosition() const {
+  const auto *next = executor_ ? executor_->next() : nullptr;
+  return next ? next->offset : source_.size();
+}
+
+std::optional<std::string> ScriptVm::literalImage(const Invocation &inv) const {
+  auto path = executor_->quotedArgument(inv, 1);
+  // The runtime also uses these prefixes for variables and image aliases.
+  if (path && !path->empty() && path->find_first_of("@$#") == 0)
+    return std::nullopt;
+  return path;
+}
+
+std::vector<std::string> ScriptVm::predictiveImages() const {
+  if (finished())
+    return {};
+  const auto *chapter = executor_->index().findChapter(currentChapter());
+  if (!chapter)
+    return {};
+  auto scan = [&](std::size_t start, std::size_t end) {
+    std::vector<std::string> images;
+    const auto &calls = chapter->invocations;
+    auto inv = std::lower_bound(
+        calls.begin(), calls.end(), start,
+        [](const Invocation &call, std::size_t offset) {
+          return call.offset < offset;
+        });
+    for (int count = 0; count < 64 && inv != calls.end() && inv->offset < end;
+         ++count, ++inv) {
+      const auto &name = inv->function;
+      if (isImageCommand(name)) {
+        auto path = literalImage(*inv);
+        if (path && !path->empty() &&
+            std::find(images.begin(), images.end(), *path) == images.end())
+          images.push_back(std::move(*path));
+      } else if (name != "SetPosition" && name != "MovePosition" &&
+                 name != "SetOpacity" && name != "Fade" && name != "SetScale" &&
+                 name != "Zoom" && name != "SetDialogue" &&
+                 name != "Dialogue" && name != "Talk" && name != "Message") {
+        break; // Waits, calls, branches and unknown statements.
+      }
+    }
+    return images;
+  };
+
+  const auto options = pendingChoiceOptions();
+  if (options.empty())
+    return scan(predictivePosition(), caseCutoff_ ? caseCutoff_ : chapter->end);
+  if (options.size() > 16)
+    return {};
+  const Label *selectEnd = nullptr;
+  std::vector<std::string> common;
+  for (const auto &option : options) {
+    const auto branch = choiceCaseRange(*chapter, option);
+    if (!branch || (selectEnd && branch->end != selectEnd))
+      return {};
+    auto images = scan(branch->start->offset, branch->cutoff);
+    if (!selectEnd) {
+      selectEnd = branch->end;
+      common = std::move(images);
+    } else {
+      common.erase(std::remove_if(common.begin(), common.end(),
+                                  [&](const std::string &path) {
+                                    return std::find(images.begin(),
+                                                     images.end(), path) ==
+                                           images.end();
+                                  }),
+                   common.end());
+    }
+    if (common.empty())
+      break;
+  }
+  return common;
+}
+
 bool ScriptVm::debugJumpToLabel(std::string_view label) {
   if (!executor_ || !executor_->jumpToLabel(label))
     return false;
@@ -396,22 +498,12 @@ void ScriptVm::selectChoice(int index) {
   // Jump into the chosen branch and skip the remaining cases through the
   // generated end label, mirroring the compiled Select/CaseStrategy flow.
   if (executor_ && !selectedOption.empty()) {
-    const auto &indexMeta = executor_->index();
-    const auto *chapter = indexMeta.findChapter(executor_->chapterName());
-    const auto *info = chapter ? chapter->findCase(selectedOption) : nullptr;
-    const auto *endLabel = info ? chapter->findLabel(info->endLabel) : nullptr;
-    if (info && endLabel && executor_->jumpToLabel(selectedOption)) {
-      // Stop before the next case body, not at the select's closing brace.
-      const auto *chosen = chapter->findLabel(selectedOption);
-      std::size_t cutoff = endLabel->offset;
-      for (const auto &candidate : chapter->cases) {
-        const auto *label = chapter->findLabel(candidate.name);
-        if (label && chosen && label->offset > chosen->offset &&
-            label->offset < cutoff)
-          cutoff = label->offset;
-      }
-      caseCutoff_ = cutoff;
-      selectEndLabel_ = info->endLabel;
+    const auto *chapter = executor_->index().findChapter(currentChapter());
+    const auto branch = chapter ? choiceCaseRange(*chapter, selectedOption)
+                                : std::nullopt;
+    if (branch && executor_->jumpToLabel(selectedOption)) {
+      caseCutoff_ = branch->cutoff;
+      selectEndLabel_ = branch->end->name;
     }
   }
   resume();
@@ -511,14 +603,15 @@ VmAction ScriptVm::handleInvocation(const Invocation &inv,
   }
 
   // Graphics & Entities
-  if (func == "CreateSprite" || func == "LoadImage" ||
-      func == "CreateTexture") {
+  if (isImageCommand(func)) {
     if (!args.empty()) {
       std::string name = args[0];
-      std::string path =
-          args.size() > 1 ? variables_.evaluateString(args[1]) : "";
       auto *e = sceneGraph_.createEntity(name, EntityType::Sprite);
-      e->imagePath = path;
+      if (auto path = literalImage(inv))
+        e->imagePath = std::move(*path);
+      else
+        e->imagePath =
+            args.size() > 1 ? variables_.evaluateString(args[1]) : "";
     }
     return {VmActionKind::Next, {}};
   }

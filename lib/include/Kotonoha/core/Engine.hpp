@@ -16,6 +16,7 @@
 #include <Kotonoha/media/AudioMixer.hpp>
 #include <Kotonoha/parsers/AssStyle.hpp>
 
+#include <cstdint>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -116,6 +117,12 @@ private:
 
   std::unique_ptr<UI> ui;
   std::unique_ptr<UI> vnUI;
+  // Engine-owned modal alert; its OK button is a child of UI.
+  std::string alertTitle;
+  std::string alertMessage;
+  bool alertOpen = false;
+  std::uint64_t alertButtonId = 0;
+  void renderAlert(RendererRef renderer);
   AudioMixer audio;
   std::unique_ptr<TimelinePlayer> timeline;
   std::unique_ptr<ForcedSubtitleRenderer> forcedSubtitles;
@@ -178,6 +185,14 @@ private:
   void refreshGameTitle(bool forceWindowUpdate = false);
 
 public:
+  // Also available before construction, for failures during SDL_AppInit.
+  // When an Engine instance exists, the error is shown by the engine's own
+  // modal UI instead of a native message box.
+  static void showError(const char *title, const char *message,
+                        SDL_Window *parent = nullptr);
+  // In-engine modal alert. All input goes to its OK button until dismissed.
+  void showAlert(const std::string &title, const std::string &message);
+  bool isAlertOpen() const { return alertOpen; }
   explicit Engine(Runtime &run, EngineOptions options = {});
   ~Engine();
 

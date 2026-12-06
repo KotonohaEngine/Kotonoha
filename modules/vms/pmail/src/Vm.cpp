@@ -495,6 +495,51 @@ int32_t Vm::evalExpr(const std::string &e) {
   return st.empty() ? 0 : st.back();
 }
 
+std::optional<Vm::LiteralCall> Vm::nextLiteralCall() const {
+  if (!cur_ || !blocked_ || ended_)
+    return std::nullopt;
+  std::optional<Arg> accumulator;
+  std::vector<Arg> pushed;
+  auto oldStack = stack_.size();
+  for (size_t pc = pc_; pc < cur_->codeWords && pc - pc_ < 64; ++pc) {
+    const auto word = cur_->word(pc);
+    const auto op = word >> 24;
+    const auto mode = (word >> 16) & 0xff;
+    const auto value = word & 0xffff;
+    if (op == 0x11 && mode == 0x80) {
+      accumulator = Arg{value | 0x20000};
+    } else if (op == 0x11 && (mode <= 4 || mode == 0x20)) {
+      accumulator = Arg{}; // A number or variable reference, never a string.
+    } else if (op == 0x20 && mode <= 4 && accumulator) {
+      pushed.push_back(*accumulator);
+    } else if (op == 0x21 && mode == 3 && value != 0) {
+      if (value <= pushed.size()) {
+        accumulator = pushed[pushed.size() - value];
+        pushed.resize(pushed.size() - value);
+      } else {
+        if (value - pushed.size() > oldStack)
+          break;
+        oldStack -= value - pushed.size();
+        pushed.clear();
+        accumulator.reset();
+      }
+    } else if (op == 0x05 && mode == 4) {
+      const auto argc = word & 0xff;
+      if (argc > pushed.size())
+        break;
+      const auto literal = std::find_if(
+          pushed.end() - argc, pushed.end(), [](Arg a) { return a.tag() == 2; });
+      if (literal != pushed.end())
+        return LiteralCall{int((word >> 8) & 0xff),
+                           cur_->str(literal->value())};
+      break;
+    } else {
+      break; // No speculative execution of expressions, calls or branches.
+    }
+  }
+  return std::nullopt;
+}
+
 bool Vm::step() {
   if (ended_ || !cur_)
     return false;

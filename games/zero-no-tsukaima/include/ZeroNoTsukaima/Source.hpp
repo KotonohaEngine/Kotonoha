@@ -72,6 +72,8 @@ public:
   // Undecoded TIM2 files (what LoadPicture / LoadNormalPicture decode).
   bool ReadPicture(int index, std::vector<uint8_t> *out) const;
   bool ReadNormalPicture(int index, std::vector<uint8_t> *out) const;
+  std::optional<Kotonoha::DiscImage::RemoteRange>
+  PictureRange(int index, bool normal) const;
   size_t PictureCount() const { return pictureIndex_.size(); }
   size_t NormalCount() const { return normalIndex_.size(); }
   size_t VoiceCount() const { return voiceIndex_.size(); }
@@ -85,7 +87,7 @@ private:
                     const std::string &name);
   bool ReadEntry(const Kotonoha::DiscImage::Entry &bin,
                  const std::vector<ArchiveEntry> &index, size_t i,
-                 std::vector<uint8_t> *out) const;
+                 std::vector<uint8_t> *out, bool bounded = false) const;
 
   std::shared_ptr<Kotonoha::DiscImage> disc_ =
       std::make_shared<Kotonoha::DiscImage>();

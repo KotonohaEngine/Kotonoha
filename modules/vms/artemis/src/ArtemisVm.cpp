@@ -6,6 +6,8 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <iterator>
+#include <set>
 #include <sstream>
 
 namespace Artemis {
@@ -842,6 +844,94 @@ bool ArtemisVm::selectChoice(std::size_t index) {
 
   step();
   return true;
+}
+
+std::vector<ArtemisVm::ImageReference> ArtemisVm::predictiveImages() const {
+  using Images = std::set<ImageReference>;
+  const auto scan = [&](const ParsedAstScript &script, std::string blockName,
+                        std::size_t index) {
+    Images images;
+    ImageReference backdrop;
+    // A short, static prefix is enough to anticipate scene setup. Never
+    // execute expressions, invoke a loader, or chase script control flow.
+    for (int remaining = 64; remaining > 0; --remaining) {
+      const auto *block = findBlock(script, blockName);
+      if (!block)
+        break;
+      if (index >= block->array.size()) {
+        blockName = resolveNextBlock(script, blockName, *block);
+        index = 0;
+        continue;
+      }
+      const auto &entry = block->array[index++];
+      if (!entry.isTable() || entry.tableVal->array.empty())
+        continue;
+      const auto &cmd = *entry.tableVal;
+      if (cmd.has("cond"))
+        break;
+      const auto tag = cmd.array.front().asString();
+      if (tag == "bg") {
+        backdrop = {cmd.getString("path", ":bg/"), cmd.getString("file")};
+      } else if (tag == "fg" || tag == "fgf") {
+        // Without a path the VM may inherit it from an existing layer.
+        const auto path = cmd.getString("path");
+        if (path.empty() || cmd.getInt("mode", 1) < 0)
+          break;
+        for (const auto *key : {"file", "file1", "file2"}) {
+          auto file = cmd.getString(key);
+          if (!file.empty())
+            images.emplace(path, std::move(file));
+        }
+      } else if (tag != "savetitle") {
+        break;
+      }
+    }
+    const auto lower = toLowerAscii(backdrop.second);
+    if (!lower.empty() && lower != "black" && lower != "blackback" &&
+        lower != "white" && lower != "whiteback")
+      images.insert(std::move(backdrop));
+    return images;
+  };
+
+  const auto current = scriptCache_.find(currentScript_);
+  if (current == scriptCache_.end())
+    return {};
+  if (waitReason_ == VmWaitReason::Dialogue) {
+    const auto images = scan(current->second, currentBlock_, currentCmdIndex_);
+    return {images.begin(), images.end()};
+  }
+  if (waitReason_ != VmWaitReason::Choice)
+    return {};
+
+  Images common;
+  bool first = true;
+  for (const auto &choice : choices_) {
+    const auto target = choice.targetFile.empty()
+                            ? current
+                            : scriptCache_.find(choice.targetFile);
+    if (target == scriptCache_.end())
+      return {};
+    const auto &label = choice.targetBlock.empty() ? choice.targetLabel
+                                                   : choice.targetBlock;
+    const bool fallsThrough = choice.targetFile.empty() && label.empty();
+    const auto destination = fallsThrough
+                                 ? currentBlock_
+                                 : resolveLabelToBlock(target->second, label);
+    auto images = scan(target->second, destination,
+                       fallsThrough ? currentCmdIndex_ : 0);
+    if (first) {
+      common = std::move(images);
+      first = false;
+    } else {
+      Images shared;
+      std::set_intersection(common.begin(), common.end(), images.begin(),
+                            images.end(), std::inserter(shared, shared.end()));
+      common = std::move(shared);
+    }
+    if (common.empty())
+      break;
+  }
+  return {common.begin(), common.end()};
 }
 
 void ArtemisVm::finishMovie() {

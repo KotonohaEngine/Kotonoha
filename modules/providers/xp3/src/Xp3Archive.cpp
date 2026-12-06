@@ -560,13 +560,16 @@ KirikiriAssets::findXp3Entry(const std::string &id, bool *collision) const {
   return nullptr;
 }
 
-bool KirikiriAssets::containsAsset(const std::string &id) const {
+std::string KirikiriAssets::looseAssetId(const std::string &id) const {
   if (base->contains(id))
-    return true;
+    return id;
   const std::string normalized = resolveId(id);
-  if (normalized != id && base->contains(normalized))
-    return true;
-  return findXp3Entry(normalized) != nullptr;
+  return normalized != id && base->contains(normalized) ? normalized
+                                                        : std::string{};
+}
+
+bool KirikiriAssets::containsAsset(const std::string &id) const {
+  return !looseAssetId(id).empty() || findXp3Entry(resolveId(id)) != nullptr;
 }
 
 std::vector<std::uint8_t>

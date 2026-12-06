@@ -2378,6 +2378,25 @@ std::string PonscripterRuntime::debugNode() const {
   return std::to_string(translationRoute());
 }
 
+std::size_t PonscripterRuntime::predictivePosition() const {
+  return vm_.currentStatementIndex();
+}
+
+std::optional<std::vector<std::string>>
+PonscripterRuntime::predictiveAssets() const {
+  if (!assets_ || GetState() != Kotonoha::GameState::Gameplay)
+    return std::nullopt;
+  std::vector<std::string> files;
+  for (const auto &image : vm_.predictiveImages()) {
+    auto id = assets_->indexedLoosePath(image);
+    if (!id.empty() && !assets_->hasOverlay(id))
+      files.push_back(std::move(id));
+  }
+  if (files.empty() && vm_.waitState() != WaitState::WaitSelect)
+    return std::nullopt;
+  return files;
+}
+
 std::vector<Kotonoha::DebugNode> PonscripterRuntime::debugNodes() const {
   impl_->ensureScriptIndex();
   std::vector<Kotonoha::DebugNode> nodes;

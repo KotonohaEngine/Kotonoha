@@ -45,6 +45,8 @@ public:
   std::vector<std::string> translationTexts(int route) const override;
   std::string debugNode() const override;
   std::string nodeClockKey() const override;
+  std::size_t predictivePosition() const override;
+  std::optional<std::vector<std::string>> predictiveAssets() const override;
   std::vector<Kotonoha::DebugNode> debugNodes() const override;
   void debugJumpToNode(const std::string &id) override;
 

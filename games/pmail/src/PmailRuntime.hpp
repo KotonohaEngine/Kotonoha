@@ -53,6 +53,7 @@ public:
   bool onEvent(Kotonoha::EventRef event) override;
 
   std::string debugNode() const override;
+  std::optional<std::vector<std::string>> predictiveAssets() const override;
   std::vector<Kotonoha::DebugNode> debugNodes() const override;
   std::string debugNodeCatalogKey() const override;
   void debugJumpToNode(const std::string &id) override;

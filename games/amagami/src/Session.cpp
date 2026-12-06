@@ -112,6 +112,27 @@ std::string Session::actorTag(const VmValue &r) const {
       return it->second;
   return type(r);
 }
+
+std::optional<std::string> Session::predictiveGraphic() const {
+  if (ended_ || !choices_.empty())
+    return std::nullopt;
+  const auto call = vm_.nextLiteralSend();
+  if (!call ||
+      (call->selector != "setPic" && call->selector != "cutIn" &&
+       call->selector != "fadeIn") ||
+      call->arguments.size() < 3)
+    return std::nullopt;
+  const auto target = actorTag(call->receiver);
+  if (target != "BG" && target != "BG0" && target != "BG1")
+    return std::nullopt;
+  for (size_t i = 0; i < 3; ++i) {
+    const auto &arg = call->arguments[i];
+    if (arg.kind != VmValue::Number || !std::isfinite(arg.number) ||
+        arg.number < 0 || arg.number > 999)
+      return std::nullopt;
+  }
+  return bgName(call->arguments);
+}
 void Session::revealDialogue(size_t characters) {
   while (revealedCues_ < dialogue_.cues.size() &&
          dialogue_.cues[revealedCues_].character <= characters) {

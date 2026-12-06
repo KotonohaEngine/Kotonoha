@@ -46,6 +46,8 @@ public:
   // `sound/<dir>/<clip>` -> `voice/<dir>/<clip>` fallback). Returns empty if
   // not found.
   std::string resolveActualPath(std::string_view requestedPath) const;
+  // Manifest name for an indexed loose asset, including a virtual HTTP file.
+  std::string indexedLoosePath(std::string_view requestedPath) const;
 
 private:
   std::filesystem::path rootDirectory_;

@@ -67,6 +67,8 @@ void VNSaveMenu::close() {
   finishRename();
   opened = false;
   confirmation = Confirmation::None;
+  engine.GetUI().removeElement(menuElementId);
+  menuElementId = 0;
   engine.GetRuntime().RemoveScene(this);
   if (onCloseCb)
     onCloseCb();
@@ -273,29 +275,60 @@ bool VNSaveMenu::onEvent(EventRef rawEvent) {
   }
   if (grid)
     return gridEvent(event, *grid);
-  if (UI::clicked(event, {890, 80, 180, 44})) {
-    close();
-    return true;
-  }
-  if (confirmation != Confirmation::None) {
-    if (UI::clicked(event, {290, 570, 320, 44})) {
-      activate();
-      return true;
-    } else if (UI::clicked(event, {650, 570, 320, 44})) {
-      confirmation = Confirmation::None;
-      return true;
-    }
-    return false;
-  }
-  if (hasSelectedSave()) {
-    if (UI::clicked(event, {290, 570, 320, 44})) {
-      beginRename();
+  // Pointer and touch resolve against the UI element tree declared by the
+  // last render; keyboard, wheel and drag keep their authored handling.
+  if (event.type == SDL_EVENT_MOUSE_MOTION ||
+      event.type == SDL_EVENT_MOUSE_BUTTON_DOWN ||
+      event.type == SDL_EVENT_MOUSE_BUTTON_UP) {
+    auto &ui = engine.GetUI();
+    ui.routeEvent(event);
+    if (ui.consumeActivation(closeElementId)) {
+      close();
       return true;
     }
-    if (UI::clicked(event, {650, 570, 320, 44})) {
-      confirmation = Confirmation::Delete;
-      return true;
+    if (confirmation != Confirmation::None) {
+      if (ui.consumeActivation(primaryElementId)) {
+        activate();
+        return true;
+      }
+      if (ui.consumeActivation(secondaryElementId)) {
+        confirmation = Confirmation::None;
+        return true;
+      }
+    } else if (hasSelectedSave()) {
+      if (ui.consumeActivation(primaryElementId)) {
+        beginRename();
+        return true;
+      }
+      if (ui.consumeActivation(secondaryElementId)) {
+        confirmation = Confirmation::Delete;
+        return true;
+      }
     }
+    for (std::size_t row = 0; row < rowElementIds.size(); ++row) {
+      const auto index = first + row;
+      if (ui.consumeActivation(rowElementIds[row])) {
+        selected = index;
+        activate();
+        return true;
+      }
+      if (row < renameElementIds.size() &&
+          ui.consumeActivation(renameElementIds[row])) {
+        selected = index;
+        beginRename();
+        return true;
+      }
+      if (row < deleteElementIds.size() &&
+          ui.consumeActivation(deleteElementIds[row])) {
+        selected = index;
+        confirmation = Confirmation::Delete;
+        return true;
+      }
+    }
+    for (std::size_t row = 0; row < rowElementIds.size(); ++row)
+      if (rowElementIds[row] == ui.focusedElement() &&
+          first + row < count())
+        selected = first + row;
   }
   if (count() && event.type >= SDL_EVENT_FINGER_DOWN &&
       event.type <= SDL_EVENT_FINGER_CANCELED) {
@@ -323,39 +356,6 @@ bool VNSaveMenu::onEvent(EventRef rawEvent) {
       --selected;
     revealSelection();
     return true;
-  }
-  if (event.type == SDL_EVENT_MOUSE_MOTION &&
-      event.motion.which != SDL_TOUCH_MOUSEID) {
-    const SDL_FPoint point{event.motion.x, event.motion.y};
-    for (std::size_t row = 0; row < pageSize && first + row < count(); ++row) {
-      const SDL_FRect rowRect{230, 160.0f + row * 50, 820, 44};
-      if (SDL_PointInRectFloat(&point, &rowRect)) {
-        selected = first + row;
-        return true;
-      }
-    }
-    return false;
-  }
-  for (std::size_t row = 0; row < pageSize && first + row < count(); ++row) {
-    const auto index = first + row;
-    const float y = 160.0f + row * 50;
-    if (loading || index > 0) {
-      if (UI::clicked(event, {780, y, 130, 44})) {
-        selected = index;
-        beginRename();
-        return true;
-      }
-      if (UI::clicked(event, {920, y, 130, 44})) {
-        selected = index;
-        confirmation = Confirmation::Delete;
-        return true;
-      }
-    }
-    if (UI::clicked(event, {230, y, 540, 44})) {
-      selected = first + row;
-      activate();
-      return true;
-    }
   }
   return false;
 }
@@ -462,7 +462,22 @@ void VNSaveMenu::render(RendererRef renderer, float) {
   ui.panel(renderer, {210, 60, 880, 610});
   ui.text(renderer, loading ? "Load game" : "Save game", 230, 85, 640,
           {255, 215, 100, 255});
+  UI::ElementFrame frame(ui);
+  UI::ElementOptions scopeOptions;
+  scopeOptions.modal = true;
+  UI::ElementScope menu(ui, "save-menu", {210, 60, 880, 610}, scopeOptions);
+  menuElementId = menu.id();
+  const auto declare = [&](const char *key, SDL_FRect rect) {
+    UI::ElementOptions options;
+    options.key = key;
+    options.focusable = true;
+    return ui.element(rect, options).id;
+  };
+  closeElementId = declare("close", {890, 80, 180, 44});
   ui.button(renderer, {890, 80, 180, 44}, "Close [ESC]");
+  rowElementIds.clear();
+  renameElementIds.clear();
+  deleteElementIds.clear();
   for (std::size_t row = 0; row < pageSize && first + row < count(); ++row) {
     const auto index = first + row;
     const auto label = slotLabel(index);
@@ -470,8 +485,11 @@ void VNSaveMenu::render(RendererRef renderer, float) {
     const SDL_Rect rowClip{230, static_cast<int>(y), 820, 44};
     if (!SDL_SetRenderClipRect(&renderer, &rowClip))
       throw std::runtime_error(SDL_GetError());
+    rowElementIds.push_back(declare("row", {230, y, 540, 44}));
     ui.button(renderer, {230, y, 540, 44}, label, selected == index);
     if (loading || index > 0) {
+      renameElementIds.push_back(declare("rename", {780, y, 130, 44}));
+      deleteElementIds.push_back(declare("delete", {920, y, 130, 44}));
       ui.button(renderer, {780, y, 130, 44}, "Rename");
       ui.button(renderer, {920, y, 130, 44}, "Delete");
     }
@@ -484,16 +502,21 @@ void VNSaveMenu::render(RendererRef renderer, float) {
           "Saves: " + std::to_string(slots.size()) +
               " | Arrows / PgUp / PgDn / wheel | Enter: select",
           230, 520, 820);
+  primaryElementId = secondaryElementId = 0;
   if (confirmation != Confirmation::None) {
     const bool deleting = confirmation == Confirmation::Delete;
     ui.text(renderer,
             (deleting ? "Permanently delete " : "Overwrite ") +
                 selectedSave().name + "?",
             230, 125, 820);
+    primaryElementId = declare("bottom-primary", {290, 570, 320, 44});
+    secondaryElementId = declare("bottom-secondary", {650, 570, 320, 44});
     ui.button(renderer, {290, 570, 320, 44},
               deleting ? "Delete [Enter]" : "Overwrite [Enter]");
     ui.button(renderer, {650, 570, 320, 44}, "Cancel [ESC]");
   } else if (hasSelectedSave()) {
+    primaryElementId = declare("bottom-primary", {290, 570, 320, 44});
+    secondaryElementId = declare("bottom-secondary", {650, 570, 320, 44});
     ui.button(renderer, {290, 570, 320, 44}, "Rename [F2]");
     ui.button(renderer, {650, 570, 320, 44}, "Delete [Delete]");
   }

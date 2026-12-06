@@ -31,7 +31,7 @@ size_t readSliceInto(Kotonoha::Filesystem::Filesystem &filesystem,
   size_t position = 0;
   auto *out = static_cast<uint8_t *>(dst);
   while (position != size) {
-    const auto read = handle->read(out + position, size - position);
+    const auto read = handle->readBounded(out + position, size - position);
     require(read > 0, "Cannot read/truncated CMP pack");
     position += static_cast<size_t>(read);
   }

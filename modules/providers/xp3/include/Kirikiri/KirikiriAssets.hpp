@@ -34,6 +34,8 @@ public:
   Kotonoha::SurfacePtr loadSurfaceAsset(const std::string &id) const override;
 
   std::string name() const override { return "KirikiriAssets"; }
+  // Manifest name for a loose source asset; archive entries are excluded.
+  std::string looseAssetId(const std::string &id) const;
   // Returns every scenario file found in the data (files ending in .ks,
   // case-insensitive), sorted by name.
   std::vector<std::string> scenarioFiles() const;

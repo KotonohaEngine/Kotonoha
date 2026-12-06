@@ -4,6 +4,7 @@
 #include <Ponscripter/SaveSerializer.hpp>
 
 #include <iostream>
+#include <memory>
 #include <stdexcept>
 #include <string>
 
@@ -14,10 +15,50 @@ void check(bool cond, const char *msg) {
     throw std::runtime_error(msg);
 }
 
+void testPredictiveImages() {
+  // The VM keeps its primary sprite bank inline. The surrounding regression
+  // already has several VMs on its stack.
+  auto storage = std::make_unique<Ponscripter::PonscripterVm>();
+  auto &vm = *storage;
+  vm.appendScriptFile("0.utf", R"(
+*define
+game
+*start
+^Pick a trail.\
+select "Left",*left,"Right",*right
+*left
+bg "common.bmp",1
+lsp 0,"left.bmp",0,0
+^Left trail.\
+bg "prefix"+$0,1
+^Next.\
+end
+*right
+bg "common.bmp",1
+lsp 0,"right.bmp",0,0
+^Right trail.\
+end
+)");
+  check(vm.start(), "Synthetic prediction script must load");
+  vm.tick(16.0);
+  check(vm.predictiveImages().empty(), "A new choice is still unresolved");
+  check(vm.advance() && vm.advance(),
+        "Reveal the line and advance to the choice");
+  vm.tick(16.0);
+  check(vm.waitState() == Ponscripter::WaitState::WaitSelect &&
+            vm.predictiveImages() == std::vector<std::string>{"common.bmp"},
+        "Both branches may predict only the shared image");
+  check(vm.selectChoice(0), "Choose the left trail");
+  vm.tick(16.0);
+  check(vm.predictiveImages().empty(),
+        "Do not predict a prefix of a dynamic asset expression");
+}
+
 } // namespace
 
 int main() {
   try {
+    testPredictiveImages();
     Ponscripter::PonscripterVm vm;
     const std::string script =
         "\xEF\xBB\xBF;mode800\n"

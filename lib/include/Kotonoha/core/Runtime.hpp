@@ -77,6 +77,7 @@ protected:
   Prefetch::NativeBackend nativePrefetchBackend_;
 #endif
   std::string lastPredictiveNode_;
+  std::size_t lastPredictivePosition_ = 0;
   std::size_t predictiveTransitions_ = 0;
   // First-run manifest seed ("*") is used once for unrecognized labels.
   bool manifestSeedDispatched_ = false;
@@ -410,6 +411,14 @@ public:
   virtual std::optional<std::vector<std::string>> predictiveAssets() const {
     return std::nullopt;
   }
+  // Encode a byte range inside a manifest file for predictiveAssets(). The
+  // browser cache turns tab-separated hints into {path, ranges} objects.
+  static std::string predictiveRange(std::string_view path,
+                                     std::uint64_t offset,
+                                     std::uint64_t length);
+  // A port with several waits per scene can refresh its script hints without
+  // changing the node ID used in existing preload.json graphs.
+  virtual std::size_t predictivePosition() const { return 0; }
 };
 
 } // namespace Kotonoha

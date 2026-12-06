@@ -83,12 +83,10 @@ void DemoGame::requestPlayerName() {
       [this](const std::string &input) {
         const auto first = input.find_first_not_of(" \t\r\n");
         const auto last = input.find_last_not_of(" \t\r\n");
-        if (first == std::string::npos) {
-          SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
-                      "The name cannot be empty.");
-          return;
-        }
-        state.playerName = input.substr(first, last - first + 1);
+        state.playerName = first == std::string::npos
+                               ? engine->GetTranslation().text(
+                                     StoryNode::AskName, "Viajante")
+                               : input.substr(first, last - first + 1);
         auto &manager = Kotonoha::GetVNManagerRuntime(*engine);
         manager.setVariable("player", state.playerName);
         engine->GetRuntime().RemoveScene(&Kotonoha::GetTextInputDialogRuntime(
@@ -96,9 +94,7 @@ void DemoGame::requestPlayerName() {
         manager.setInputBlocked(false);
         manager.jumpToNode(StoryNode::Greeting);
       },
-      [] {
-        SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "Enter a name to continue.");
-      });
+      nullptr);
   AddScene(&dialog);
 }
 
@@ -178,10 +174,8 @@ void DemoGame::saveLoadAction(bool load) {
     pendingLoad.reset();
     SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Save/load failed: %s",
                  error.what());
-    if (!SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Save / load",
-                                  error.what(), &engine->GetWindow()))
-      SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Cannot show save error: %s",
-                   SDL_GetError());
+    Kotonoha::Engine::showError("Save / load", error.what(),
+                                &engine->GetWindow());
   }
 }
 

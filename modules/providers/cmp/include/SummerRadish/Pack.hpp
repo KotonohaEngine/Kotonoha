@@ -39,6 +39,7 @@ public:
       CmpKeyProfile profile = CmpKeyProfile::Auto); // legacy physical-path adapter
   Pack(std::shared_ptr<Kotonoha::Filesystem::Filesystem> filesystem,
        std::string sourceId, CmpKeyProfile profile = CmpKeyProfile::Auto);
+  const std::string &path() const { return sourceId; }
   CmpKeyProfile keyProfile() const { return detectedProfile; }
   const std::map<std::string, Entry> &entries() const { return directory; }
   bool contains(const std::string &name) const;

@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <optional>
 
 namespace SnowRadish {
 
@@ -93,6 +94,49 @@ bool Game::loadScript(const std::string &name, bool asMain) {
   vm_.jumpTo(obj, 0);
   queue_.clear();
   return true;
+}
+
+std::vector<std::string> Game::predictiveGraphics() const {
+  const auto object = vm_.current();
+  if (!object || vm_.ended() || choosing_)
+    return {};
+  std::vector<std::string> files;
+  std::vector<Arg> stack;
+  std::optional<Arg> accumulator;
+  for (std::size_t pc = vm_.pc(), examined = 0;
+       pc < object->codeWords && examined < 64; ++pc, ++examined) {
+    const auto word = object->word(pc);
+    const auto op = word >> 24;
+    const auto mode = (word >> 16) & 0xff;
+    const auto value = word & 0xffff;
+    if (op == 0x11 && mode == 0x80) {
+      accumulator = Arg{value | 0x20000};
+    } else if (op == 0x11 && (mode <= 4 || mode == 0x20)) {
+      accumulator = Arg{}; // Integer or variable-reference argument.
+    } else if (op == 0x20 && accumulator && mode <= 4) {
+      stack.push_back(*accumulator);
+    } else if (op == 0x21 && mode == 3 && value <= stack.size()) {
+      if (value)
+        accumulator = stack[stack.size() - value];
+      stack.resize(stack.size() - value);
+    } else if (op == 5 && mode == 4) {
+      const auto native = (word >> 8) & 0xff;
+      const auto argc = word & 0xff;
+      if ((native != 48 && native != 49) || argc > stack.size())
+        break;
+      // Native calls read the last argc entries and leave them on the stack.
+      const auto string = std::find_if(stack.end() - argc, stack.end(),
+                                       [](Arg arg) { return arg.tag() == 2; });
+      if (string != stack.end()) {
+        const auto &name = object->str(string->value());
+        if (!name.empty())
+          files.push_back("graphic/" + name + (native == 48 ? ".evd" : ".chd"));
+      }
+    } else {
+      break; // Never simulate a conditional, call, wait or unknown operation.
+    }
+  }
+  return files;
 }
 
 bool Game::init() {

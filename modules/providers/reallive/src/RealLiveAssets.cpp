@@ -133,6 +133,17 @@ std::string RealLiveAssets::graphic(const std::string &name, bool warn) const {
   }
   return "";
 }
+
+std::string RealLiveAssets::predictiveGraphicId(const std::string &name) const {
+  const auto id = graphic(name, false);
+  if (id.empty() || hasOverlay(id))
+    return {};
+  const auto qualified = qualify(id);
+  if (hasOverlay(qualified))
+    return {};
+  return qualified;
+}
+
 std::string RealLiveAssets::animation(const std::string &name) const {
   std::string file = name;
   auto question = file.find('?');

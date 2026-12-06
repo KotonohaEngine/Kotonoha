@@ -118,17 +118,49 @@ bool VNTextBox::onEvent(EventRef rawEvent) {
     return true;
   if (userHidden)
     return false;
-  if (UI::clicked(event, {730, 506, 160, 44})) {
-    setUserHidden(true);
-    return true;
+  // Pointer and touch go through the UI element tree. Keyboard and gamepad
+  // keep the authored VN shortcuts below: in a visual novel the confirm
+  // button advances dialogue, so it must not be stolen by a focused button.
+  if (event.type == SDL_EVENT_MOUSE_MOTION ||
+      event.type == SDL_EVENT_MOUSE_BUTTON_DOWN ||
+      event.type == SDL_EVENT_MOUSE_BUTTON_UP) {
+    auto &ui = engine.GetUI();
+    ui.routeEvent(event);
+    if (ui.consumeActivation(hideElementId_)) {
+      setUserHidden(true);
+      return true;
+    }
+    if (ui.consumeActivation(menuElementId_)) {
+      openMenu();
+      return true;
+    }
+    if (ui.consumeActivation(logElementId_)) {
+      openBacklog();
+      return true;
+    }
   }
-  if (BackAction(engine, event) || UI::clicked(event, {900, 506, 160, 44})) {
+  // Subclasses that draw their own controls never declare the shared
+  // elements; keep the historical rect hit testing for them.
+  if (hideElementId_ == 0) {
+    if (UI::clicked(event, {730, 506, 160, 44})) {
+      setUserHidden(true);
+      return true;
+    }
+    if (UI::clicked(event, {900, 506, 160, 44})) {
+      openMenu();
+      return true;
+    }
+    if (UI::clicked(event, {1070, 506, 160, 44})) {
+      openBacklog();
+      return true;
+    }
+  }
+  if (BackAction(engine, event)) {
     openMenu();
     return true;
   }
-  if ((event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat &&
-       (event.key.key == SDLK_B || event.key.key == SDLK_PAGEUP)) ||
-      UI::clicked(event, {1070, 506, 160, 44})) {
+  if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat &&
+      (event.key.key == SDLK_B || event.key.key == SDLK_PAGEUP)) {
     openBacklog();
     return true;
   }
@@ -171,9 +203,19 @@ void VNTextBox::render(RendererRef renderer, float) {
 void VNTextBox::renderFrame(RendererRef renderer) {
   auto &ui = engine.GetUI();
   ui.panel(renderer, {40, 496, 1200, 204});
-  ui.button(renderer, {730, 506, 160, 44}, "Hide [H]");
-  ui.button(renderer, {900, 506, 160, 44}, "Menu [ESC]");
-  ui.button(renderer, {1070, 506, 160, 44}, "Log [B]");
+  UI::ElementFrame frame(ui);
+  UI::ElementScope box(ui, "vn-textbox", {40, 496, 1200, 204});
+  const auto declare = [&](const char *key, SDL_FRect rect,
+                           const char *label) {
+    UI::ElementOptions options;
+    options.key = key;
+    options.label = label;
+    options.focusable = true;
+    return ui.buttonElement(renderer, rect, label, false, options).id;
+  };
+  hideElementId_ = declare("hide", {730, 506, 160, 44}, "Hide [H]");
+  menuElementId_ = declare("menu", {900, 506, 160, 44}, "Menu [ESC]");
+  logElementId_ = declare("log", {1070, 506, 160, 44}, "Log [B]");
 }
 
 void VNTextBox::drawStyledText(RendererRef renderer, UI &ui,

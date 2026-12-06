@@ -6198,6 +6198,31 @@ std::string RealLiveRuntime::debugNode() const {
 std::string RealLiveRuntime::nodeClockKey() const {
   return std::to_string(impl->vm.scenario());
 }
+std::size_t RealLiveRuntime::predictivePosition() const {
+  return impl->vm.index();
+}
+std::optional<std::vector<std::string>>
+RealLiveRuntime::predictiveAssets() const {
+  const auto &i = *impl;
+  if (!i.error.empty())
+    return std::nullopt;
+  const bool atChoice = i.choice && i.choice->isActive();
+  std::vector<int> options;
+  if (atChoice)
+    for (const auto &option : i.choice->getOptions())
+      if (option.enabled)
+        options.push_back(option.optionId);
+
+  std::vector<std::string> files;
+  for (const auto &name : i.vm.predictiveGraphics(atChoice ? &options : nullptr)) {
+    auto id = i.assets->predictiveGraphicId(name);
+    if (!id.empty() && std::find(files.begin(), files.end(), id) == files.end())
+      files.push_back(std::move(id));
+  }
+  if (files.empty() && !atChoice)
+    return std::nullopt;
+  return files;
+}
 std::vector<DebugNode> RealLiveRuntime::debugNodes() const {
   std::vector<DebugNode> nodes;
   for (auto n : impl->archive.ScenarioNumbers())

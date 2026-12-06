@@ -77,6 +77,118 @@ public:
   static bool clicked(EventRef event, SDL_FRect rect);
   static constexpr float width = 1280, height = 720;
 
+  // Every interactive element is a child of this UI. A frame declares a
+  // tree with ElementScope and element(); routeEvent() then resolves
+  // pointer, touch, keyboard and mapped gamepad input against the tree
+  // declared by the previous frame. IDs derive from the scope keys, so
+  // focus survives a menu rebuilding itself in a different order.
+  using ElementId = std::uint64_t;
+
+  struct ElementOptions {
+    std::string key;
+    std::string label;
+    bool focusable = false;
+    // A focused element receives Enter/Space activation and arrow
+    // navigation starts from it. Menus set this on their initial item.
+    bool autofocus = false;
+    bool enabled = true;
+    bool visible = true;
+    // A modal element hides every element outside its subtree from focus,
+    // hover and activation until it is removed.
+    bool modal = false;
+  };
+
+  struct Element {
+    ElementId id = 0;
+    ElementId parent = 0;
+    SDL_FRect rect{};
+    std::string path;
+    std::string label;
+    bool focusable = false;
+    bool enabled = true;
+    bool visible = true;
+    bool modal = false;
+  };
+  // Element IDs are a stable hash of the scope path, so a menu item keeps
+  // its identity when the menu is rebuilt in a different order.
+  static ElementId elementId(const std::string &path);
+
+  struct Interaction {
+    ElementId id = 0;
+    bool hovered = false;
+    bool focused = false;
+    bool pressed = false;
+    bool activated = false;
+  };
+
+  // Container scope: all elements declared while it lives become children
+  // of one node identified by key. Containers are not focusable by default.
+  class ElementScope {
+  public:
+    // No default ElementOptions argument: Clang rejects a default argument
+    // that needs the default member initializers of a nested class.
+    ElementScope(UI &owner, const std::string &key, SDL_FRect rect = {});
+    ElementScope(UI &owner, const std::string &key, SDL_FRect rect,
+                 ElementOptions options);
+    ~ElementScope();
+    ElementScope(const ElementScope &) = delete;
+    ElementScope &operator=(const ElementScope &) = delete;
+    ElementScope(ElementScope &&other) noexcept;
+    ElementScope &operator=(ElementScope &&) = delete;
+    ElementId id() const { return id_; }
+
+  private:
+    UI *owner_ = nullptr;
+    ElementId id_ = 0;
+  };
+
+  void beginElements();
+  void endElements();
+  bool inFrame() const { return elementsBegan_; }
+  // Begins a frame unless the engine already owns one, and ends only the
+  // frame it began. Components can render stand-alone in tests and still
+  // append to the engine's single tree during a real frame.
+  class ElementFrame {
+  public:
+    explicit ElementFrame(UI &owner) : owner_(&owner), owned_(!owner.inFrame()) {
+      if (owned_)
+        owner_->beginElements();
+    }
+    ~ElementFrame() {
+      if (owned_)
+        owner_->endElements();
+    }
+    ElementFrame(const ElementFrame &) = delete;
+    ElementFrame &operator=(const ElementFrame &) = delete;
+
+  private:
+    UI *owner_ = nullptr;
+    bool owned_ = false;
+  };
+  Interaction element(SDL_FRect rect);
+  Interaction element(SDL_FRect rect, ElementOptions options);
+  // Registers a button and draws it. The returned interaction reports
+  // hover/focus/press and one-shot activation for this frame.
+  Interaction buttonElement(RendererRef renderer, SDL_FRect rect,
+                            const std::string &label,
+                            bool selected = false);
+  Interaction buttonElement(RendererRef renderer, SDL_FRect rect,
+                            const std::string &label, bool selected,
+                            ElementOptions options);
+  bool routeEvent(EventRef event);
+  // Takes a one-shot activation queued by routeEvent for this element.
+  bool consumeActivation(ElementId id);
+  ElementId focusedElement() const { return focusedElement_; }
+  ElementId hoveredElement() const { return hoveredElement_; }
+  const Element *findElement(ElementId id) const;
+  // Drops an element and its descendants. A scene calls this when it closes
+  // so its last frame's widgets cannot keep focus or block input until the
+  // next frame rebuilds the tree.
+  void removeElement(ElementId id);
+  const std::vector<Element> &elements() const { return elements_; }
+  void focusElement(ElementId id);
+  void clearElements();
+
   // A content area (e.g. the design space or a game's native resolution)
   // scaled to fit and centred inside a viewport.
   struct Frame {
@@ -99,6 +211,16 @@ public:
     FrameScope(const FrameScope &) = delete;
     FrameScope &operator=(const FrameScope &) = delete;
   };
+
+private:
+  std::vector<Element> elements_;
+  std::vector<ElementId> elementStack_;
+  std::unordered_map<std::string, int> pathCounts_;
+  ElementId focusedElement_ = 0;
+  ElementId hoveredElement_ = 0;
+  ElementId pressedElement_ = 0;
+  std::vector<ElementId> pendingActivations_;
+  bool elementsBegan_ = false;
 };
 
 } // namespace Kotonoha

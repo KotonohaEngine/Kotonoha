@@ -1032,6 +1032,33 @@ bool ReadMountedSchoolDaysAsset(std::string_view logicalPath,
   return mount->Read(CanonicalGpkLogical(logical), out, error);
 }
 
+std::optional<SchoolDaysGpkRange>
+PredictiveSchoolDaysGpkRange(std::string_view logical) {
+  // These resources have different pack/overlay precedence from retail
+  // backgrounds. Leave those paths to their normal resolver.
+  if (IsMarkedTranslatedScript(logical) || IsHqScriptOrs(logical) ||
+      IsLxhMediaPath(logical) || SchoolDaysLxhContent::IsPackResource(logical) ||
+      ResolveSchoolDaysOverlayFile(logical, nullptr))
+    return std::nullopt;
+  const auto mount = CurrentMount();
+  size_t archiveIndex = 0, entryIndex = 0;
+  if (!mount || mount->Lookup(CanonicalGpkLogical(logical), &archiveIndex,
+                              &entryIndex) != SchoolDaysGpkLookupStatus::Present)
+    return std::nullopt;
+  const auto *archive = mount->Archive(archiveIndex);
+  const auto &entry = archive->Index().Entries()[entryIndex];
+  if (entry.PhysicalBodyLength() == 0)
+    return std::nullopt;
+
+  auto path = archive->Path().relative_path().generic_string();
+  constexpr std::string_view root = "game-assets/";
+  if (path.compare(0, root.size(), root) != 0)
+    return std::nullopt;
+  path.erase(0, root.size());
+  return SchoolDaysGpkRange{std::move(path), entry.offset,
+                            entry.PhysicalBodyLength()};
+}
+
 std::unique_ptr<AssetStream> OpenMountedSchoolDaysAssetStream(
     std::string_view logicalPath, bool ignoreOverlay) {
     const std::string logical = UnmarkTranslatedLogical(logicalPath);

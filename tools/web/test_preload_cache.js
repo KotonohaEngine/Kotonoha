@@ -233,6 +233,8 @@ let ignoreRange = false;
 let truncateRange = false;
 let transientFailures = 0;
 let withhold = null;
+const archiveRequests = [];
+let onArchiveRequest;
 const base = "https://example.invalid/RealLive/game-assets/";
 const files = new Map([
     ["opening.bin", new TextEncoder().encode("Kotonoha opening!")],
@@ -249,7 +251,8 @@ const files = new Map([
     ["transient.bin", new TextEncoder().encode("retry succeeded")],
     ["truncated.bin", new TextEncoder().encode("truncated response")],
     ["cancel.bin", new TextEncoder().encode("shared speculative request")],
-    ["orphan.bin", new TextEncoder().encode("cancel this request")]
+    ["orphan.bin", new TextEncoder().encode("cancel this request")],
+    ["story.dat", new TextEncoder().encode("LEFT|SHARED|RIGHT")]
 ]);
 async function fetchNetwork(url, options = {}) {
     if (!online) throw new TypeError("Offline");
@@ -260,6 +263,10 @@ async function fetchNetwork(url, options = {}) {
     }
     const sourceBytes = files.get(relative);
     if (!sourceBytes) return new Response("", {status: 404});
+    if (relative === "story.dat") {
+        archiveRequests.push(options.headers?.Range);
+        onArchiveRequest?.();
+    }
     networkFetches++;
     activeNetworkFetches++;
     if (activeNetworkFetches > maxConcurrentFetches)
@@ -684,6 +691,36 @@ const manager = browserWindow.KotonohaAssetCache;
     }
     assert.equal(await manager.requestPersistence(), false,
         "persistence hint must be harmless without navigator.storage");
+
+    // An archive hint warms only the indexed entry. When the entry is used,
+    // its exact demand read must survive cancellation of the old scene.
+    const archive = files.get("story.dat");
+    manager.configure(base, JSON.stringify({
+        entries: [{path: "story.dat", size: archive.length}]
+    }));
+    manager.onFirstFrame();
+    let releaseArchive;
+    withhold = new Promise(resolve => { releaseArchive = resolve; });
+    const startedArchive = new Promise(resolve => { onArchiveRequest = resolve; });
+    const warmArchive = manager.sceneEntered("archive-choice", [
+        {path: "story.dat", ranges: [[5, 6]]}
+    ]);
+    await Promise.race([
+        startedArchive,
+        warmArchive.then(() => { throw new Error("Archive warm GET did not start"); })
+    ]);
+    const fromArchive = manager.fetchJob({
+        path: "story.dat", url: base + "story.dat", start: 5, length: 6,
+        fileSize: archive.length
+    });
+    await manager.sceneEntered("archive-chosen", []);
+    releaseArchive();
+    withhold = null;
+    await warmArchive;
+    assert.equal(Buffer.from((await fromArchive).bytes).toString(), "SHARED");
+    assert.deepEqual(archiveRequests, ["bytes=5-10"],
+        "demand must share the GET without fetching adjacent routes");
+    assert.equal(await manager.readRange("story.dat", 12, 5), null);
 
     const hash = require("node:crypto").createHash("sha256").update(file).digest("hex");
     const revision = {entries: [{path: "opening.bin", size: file.length, sha256: hash}]};

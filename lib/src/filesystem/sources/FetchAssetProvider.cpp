@@ -120,43 +120,45 @@ std::string encodePath(const std::string &path) {
 
 // Reusable callback-independent byte slice cursor.
 class CachedHandle final : public FileHandle {
-  struct Lookup {
-    std::function<std::int64_t(void *, std::size_t, std::uint64_t)> read;
-    std::int64_t length;
-  };
-  Lookup lookup_;
+  using Reader =
+      std::function<std::int64_t(void *, std::size_t, std::uint64_t, bool)>;
+  Reader reader_;
+  std::int64_t length_;
   std::int64_t offset_ = 0;
 
-public:
-  explicit CachedHandle(
-      std::int64_t length,
-      std::function<std::int64_t(void *, std::size_t, std::uint64_t)> read)
-      : lookup_{std::move(read), length} {}
-  std::int64_t read(void *dst, std::size_t amount) override {
-    if (!amount || offset_ == lookup_.length)
+  std::int64_t readImpl(void *dst, std::size_t amount, bool readAhead) {
+    if (!amount || offset_ == length_)
       return 0;
     if (!dst)
       return -1;
-    const auto count =
-        lookup_.read(dst,
-                     static_cast<std::size_t>(std::min<std::uint64_t>(
-                         amount, lookup_.length - offset_)),
-                     static_cast<std::uint64_t>(offset_));
+    const auto bounded = std::min<std::uint64_t>(amount, length_ - offset_);
+    const auto count = reader_(dst, static_cast<std::size_t>(bounded),
+                               static_cast<std::uint64_t>(offset_), readAhead);
     if (count > 0)
       offset_ += count;
     return count;
   }
+
+public:
+  explicit CachedHandle(std::int64_t length, Reader read)
+      : reader_(std::move(read)), length_(length) {}
+  std::int64_t read(void *dst, std::size_t amount) override {
+    return readImpl(dst, amount, true);
+  }
+  std::int64_t readBounded(void *dst, std::size_t amount) override {
+    return readImpl(dst, amount, false);
+  }
   std::int64_t seek(std::int64_t delta, SeekOrigin origin) override {
     const auto anchor = origin == SeekOrigin::Begin     ? 0
                         : origin == SeekOrigin::Current ? offset_
-                                                        : lookup_.length;
-    if (delta >= 0 ? delta > lookup_.length - anchor : delta < -anchor)
+                                                        : length_;
+    if (delta >= 0 ? delta > length_ - anchor : delta < -anchor)
       return -1;
     offset_ = anchor + delta;
     return offset_;
   }
   std::int64_t tell() const override { return offset_; }
-  std::int64_t size() const override { return lookup_.length; }
+  std::int64_t size() const override { return length_; }
 };
 
 class FetchStream final : public Kotonoha::AssetStream {
@@ -429,7 +431,8 @@ FetchAssetProvider::open(std::string_view id) const {
       data->info.size,
       [data, owner, key, lastEnd = std::uint64_t{UINT64_MAX}](
           void *output, std::size_t count,
-          std::uint64_t cursor) mutable -> std::int64_t {
+          std::uint64_t cursor, [[maybe_unused]] bool readAhead) mutable
+          -> std::int64_t {
 #ifdef __EMSCRIPTEN__
         if (data->info.size > 0) {
           auto cachedAt = [&](std::uint64_t pos) {
@@ -442,12 +445,12 @@ FetchAssetProvider::open(std::string_view id) const {
             const BrowserAssetWait wait(data->info.path.c_str());
             const auto available =
                 static_cast<std::uint64_t>(data->info.size) - cursor;
+            const auto length = std::min<std::uint64_t>(
+                readAhead ? available : count, 1u << 20);
             const auto wakeKey = browserFetchKey(owner.get(), key);
             for (;;) {
               if (!data->failed) {
-                owner->prefetchRange(
-                    key, cursor, std::min<std::uint64_t>(available, 1u << 20),
-                    true);
+                owner->prefetchRange(key, cursor, length, true);
                 const double deadline = emscripten_get_now() + 31000;
                 while (!data->failed && !cachedAt(cursor)) {
                   const double remaining = deadline - emscripten_get_now();
@@ -487,7 +490,7 @@ FetchAssetProvider::open(std::string_view id) const {
         // Non-blocking sequential read-ahead: when streaming sequentially
         // past 25% of a large chunk, prefetch the next 1 MiB page in the
         // background so the caller hits C++ RAM with zero Asyncify unwind.
-        if (cursor == lastEnd && bytes.size() >= (256u << 10) &&
+        if (readAhead && cursor == lastEnd && bytes.size() >= (256u << 10) &&
             inChunk + amount >= (bytes.size() >> 2)) {
           const auto nextOffset = start + bytes.size();
           const auto fileSize = static_cast<std::uint64_t>(data->info.size);

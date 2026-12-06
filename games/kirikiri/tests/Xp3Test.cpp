@@ -385,6 +385,41 @@ int main() {
     }
   }
 
+  // A local menu can warm shared visual dependencies without executing either
+  // route. A choice in another scenario cannot contribute inferred hints.
+  for (bool external : {false, true}) {
+    const std::string right = external
+        ? "[glink text=Right storage=external.ks target=*right]"
+        : "[glink text=Right target=*right]";
+    const auto script = Kirikiri::KagScript::parse(
+        "[glink text=Left target=*left]" + right + "[s]\n"
+        "*left\n[bg storage=shared.bmp][image layer=1 storage=left.bmp][p]\n"
+        "*right\n[bg storage=shared.bmp][image layer=1 storage=right.bmp][p]\n",
+        "prediction.ks");
+    Kirikiri::KagScript::Callbacks callbacks;
+    std::string backdrop;
+    callbacks.showBg = [&](std::string file, int) {
+      backdrop = std::move(file);
+    };
+    callbacks.showChoice = [](auto, auto, auto) {};
+    Kirikiri::KagScript::Runner runner(script, callbacks);
+    runner.run();
+    const auto images = runner.predictiveImages();
+    const bool expected = external
+        ? images.empty()
+        : images.size() == 1 && images[0].file == "shared.bmp" &&
+              !images[0].foreground;
+    if (!runner.isBlocked() || !backdrop.empty() || !expected) {
+      std::printf("FAIL: KAG must predict only shared local choice images\n");
+      ++failures;
+    }
+    runner.resumeChoice(0);
+    if (backdrop != "shared.bmp") {
+      std::printf("FAIL: prediction affected the selected KAG route\n");
+      ++failures;
+    }
+  }
+
   // Native KAG storage arguments and expression dispatch use the host APIs.
   {
     const auto script = Kirikiri::KagScript::parse(

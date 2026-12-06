@@ -3,6 +3,7 @@
 
 #include <Kotonoha/components/VNSave.hpp>
 #include <Kotonoha/core/Scene.hpp>
+#include <Kotonoha/core/UI.hpp>
 #include <Kotonoha/events/InputActions.hpp>
 
 #include <cstddef>
@@ -48,6 +49,15 @@ private:
   std::unique_ptr<TextInputDialog> renameDialog;
   std::string directory, error, suggestedName;
   std::function<void()> onCloseCb;
+  // UI children declared by the last render. Events resolve against them so
+  // pointer and touch share the same focus model as the rest of the engine.
+  UI::ElementId menuElementId = 0;
+  UI::ElementId closeElementId = 0;
+  UI::ElementId primaryElementId = 0;
+  UI::ElementId secondaryElementId = 0;
+  std::vector<UI::ElementId> rowElementIds;
+  std::vector<UI::ElementId> renameElementIds;
+  std::vector<UI::ElementId> deleteElementIds;
   void beginCreate();
   std::vector<VNSaveSlot> slots;
   std::size_t selected = 0, first = 0;

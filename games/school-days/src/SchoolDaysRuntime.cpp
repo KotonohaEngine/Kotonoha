@@ -2308,6 +2308,10 @@ std::unique_ptr<Kotonoha::MediaPlayer> Runtime::takePreparedMedia(
 
 void Runtime::prepareAbcActivity(Kotonoha_orsEvent &event,
                                  const std::string &logical) {
+#if defined(__EMSCRIPTEN__) && !defined(__EMSCRIPTEN_PTHREADS__)
+  // Optional waveform analysis needs a worker; voice playback does not.
+  return;
+#endif
   if (abcActivityCache.count(&event) != 0 ||
       Kotonoha::SchoolDaysNormalizeAbcAnimationKey(
           Kotonoha::SchoolDaysVoiceAnimationKey(&event)).empty())
@@ -2512,6 +2516,12 @@ bool Runtime::waitForDueMedia(Kotonoha_SceneTick candidateTick) {
 
 bool Runtime::prepareMediaEvent(Kotonoha_orsEvent &event) {
   if (!engine || event.eventPrepared) return false;
+#if defined(__EMSCRIPTEN__) && !defined(__EMSCRIPTEN_PTHREADS__)
+  // HTTP speculation runs in the browser. Leave decoding to the existing
+  // synchronous fallback at the authored event instead of starting a thread.
+  event.eventPrepared = true;
+  return true;
+#endif
 
   std::string logical;
   std::string channel;
@@ -3813,6 +3823,11 @@ void Runtime::update() {
     // Never recheck its decoder at Next: that would freeze the last PNG.
     pendingSceneAdvance = true;
   }
+  // This port owns the whole frame loop, so the base Runtime::update() that
+  // normally publishes the predictive graph is never reached. Publish the
+  // scene here instead; publishPredictiveNode() deduplicates by node and
+  // position and is a no-op outside gameplay.
+  publishPredictiveNode(predictiveNode());
 }
 
 void Runtime::renderMenu(Kotonoha::RendererRef renderer, float) {
@@ -7460,6 +7475,35 @@ void Runtime::debugOverlayAssetChanged(const std::string &) {
 // Share the scene clock between positions of the same authored scene. Position-
 // specific media and node events retain independent event clocks.
 std::string Runtime::predictiveNode() const { return debugNode(); }
+
+std::optional<std::vector<std::string>> Runtime::predictiveAssets() const {
+  if (!assets || choice)
+    return std::nullopt;
+  const auto next = timeline.NextTick();
+  for (auto *event = script.data; event; event = event->next) {
+    if (event->eventTouched || event->startTick < tick)
+      continue;
+    if (event->command == SetSELECT || (next && event->startTick >= *next) ||
+        event->startTick - tick > 10u * 24u)
+      break;
+    if (event->command != CREATE_BG || !event->data.create_bg ||
+        !event->data.create_bg->path)
+      continue;
+    try {
+      const auto ref = assets->resolve(event->data.create_bg->path, true);
+      std::string logical;
+      if (Kotonoha::SchoolDaysLogicalFromGpkUri(ref, &logical)) {
+        if (const auto range = Kotonoha::PredictiveSchoolDaysGpkRange(logical))
+          return std::vector<std::string>{
+              predictiveRange(range->path, range->offset, range->length)};
+      }
+    } catch (const std::exception &) {
+      // A missing optional image keeps its normal gameplay fallback.
+    }
+    break;
+  }
+  return std::nullopt;
+}
 
 std::string Runtime::nodeClockKey() const {
   const std::string key = debugNode();

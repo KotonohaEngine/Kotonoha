@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -77,6 +78,13 @@ bool ReadMountedSchoolDaysAsset(std::string_view logicalPath,
                                std::vector<uint8_t>* out,
                                std::string* error = nullptr,
                                bool ignoreOverlay = false);
+struct SchoolDaysGpkRange {
+  std::string path;
+  uint64_t offset;
+  uint64_t length;
+};
+std::optional<SchoolDaysGpkRange>
+PredictiveSchoolDaysGpkRange(std::string_view logicalPath);
 // Opens raw (uncompressed) GPK entries as direct seekable streams. Compressed
 // entries intentionally return null so callers can use the normal decoded
 // memory path instead.

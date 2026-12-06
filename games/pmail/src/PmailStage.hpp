@@ -26,6 +26,9 @@ public:
 
   void update() override;
   void render(Kotonoha::RendererRef renderer, float scale) override;
+  static std::optional<Providers::SnowAssets::ArchiveRange>
+  predictiveRange(const Providers::SnowAssets &, const std::string &name,
+                  bool sprite);
 
 private:
   PmailGame &game_;

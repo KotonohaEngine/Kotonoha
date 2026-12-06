@@ -364,6 +364,8 @@
         <span id="progress-result" role="status"></span>
         <span id="export-result" role="status"></span>
     </div>
+    <!-- Per-game launch schema. Empty ("null") keeps the source-only flow. -->
+    <meta id="kotonoha-launch-schema" name="kotonoha-launch-schema" content='@KOTONOHA_LAUNCH_SCHEMA@'>
     <div id="loading-overlay">
         <div id="loading-title">@APP_TITLE@ - Kotonoha Engine</div>
         <div id="loading-build" data-i18n-aria-label="engineVersion" aria-label="Engine version">v@KOTONOHA_VERSION_FULL@</div>
@@ -375,6 +377,7 @@
             <button id="select-local-assets" type="button" data-i18n="localFolder" disabled>Use local folder</button>
             <button id="use-server-assets" type="button" data-i18n="useHttp" disabled>Use HTTP(S)</button>
         </div>
+        <div id="launch-options" hidden></div>
         <input id="local-assets-folder" type="file" webkitdirectory multiple hidden>
         <label id="catalog-option"><input id="download-catalog" type="checkbox">
             <span data-i18n="downloadCatalog">Download full game</span></label>
@@ -438,6 +441,7 @@
                     invalidPath: "Invalid file path: {path}",
                     duplicateLocal: "Duplicate local file: {path}",
                     emptyFolder: "Folder is empty",
+                    launchOptionsFailed: "Cannot apply the launch options: {error}",
                     remoteProtocol: "Remote assets require HTTP(S)",
                     remoteCredentials: "Remote URL cannot contain credentials or query parameters",
                     manifestTooLarge: "HTTP index exceeds 4 MiB in UTF-8",
@@ -494,6 +498,7 @@
                     invalidPath: "Caminho inválido: {path}",
                     duplicateLocal: "Nome local duplicado: {path}",
                     emptyFolder: "Pasta local vazia",
+                    launchOptionsFailed: "Não foi possível aplicar as opções de lançamento: {error}",
                     remoteProtocol: "Os assets remotos exigem HTTP(S)",
                     remoteCredentials: "A origem remota não pode conter credenciais ou parâmetros",
                     manifestTooLarge: "Índice HTTP ultrapassa 4 MiB em UTF-8",
@@ -2097,7 +2102,27 @@
                     let busy = false;
                     let finished = false;
                     const localFiles = new Map();
-                    const finish = function() {
+                    // The browser shell replaces the ImGui launcher on WASM:
+                    // the per-game schema renders the launcher fields here and
+                    // its typed values become argv/settings before main().
+                    let launchSchema = null;
+                    try {
+                        launchSchema = JSON.parse(
+                            document.getElementById("kotonoha-launch-schema")
+                                ?.content || "null");
+                    } catch (error) {
+                        console.warn("[Kotonoha] Invalid launch schema:", error);
+                    }
+                    if (!window.KotonohaWebLauncher)
+                        launchSchema = null;
+                    const launchContainer = document.getElementById("launch-options");
+                    let launchState = null;
+                    if (launchSchema && launchContainer) {
+                        launchContainer.hidden = false;
+                        launchState = window.KotonohaWebLauncher.createForm(
+                            launchContainer, launchSchema);
+                    }
+                    const finish = async function() {
                         if (finished) return;
                         finished = true;
                         actions.style.display = "none";
@@ -2108,6 +2133,17 @@
                             window.KotonohaCloseStartupFolderTools();
                         if (window.KotonohaCloseStartupSaveTools)
                             window.KotonohaCloseStartupSaveTools();
+                        try {
+                            if (launchSchema && launchState)
+                                await window.KotonohaWebLauncher.prepare(
+                                    Module, launchSchema, launchState);
+                        } catch (error) {
+                            finished = false;
+                            actions.style.display = "";
+                            unlock("launchOptionsFailed",
+                                {error: String(error.message || error)});
+                            return;
+                        }
                         Module.removeRunDependency(depId);
                     };
                     const setStatus = window.KotonohaStatus;
@@ -2400,7 +2436,11 @@
                 }
             }
         };
+        // Emscripten keeps this exact array as programArgs. Initialize it once
+        // (preserving arguments injected by tests) and only ever mutate it.
+        if (!Array.isArray(Module.arguments)) Module.arguments = [];
     </script>
+    <script src="KotonohaWebLauncher.js"></script>
 
     <script>
         // Optional local overlays use the same Emscripten VFS as the engine.

@@ -10,6 +10,8 @@ public:
   std::vector<std::string>
   listAsset(const std::string &prefix = {}) const override;
   std::shared_ptr<Amagami::Source> source() const { return source_; }
+  std::optional<Kotonoha::DiscImage::RemoteRange>
+  predictiveRange(const std::string &id) const;
   struct Fragment {
     SDL_FRect destination, source;
     uint32_t group;

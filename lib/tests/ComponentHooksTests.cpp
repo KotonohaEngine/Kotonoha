@@ -336,6 +336,26 @@ void testMenuBackdrop(Kotonoha::Engine &engine) {
   SDL_SetRenderTarget(&renderer, previous);
 }
 
+void testEngineAlert(Kotonoha::Engine &engine) {
+  Kotonoha::Engine::showError("Alert title", "Alert message");
+  require(engine.isAlertOpen(),
+          "showError routes to the engine-owned alert when an Engine exists");
+  SDL_Event dismiss{};
+  dismiss.type = SDL_EVENT_KEY_DOWN;
+  dismiss.key.key = SDLK_RETURN;
+  dismiss.key.down = true;
+  engine.Event(&dismiss);
+  require(!engine.isAlertOpen(), "Enter dismisses the engine alert");
+  // Every other event is swallowed while the alert is modal.
+  Kotonoha::Engine::showError("Again", "Still open");
+  SDL_Event motion{};
+  motion.type = SDL_EVENT_MOUSE_MOTION;
+  engine.Event(&motion);
+  require(engine.isAlertOpen(), "the alert owns unrelated events");
+  engine.Event(&dismiss);
+  require(!engine.isAlertOpen(), "the alert can be dismissed again");
+}
+
 void testLiveTranslation(Kotonoha::Engine &engine) {
   HookTextBox text(engine);
   auto &runtime = engine.GetRuntime();
@@ -732,6 +752,7 @@ int main() {
       testStableReveal();
       testTextMetrics(engine);
       testTextBox(engine);
+      testEngineAlert(engine);
       testLiveTranslation(engine);
       testChoice(engine);
       testMenus(engine);

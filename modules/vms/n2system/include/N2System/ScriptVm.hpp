@@ -9,6 +9,7 @@
 #include <N2System/VariableStore.hpp>
 
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -51,11 +52,14 @@ public:
   bool loadState(const SaveData &data);
 
   std::string_view currentChapter() const;
+  std::size_t predictivePosition() const;
+  std::vector<std::string> predictiveImages() const;
   // Debug-only validated label navigation within the current NsScript chapter.
   bool debugJumpToLabel(std::string_view label);
 
 private:
   VmAction handleInvocation(const Invocation &inv, const std::vector<std::string> &args);
+  std::optional<std::string> literalImage(const Invocation &inv) const;
 
   VariableStore variables_;
   SceneGraph sceneGraph_;

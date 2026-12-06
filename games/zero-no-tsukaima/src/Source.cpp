@@ -13,11 +13,17 @@ namespace ZeroNoTsukaima {
 
 bool SceneSource::ReadEntry(const Kotonoha::DiscImage::Entry &bin,
                             const std::vector<ArchiveEntry> &index, size_t i,
-                            std::vector<uint8_t> *out) const {
+                            std::vector<uint8_t> *out, bool bounded) const {
   if (i >= index.size())
     return false;
   std::vector<uint8_t> blob;
-  if (!disc_->readInto(bin, index[i].offset, index[i].size, blob))
+  if (bounded) {
+    try {
+      blob = disc_->read(bin, index[i].offset, index[i].size, true);
+    } catch (const std::runtime_error &) {
+      return false;
+    }
+  } else if (!disc_->readInto(bin, index[i].offset, index[i].size, blob))
     return false;
   std::vector<uint8_t> unpacked;
   if (Unpack(blob.data(), blob.size(), &unpacked))
@@ -287,7 +293,7 @@ int SceneSource::Lookup(const std::map<std::string, int> &table,
 bool SceneSource::ReadNormalPicture(int index,
                                     std::vector<uint8_t> *out) const {
   return normalBin_ && index >= 0 &&
-         ReadEntry(*normalBin_, normalIndex_, size_t(index), out);
+         ReadEntry(*normalBin_, normalIndex_, size_t(index), out, true);
 }
 
 bool SceneSource::LoadNormalPicture(int index, Kotonoha::Ps2Image *out) const {
@@ -306,7 +312,17 @@ bool SceneSource::LoadMovie(int number, std::vector<uint8_t> *out) const {
 
 bool SceneSource::ReadPicture(int index, std::vector<uint8_t> *out) const {
   return pictureBin_ && index >= 0 &&
-         ReadEntry(*pictureBin_, pictureIndex_, size_t(index), out);
+         ReadEntry(*pictureBin_, pictureIndex_, size_t(index), out, true);
+}
+
+std::optional<Kotonoha::DiscImage::RemoteRange>
+SceneSource::PictureRange(int index, bool normal) const {
+  const auto *bin = normal ? normalBin_ : pictureBin_;
+  const auto &entries = normal ? normalIndex_ : pictureIndex_;
+  if (!bin || index < 0 || size_t(index) >= entries.size())
+    return std::nullopt;
+  const auto &entry = entries[size_t(index)];
+  return disc_->remoteRange(*bin, entry.offset, entry.size);
 }
 
 bool SceneSource::LoadPicture(int index, Kotonoha::Ps2Image *out) const {

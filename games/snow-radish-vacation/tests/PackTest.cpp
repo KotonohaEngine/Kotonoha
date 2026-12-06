@@ -210,6 +210,26 @@ int main(int argc, char **argv) {
     std::puts("FAIL clear flag after replay");
     return 1;
   }
+  {
+    SnowRadish::Game story({});
+    auto object = std::make_shared<SnowRadish::ScriptObject>();
+    object->strings = {"shared", "unresolved"};
+    const uint32_t words[] = {0x05042000, 0x11800000, 0x20000000, 0x05043001,
+                              0x01030000, 0x11800001, 0x20000000, 0x05043001};
+    for (const auto word : words)
+      for (int shift = 0; shift < 32; shift += 8)
+        object->data.push_back(static_cast<uint8_t>(word >> shift));
+    object->codeWords = sizeof(words) / sizeof(words[0]);
+    story.vm().start(object);
+    story.pump();
+    const auto pc = story.vm().pc();
+    if (story.predictiveGraphics() !=
+            std::vector<std::string>{"graphic/shared.evd"} ||
+        story.vm().pc() != pc || !story.background().empty()) {
+      std::puts("FAIL speculative DAT graphics before a branch");
+      return 1;
+    }
+  }
   if (argc > 1) {
     auto read = [](const std::filesystem::path &path) {
       std::ifstream in(path, std::ios::binary);

@@ -71,9 +71,17 @@ inline WindowMode defaultWindowMode() {
   return isMobilePlatform() ? WindowMode::Borderless : WindowMode::Windowed;
 }
 
-// Every game port uses the same launcher default on desktop, mobile and
-// browser builds. Automated invocations opt out in CommandLine::parse().
-inline bool defaultLauncherEnabled() { return true; }
+// Desktop and mobile ports initialize the launcher by default. The browser
+// shell owns pre-game configuration (HTML launch form), so WASM starts the
+// game directly; --launcher still opens the ImGui launcher for diagnostics.
+// Automated invocations opt out in CommandLine::parse().
+inline bool defaultLauncherEnabled() {
+#if defined(__EMSCRIPTEN__)
+  return false;
+#else
+  return true;
+#endif
+}
 
 // Default font name used across the engine (SDL_ttf, ImGui, libass)
 inline const char *defaultFontName() { return "NotoSansJP-Regular.ttf"; }

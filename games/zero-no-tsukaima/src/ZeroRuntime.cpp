@@ -235,6 +235,25 @@ std::string ZeroRuntime::nodeClockKey() const {
   return session_->Story()->ScriptName();
 }
 
+std::size_t ZeroRuntime::predictivePosition() const {
+  return session_ && session_->Playing() ? session_->Story()->Pc() : 0;
+}
+
+std::optional<std::vector<std::string>> ZeroRuntime::predictiveAssets() const {
+  if (!session_ || !session_->Playing())
+    return std::nullopt;
+  const auto element = session_->Story()->PredictivePicture();
+  if (!element)
+    return std::nullopt;
+  const auto range = disc_->predictiveRange(session_->SceneElementId(*element));
+  if (!range)
+    return std::nullopt;
+  auto hint = predictiveRange(range->path, range->offset, range->length);
+  if (hint.empty())
+    return std::nullopt;
+  return std::vector<std::string>{std::move(hint)};
+}
+
 void ZeroRuntime::saveGame(const std::string &path) {
   if (!session_ || !session_->Playing())
     throw std::logic_error("No story is being played");

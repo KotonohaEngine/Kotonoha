@@ -246,6 +246,53 @@ int main() {
     check(chosenSeen && afterSeen && !skippedSeen,
           "select: only the chosen case runs before continuing");
 
+    N2System::ScriptVm predictiveVm;
+    predictiveVm.loadScript(R"NSS(chapter main {
+  WaitKey();
+  CreateChoice("trails", "Left", "Right");
+  select {
+    case Left:
+      CreateSprite("background", "image/bg/shared.bmp");
+      CreateSprite("marker", "image/fg/left.bmp");
+      CreateSprite("variable", @path);
+      CreateSprite("computed", "image/" + @suffix);
+    case Right:
+      LoadImage("background", "image/bg/shared.bmp");
+      CreateTexture("marker", "image/fg/right.bmp");
+  }
+  WaitKey();
+})NSS", "main", true);
+    predictiveVm.step();
+    check(predictiveVm.predictiveImages().empty(),
+          "NSS prediction stops at an unopened choice");
+    predictiveVm.advance();
+    predictiveVm.step();
+    const std::string commonImage = "image/bg/shared.bmp";
+    check(predictiveVm.predictiveImages() ==
+              std::vector<std::string>{commonImage},
+          "NSS open choice predicts only its common literal image");
+    predictiveVm.selectChoice(0);
+    check(predictiveVm.predictiveImages() ==
+              std::vector<std::string>{commonImage, "image/fg/left.bmp"},
+          "NSS prediction stops at the next case and excludes expressions");
+    predictiveVm.step();
+    const auto *background = predictiveVm.sceneGraph().findEntity("background");
+    check(background && background->imagePath == commonImage,
+          "NSS runtime uses the predicted literal path including slashes");
+
+    N2System::ScriptVm unknownCaseVm;
+    unknownCaseVm.loadScript(R"NSS(chapter main {
+  CreateChoice("trails", "Left", "Unknown");
+  select {
+    case Left:
+      CreateSprite("background", "image/bg/left.bmp");
+  }
+})NSS", "main", true);
+    unknownCaseVm.step();
+    check(unknownCaseVm.hasPendingChoice() &&
+              unknownCaseVm.predictiveImages().empty(),
+          "NSS unknown choice destinations prevent branch speculation");
+
     // Authored `function NAME() { ... }` blocks are callable chapters, so
     // boot scripts that build their title menu inside ShowTitle() reach the
     // CreateChoice/select path instead of silently no-oping the call.

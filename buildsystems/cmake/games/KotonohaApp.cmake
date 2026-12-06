@@ -300,6 +300,18 @@ function(kotonoha_configure_app target)
             string(SHA256 PWA_CACHE_KEY
                 "${target}|${KOTONOHA_VERSION_FULL}|${CMAKE_BUILD_TYPE}")
 
+            # Optional per-game launch schema rendered by the HTML shell. On
+            # WASM the shell replaces the ImGui launcher; without a schema the
+            # current source-only startup flow is unchanged.
+            set(KOTONOHA_LAUNCH_SCHEMA "null")
+            if(APP_GAME)
+                set(_launch_schema
+                    "${KOTONOHA_PROJECT_ROOT}/games/${APP_GAME}/web/launch.json")
+                if(EXISTS "${_launch_schema}")
+                    file(READ "${_launch_schema}" KOTONOHA_LAUNCH_SCHEMA)
+                endif()
+            endif()
+
             configure_file(
                 "${KOTONOHA_PROJECT_ROOT}/buildsystems/cmake/packaging/index.html.in"
                 "${KOTONOHA_OUTPUT_CONFIG_DIR}/${target}/index.html"
@@ -330,6 +342,13 @@ function(kotonoha_configure_app target)
             configure_file(
                 "${KOTONOHA_PROJECT_ROOT}/lib/web/KotonohaPreloadCache.js"
                 "${KOTONOHA_OUTPUT_CONFIG_DIR}/${target}/KotonohaPreloadCache.js"
+                COPYONLY
+            )
+            # Launch form logic shared by every web target. It reads the
+            # schema substituted into index.html and never runs natively.
+            configure_file(
+                "${KOTONOHA_PROJECT_ROOT}/lib/web/KotonohaWebLauncher.js"
+                "${KOTONOHA_OUTPUT_CONFIG_DIR}/${target}/KotonohaWebLauncher.js"
                 COPYONLY
             )
 

@@ -11,6 +11,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace Artemis {
@@ -21,6 +22,7 @@ namespace Artemis {
 class ArtemisVm {
 public:
   using ScriptLoader = std::function<std::string(const std::string &scriptId)>;
+  using ImageReference = std::pair<std::string, std::string>; // path, file
 
   ArtemisVm() = default;
 
@@ -59,6 +61,10 @@ public:
   const std::vector<ChoiceItem> &choices() const { return choices_; }
   const MovieRequest &movie() const { return movie_; }
   const std::string &colorTone() const { return colorTone_; }
+
+  // Inspect parsed scripts only. An unknown choice destination contributes no
+  // hints, so it cannot make another route's images safe to predict.
+  std::vector<ImageReference> predictiveImages() const;
 
   std::vector<SeEvent> consumeSeEvents();
   std::vector<VoiceEvent> consumeVoiceEvents();

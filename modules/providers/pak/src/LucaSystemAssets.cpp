@@ -254,6 +254,20 @@ std::string readCString(const std::vector<std::uint8_t> &data, size_t &cursor) {
 
 namespace LucaSystem {
 
+namespace {
+bool readPakBytes(Kotonoha::Filesystem::FileHandle &file, uint8_t *out,
+                  size_t size) {
+  size_t cursor = 0;
+  while (cursor < size) {
+    const auto got = file.readBounded(out + cursor, size - cursor);
+    if (got <= 0)
+      return false;
+    cursor += static_cast<size_t>(got);
+  }
+  return true;
+}
+} // namespace
+
 PakArchive::PakArchive(std::filesystem::path path)
     : PakArchive(Kotonoha::Filesystem::Filesystem::mount(
                      (path.has_parent_path() ? path.parent_path()
@@ -277,14 +291,12 @@ void PakArchive::load() {
   const auto length = handle->size();
   if (length < 0)
     throw std::runtime_error("PAK archive size unavailable: " + sourceId_);
-  const auto fileSize = static_cast<std::uint64_t>(length);
-  Kotonoha::Filesystem::InputFile file(std::move(handle));
-  if (fileSize < 36)
+  fileSize_ = static_cast<std::uint64_t>(length);
+  if (fileSize_ < 36)
     throw std::runtime_error("PAK too small for header: " + path_.string());
 
   headerData_.resize(36);
-  file.read(reinterpret_cast<char *>(headerData_.data()), 36);
-  if (!file)
+  if (!readPakBytes(*handle, headerData_.data(), 36))
     throw std::runtime_error("Cannot read PAK header: " + path_.string());
 
   header_.headerLength = readU32(headerData_, 0);
@@ -300,15 +312,12 @@ void PakArchive::load() {
 
   if (header_.blockSize == 0)
     throw std::runtime_error("PAK has zero block size: " + path_.string());
-  if (header_.headerLength < 36 || header_.headerLength > fileSize)
+  if (header_.headerLength < 36 || header_.headerLength > fileSize_)
     throw std::runtime_error("PAK has invalid header length: " +
                              path_.string());
 
   headerData_.resize(header_.headerLength);
-  file.seekg(0);
-  file.read(reinterpret_cast<char *>(headerData_.data()),
-            static_cast<std::streamsize>(headerData_.size()));
-  if (!file)
+  if (!readPakBytes(*handle, headerData_.data() + 36, headerData_.size() - 36))
     throw std::runtime_error("Cannot read complete PAK header: " +
                              path_.string());
 
@@ -340,7 +349,7 @@ void PakArchive::load() {
 
   if (named_) {
     const uint32_t nameBase = readU32(headerData_, offsetPos - 4);
-    if (nameBase >= fileSize)
+    if (nameBase >= fileSize_)
       throw std::runtime_error("PAK name table points outside file: " +
                                path_.string());
     if (nameBase < headerData_.size()) {
@@ -350,7 +359,7 @@ void PakArchive::load() {
         byName_[entry.name] = &entry - &entries_.front();
       }
     } else {
-      file.clear();
+      Kotonoha::Filesystem::InputFile file(std::move(handle));
       file.seekg(nameBase);
       for (auto &entry : entries_) {
         std::getline(file, entry.name, '\0');
@@ -399,14 +408,20 @@ std::vector<std::uint8_t> PakArchive::read(const PakEntry &entry) const {
   if (size < 0 || entry.offset > static_cast<std::uint64_t>(size) ||
       entry.length > static_cast<std::uint64_t>(size) - entry.offset)
     throw std::runtime_error("PAK entry data exceeds file: " + entry.name);
-  Kotonoha::Filesystem::InputFile file(std::move(handle));
-  file.seekg(static_cast<std::streamoff>(entry.offset));
   std::vector<std::uint8_t> result(entry.length);
-  file.read(reinterpret_cast<char *>(result.data()),
-            static_cast<std::streamsize>(result.size()));
-  if (!file)
+  const auto offset = static_cast<std::int64_t>(entry.offset);
+  if (handle->seek(offset, Kotonoha::Filesystem::SeekOrigin::Begin) != offset ||
+      !readPakBytes(*handle, result.data(), result.size()))
     throw std::runtime_error("Cannot read PAK entry: " + entry.name);
   return result;
+}
+
+std::optional<PakArchive::Range>
+PakArchive::range(const PakEntry &entry) const {
+  if (entry.length == 0 || entry.offset > fileSize_ ||
+      entry.length > fileSize_ - entry.offset)
+    return std::nullopt;
+  return Range{sourceId_, entry.offset, entry.length};
 }
 
 std::vector<std::uint8_t> PakArchive::read(std::string_view name) const {
@@ -854,6 +869,17 @@ std::vector<std::uint8_t> LucaSystemAssets::readImageAsset(uint32_t id) const {
     return sit->second->read(std::to_string(id));
   throw std::runtime_error("LucaSystem: image asset not found: " +
                            std::to_string(id));
+}
+
+std::optional<PakArchive::Range>
+LucaSystemAssets::predictiveImageRange(uint32_t id) const {
+  if (hasOverlay("image:" + std::to_string(id)))
+    return std::nullopt;
+  const auto archive = imageIdToPak_.find(id);
+  if (archive != imageIdToPak_.end())
+    if (const auto *entry = archive->second->findById(id))
+      return archive->second->range(*entry);
+  return std::nullopt;
 }
 
 size_t LucaSystemAssets::voiceClipCount(uint32_t id) const {

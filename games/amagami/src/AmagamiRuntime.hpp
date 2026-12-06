@@ -167,6 +167,8 @@ public:
   SDL_FPoint sceneSize(const Kotonoha::Scene &) const override;
   std::string debugNode() const override;
   std::string nodeClockKey() const override;
+  std::size_t predictivePosition() const override;
+  std::optional<std::vector<std::string>> predictiveAssets() const override;
   std::vector<Kotonoha::DebugNode> debugNodes() const override;
   std::string debugNodeCatalogKey() const override;
   std::vector<Kotonoha::DebugAudioAsset> debugSceneAudio() override;

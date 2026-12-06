@@ -41,20 +41,101 @@ separada de cache/RAM e download completo do catálogo por opção explícita.
 Um `preload.json` publicado bloqueia o início via HTTP e a barra conta cada
 bloco obrigatório concluído. Leituras sob demanda que demoram suspendem a
 partida e mostram um diálogo de carregamento; falhas de rede permitem repetir
-a leitura sem avançar a cena. O Example fornece dependências do próprio
-script; os outros ports ainda precisam de integração individual ou de grafos
-autorados. A exportação produz um backup versionado `.json.gz` com verificação
-de integridade; a importação também aceita os arquivos antigos `.json`.
+a leitura sem avançar a cena. O Example, Artemis, PONscripter, o executor de
+KAG em texto do KiriKiri, o RealLive e o executor de NSS em texto do N2System
+fornecem dependências dos próprios scripts. Os formatos nativos examinam um
+trecho limitado dos comandos já interpretados para antecipar fundos e sprites
+avulsos. Durante uma escolha, antecipam só imagens comuns a todos os destinos
+disponíveis. O RealLive
+reconhece saltos diretos `goto_on` e `gosub_on` a partir do registrador da
+escolha. O NSS examina os ramos indexados de `select`/`case` e só antecipa
+caminhos de imagem entre aspas que apontam para arquivos avulsos. PONscripter,
+KAG, RealLive e NSS atualizam a previsão conforme o cursor do script avança,
+mantendo os IDs de cena. O runtime ADV3 de `SnowRadish` examina chamadas
+literais de fundos e sprites até a primeira operação desconhecida e aquece
+somente as faixas compactadas do índice DAT. A leitura sob demanda dessas
+entradas usa a mesma faixa, sem antecipar bytes da entrada vizinha.
+`SummerRadish` resolve chamadas literais de fundos e sprites pelo índice CMP
+compartilhado, incluindo pacotes de patch numerados. `MEO` usa o mesmo índice
+para antecipar as entradas de música indicadas nos próximos quadros antes de
+uma escolha. A leitura sob demanda solicita a faixa armazenada, inclusive
+para entradas compactadas. Transições desconhecidas podem usar leitura sob
+demanda ou ranges autorados. O runtime SCF de `Amagami` antecipa uma chamada
+literal de fundo a partir do cursor pausado do script. Para um arquivo
+contíguo em uma imagem de disco com setores de 2048 bytes, o índice ARC e o
+diretório do disco identificam a faixa HTTP. Setores brutos, arquivos
+fragmentados e fluxo SCF não resolvido mantêm a leitura sob demanda.
+`ZeroNoTsukaima` antecipa comandos de cenário e imagem no trecho linear.
+Ele usa os IDs do renderizador e o índice de `SCENEDAT` ou `NORMAL` para
+solicitar a faixa armazenada em uma imagem contígua de setores de 2048 bytes.
+`Pmail` antecipa a próxima chamada literal de fundo ou sprite quando a VM
+está pausada. Ele usa a ordem de extensões do renderizador e o índice DAT
+compartilhado para resolver a mesma faixa que será lida na renderização.
+`LucaSystem` antecipa chamadas literais `IMAGELOAD` no trecho linear e usa
+o índice de imagens PAK compartilhado para buscar os mesmos bytes da partida.
+Os demais ports ainda precisam de integração individual ou de grafos
+autorados.
+A exportação produz um backup
+versionado `.json.gz` com verificação de integridade; a importação também aceita
+os arquivos antigos `.json`.
 
 Evidência automatizada: `node tools/web/test_preload_cache.js`,
 `node tools/web/check_web_shell.js`, `python -m unittest discover -s tools/web`,
-`node tools/web/web_example_smoke.js` (mouse, toque, teclado) e
+`node tools/web/web_example_smoke.js` (mouse, toque, teclado, controle emulado) e
 `node tools/web/test_save_backup.js` (restauração em perfil limpo, rejeição de
-backup corrompido e importação gzip) passaram. Os testes de cache cobrem pausa
-com aba oculta/economia de dados, retomada online de asset ausente, retentativas
+backup corrompido e importação gzip) passaram. O teste de backup no Chromium
+também limpa o IndexedDB durante um download integral explícito, verifica que
+a fila restante para e confirma que uma nova leitura HTTP e o save sobrevivem
+à recarga. Os testes de cache cobrem pausa com aba oculta/economia de dados,
+retomada online de asset ausente, retentativas
 HTTP transitórias, ranges truncados e recusa de resposta integral a Range de
 arquivo grande. Os testes também verificam o aborto do GET especulativo ativo e
-a preservação da leitura compartilhada de gameplay. O autoteste do navegador
+a preservação da leitura compartilhada de gameplay.
+`node tools/web/web_story_prefetch.js <Wasm-output-directory>` passou no
+Chromium para `ArtemisGame`, `Kirikiri`, `PonscripterGame`, `RealLive` e
+`N2SystemGame` com histórias sintéticas e respostas HTTP Range interceptadas.
+Cada execução fez um GET para a imagem comum, um para a rota escolhida e
+transferiu zero bytes para a outra. A imagem comum é renderizada após o
+cancelamento especulativo, com o mesmo GET atendendo à leitura sob demanda do
+jogo. O RealLive usa bytecode SEEN e imagens G00 avulsas, mantendo o ID `0`.
+O N2System usa NSS em texto com caminhos de imagem literais, mantendo
+`n2 | chapter main`.
+Com um DAT sintético, o teste do cache no Chromium solicitou apenas
+`Range: bytes=5-10`. A leitura sob demanda sobreviveu ao cancelamento da
+pré-carga e as entradas vizinhas não foram gravadas no IndexedDB. A fixture
+Wasm de `SnowRadish` também passou: fez um único GET de `GRAPHIC.DAT` em
+`bytes=0-16`, transferiu zero bytes da imagem vizinha e renderizou o fundo
+após o cancelamento especulativo.
+O mesmo teste no Chromium passou com pacotes CMP sintéticos para
+`SummerRadish` e `MEO`. `SummerRadish` buscou `PACK/GRAPHIC001.CMP` em
+`bytes=0-60` e renderizou o fundo; `MEO` buscou `PACKS/SOUND.CMP` em
+`bytes=0-1660` e entregou os bytes da música à leitura do jogo. Cada um fez um
+GET para a entrada prevista, transferiu zero bytes da entrada vizinha e
+concluiu a leitura sob demanda após o cancelamento especulativo. Os IDs do
+grafo continuaram `START` e `A-00.XML`.
+A fixture de `Amagami` serviu uma ISO sintética de setores de 2048 bytes
+como `Amagami.bin`. Fez um único GET em `bytes=3784704-3785023`, transferiu
+zero bytes da entrada ARC vizinha e renderizou o fundo após o cancelamento
+especulativo. O cenário manteve o ID de grafo `PREFETCH`.
+A fixture de `ZeroNoTsukaima` usou um disco Concerto sintético e manteve o ID
+de grafo `0005.KS`. O Chromium fez um único GET de `ZeroNoTsukaima.bin` em
+`bytes=2144256-2144575`, transferiu zero bytes da entrada vizinha de
+`SCENEDAT` e renderizou o fundo após o cancelamento especulativo.
+A fixture de `Pmail` usou pacotes DAT sintéticos e manteve o formato de ID
+de grafo `start.obj | pc=…`. O Chromium fez um único GET de `GRAPHIC.DAT`
+em `bytes=0-16`, transferiu zero bytes da entrada vizinha e renderizou o
+fundo após o cancelamento especulativo.
+A fixture de `LucaSystem` usou PAKs sintéticos e manteve
+`luca_system | scenario synthetic @1`. O Chromium fez um único GET de
+`IMAGE.PAK` em `bytes=56-327`, transferiu zero bytes da entrada vizinha e
+renderizou o fundo após o cancelamento especulativo.
+A fixture de `SchoolDays` gerou 29 GPKs sintéticos atrás de uma rota KTRF e de
+uma cena ORS sintética. O Chromium fez um único GET de `Packs/Event00.GPK` em
+`bytes=0-245`, transferiu zero bytes da entrada vizinha do arquivo e
+renderizou o fundo após o cancelamento especulativo. O port publica a faixa
+prevista a partir do evento autorado `CREATE_BG`, e o salto de QA `--node` roda
+depois da entrega do splash para a cena permanecer em gameplay.
+O autoteste do navegador
 acrescenta `REQUIRED_PRELOAD` (bloco com falha e bloco atrasado mantêm o início
 bloqueado; a barra mostra 50%) e `DEMAND_RETRY` (overlay, quadro suspenso,
 tentativa e leitura retomada). Com `KOTONOHA_WEB_SMOKE_WEBGL=1`, o Example

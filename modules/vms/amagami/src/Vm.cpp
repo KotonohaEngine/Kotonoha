@@ -618,6 +618,77 @@ const Vm::OpcodeInfo *Vm::opcodeInfo(uint8_t opcode) {
   const auto found = table.find(opcode);
   return found == table.end() ? nullptr : &found->second;
 }
+std::optional<Vm::LiteralSend> Vm::nextLiteralSend() const {
+  if (!paused_ || frames_.empty())
+    return std::nullopt;
+  const auto &frame = frames_.back();
+  const auto &code = frame.method->code;
+  const auto &constants = frame.script->constants;
+  size_t pc = frame.pc;
+  size_t oldStack = frame.stack.size();
+  std::vector<VmValue> pushed;
+  for (size_t step = 0; step < 24 && pc < code.size(); ++step) {
+    const auto op = code[pc++];
+    const auto *info = opcodeInfo(op);
+    if (!info || info->operands > code.size() - pc)
+      break;
+    const auto operand = pc;
+    pc += info->operands;
+    switch (op) {
+    case 0x00: // nop
+    case 0x01: // marker
+    case 0x6d: // marker16
+      continue;
+    case 0x05: // pop the result of the call that suspended execution
+      if (!pushed.empty())
+        pushed.pop_back();
+      else if (oldStack)
+        --oldStack;
+      else
+        return std::nullopt;
+      continue;
+    case 0x08: // class field
+    case 0x09: {
+      const size_t index = code[operand] |
+                           (op == 0x09 ? size_t(code[operand + 1]) << 8 : 0);
+      if (index >= constants.size() || constants[index].type != Value::Class)
+        return std::nullopt;
+      auto receiver = classFieldValue(constants[index].text, code[pc - 1]);
+      if (!receiver.object)
+        return std::nullopt;
+      pushed.push_back(std::move(receiver));
+      continue;
+    }
+    case 0x24: // int8
+      pushed.push_back(VmValue::num(int8_t(code[operand])));
+      continue;
+    case 0x50: // literal
+    case 0x51: {
+      const size_t index = code[operand] |
+                           (op == 0x51 ? size_t(code[operand + 1]) << 8 : 0);
+      if (index >= constants.size() || constants[index].type != Value::Integer)
+        return std::nullopt;
+      pushed.push_back(VmValue::num(int32_t(constants[index].bits)));
+      continue;
+    }
+    case 0x30: // send
+    case 0x32: {
+      const size_t count = code[operand];
+      const size_t index = code[operand + 1] |
+                           (op == 0x32 ? size_t(code[operand + 2]) << 8 : 0);
+      if (index >= constants.size() || pushed.size() <= count)
+        return std::nullopt;
+      const auto args = pushed.end() - count;
+      return LiteralSend{*(args - 1), constants[index].text,
+                         {args, pushed.end()}};
+    }
+    default:
+      return std::nullopt;
+    }
+  }
+  return std::nullopt;
+}
+
 void Vm::run(size_t budget) {
   size_t yieldCounter = 0;
   while (!frames_.empty() && !paused_ && budget--) {

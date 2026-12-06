@@ -99,8 +99,10 @@ void expectDeveloperLog() {
 
 int main() {
   try {
+    // This test is native-only: the Emscripten build defaults to no launcher
+    // because the web shell owns pre-game configuration.
     check(Kotonoha::defaultLauncherEnabled(),
-          "All platforms must initialize the launcher by default");
+          "Native platforms must initialize the launcher by default");
     expectWindowIconOption();
     caseLauncher({"PortSmoke"}, true);
     caseLauncher({"PortSmoke", "--launcher"}, true);

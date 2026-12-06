@@ -1,5 +1,6 @@
 #include <Kotonoha/Filesystem/StoragePaths.hpp>
 #include <Kotonoha/core/UI.hpp>
+#include <Kotonoha/events/ControllerEvent.hpp>
 #include <Kotonoha/localization/Translation.hpp>
 #include <Kotonoha/media/upscaling/Upscaler.hpp>
 
@@ -531,6 +532,324 @@ bool UI::clicked(EventRef event, SDL_FRect rect) {
     return false;
   const SDL_FPoint point{event.button.x, event.button.y};
   return SDL_PointInRectFloat(&point, &rect);
+}
+
+namespace {
+
+// An element is active when it is visible and either no modal element exists
+// or it lives inside the topmost modal subtree.
+bool ActiveElement(const std::vector<UI::Element> &elements, size_t index) {
+  if (index >= elements.size() || !elements[index].visible)
+    return false;
+  size_t modal = elements.size();
+  for (size_t i = 0; i < elements.size(); ++i)
+    if (elements[i].modal && elements[i].visible)
+      modal = i;
+  if (modal == elements.size())
+    return true;
+  if (index == modal)
+    return true;
+  UI::ElementId parent = elements[index].parent;
+  while (parent != 0) {
+    if (parent == elements[modal].id)
+      return true;
+    size_t found = elements.size();
+    for (size_t i = 0; i < elements.size(); ++i)
+      if (elements[i].id == parent) {
+        found = i;
+        break;
+      }
+    if (found == elements.size())
+      return false;
+    parent = elements[found].parent;
+  }
+  return false;
+}
+
+} // namespace
+
+UI::ElementId UI::elementId(const std::string &path) {
+  // FNV-1a keeps ids stable across runs and platforms.
+  std::uint64_t hash = UINT64_C(1469598103934665603);
+  for (unsigned char byte : path) {
+    hash ^= byte;
+    hash *= UINT64_C(1099511628211);
+  }
+  return hash == 0 ? 1 : hash;
+}
+
+void UI::beginElements() {
+  elements_.clear();
+  elementStack_.clear();
+  pathCounts_.clear();
+  elementsBegan_ = true;
+}
+
+void UI::endElements() {
+  elementsBegan_ = false;
+  // Activations are one-shot: a widget that was never declared again must
+  // not fire on a later frame. The pressed element survives: touch activates
+  // on the release, which arrives in a later event loop iteration.
+  pendingActivations_.clear();
+}
+
+void UI::clearElements() {
+  elements_.clear();
+  elementStack_.clear();
+  pathCounts_.clear();
+  pendingActivations_.clear();
+  focusedElement_ = hoveredElement_ = pressedElement_ = 0;
+  elementsBegan_ = false;
+}
+
+UI::Interaction UI::element(SDL_FRect rect) {
+  return element(rect, ElementOptions{});
+}
+
+UI::Interaction UI::element(SDL_FRect rect, ElementOptions options) {
+  if (!elementsBegan_)
+    beginElements();
+  Element entry;
+  entry.parent = elementStack_.empty() ? 0 : elementStack_.back();
+  const Element *parent = findElement(entry.parent);
+  const std::string parentPath = parent ? parent->path : std::string();
+  const std::string key = options.key.empty() ? "element" : options.key;
+  const int ordinal = ++pathCounts_[parentPath + '\x1f' + key];
+  entry.path = parentPath + '/' + key;
+  if (ordinal > 1)
+    entry.path += "#" + std::to_string(ordinal);
+  entry.id = elementId(entry.path);
+  entry.rect = rect;
+  entry.label = std::move(options.label);
+  entry.focusable = options.focusable;
+  entry.enabled = options.enabled;
+  entry.visible = options.visible;
+  entry.modal = options.modal;
+  elements_.push_back(std::move(entry));
+  const size_t index = elements_.size() - 1;
+
+  if (options.autofocus && elements_[index].focusable &&
+      elements_[index].enabled && ActiveElement(elements_, index))
+    focusedElement_ = elements_[index].id;
+
+  Interaction result;
+  result.id = elements_[index].id;
+  result.hovered = result.id == hoveredElement_;
+  result.focused = result.id == focusedElement_;
+  result.pressed = result.id == pressedElement_;
+  result.activated = consumeActivation(result.id);
+  return result;
+}
+
+UI::Interaction UI::buttonElement(RendererRef renderer, SDL_FRect rect,
+                                  const std::string &label, bool selected) {
+  return buttonElement(renderer, rect, label, selected, ElementOptions{});
+}
+
+UI::Interaction UI::buttonElement(RendererRef renderer, SDL_FRect rect,
+                                  const std::string &label, bool selected,
+                                  ElementOptions options) {
+  options.focusable = true;
+  const Interaction interaction = element(rect, std::move(options));
+  const SDL_Color fill = selected ? SDL_Color{65, 75, 110, 255}
+                        : interaction.hovered
+                            ? SDL_Color{50, 57, 82, 255}
+                            : SDL_Color{36, 41, 60, 250};
+  panel(renderer, rect, fill);
+  text(renderer, label, rect.x + 12, rect.y + 9, rect.w - 24);
+  return interaction;
+}
+
+bool UI::consumeActivation(ElementId id) {
+  if (id == 0)
+    return false;
+  const auto found = std::find(pendingActivations_.begin(),
+                               pendingActivations_.end(), id);
+  if (found == pendingActivations_.end())
+    return false;
+  pendingActivations_.erase(found);
+  return true;
+}
+
+const UI::Element *UI::findElement(ElementId id) const {
+  if (id == 0)
+    return nullptr;
+  for (const auto &entry : elements_)
+    if (entry.id == id)
+      return &entry;
+  return nullptr;
+}
+
+void UI::focusElement(ElementId id) {
+  if (id == 0 || findElement(id) != nullptr)
+    focusedElement_ = id;
+}
+
+void UI::removeElement(ElementId id) {
+  if (id == 0)
+    return;
+  std::vector<ElementId> removed{id};
+  for (const auto &entry : elements_) {
+    ElementId parent = entry.parent;
+    while (parent != 0) {
+      if (std::find(removed.begin(), removed.end(), parent) != removed.end()) {
+        removed.push_back(entry.id);
+        break;
+      }
+      const Element *found = findElement(parent);
+      if (found == nullptr)
+        break;
+      parent = found->parent;
+    }
+  }
+  elements_.erase(
+      std::remove_if(elements_.begin(), elements_.end(),
+                     [&](const Element &entry) {
+                       return std::find(removed.begin(), removed.end(),
+                                        entry.id) != removed.end();
+                     }),
+      elements_.end());
+  const auto drop = [&](ElementId &value) {
+    if (std::find(removed.begin(), removed.end(), value) != removed.end())
+      value = 0;
+  };
+  drop(focusedElement_);
+  drop(hoveredElement_);
+  drop(pressedElement_);
+}
+
+bool UI::routeEvent(EventRef rawEvent) {
+  const SDL_Event event = MapControllerEvent(rawEvent);
+  const auto activeFocusable = [&]() {
+    std::vector<ElementId> result;
+    for (size_t i = 0; i < elements_.size(); ++i) {
+      const auto &entry = elements_[i];
+      if (entry.focusable && entry.enabled && ActiveElement(elements_, i))
+        result.push_back(entry.id);
+    }
+    return result;
+  };
+  const auto hitTest = [&](float x, float y) {
+    const SDL_FPoint point{x, y};
+    for (size_t i = elements_.size(); i-- > 0;) {
+      const auto &entry = elements_[i];
+      if (entry.focusable && entry.enabled &&
+          ActiveElement(elements_, i) &&
+          SDL_PointInRectFloat(&point, &entry.rect))
+        return entry.id;
+    }
+    return ElementId{0};
+  };
+  const auto moveFocus = [&](int delta) {
+    const auto focusable = activeFocusable();
+    if (focusable.empty())
+      return false;
+    auto current = std::find(focusable.begin(), focusable.end(),
+                             focusedElement_);
+    int index = current == focusable.end()
+                    ? (delta < 0 ? static_cast<int>(focusable.size()) - 1 : 0)
+                    : static_cast<int>(current - focusable.begin()) + delta;
+    const int count = static_cast<int>(focusable.size());
+    index = ((index % count) + count) % count;
+    focusedElement_ = focusable[static_cast<size_t>(index)];
+    return true;
+  };
+
+  switch (event.type) {
+  case SDL_EVENT_MOUSE_MOTION:
+    if (event.motion.which == SDL_TOUCH_MOUSEID)
+      return false;
+    hoveredElement_ = hitTest(event.motion.x, event.motion.y);
+    return hoveredElement_ != 0;
+  case SDL_EVENT_MOUSE_BUTTON_DOWN:
+  case SDL_EVENT_MOUSE_BUTTON_UP: {
+    if (event.button.button != SDL_BUTTON_LEFT)
+      return false;
+    const ElementId hit = hitTest(event.button.x, event.button.y);
+    if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
+      if (hit == 0)
+        return false;
+      focusedElement_ = hit;
+      if (event.button.which == SDL_TOUCH_MOUSEID) {
+        pressedElement_ = hit;
+      } else {
+        pendingActivations_.push_back(hit);
+        pressedElement_ = 0;
+      }
+      return true;
+    }
+    if (pressedElement_ != 0 && hit == pressedElement_) {
+      pendingActivations_.push_back(pressedElement_);
+      pressedElement_ = 0;
+      return true;
+    }
+    pressedElement_ = 0;
+    return false;
+  }
+  case SDL_EVENT_KEY_DOWN: {
+    if (event.key.repeat)
+      return false;
+    const auto focusable = activeFocusable();
+    if (focusable.empty())
+      return false;
+    switch (event.key.key) {
+    case SDLK_RETURN:
+    case SDLK_KP_ENTER:
+    case SDLK_SPACE:
+      if (focusedElement_ == 0)
+        return false;
+      pendingActivations_.push_back(focusedElement_);
+      return true;
+    case SDLK_TAB:
+      return moveFocus((event.key.mod & SDL_KMOD_SHIFT) ? -1 : 1);
+    case SDLK_DOWN:
+    case SDLK_RIGHT:
+    case SDLK_PAGEDOWN:
+      return moveFocus(1);
+    case SDLK_UP:
+    case SDLK_LEFT:
+    case SDLK_PAGEUP:
+      return moveFocus(-1);
+    case SDLK_HOME:
+      focusedElement_ = focusable.front();
+      return true;
+    case SDLK_END:
+      focusedElement_ = focusable.back();
+      return true;
+    default:
+      return false;
+    }
+  }
+  default:
+    return false;
+  }
+}
+
+UI::ElementScope::ElementScope(UI &owner, const std::string &key,
+                               SDL_FRect rect)
+    : ElementScope(owner, key, rect, ElementOptions{}) {}
+
+UI::ElementScope::ElementScope(UI &owner, const std::string &key,
+                               SDL_FRect rect, ElementOptions options)
+    : owner_(&owner) {
+  options.key = key;
+  // Containers group their children; the interactive leaves are focusable.
+  options.focusable = false;
+  id_ = owner.element(rect, std::move(options)).id;
+  owner.elementStack_.push_back(id_);
+}
+
+UI::ElementScope::~ElementScope() {
+  if (!owner_ || owner_->elementStack_.empty() ||
+      owner_->elementStack_.back() != id_)
+    return;
+  owner_->elementStack_.pop_back();
+}
+
+UI::ElementScope::ElementScope(ElementScope &&other) noexcept
+    : owner_(other.owner_), id_(other.id_) {
+  other.owner_ = nullptr;
+  other.id_ = 0;
 }
 
 } // namespace Kotonoha

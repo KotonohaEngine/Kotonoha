@@ -24,6 +24,7 @@ public:
   void mount(std::shared_ptr<ArchiveSource> source);
   void addAfsNames(std::string_view ini);
   bool containsAsset(const std::string &path) const override;
+  std::string indexedLooseAssetId(const std::string &path) const;
   std::vector<Uint8> readAsset(const std::string &path) const override;
   std::vector<std::string> listAsset(const std::string &prefix) const override;
 

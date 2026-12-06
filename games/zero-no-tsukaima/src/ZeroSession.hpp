@@ -118,6 +118,7 @@ public:
                   float alpha = 1.0f);
   ZeroNoTsukaima::Picture SceneIndexPicture(int index);
   ZeroNoTsukaima::Picture NamedScene(const std::string &name);
+  std::string SceneElementId(const Game::Element &) const;
   const Kotonoha::Providers::ZeroDiscAssets &Disc() const { return *disc_; }
 
   // F2-F5: voice / BGM sample rate presets (live).

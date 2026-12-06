@@ -10,6 +10,18 @@ namespace Kotonoha::Providers {
 using namespace Amagami;
 AmagamiAssets::AmagamiAssets(std::shared_ptr<Source> s)
     : DiscImageAssetProvider(s->disc()), source_(std::move(s)) {}
+
+std::optional<DiscImage::RemoteRange>
+AmagamiAssets::predictiveRange(const std::string &id) const {
+  if (hasOverlay(id))
+    return std::nullopt;
+  if (const auto location = source_->graphic(id)) {
+    const auto &archive = source_->archive(location->archive);
+    const auto &entry = archive.entries[location->index];
+    return getDisc().remoteRange(archive.file, entry.offset, entry.size);
+  }
+  return std::nullopt;
+}
 const std::vector<AmagamiAssets::Fragment> &
 AmagamiAssets::fragments(const std::string &file) const {
   const auto mesh = file.substr(0, file.size() - 5) + "z.zb";

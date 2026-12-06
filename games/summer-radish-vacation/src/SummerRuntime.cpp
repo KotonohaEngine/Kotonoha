@@ -35,6 +35,22 @@
 namespace SummerRadish {
 using namespace Kotonoha;
 namespace {
+std::string meoBgmId(const std::string &name) {
+  const auto id = canonical(name);
+  return id.rfind("SOUND/", 0) == 0 ? id : "SOUND/" + id;
+}
+
+std::string summerGraphicId(const std::string &command,
+                            const std::string &name, uint32_t variant) {
+  const char *folder = command == "LOADADDCHAR" ? "GRAPHIC/ADDCHAR/" : "GRAPHIC/";
+  const char *extension = ".CHR";
+  if (command == "LOADBACK")
+    extension = ".BGD";
+  else if (command == "LOADEVENT")
+    extension = ".CGD";
+  return folder + name + graphicSuffix(variant) + extension;
+}
+
 class SummerText final : public VNTextBox {
   Kotonoha::Providers::SummerAssets &assets;
   std::unique_ptr<ClickMap> controlMap;
@@ -1389,9 +1405,7 @@ struct SummerRuntime::Impl {
         } else if (child.tag == "EraseText") {
           text->hide();
         } else if (child.tag == "Bgm") {
-          auto name = canonical(child.text);
-          if (name.rfind("SOUND/", 0) != 0)
-            name = "SOUND/" + name;
+          const auto name = meoBgmId(child.text);
           if (music != name) {
             music = name;
             audio(bgm, music, "BGM", true);
@@ -2656,9 +2670,7 @@ struct SummerRuntime::Impl {
       return;
     }
     if (name == "LOADBACK" || name == "LOADEVENT") {
-      auto id = "GRAPHIC/" + string(arg(0));
-      id += graphicSuffix(uint32_t(number(arg(1)))) +
-            (name == "LOADBACK" ? ".BGD" : ".CGD");
+      auto id = summerGraphicId(name, string(arg(0)), uint32_t(number(arg(1))));
       bgOffsetX = name == "LOADEVENT" ? int(number(arg(2))) : 0;
       bgOffsetY = name == "LOADEVENT" ? int(number(arg(3))) : 0;
       scrollDuration = 0;
@@ -2693,11 +2705,7 @@ struct SummerRuntime::Impl {
       return;
     }
     if (name == "LOADCHAR" || name == "LOADADDCHAR") {
-      auto id =
-          "GRAPHIC/" +
-          (name == "LOADADDCHAR" ? std::string("ADDCHAR/") : std::string()) +
-          string(arg(0));
-      id += graphicSuffix(uint32_t(number(arg(1)))) + ".CHR";
+      auto id = summerGraphicId(name, string(arg(0)), uint32_t(number(arg(1))));
       if (assets->contains(id)) {
         if (!origins.count(id)) {
           auto img = assets->picture(id);
@@ -4313,6 +4321,84 @@ std::string SummerRuntime::nodeClockKey() const {
   // event clock resets between PCs of a script.
   return impl->vm.position.script;
 }
+std::size_t SummerRuntime::predictivePosition() const {
+  return impl->meo ? impl->meoFrame : impl->vm.position.pc;
+}
+
+std::optional<std::vector<std::string>> SummerRuntime::predictiveAssets() const {
+  const auto &i = *impl;
+  std::vector<std::string> hints;
+  const auto add = [&](const std::string &id) {
+    if (const auto range = i.assets->predictiveRange(id)) {
+      auto hint = predictiveRange(range->path, range->offset, range->length);
+      if (!hint.empty() &&
+          std::find(hints.begin(), hints.end(), hint) == hints.end())
+        hints.push_back(std::move(hint));
+    }
+  };
+
+  if (i.meo) {
+    // Keep the lookahead inside the timeline and before any route selection.
+    const bool hasSelection = !i.meoChoices.empty() &&
+                              i.meoSelectEnd > i.meoSelectStart;
+    for (size_t frame = i.meoFrame + 1; frame < i.meoFrames.size() &&
+                                        frame - i.meoFrame <= 8; ++frame) {
+      const auto &next = i.meoFrames[frame];
+      const auto time = next.attr("TIME");
+      int ticks = 0;
+      const auto end = time.data() + time.size();
+      const auto parsed = std::from_chars(time.data(), end, ticks);
+      if (parsed.ec != std::errc{} || parsed.ptr != end ||
+          (hasSelection && ticks >= i.meoSelectStart) ||
+          (i.meoFrameLength > 0 && ticks > i.meoFrameLength))
+        break;
+      for (const auto &child : next.children)
+        if (child.tag == "Bgm" && !child.text.empty())
+          add(meoBgmId(child.text));
+    }
+  } else {
+    if (i.imouto || i.vm.ended || (i.choice && i.choice->isActive()))
+      return std::nullopt;
+    const auto &programs = i.vm.programs();
+    const auto script = programs.find(i.vm.position.script);
+    if (script == programs.end())
+      return std::nullopt;
+    const auto &code = script->second.code;
+    const auto start = i.vm.position.pc;
+    for (size_t pc = start; pc < code.size() && pc - start < 32; ++pc) {
+      const auto &node = code[pc].node;
+      if (node.attr("guard") == "1")
+        break;
+      if (node.tag == "RESOURCE")
+        continue;
+      if (node.tag != "FUNCTION")
+        break;
+      const auto name = node.attr("name");
+      if (name != "LOADBACK" && name != "LOADEVENT" && name != "LOADCHAR" &&
+          name != "LOADADDCHAR")
+        break;
+      const auto &args = node.children;
+      if (args.empty() || args[0].tag != "CREATE" ||
+          args[0].attr("type") != "STR")
+        break;
+      int64_t variant = 0;
+      if (args.size() > 1) {
+        const auto &arg = args[1];
+        if (arg.tag != "CREATE" || arg.attr("type") != "INT")
+          break;
+        const auto end = arg.text.data() + arg.text.size();
+        const auto parsed = std::from_chars(arg.text.data(), end, variant);
+        if (parsed.ec != std::errc{} || parsed.ptr != end)
+          break;
+      }
+      add(summerGraphicId(name, args[0].text, uint32_t(variant)));
+    }
+  }
+  if (hints.empty())
+    return std::nullopt;
+  return hints;
+}
+
 std::vector<DebugNode> SummerRuntime::debugNodes() const {
   std::vector<DebugNode> nodes;
   if (impl->meo) {

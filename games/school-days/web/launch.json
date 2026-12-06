@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "game": "school-days",
+  "title": "School Days HQ",
+  "source": {"id": "source", "arg": "--school-days", "defaultPath": "/game-assets"},
+  "settingsPath": "/save/school-days/settings.json",
+  "options": [
+    {
+      "id": "lxh",
+      "label": "LxH epilogues",
+      "values": ["auto", "on", "off"],
+      "args": {"on": ["--lxh"], "off": ["--no-lxh"]}
+    }
+  ],
+  "settings": [
+    {
+      "id": "renderer",
+      "label": "Renderer",
+      "type": "select",
+      "json": "renderer",
+      "values": ["", "software", "opengles2"],
+      "default": ""
+    },
+    {
+      "id": "width",
+      "label": "Window width",
+      "type": "number",
+      "json": "width",
+      "min": 320,
+      "max": 7680,
+      "default": 1280
+    },
+    {
+      "id": "height",
+      "label": "Window height",
+      "type": "number",
+      "json": "height",
+      "min": 240,
+      "max": 4320,
+      "default": 720
+    },
+    {
+      "id": "vsync",
+      "label": "VSync",
+      "type": "boolean",
+      "json": "vsync",
+      "default": true
+    },
+    {
+      "id": "masterVolume",
+      "label": "Master volume",
+      "type": "range",
+      "json": "masterVolume",
+      "min": 0,
+      "max": 1,
+      "default": 1
+    }
+  ]
+}

@@ -5,6 +5,7 @@
 #include <cctype>
 #include <cmath>
 #include <cstdlib>
+#include <set>
 #include <stdexcept>
 
 namespace Kirikiri {
@@ -563,6 +564,81 @@ void KagScript::Runner::resumeWait() {
   blocked_ = false;
   pendingResume_ = nullptr;
   run();
+}
+
+std::vector<KagScript::Runner::ImageReference>
+KagScript::Runner::predictiveImages() const {
+  if (!blocked_ || finished_ || !ifBranches_.empty())
+    return {};
+
+  using Images = std::set<std::pair<std::string, bool>>;
+  const auto scan = [this](std::size_t position) {
+    Images images;
+    for (int left = 64; left > 0 && position < script_.tags.size();
+         --left, ++position) {
+      const auto &tag = script_.tags[position];
+      if (tag.type == TagType::Text) {
+        if (!trim(tag.text).empty())
+          break;
+        continue;
+      }
+      const auto &name = tag.name;
+      if (!name.empty() && name.front() == '*')
+        continue;
+      if (tag.attrs.count("cond"))
+        break;
+      bool foreground = false;
+      if (name == "image") {
+        foreground = getAttr(tag, "layer", "base") != "base";
+      } else if (name == "chara_show" || name == "cshow" || name == "show" ||
+                 name == "chara_mod" || name == "cmod" ||
+                 name == "chara_pose") {
+        foreground = true;
+      } else if (name != "bg" && name != "bgshow" && name != "back") {
+        break; // Branches, script callbacks, waits and other commands.
+      }
+      auto file = getAttr(tag, "storage", getAttr(tag, "file", ""));
+      if (!file.empty() && file.front() != '&' && file.front() != '%')
+        images.emplace(std::move(file), foreground);
+    }
+    return images;
+  };
+
+  Images common;
+  if (activeChoiceTargets_.empty()) {
+    common = scan(pc_);
+  } else {
+    bool first = true;
+    for (const auto &target : activeChoiceTargets_) {
+      auto position = pc_;
+      if (!target.empty()) {
+        if (target.front() != '*')
+          return {}; // A different scenario has not been parsed.
+        const auto label = script_.labels.find(target.substr(1));
+        if (label == script_.labels.end())
+          return {};
+        position = label->second;
+      }
+      const auto images = scan(position);
+      if (first) {
+        common = images;
+        first = false;
+      } else {
+        for (auto entry = common.begin(); entry != common.end();) {
+          if (!images.count(*entry))
+            entry = common.erase(entry);
+          else
+            ++entry;
+        }
+      }
+      if (common.empty())
+        break;
+    }
+  }
+  std::vector<ImageReference> files;
+  for (const auto &[file, foreground] : common)
+    files.push_back({file, foreground});
+  return files;
 }
 
 bool KagScript::Runner::executeTag(const Tag &tag) {

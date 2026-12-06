@@ -1,4 +1,5 @@
 #include "PmailRuntime.hpp"
+#include "PmailStage.hpp"
 #include "Pmail/Port.hpp"
 #include "PmailMovieSelection.hpp"
 #include "PmailSession.hpp"
@@ -384,6 +385,25 @@ std::string PmailRuntime::debugNode() const {
     return label;
   }
   return status_;
+}
+
+std::optional<std::vector<std::string>> PmailRuntime::predictiveAssets() const {
+  if (!assets_ || !game_ || game_->atTitle() || game_->choosing() ||
+      game_->extrasMenuActive() || game_->extrasViewerActive() ||
+      game_->saveMenuWaitActive())
+    return std::nullopt;
+  const auto call = game_->vm().nextLiteralCall();
+  if (!call || (call->id != 48 && call->id != 49) ||
+      call->stringArgument.empty())
+    return std::nullopt;
+  const auto range = PmailStage::predictiveRange(
+      *assets_, call->stringArgument, call->id == 49);
+  if (!range)
+    return std::nullopt;
+  auto hint = predictiveRange(range->path, range->offset, range->length);
+  if (hint.empty())
+    return std::nullopt;
+  return std::vector<std::string>{std::move(hint)};
 }
 
 void PmailRuntime::openSaves(bool load) {

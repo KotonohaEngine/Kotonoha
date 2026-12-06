@@ -105,6 +105,11 @@ public:
     bool isBlocked() const { return blocked_; }
     bool isFinished() const { return finished_; }
     std::size_t position() const { return pc_; }
+    struct ImageReference {
+      std::string file;
+      bool foreground = false;
+    };
+    std::vector<ImageReference> predictiveImages() const;
     std::size_t callDepth() const { return returnStack_.size(); }
     void setBlocked(bool value) { blocked_ = value; }
     // VM state captured inside a local KAG subroutine. The host separately

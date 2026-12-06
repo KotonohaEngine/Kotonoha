@@ -266,9 +266,10 @@ Bytes Source::read(const std::string &name, size_t index) const {
     return Bytes(scenarioArchive_.begin() + entry.offset,
                  scenarioArchive_.begin() + entry.offset + entry.size);
   }
-  // WASM streams only the requested SCF entry through ISO sectors and HTTP
-  // Range. Never allocate the entire SCENARIO.ARC in WebAssembly linear memory.
-  return disc_->read(a.file, entry.offset, entry.size);
+  // Match graphics lookahead and demand to the same stored range. Keep
+  // read-ahead for indexing and sequential reads elsewhere on the disc.
+  return disc_->read(a.file, entry.offset, entry.size,
+                     name.rfind("GRAPH/", 0) == 0);
 }
 Script Source::script(size_t index) const {
   return ParseScf(read("SCENARIO.ARC", index));

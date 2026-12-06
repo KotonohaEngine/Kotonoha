@@ -198,33 +198,50 @@ bool SnowAssets::containsAsset(const std::string &id) const {
   return pack->index.count(key) != 0 || tryAltGraphicExt(pack, key);
 }
 
-bool SnowAssets::tryAltGraphicExt(const Pack *pack,
-                                  const std::string &key) const {
+std::optional<SnowAssets::ArchiveRange>
+SnowAssets::predictiveRange(const std::string &id) const {
+  std::string key;
+  const Pack *pack = PackOf(id, key);
+  if (!pack || pack->path.empty() || hasOverlay(id))
+    return std::nullopt;
+  const auto found = pack->index.find(key);
+  const auto *entry =
+      found == pack->index.end() ? altGraphicEntry(pack, key) : &found->second;
+  if (!entry || !entry->compressedSize)
+    return std::nullopt;
+  return ArchiveRange{pack->path.generic_string(), entry->offset,
+                      entry->compressedSize};
+}
+
+const PackEntry *SnowAssets::altGraphicEntry(const Pack *pack,
+                                            const std::string &key) const {
   // Pure Mail uses .CRGB where Snow Radish uses .evd/.img: try the alternate
   // extension before giving up.
   const std::string lower = SnowAssets::Lower(key);
   const auto dot = lower.rfind('.');
   if (pack != &graphic_ || dot == std::string::npos)
-    return false;
+    return nullptr;
   const std::string ext = lower.substr(dot);
-  if ((ext == ".evd" || ext == ".img") && pack == &graphic_) {
+  if (ext == ".evd" || ext == ".img") {
     const std::string stem = lower.substr(0, lower.size() - ext.size());
     for (const char *cext : {".CRGB", ".crgb"}) {
-      if (pack->index.count(stem + cext) != 0)
-        return true;
+      if (const auto found = pack->index.find(stem + cext);
+          found != pack->index.end())
+        return &found->second;
     }
   }
-  return false;
+  return nullptr;
+}
+
+bool SnowAssets::tryAltGraphicExt(const Pack *pack,
+                                  const std::string &key) const {
+  return altGraphicEntry(pack, key) != nullptr;
 }
 
 std::vector<uint8_t> SnowAssets::Extract(const Pack &pack,
                                          const PackEntry &entry) const {
-  auto handle = source_->open(pack.path.generic_string());
-  Kotonoha::Filesystem::InputFile in(std::move(handle));
-  in.seekg(0, std::ios::end);
-  if (!in)
-    return {};
-  const auto length = in.tellg();
+  const auto handle = source_->open(pack.path.generic_string());
+  const auto length = handle->size();
   if (length < 0)
     throw std::runtime_error("Snow pack size is unknown");
   const size_t size = static_cast<std::size_t>(length);
@@ -233,8 +250,14 @@ std::vector<uint8_t> SnowAssets::Extract(const Pack &pack,
   const size_t avail =
       std::min<size_t>(entry.compressedSize, size - entry.offset);
   std::vector<uint8_t> packed(avail);
-  in.seekg(std::streamoff(entry.offset));
-  in.read(reinterpret_cast<char *>(packed.data()), std::streamsize(avail));
+  if (handle->seek(entry.offset, Kotonoha::Filesystem::SeekOrigin::Begin) < 0)
+    throw std::runtime_error("Cannot seek to Snow pack entry");
+  for (std::size_t read = 0; read < avail;) {
+    const auto count = handle->readBounded(packed.data() + read, avail - read);
+    if (count <= 0)
+      throw std::runtime_error("Incomplete Snow pack entry");
+    read += static_cast<std::size_t>(count);
+  }
   const bool known = entry.rawSize != 0;
   if (known && entry.compressedSize == entry.rawSize)
     return packed; // stored
@@ -249,31 +272,19 @@ std::vector<uint8_t> SnowAssets::Extract(const Pack &pack,
 std::vector<uint8_t>
 SnowAssets::readGraphicWithAltExt(const Pack *pack,
                                   const std::string &key) const {
-  const std::string lower = SnowAssets::Lower(key);
-  const auto dot = lower.rfind('.');
-  if (pack != &graphic_ || dot == std::string::npos)
-    return {};
-  const std::string ext = lower.substr(dot);
-  if ((ext == ".evd" || ext == ".img") && pack == &graphic_) {
-    const std::string stem = lower.substr(0, lower.size() - ext.size());
-    for (const char *cext : {".CRGB", ".crgb"}) {
-      const auto alt = pack->index.find(stem + cext);
-      if (alt != pack->index.end()) {
-        auto bytes = Extract(*pack, alt->second);
-        // CRGB files are raw EVD type-3 delta data without the 12-byte
-        // header: prepend a fake EVD header (type=3, 800x600) so the EVD
-        // decoder can process them unchanged.
-        std::vector<uint8_t> withHeader(12 + bytes.size());
-        struct {
-          uint32_t type = 3;
-          uint32_t width = 800;
-          uint32_t height = 600;
-        } hdr;
-        std::memcpy(withHeader.data(), &hdr, 12);
-        std::memcpy(withHeader.data() + 12, bytes.data(), bytes.size());
-        return withHeader;
-      }
-    }
+  if (const auto *entry = altGraphicEntry(pack, key)) {
+    auto bytes = Extract(*pack, *entry);
+    // CRGB files are raw EVD type-3 delta data without the 12-byte
+    // header: prepend an EVD header so the decoder can process them.
+    std::vector<uint8_t> withHeader(12 + bytes.size());
+    struct {
+      uint32_t type = 3;
+      uint32_t width = 800;
+      uint32_t height = 600;
+    } hdr;
+    std::memcpy(withHeader.data(), &hdr, 12);
+    std::memcpy(withHeader.data() + 12, bytes.data(), bytes.size());
+    return withHeader;
   }
   return {};
 }

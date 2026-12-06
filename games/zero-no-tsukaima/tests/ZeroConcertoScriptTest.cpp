@@ -102,6 +102,25 @@ int main() {
   CHECK(stay.ScriptName() == "0000.KS" && stay.Text() == "stayed");
   CHECK(stay.Flag("f.pick") == 9);
 
+  Game preview({"0000.KS"}, [](size_t, std::vector<uint8_t> *out) {
+    *out = Bytes(R"(
+      waitTime(200, 0);
+      set("stage", {image=(0x02000000+1),show=1});
+      waitTime(200, 0);
+      if (f.route) { set("stage", {image=(0x02000000+2),show=1}); }
+    )");
+    return true;
+  });
+  CHECK(preview.Start("0000.KS"));
+  preview.Pump();
+  const auto previewPc = preview.Pc();
+  const auto picture = preview.PredictivePicture();
+  CHECK(picture && picture->image == "scenedat/1");
+  CHECK(preview.Pc() == previewPc && preview.Scene().empty());
+  preview.Advance(200);
+  CHECK(preview.Scene().size() == 1);
+  CHECK(!preview.PredictivePicture());
+
   Game layers({"0000.KS"}, [&](size_t, std::vector<uint8_t> *out) {
     *out = Bytes(R"(reset(); back();
       set("stage", {image=(0x02000000+85),show=1,level=200,opacity=100});

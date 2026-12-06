@@ -13,5 +13,9 @@ public:
   virtual std::int64_t seek(std::int64_t offset, SeekOrigin origin) = 0;
   virtual std::int64_t tell() const = 0;
   virtual std::int64_t size() const = 0;
+  // Read within a known entry boundary, without fetching beyond count.
+  virtual std::int64_t readBounded(void *destination, std::size_t count) {
+    return read(destination, count);
+  }
 };
 } // namespace Kotonoha::Filesystem

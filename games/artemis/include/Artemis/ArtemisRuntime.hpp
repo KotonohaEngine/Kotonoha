@@ -44,6 +44,8 @@ public:
   void loadGame(const std::string &path) override;
 
   std::string debugNode() const override;
+  std::string predictiveNode() const override;
+  std::optional<std::vector<std::string>> predictiveAssets() const override;
   std::vector<Kotonoha::DebugNode> debugNodes() const override;
   std::vector<std::string> activeTranslationKeys() const override;
   Kotonoha::Translation::SourceTexts translationSources() const override;

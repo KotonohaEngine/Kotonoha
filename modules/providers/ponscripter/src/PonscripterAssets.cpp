@@ -197,6 +197,13 @@ void PonscripterAssets::mountArchiveFromVfs(const std::string &vfsPath,
 }
 
 std::string
+PonscripterAssets::indexedLoosePath(std::string_view requestedPath) const {
+  const auto key = ArchiveReader::normalizePath(requestedPath);
+  const auto found = caseIndex_.find(key);
+  return found == caseIndex_.end() ? std::string{} : found->second;
+}
+
+std::string
 PonscripterAssets::resolveActualPath(std::string_view requestedPath) const {
   const std::string norm = ArchiveReader::normalizePath(requestedPath);
   if (norm.empty())

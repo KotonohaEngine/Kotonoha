@@ -2,6 +2,10 @@
   "0": {
     "As sombras se esgueiravam pela entrada da caverna misteriosa.": "Shadows crept around the entrance to the mysterious cave."
   },
+  "2": {
+    "Digite o seu nome (opcional):": "Enter your name (optional):",
+    "Viajante": "Traveler"
+  },
   "3": {
     "Certo, {player}! Precisamos nos preparar antes da travessia.": "All right, {player}! We must prepare before the crossing."
   },

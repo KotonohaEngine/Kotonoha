@@ -128,6 +128,14 @@ struct Application {
     std::string dlcFile;
     const auto locale = Kotonoha::SchoolDaysTranslationGate::LocaleId(
         translationFile);
+    // Without a translation or mounted epilogues no audit consumes ORS
+    // sources. In particular, do not download every script at HTTP startup.
+    if (!nonNativeSelected && assets->usesPackedResources() &&
+        !assets->lxhMounted()) {
+      engine.GetForcedSubtitles().setLocale("");
+      runtime.setLxhTranslation({}, locale);
+      return;
+    }
     // Packaged installs are permanently LxH-integrated and were validated
     // at mount. Only extracted loose developer fixtures may contain base HQ
     // ORS without the seven grafts; this is not a user-selectable DLC mode.
@@ -206,6 +214,7 @@ struct App {
   std::optional<bool> cliLxhOverride;
   std::optional<bool> launcherEffectiveLxh;
   long frames = -1;
+  bool startNodeApplied = false;
 #if defined(__ANDROID__) || defined(ANDROID)
   int frameLimit = 0;
 #endif
@@ -409,10 +418,6 @@ struct App {
     Kotonoha::Mobile::setStartupStage(Kotonoha::Mobile::StartupStage::Ready);
     DevStartupLog("engine-ready");
 #if !defined(KOTONOHA_DISTRIBUTION_BUILD)
-    if (!startNode.empty()) {
-      application->runtime.SetState(Kotonoha::GameState::Gameplay);
-      application->engine.debugJumpToNode(startNode);
-    }
     if (!dump.empty()) application->engine.dumpKtrf(dump);
 #endif
   }
@@ -686,9 +691,8 @@ SDL_AppResult KotonohaPortCallbacks::init(void **appstate, int argc,
     SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "SchoolDays initialization: %s", error.what());
 #if defined(_WIN32) && !defined(__ANDROID__)
     // A double-clicked Windows build has no console to show the startup error.
-    (void)SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR,
-                                   "School Days HQ initialization failed",
-                                   error.what(), nullptr);
+    Kotonoha::Engine::showError("School Days HQ initialization failed",
+                                error.what());
 #endif
     return SDL_APP_FAILURE;
   }
@@ -733,6 +737,17 @@ SDL_AppResult KotonohaPortCallbacks::iterate(void *appstate) {
       }
       return SDL_APP_CONTINUE;
     }
+    // The splash chain owns the first frames and resets the state to Menu when
+    // it finishes. A debug --node jump must run after that handoff, otherwise
+    // it is immediately overridden and gameplay never updates.
+#if !defined(KOTONOHA_DISTRIBUTION_BUILD)
+    if (!app->startNode.empty() && !app->startNodeApplied &&
+        app->application->runtime.GetState() == Kotonoha::GameState::Menu) {
+      app->application->runtime.SetState(Kotonoha::GameState::Gameplay);
+      app->application->engine.debugJumpToNode(app->startNode);
+      app->startNodeApplied = true;
+    }
+#endif
     static bool firstFrameLogged = false;
     if (!firstFrameLogged) DevStartupLog("first-frame-entered");
 #if defined(__ANDROID__) || defined(ANDROID)
@@ -764,9 +779,7 @@ SDL_AppResult KotonohaPortCallbacks::iterate(void *appstate) {
     // Starting the game from the launcher happens in SDL_AppIterate, not
     // SDL_AppInit. A GUI-subsystem distribution has no visible stderr, so a
     // failed language/GPK mount otherwise looks like Play simply closed it.
-    (void)SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR,
-                                   "School Days HQ could not start",
-                                   error.what(), nullptr);
+    Kotonoha::Engine::showError("School Days HQ could not start", error.what());
 #endif
     return SDL_APP_FAILURE;
   }

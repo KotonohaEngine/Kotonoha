@@ -78,8 +78,18 @@ void Runtime::loadGame(const std::string &) {
 // init() so the EM_ASM scene bridge stays the first EM_ASM in this translation
 // unit (tools/web/test_em_asm_fetch.js matches it by source order).
 void Runtime::publishPredictiveNode(std::string node) {
-  if (node.empty() || node == lastPredictiveNode_)
+  if (node.empty())
     return;
+  const bool newNode = node != lastPredictiveNode_;
+#ifdef __EMSCRIPTEN__
+  const auto position = predictivePosition();
+  if (!newNode && position == lastPredictivePosition_)
+    return;
+  lastPredictivePosition_ = position;
+#else
+  if (!newNode)
+    return;
+#endif
   lastPredictiveNode_ = node;
 #ifdef __EMSCRIPTEN__
   const auto predicted = predictiveAssets();
@@ -94,12 +104,26 @@ void Runtime::publishPredictiveNode(std::string node) {
       {
         // 'typeof' returns a string; use JS '==' because '===' is
         // broken into '== =' by C++ macro tokenization in EM_ASM.
-        if (typeof window.KotonohaSceneEntered == "function")
-          window.KotonohaSceneEntered(
-              UTF8ToString($0), $1 ? UTF8ToString($1).split("\n") : null);
+        if (typeof window.KotonohaSceneEntered == "function") {
+          const hints = $1 ? UTF8ToString($1).split("\n").filter(Boolean).map(line => {
+            const fields = line.split("\t");
+            if (fields.length == 1) return line;
+            if (fields.length != 3 || !fields[0] ||
+                !/^[0-9]+$/.test(fields[1]) || !/^[0-9]+$/.test(fields[2]))
+              return null;
+            const start = Number(fields[1]), length = Number(fields[2]);
+            if (!Number.isSafeInteger(start) || !Number.isSafeInteger(length) ||
+                !Number.isSafeInteger(start + length) || length <= 0)
+              return null;
+            return {path: fields[0], ranges: [[start, length]]};
+          }).filter(Boolean) : null;
+          window.KotonohaSceneEntered(UTF8ToString($0), hints);
+        }
       },
       node.c_str(), predicted ? assetList.c_str() : nullptr);
 #endif
+  if (!newNode)
+    return;
   if (!recognizedPrefetchNodes_.count(node)) {
     // Story labels are not manifest paths on a first run. Warm one bounded
     // boot batch from the manifest seed, then wait for a real preload.json.
@@ -549,6 +573,20 @@ void Runtime::publishCurrentPredictiveNode() {
 std::string Runtime::predictiveNode() const {
   const auto stable = nodeClockKey();
   return stable.empty() ? debugNode() : stable;
+}
+
+std::string Runtime::predictiveRange(std::string_view path,
+                                    std::uint64_t offset,
+                                    std::uint64_t length) {
+  if (path.empty() || path.find_first_of("\t\r\n") != path.npos ||
+      path.find('\0') != path.npos || !length)
+    return {};
+  std::string result(path);
+  result.push_back('\t');
+  result += std::to_string(offset);
+  result.push_back('\t');
+  result += std::to_string(length);
+  return result;
 }
 
 bool Runtime::onEvent(EventRef event) {

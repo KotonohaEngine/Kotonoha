@@ -958,6 +958,74 @@ bool PonscripterVm::selectChoice(int optionIndex) {
   return mode == SelectionMode::Number ? true : jumpToLabel(target);
 }
 
+std::vector<std::string> PonscripterVm::predictiveImages() const {
+  using Images = std::set<std::string>;
+  const auto scan = [this](std::size_t position) {
+    Images images;
+    const auto &statements = script_.statements();
+    for (int left = 64; left > 0 && position < statements.size();
+         --left, ++position) {
+      const auto &statement = statements[position];
+      if (statement.isLabel)
+        continue;
+      if (statement.isText)
+        break;
+      LineLexer lexer(statement.text);
+      const auto command = lexer.parseIdentifier();
+      if (command == "ld" || command == "lsp" || command == "lsph" ||
+          command == "lsp2" || command == "lsph2") {
+        lexer.parseRawArg(); // Layer or slot; it does not name a resource.
+        if (!lexer.consumeComma())
+          break;
+      } else if (command != "bg") {
+        break; // User commands, expressions, waits and jumps are opaque.
+      }
+      lexer.skipWhitespace();
+      const auto operand = lexer.remaining();
+      if (operand.empty() || operand.front() != '"')
+        break;
+      const auto closing = operand.find('"', 1);
+      if (closing == std::string_view::npos)
+        break;
+      LineLexer rest(operand.substr(closing + 1));
+      rest.skipWhitespace();
+      if (!rest.eof() && !rest.consumeComma())
+        break; // Do not evaluate concatenations or variables.
+      auto image = parseTaggedString(
+          std::string(operand.substr(1, closing - 1)),
+          command == "bg" ? TransMode::Copy : TransMode::Alpha);
+      if (!image.imagePath.empty())
+        images.insert(std::move(image.imagePath));
+    }
+    return images;
+  };
+
+  if (waitState_ == WaitState::WaitSelect) {
+    if (selectionMode_ == SelectionMode::Number || selectOptions_.empty())
+      return {};
+    auto common = scan(script_.findLabel(selectOptions_.front().targetLabel));
+    for (std::size_t i = 1; i < selectOptions_.size() && !common.empty(); ++i) {
+      const auto target = script_.findLabel(selectOptions_[i].targetLabel);
+      const auto images = scan(target);
+      for (auto entry = common.begin(); entry != common.end();) {
+        if (!images.count(*entry))
+          entry = common.erase(entry);
+        else
+          ++entry;
+      }
+    }
+    return {common.begin(), common.end()};
+  }
+  if ((waitState_ == WaitState::WaitClickInline ||
+       waitState_ == WaitState::WaitClickPage ||
+       waitState_ == WaitState::WaitClickBare) &&
+      textGosubLabel_.empty()) {
+    const auto images = scan(pc_);
+    return {images.begin(), images.end()};
+  }
+  return {};
+}
+
 void PonscripterVm::finishSystemCall() {
   if (waitState_ == WaitState::WaitSystemCall) {
     activeSystemCall_.clear();

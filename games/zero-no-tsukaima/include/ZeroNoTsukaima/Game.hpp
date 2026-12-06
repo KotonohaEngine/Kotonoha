@@ -6,6 +6,7 @@
 
 #include <functional>
 #include <map>
+#include <optional>
 #include <set>
 #include <string>
 #include <vector>
@@ -103,6 +104,7 @@ public:
   std::vector<Sprite> Sprites() const;
   // Everything to draw, back to front, at the current clock.
   std::vector<Element> Scene() const { return SceneAt(clock_); }
+  std::optional<Element> PredictivePicture() const;
   // A running whole-screen crossfade: the old scene (captured when it began)
   // fades out over the current one. `serial` changes with every transition.
   struct Transition {
@@ -228,9 +230,12 @@ private:
   bool ExecuteCharacter(const SceneTag &tag);
   bool ExecuteStage(const SceneTag &tag, const std::string &bareName);
   void ExecuteEvent(const SceneTag &tag);
+  std::pair<std::string, std::string>
+  StageWords(const SceneTag &, const std::string &bareName, Props &) const;
+  std::string EventName(const SceneTag &, Props &) const;
   bool ExecuteLayer(const SceneTag &tag);
   // Applies an action / reset key to `props`; false when `key` is no action.
-  bool ApplyAction(const std::string &key, Props &props, bool isEvent);
+  bool ApplyAction(const std::string &key, Props &props, bool isEvent) const;
   void ApplyActions(const SceneTag &tag, Props &props, bool isEvent = false);
   void AutoTransition(const SceneTag &tag, int ms, bool hideMessage);
   void WaitFor(int ms);

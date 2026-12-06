@@ -25,6 +25,8 @@ public:
   std::vector<Kotonoha::DebugAudioAsset> debugSceneAudio() override;
   std::string debugNode() const override;
   std::string nodeClockKey() const override;
+  std::size_t predictivePosition() const override;
+  std::optional<std::vector<std::string>> predictiveAssets() const override;
   std::vector<Kotonoha::DebugNode> debugNodes() const override;
   void debugJumpToNode(const std::string &) override;
   [[nodiscard]] bool isMeoOverlayOpen() const;

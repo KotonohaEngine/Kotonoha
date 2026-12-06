@@ -55,13 +55,21 @@ reset com analógico pressionado.
 
 Evidência automatizada: 12 suítes sintéticas/de entrada passam com
 `ctest --test-dir out/build/linux-x64-system -R 'Kotonoha\.(NativeInput|InputMapper|InputActions)$|Amagami.VitaInput|SchoolDaysInputPolicyTest|RealLive.Input|RealLive.SelectionRules|Pmail.ComputerUi|N2System.DialoguePresentation|DokiDoki.SyntheticFlow|Ponscripter.Runtime|Artemis.Runtime' --output-on-failure`.
-`web_example_smoke.js` agora cobre as quatro modalidades (mouse, toque,
-teclado e um controle padrão emulado). Cada uma precisa chegar à cena do
-acampamento no Example a partir do menu inicial, não apenas evitar exceções;
-o caso do controle usa um `navigator.getGamepads()` sintético cujo botão leste
-aciona a confirmação mapeada pelo motor. A execução com perda forçada de WebGL
-também exige o retorno do texto e um clique do mouse para avançar o diálogo
-após a restauração. O Android
+Em 1280×720, `web_example_smoke.js` passa no Chromium headless com mouse,
+toque, teclado e um controle padrão emulado. Cada execução parte do menu
+inicial, chega ao acampamento, abre e fecha a pausa, seleciona a segunda opção
+(mapa) e restaura um save feito na saudação. O Example aceita um nome padrão
+quando o jogador não tem como digitar. Em 960×640, tanto o teste de perda
+forçada de WebGL quanto o percurso completo com mouse passam; o percurso com
+mouse foi corrigido mapeando as coordenadas de projeto pelo backing store do
+canvas (1280×720) antes dos pixels CSS, em vez de supor que a caixa CSS é a
+janela SDL. Os widgets interativos agora são declarados como filhos de
+`Kotonoha::UI` (`InGameMenu`, `GameMenu`, `ChoiceQuestionScene`, `VNTextBox`).
+A árvore de elementos da UI roteia ponteiro, toque, teclado e gamepad mapeado
+com IDs de foco estáveis, isolamento modal e ativação única; `Kotonoha.UIElements`
+cobre caminhos pai/filho, navegação circular, ativação por ponteiro/toque,
+mapeamento de gamepad e estabilidade de identidade.
+O Android
 `:app:assembleExampleDebug -Pabis=arm64-v8a` compila. O Android recusou a
 instalação no dispositivo conectado (`INSTALL_FAILED_USER_RESTRICTED`); o dono
 do aparelho precisa autorizar a instalação por USB/app. Portanto, não há

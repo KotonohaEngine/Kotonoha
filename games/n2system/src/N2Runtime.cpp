@@ -1773,6 +1773,24 @@ std::string N2Runtime::debugNode() const {
                          : "n2 | chapter " + std::string(chapter);
 }
 
+std::size_t N2Runtime::predictivePosition() const {
+  return !isNsbActive() && !impl_->ponscripter ? vm_.predictivePosition() : 0;
+}
+
+std::optional<std::vector<std::string>> N2Runtime::predictiveAssets() const {
+  if (isNsbActive() || impl_->ponscripter || !assets_)
+    return std::nullopt;
+  std::vector<std::string> files;
+  for (const auto &path : vm_.predictiveImages()) {
+    auto id = assets_->indexedLooseAssetId(path);
+    if (!id.empty() && std::find(files.begin(), files.end(), id) == files.end())
+      files.push_back(std::move(id));
+  }
+  if (files.empty() && !vm_.hasPendingChoice())
+    return std::nullopt;
+  return files;
+}
+
 std::string N2Runtime::dialogueText() const {
   if (impl_->ponscripter)
     return impl_->ponscripter->dialogueText();

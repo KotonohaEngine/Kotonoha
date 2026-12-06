@@ -5,6 +5,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -83,6 +84,11 @@ public:
   ObjectPtr current() const { return cur_; }
   uint32_t pc() const { return pc_; }
   uint32_t returnPc() const { return curFramePc_; }
+  struct LiteralCall {
+    int id;
+    std::string stringArgument;
+  };
+  std::optional<LiteralCall> nextLiteralCall() const;
 
   void jumpTo(const ObjectPtr &obj, uint32_t pc);
 

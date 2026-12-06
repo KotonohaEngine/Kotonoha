@@ -16,6 +16,98 @@ function playwright() {
   }
 }
 
+async function checkAssetCacheClear(page, base) {
+  const assetBase = base + '/game-assets/';
+  const names = Array.from({length: 5}, (_, i) => `clear-probe-${i}.txt`);
+  const manifest = JSON.stringify({entries: names.map(path => ({path, size: 1}))});
+  const rangeJob = {path: names[0], url: assetBase + names[0],
+    fileSize: 1, start: 0, length: 1};
+  const routePath = '**/game-assets/clear-probe-*.txt';
+  const started = new Set();
+  let release;
+  const waitingForClear = new Promise(resolve => { release = resolve; });
+  let hold = false;
+  await page.route(routePath, async route => {
+    if (hold) {
+      started.add(route.request().url());
+      await waitingForClear;
+    }
+    await route.fulfill({
+      status: 206, headers: {'Content-Range': 'bytes 0-0/1'}, body: 'K'
+    });
+  });
+  try {
+    const populated = await page.evaluate(async ({assetBase, manifest, names, rangeJob}) => {
+      const cache = window.KotonohaAssetCache;
+      cache.configure(assetBase, manifest);
+      await cache.storeManifest(assetBase, manifest);
+      for (const path of names.slice(0, 3))
+        await cache.fetchJob({...rangeJob, path, url: assetBase + path});
+      await cache.whenWritesSettled();
+      return (await cache.getCacheStats()).usageBytes;
+    }, {assetBase, manifest, names, rangeJob});
+    assert.equal(populated, 3, 'ranges were committed to IndexedDB');
+
+    hold = true;
+    await page.evaluate(() => {
+      // Park every catalog worker after its cache hit, then release just one.
+      // One aborted GET alone must stop the entire queue.
+      window.testIdleCallbacks = [];
+      window.testOriginalIdleCallback = window.requestIdleCallback;
+      window.requestIdleCallback = callback => window.testIdleCallbacks.push(callback);
+      window.testCatalogDownload = window.KotonohaAssetCache.warmAll();
+    });
+    await page.waitForFunction(() => window.testIdleCallbacks.length === 3);
+    await Promise.all([
+      page.waitForRequest(assetBase + names[3]),
+      page.evaluate(() => window.testIdleCallbacks.shift()())
+    ]);
+    await page.evaluate(() => window.KotonohaClearAssetCache());
+    release();
+    await page.evaluate(() => {
+      window.requestIdleCallback = window.testOriginalIdleCallback;
+      window.testIdleCallbacks.splice(0).forEach(callback => callback());
+      return window.testCatalogDownload;
+    });
+    assert.deepEqual([...started], [assetBase + names[3]],
+      'clear must stop the other catalog workers from starting new transfers');
+    hold = false;
+    const cleared = await page.evaluate(async ({path, url}) => {
+      const cache = window.KotonohaAssetCache;
+      await cache.whenWritesSettled();
+      const stats = await cache.getCacheStats();
+      return [stats.usageBytes, stats.recentBytes, await cache.readRange(path, 0, 1),
+        await cache.cachedManifest(new URL('.', url).href)];
+    }, rangeJob);
+    assert.deepEqual(cleared, [0, 0, null, null],
+      'pre-clear transfers must leave ranges and cached metadata empty');
+    const repopulated = await page.evaluate(async job => {
+      const cache = window.KotonohaAssetCache;
+      const response = await cache.fetchJob(job);
+      await cache.whenWritesSettled();
+      const stats = await cache.getCacheStats();
+      return [Array.from(response.bytes), stats.demandBytes, stats.usageBytes];
+    }, rangeJob);
+    assert.deepEqual(repopulated, [[75], 1, 1], 'demand must refill the cache via HTTP');
+  } finally {
+    release();
+    await page.unroute(routePath);
+  }
+  await page.reload({waitUntil: 'domcontentloaded'});
+  await page.waitForFunction(() => window.Module?.KotonohaSaveReady === true);
+  const persisted = await page.evaluate(async ({assetBase, manifest, rangeJob}) => {
+    const cache = window.KotonohaAssetCache;
+    cache.configure(assetBase, manifest);
+    return {
+      range: Array.from(await cache.readRange(rangeJob.path, 0, 1) || []),
+      save: Array.from(Module.FS_readFile('/save/kotonoha-backup-probe.txt'))
+    };
+  }, {assetBase, manifest, rangeJob});
+  assert.deepEqual(persisted, {range: [75], save: [7, 8, 9]},
+    'the refetched range and the original save must survive reload');
+  console.log('ASSET_CACHE_CLEAR passed: canceled catalog, refetched range, preserved /save');
+}
+
 async function run() {
   const output = path.resolve(process.argv[2] ||
     'out/build/wasm-vcpkg/outputs/KotonohaWebSelfTest');
@@ -47,6 +139,7 @@ async function run() {
       Module.FS.writeFile('/save/kotonoha-backup-probe.txt', new Uint8Array([7, 8, 9]));
       await window.KotonohaSyncSave();
     });
+    await checkAssetCacheClear(source, base);
     assert(await source.locator('#export-progress').isEnabled(),
       'export button enables once /save contains persisted data');
     const [download] = await Promise.all([

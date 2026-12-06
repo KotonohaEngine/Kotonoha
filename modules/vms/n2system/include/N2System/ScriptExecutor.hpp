@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <functional>
 #include <map>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -42,6 +43,10 @@ public:
   bool finished() const { return finished_; }
   void resume() { paused_ = false; }
   const Invocation *next() const { return cursor_.peek(); }
+  // Unlike execution arguments, this preserves the distinction between a
+  // quoted string and an expression.
+  std::optional<std::string> quotedArgument(const Invocation &inv,
+                                            std::size_t index) const;
   const ScriptIndex &index() const { return index_; }
   std::string_view chapterName() const { return cursor_.chapterName(); }
   std::size_t remaining() const { return cursor_.remaining(); }

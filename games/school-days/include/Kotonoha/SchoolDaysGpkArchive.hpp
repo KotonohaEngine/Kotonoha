@@ -75,7 +75,7 @@ private:
     std::filesystem::path path_;
     std::shared_ptr<const Filesystem::IMount> source_;
     mutable std::unique_ptr<std::mutex> streamMutex_;
-    mutable std::unique_ptr<std::istream> cachedStream_;
+    mutable std::unique_ptr<Filesystem::FileHandle> cachedFile_;
     mutable bool directoryIndexBuilt_ = false;
     mutable std::unordered_map<std::string, DirectoryIndexEntry> directoryIndex_;
     uint64_t pidxOffset_ = 0;

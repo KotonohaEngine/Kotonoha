@@ -54,12 +54,20 @@ after a held stick.
 
 Automated evidence: 12 synthetic/game input suites pass with
 `ctest --test-dir out/build/linux-x64-system -R 'Kotonoha\.(NativeInput|InputMapper|InputActions)$|Amagami.VitaInput|SchoolDaysInputPolicyTest|RealLive.Input|RealLive.SelectionRules|Pmail.ComputerUi|N2System.DialoguePresentation|DokiDoki.SyntheticFlow|Ponscripter.Runtime|Artemis.Runtime' --output-on-failure`.
-`web_example_smoke.js` now covers all four modalities (mouse, touch, keyboard,
-and an emulated standard gamepad). Each one must reach the Example's camp scene
-from the title menu, not merely avoid an exception; the gamepad case drives a
-synthetic `navigator.getGamepads()` pad whose east face button activates the
-engine's mapped confirm action. The forced WebGL-loss run additionally requires
-text to return and a mouse click to advance the dialogue after restoration.
+At 1280×720, `web_example_smoke.js` passes in headless Chromium with mouse,
+touch, keyboard, and an emulated standard gamepad. Each run starts at the
+title, reaches camp, opens and closes pause, selects the second option (map),
+and restores a save made at the greeting. The Example accepts a default name
+when the player has no text-entry device. At 960×640, both the forced
+WebGL-loss run and the full mouse flow pass; the mouse flow was fixed by
+mapping design coordinates through the canvas backing store (1280×720) before
+CSS pixels, instead of assuming the CSS box equals the SDL window.
+Interactive widgets are now declared as children of `Kotonoha::UI`
+(`InGameMenu`, `GameMenu`, `ChoiceQuestionScene`, `VNTextBox`). The UI element
+tree routes pointer, touch, keyboard and mapped gamepad input with stable
+focus IDs, modal isolation and one-shot activation; `Kotonoha.UIElements`
+covers parent/child paths, navigation wrapping, pointer/touch activation,
+gamepad mapping and identity stability.
 Android
 `:app:assembleExampleDebug -Pabis=arm64-v8a` builds successfully. Installing the
 APK on the connected device was rejected by Android (`INSTALL_FAILED_USER_RESTRICTED`);

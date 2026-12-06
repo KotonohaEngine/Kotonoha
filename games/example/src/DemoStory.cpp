@@ -67,7 +67,7 @@ void addCamp(Story &story, DemoState &state,
                            2));
   ScriptNode name{2, NodeType::Action, std::move(requestName), -1};
   name.name = "Camp / player name";
-  name.text = "Digite o seu nome:";
+  name.text = "Digite o seu nome (opcional):";
   story.push_back(std::move(name));
   story.push_back(dialogue(
       3, "Camp / preparation", "Companheiro",

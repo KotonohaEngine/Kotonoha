@@ -6,7 +6,7 @@
 #include <cctype>
 #include <cstring>
 #ifdef __EMSCRIPTEN__
-#include <Kotonoha/Filesystem/Adapters/SDLIOAdapter.hpp>
+#include <Kotonoha/Filesystem/FileHandle.hpp>
 #include <Kotonoha/Filesystem/Filesystem.hpp>
 #include <Kotonoha/Filesystem/RemoteAssets.hpp>
 #endif
@@ -39,6 +39,43 @@ std::string normalize(std::string_view path) {
 
 struct DiscImage::Stream {
   IOStreamPtr io;
+#ifdef __EMSCRIPTEN__
+  std::unique_ptr<Filesystem::FileHandle> image;
+  std::string imageId;
+#endif
+
+  bool readAt(Sint64 offset, Uint8 *out, std::size_t size,
+              [[maybe_unused]] bool bounded = false) {
+#ifdef __EMSCRIPTEN__
+    if (image) {
+      try {
+        if (image->seek(offset, Filesystem::SeekOrigin::Begin) != offset)
+          return false;
+        while (size != 0) {
+          const auto got =
+              bounded ? image->readBounded(out, size) : image->read(out, size);
+          if (got <= 0)
+            return false;
+          out += got;
+          size -= static_cast<std::size_t>(got);
+        }
+        return true;
+      } catch (const std::exception &) {
+        return false;
+      }
+    }
+#endif
+    if (SDL_SeekIO(io.get(), offset, SDL_IO_SEEK_SET) < 0)
+      return false;
+    while (size != 0) {
+      const auto got = SDL_ReadIO(io.get(), out, size);
+      if (!got)
+        return false;
+      out += got;
+      size -= got;
+    }
+    return true;
+  }
 };
 
 DiscImage::DiscImage() = default;
@@ -61,15 +98,15 @@ bool DiscImage::tryOpen(const std::filesystem::path &file, std::string *error) {
 #ifdef __EMSCRIPTEN__
   // Browser assets can come from MEMFS or HTTP Range, neither of which must
   // exist as an SDL disk file. Preserve the random-access DiscImage reader by
-  // adapting the virtual FileHandle to SDL_IOStream instead of downloading
-  // an entire multi-gigabyte PS2 BIN into memory.
+  // reading the virtual FileHandle instead of staging the entire disc.
   const auto fileName = file.generic_string();
   if (fileName.rfind("/game-assets/", 0) == 0 ||
       fileName.rfind("game-assets/", 0) == 0) {
     const auto relative = fileName.substr(fileName[0] == '/' ? 13 : 12);
     try {
       auto vfs = Filesystem::mountGameAssets("/game-assets");
-      next->io.reset(Filesystem::openSDLIO(vfs->open(relative)));
+      next->image = vfs->open(relative);
+      next->imageId = relative;
     } catch (const std::exception &failure) {
       if (error)
         *error = failure.what();
@@ -78,7 +115,11 @@ bool DiscImage::tryOpen(const std::filesystem::path &file, std::string *error) {
   } else
 #endif
     next->io.reset(SDL_IOFromFile(filename.c_str(), "rb"));
+#ifdef __EMSCRIPTEN__
+  if (!next->io && !next->image) {
+#else
   if (!next->io) {
+#endif
     if (error)
       *error = SDL_GetError();
     return false;
@@ -160,6 +201,20 @@ const DiscImage::Entry *DiscImage::find(std::string_view name) const {
   return found == byName.end() ? nullptr : &entries[found->second];
 }
 
+std::optional<DiscImage::RemoteRange>
+DiscImage::remoteRange([[maybe_unused]] const Entry &entry,
+                       [[maybe_unused]] Uint64 offset,
+                       [[maybe_unused]] Uint64 size) const {
+#ifdef __EMSCRIPTEN__
+  if (stream && stream->image && sector == logicalSector && dataOffset == 0 &&
+      entry.extents.empty() && size != 0 && offset <= entry.size &&
+      size <= entry.size - offset)
+    return RemoteRange{stream->imageId, Uint64(entry.lba) * logicalSector +
+                                          offset, size};
+#endif
+  return std::nullopt;
+}
+
 bool DiscImage::readSectors(Uint32 lba, Uint32 count,
                             std::vector<Uint8> &out) const {
   std::lock_guard lock(mutex);
@@ -171,24 +226,12 @@ bool DiscImage::readSectors(Uint32 lba, Uint32 count,
     return true;
   if (sector == logicalSector && dataOffset == 0) {
     const Sint64 at = Sint64(lba) * logicalSector;
-    if (SDL_SeekIO(stream->io.get(), at, SDL_IO_SEEK_SET) < 0)
-      return false;
-    std::size_t cursor = 0;
-    while (cursor < totalBytes) {
-      const std::size_t got = SDL_ReadIO(stream->io.get(), out.data() + cursor,
-                                         totalBytes - cursor);
-      if (got == 0)
-        return false;
-      cursor += got;
-    }
-    return true;
+    return stream->readAt(at, out.data(), totalBytes);
   }
   for (Uint32 i = 0; i < count; ++i) {
     const Sint64 at = Sint64(lba + i) * sector + dataOffset;
-    if (SDL_SeekIO(stream->io.get(), at, SDL_IO_SEEK_SET) < 0 ||
-        SDL_ReadIO(stream->io.get(),
-                   out.data() + std::size_t(i) * logicalSector,
-                   logicalSector) != logicalSector)
+    if (!stream->readAt(at, out.data() + std::size_t(i) * logicalSector,
+                        logicalSector))
       return false;
   }
   return true;
@@ -312,6 +355,11 @@ void DiscImage::walk(Uint32 lba, Uint64 size, const std::string &prefix,
 
 bool DiscImage::readIntoBuffer(const Entry &entry, Uint64 offset, Uint64 size,
                                Uint8 *dst) const {
+  return readIntoBuffer(entry, offset, size, dst, false);
+}
+
+bool DiscImage::readIntoBuffer(const Entry &entry, Uint64 offset, Uint64 size,
+                               Uint8 *dst, bool bounded) const {
   if (offset > entry.size || size > entry.size - offset)
     return false;
   if (size == 0)
@@ -327,18 +375,8 @@ bool DiscImage::readIntoBuffer(const Entry &entry, Uint64 offset, Uint64 size,
         return false;
       const Sint64 at =
           Sint64(extentLba) * logicalSector + Sint64(extentOffset);
-      if (SDL_SeekIO(stream->io.get(), at, SDL_IO_SEEK_SET) < 0)
-        return false;
-      Uint64 cursor = 0;
-      while (cursor < sliceSize) {
-        const std::size_t got =
-            SDL_ReadIO(stream->io.get(), outPtr + cursor,
-                       static_cast<std::size_t>(sliceSize - cursor));
-        if (got == 0)
-          return false;
-        cursor += got;
-      }
-      return true;
+      return stream->readAt(at, outPtr, static_cast<std::size_t>(sliceSize),
+                            bounded);
     }
     const Uint32 first = Uint32(extentOffset / logicalSector);
     const Uint32 last =
@@ -390,9 +428,11 @@ bool DiscImage::readInto(const Entry &entry, Uint64 offset, Uint64 size,
 }
 
 std::vector<Uint8> DiscImage::read(const Entry &entry, Uint64 offset,
-                                   Uint64 size) const {
-  std::vector<Uint8> out;
-  if (!readInto(entry, offset, size, out))
+                                    Uint64 size, bool bounded) const {
+  if (offset > entry.size || size > entry.size - offset)
+    throw std::runtime_error("Cannot read " + entry.path + " from the disc");
+  std::vector<Uint8> out(static_cast<std::size_t>(size));
+  if (!readIntoBuffer(entry, offset, size, out.data(), bounded))
     throw std::runtime_error("Cannot read " + entry.path + " from the disc");
   return out;
 }

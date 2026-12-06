@@ -13,6 +13,7 @@ namespace RealLive {
 class RealLiveSelection final : public Kotonoha::ChoiceQuestionScene {
   Kotonoha::Providers::RealLiveAssets &assets;
   Kotonoha::ImageButtonBar controls;
+  std::vector<std::size_t> enabledOptions;
   Kotonoha::SurfacePtr backing;
   Kotonoha::TexturePtr backingTexture;
   std::string frameID;
@@ -31,6 +32,7 @@ class RealLiveSelection final : public Kotonoha::ChoiceQuestionScene {
   }
   void layout() override {
     controls.buttons.clear();
+    enabledOptions.clear();
     float y = content.y - scroll;
     for (std::size_t i = 0; i < options.size(); ++i) {
       const auto size =
@@ -38,9 +40,11 @@ class RealLiveSelection final : public Kotonoha::ChoiceQuestionScene {
       const float height = std::max(lineHeight, size.y);
       options[i].hitBox = {content.x, y,
                            std::min(content.w, std::max(1.0f, size.x)), height};
-      if (options[i].enabled)
+      if (options[i].enabled) {
+        enabledOptions.push_back(i);
         controls.buttons.push_back(
             {options[i].hitBox, [this, i] { select(i); }});
+      }
       y += height;
     }
   }
@@ -63,10 +67,13 @@ class RealLiveSelection final : public Kotonoha::ChoiceQuestionScene {
   }
   void renderOption(Kotonoha::RendererRef r, std::size_t index, bool) override {
     const auto &option = options[index];
+    const bool pointerFocus =
+        controls.hovered >= 0 &&
+        static_cast<std::size_t>(controls.hovered) < enabledOptions.size() &&
+        enabledOptions[controls.hovered] == index;
     const bool focused =
         option.enabled &&
-        (controls.hovered == int(index) ||
-         (keyboardFocus && selected == index));
+        (pointerFocus || (keyboardFocus && selected == index));
     auto color = engine.GetSettings().vnTextColorOverride
                      ? engine.GetSettings().vnTextColor
                      : textColor;

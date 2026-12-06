@@ -5,6 +5,7 @@
 #include <filesystem>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -36,6 +37,11 @@ public:
     Uint64 size = 0;
     std::vector<Extent> extents; // non-empty for multi-extent ISO9660 files
   };
+  struct RemoteRange {
+    std::string path;
+    Uint64 offset;
+    Uint64 length;
+  };
 
   DiscImage();
   // Opens immediately; throws std::runtime_error on failure.
@@ -57,12 +63,16 @@ public:
   const std::vector<Entry> &files() const;
   const std::vector<std::string> &directories() const;
   const Entry *find(std::string_view path) const;
+  // A contiguous ISO payload can be warmed directly on the HTTP image.
+  std::optional<RemoteRange> remoteRange(const Entry &, Uint64 offset,
+                                        Uint64 size) const;
 
   // Throw std::runtime_error when the entry is missing or the range is
   // outside it. Reads are serialized, so one image may be shared by threads.
   std::vector<Uint8> read(std::string_view path) const;
   std::vector<Uint8> read(const Entry &entry) const;
-  std::vector<Uint8> read(const Entry &entry, Uint64 offset, Uint64 size) const;
+  std::vector<Uint8> read(const Entry &entry, Uint64 offset, Uint64 size,
+                          bool bounded = false) const;
   // Non-throwing range read for hot paths; false on any failure.
   bool readInto(const Entry &entry, Uint64 offset, Uint64 size,
                 std::vector<Uint8> &out) const;
@@ -85,6 +95,8 @@ private:
   bool joliet = false;
 
   bool readSectors(Uint32 lba, Uint32 count, std::vector<Uint8> &out) const;
+  bool readIntoBuffer(const Entry &, Uint64 offset, Uint64 size, Uint8 *dst,
+                      bool bounded) const;
   void walk(Uint32 lba, Uint64 size, const std::string &prefix, int depth);
 };
 

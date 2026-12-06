@@ -288,6 +288,31 @@ std::vector<Kotonoha::DebugNode> SnowRuntime::debugNodes() const {
   return result;
 }
 
+std::size_t SnowRuntime::predictivePosition() const {
+  if (!session_ || !session_->Playing() || !session_->Story())
+    return 0;
+  return session_->Story()->vm().pc();
+}
+
+std::optional<std::vector<std::string>> SnowRuntime::predictiveAssets() const {
+  if (!session_ || !session_->Playing() || !session_->Story() || !assets_)
+    return std::nullopt;
+  std::vector<std::string> hints;
+  for (const auto &id : session_->Story()->predictiveGraphics()) {
+    const auto range = assets_->predictiveRange(id);
+    if (!range)
+      continue;
+    auto hint = Kotonoha::Runtime::predictiveRange(
+        range->path, range->offset, range->length);
+    if (!hint.empty() &&
+        std::find(hints.begin(), hints.end(), hint) == hints.end())
+      hints.push_back(std::move(hint));
+  }
+  if (hints.empty())
+    return std::nullopt;
+  return hints;
+}
+
 void SnowRuntime::debugJumpToNode(const std::string &id) {
   if (!session_)
     throw std::logic_error("Game is not initialized");

@@ -2,8 +2,10 @@
 #include <Kotonoha/components/TouchActivation.hpp>
 
 #include <Kotonoha/core/Scene.hpp>
+#include <Kotonoha/core/UI.hpp>
 #include <functional>
 #include <string>
+#include <vector>
 
 namespace Kotonoha {
 
@@ -30,6 +32,11 @@ protected:
   std::function<void(RendererRef)> drawPanelCb;
   std::function<void(RendererRef, int, bool)> drawItemCb;
   std::function<SDL_FRect(int)> itemRectCb;
+  // UI element IDs for the items declared by the last render. Events are
+  // resolved against them so pointer, touch, keyboard and gamepad share one
+  // focus model owned by Kotonoha::UI.
+  std::vector<UI::ElementId> itemElementIds;
+  UI::ElementId menuElementId = 0;
 
 public:
   bool designSpace() const override { return true; }
@@ -40,13 +47,7 @@ public:
     touchActivation.reset();
     isOpen = true;
   }
-  virtual void close() {
-    if (!isOpen)
-      return;
-    isOpen = false;
-    if (onCloseCb)
-      onCloseCb();
-  }
+  virtual void close();
   void toggle() { IsOpen() ? close() : open(); }
   virtual bool IsOpen() const { return isOpen; }
   bool capturesInput() const override { return IsOpen(); }

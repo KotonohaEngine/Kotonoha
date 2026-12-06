@@ -99,6 +99,13 @@ public:
   // PC do frame atual (0 se nao houver frames). Usado para detectar loops
   // de sleep no mesmo ponto do script.
   size_t pc() const;
+  struct LiteralSend {
+    VmValue receiver;
+    std::string selector;
+    std::vector<VmValue> arguments;
+  };
+  // Inspect the next straight-line send without invoking VM or host code.
+  std::optional<LiteralSend> nextLiteralSend() const;
 
 protected:
   void dispatch(std::size_t budget) override { run(budget); }

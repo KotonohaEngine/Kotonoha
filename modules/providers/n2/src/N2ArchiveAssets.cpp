@@ -181,6 +181,17 @@ bool N2ArchiveAssets::containsAsset(const std::string &path) const {
   return !resolveLoosePath(norm).empty();
 }
 
+std::string
+N2ArchiveAssets::indexedLooseAssetId(const std::string &path) const {
+  const auto norm = Archive::normalize(normalizeVfsId(path));
+  const auto loose = looseFiles_.find(norm);
+  if (!vfs_ || loose == looseFiles_.end() || hasOverlay(path) ||
+      std::any_of(archives_.begin(), archives_.end(),
+                  [&](const auto &archive) { return archive->contains(norm); }))
+    return {};
+  return loose->second;
+}
+
 std::vector<Uint8> N2ArchiveAssets::readAsset(const std::string &path) const {
   const auto norm = normalizeVfsId(path);
   for (auto it = archives_.rbegin(); it != archives_.rend(); ++it)

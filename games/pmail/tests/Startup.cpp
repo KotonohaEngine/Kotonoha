@@ -18,6 +18,30 @@ struct Host : Pmail::Host {
   Pmail::ObjectPtr loadByName(const std::string &) override { return {}; }
   Pmail::ObjectPtr loadById(uint32_t) override { return {}; }
 };
+void checkLookahead() {
+  Host host;
+  Pmail::Vm vm(host);
+  auto object = std::make_shared<Pmail::ScriptObject>();
+  object->id = 1;
+  object->strings = {"backdrop"};
+  const uint32_t words[] = {0x11800000, 0x20000000, 0x05043001, 0x01100000,
+                            0x11800000, 0x20000000, 0x05043001};
+  for (const auto word : words)
+    for (unsigned shift = 0; shift < 32; shift += 8)
+      object->data.push_back(uint8_t(word >> shift));
+  object->codeWords = object->data.size() / 4;
+  vm.start(object);
+  vm.block();
+  const auto call = vm.nextLiteralCall();
+  check(call && call->id == 48 && call->stringArgument == "backdrop" &&
+            vm.pc() == 0 && vm.stackDepth() == 0 && vm.blocked(),
+        "Inspecting the predicted call must leave the VM untouched");
+  vm.start(object, 3);
+  vm.block();
+  check(!vm.nextLiteralCall() && vm.pc() == 3,
+        "Prediction must stop at a jump");
+}
+
 void checkRng() {
   Host host;
   Pmail::Vm vm(host);
@@ -80,6 +104,7 @@ int main() {
   try {
     checkRng();
     checkMovies();
+    checkLookahead();
     std::cout << "PMAIL startup synthetic checks passed\n";
     return 0;
   } catch (const std::exception &e) {

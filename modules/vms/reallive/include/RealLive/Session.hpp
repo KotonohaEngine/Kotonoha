@@ -95,6 +95,10 @@ public:
   RLMachine &machine() { return machine_; }
   bool blocked() const { return blocked_; }
   bool finished() const { return finished_; }
+  // Literal graphics on the next straight-line path, or shared by every
+  // supplied choice destination. An empty choice has no safe hints.
+  std::vector<std::string>
+  predictiveGraphics(const std::vector<int> *choiceOptions = nullptr) const;
   void resume() { blocked_ = false; }
   std::size_t stackDepth() const { return stack_.size(); }
   std::string snapshot() const;

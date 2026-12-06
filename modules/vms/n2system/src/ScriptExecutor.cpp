@@ -149,6 +149,21 @@ public:
     return result;
   }
 
+  std::optional<std::string> quotedArgument(std::size_t index) {
+    expect('(');
+    for (std::size_t i = 0; i < index; ++i) {
+      literal();
+      expect(',');
+    }
+    trivia();
+    if (pos_ == end_ || (source_[pos_] != '"' && source_[pos_] != '\''))
+      return std::nullopt;
+    auto value = literal();
+    if (!take(',') && !take(')'))
+      return std::nullopt;
+    return value;
+  }
+
 private:
   std::string literal() {
     trivia();
@@ -439,6 +454,17 @@ void ScriptExecutor::validate() {
           std::to_string(label) + "/" + std::to_string(chapter.labels.size()) +
           ", pos " + std::to_string(reader.position()) + " vs end " +
           std::to_string(chapter.end) + ")");
+  }
+}
+
+std::optional<std::string>
+ScriptExecutor::quotedArgument(const Invocation &inv, std::size_t index) const {
+  LiteralParser reader(source_, inv.offset + inv.function.size(),
+                       source_.size());
+  try {
+    return reader.quotedArgument(index);
+  } catch (const std::runtime_error &) {
+    return std::nullopt;
   }
 }
 

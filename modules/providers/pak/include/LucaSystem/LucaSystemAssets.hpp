@@ -30,6 +30,7 @@
 #include <filesystem>
 #include <iosfwd>
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -47,6 +48,11 @@ struct PakEntry {
 // Reader for one LucaSystem .PAK archive.
 class PakArchive {
 public:
+  struct Range {
+    std::string path;
+    uint64_t offset;
+    uint64_t length;
+  };
   explicit PakArchive(std::filesystem::path path);
   PakArchive(std::shared_ptr<Kotonoha::Filesystem::Filesystem> source,
              std::string sourceId);
@@ -67,6 +73,7 @@ public:
   // Read an entry's complete contents.
   std::vector<std::uint8_t> read(const PakEntry &entry) const;
   std::vector<std::uint8_t> read(std::string_view name) const;
+  std::optional<Range> range(const PakEntry &entry) const;
   std::unique_ptr<Kotonoha::AssetStream> openEntry(const PakEntry &entry) const;
 
   // Rebuild an archive without changing its entries, names or IDs. Keys in
@@ -88,6 +95,7 @@ private:
   std::filesystem::path path_;
   std::shared_ptr<Kotonoha::Filesystem::Filesystem> source_;
   std::string sourceId_;
+  uint64_t fileSize_ = 0;
   // Only the header is retained. Multi-gigabyte voice/image PAKs are read
   // lazily when an entry is requested.
   std::vector<std::uint8_t> headerData_;
@@ -122,6 +130,7 @@ public:
   Kotonoha::SurfacePtr loadSurfaceAsset(const std::string &id) const override;
   std::vector<std::uint8_t> readAsset(uint32_t id) const;
   std::vector<std::uint8_t> readImageAsset(uint32_t id) const;
+  std::optional<PakArchive::Range> predictiveImageRange(uint32_t id) const;
   // Voice entries can be direct audio or OggPak bundles. The first clip is
   // also available as voice:<id>; select a clip with voice:<id>:<index>.
   std::vector<std::uint8_t> readVoiceAsset(uint32_t id,

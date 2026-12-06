@@ -13,6 +13,7 @@
 
 #include <filesystem>
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -58,6 +59,13 @@ public:
   std::string name() const override;
   int sampleRate() const { return sampleRate_; }
   bool containsAsset(const std::string &id) const override;
+  struct ArchiveRange {
+    std::string path;
+    std::uint64_t offset;
+    std::uint64_t length;
+  };
+  // Manifest file and byte range occupied by a DAT entry, for Web prediction.
+  std::optional<ArchiveRange> predictiveRange(const std::string &id) const;
   std::vector<Uint8> readAsset(const std::string &id) const override;
   std::vector<std::string>
   listAsset(const std::string &prefix = {}) const override;
@@ -84,6 +92,8 @@ private:
   const Pack *PackOf(const std::string &id, std::string &key) const;
   std::vector<uint8_t> Extract(const Pack &pack, const PackEntry &entry) const;
   // Pure Mail uses .CRGB where Snow Radish uses .evd/.img.
+  const PackEntry *altGraphicEntry(const Pack *pack,
+                                  const std::string &key) const;
   bool tryAltGraphicExt(const Pack *pack, const std::string &key) const;
   std::vector<uint8_t> readGraphicWithAltExt(const Pack *pack,
                                              const std::string &key) const;

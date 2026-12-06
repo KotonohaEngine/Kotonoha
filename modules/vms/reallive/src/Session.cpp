@@ -78,6 +78,121 @@ std::size_t Session::run(std::size_t budget) {
   }
   return n;
 }
+
+std::vector<std::string>
+Session::predictiveGraphics(const std::vector<int> *choiceOptions) const {
+  if (finished_ || blocked_)
+    return {};
+  const auto &elements = scripts_.at(scene_);
+  auto commandAt = [&](std::size_t index) -> const CommandElement * {
+    return index < elements.size()
+               ? dynamic_cast<const CommandElement *>(elements[index])
+               : nullptr;
+  };
+  auto targetIndex = [&](const CommandElement &command, int index) {
+    const auto *target = command.GetPointer(index)->get();
+    return static_cast<std::size_t>(
+        std::find(elements.begin(), elements.end(), target) - elements.begin());
+  };
+  auto scan = [&](std::size_t index) {
+    std::vector<std::string> names;
+    RLMachine unused;
+    for (int count = 0; count < 64 && index < elements.size(); ++count) {
+      const auto *command = commandAt(index++);
+      if (!command)
+        continue; // Text, expressions, and metadata do not branch.
+      const int type = command->modtype(), module = command->module();
+      const int opcode = command->opcode(), overload = command->overload();
+      if (type == 0 && ((module == 1 && opcode == 0) ||
+                        (module == 6 && opcode == 1)) &&
+          command->GetPointersCount() == 1) {
+        const auto target = targetIndex(*command, 0);
+        if (target < index)
+          break; // Avoid loops; a later frame can predict from the new cursor.
+        index = target;
+        continue;
+      }
+      if (type != 1)
+        break;
+
+      int parameter;
+      if ((module == 71 || module == 72) && opcode == 1000)
+        parameter = 1; // objOfFile
+      else if (module == 14 && opcode == 1000 && overload == 0)
+        parameter = 1; // Preload graphic
+      else if ((module == 40 && (opcode == 100 || (opcode == 10 && overload))) ||
+               (module == 33 && (opcode == 70 || opcode == 73 || opcode == 74 ||
+                                 opcode == 1050 || opcode == 1051 ||
+                                 opcode == 1053 ||
+                                 (opcode == 1056 && overload == 4))))
+        parameter = 0; // Background and graphics DC loads
+      else
+        break; // Includes waits, choices, and unknown commands.
+
+      if (static_cast<std::size_t>(parameter) >= command->GetParamCount())
+        break;
+      try {
+        const auto literal = Parameter(*command, parameter);
+        if (literal.IsMemoryReference() ||
+            literal.GetExpressionValueType() != libreallive::ValueTypeString)
+          continue;
+        // GetStringValue requires a machine even for a string constant.
+        const auto &name = literal.GetStringValue(unused);
+        if (!name.empty() && name.front() != '?' &&
+            name.find("###PRINT(") == std::string::npos &&
+            std::find(names.begin(), names.end(), name) == names.end())
+          names.push_back(name);
+      } catch (const std::exception &) {
+        break; // Leave malformed arguments to the normal interpreter.
+      }
+    }
+    return names;
+  };
+
+  if (!choiceOptions)
+    return scan(pc_);
+  if (choiceOptions->empty() || choiceOptions->size() > 16)
+    return {};
+  // Only a direct goto_on/gosub_on using the choice's result register
+  // establishes a destination for every option. A computed dispatch is opaque.
+  auto dispatchIndex = pc_;
+  while (dispatchIndex < elements.size() && dispatchIndex - pc_ < 16) {
+    const auto *element = elements[dispatchIndex];
+    if (!dynamic_cast<const libreallive::MetaElement *>(element) &&
+        !dynamic_cast<const libreallive::CommaElement *>(element))
+      break;
+    ++dispatchIndex;
+  }
+  const auto *dispatch =
+      dynamic_cast<const libreallive::GotoOnElement *>(commandAt(dispatchIndex));
+  if (!dispatch || dispatch->modtype() != 0 ||
+      (dispatch->module() != 1 && dispatch->module() != 6))
+    return {};
+  const auto selector = dispatch->GetParam(0);
+  if (selector != "$\xc8" && selector != "($\xc8)")
+    return {};
+
+  std::vector<std::string> common;
+  for (std::size_t option = 0; option < choiceOptions->size(); ++option) {
+    const int id = (*choiceOptions)[option];
+    if (id < 0 || static_cast<std::size_t>(id) >= dispatch->GetPointersCount())
+      return {};
+    auto names = scan(targetIndex(*dispatch, id));
+    if (option == 0)
+      common = std::move(names);
+    else
+      common.erase(std::remove_if(common.begin(), common.end(),
+                                  [&](const std::string &name) {
+                                    return std::find(names.begin(), names.end(),
+                                                     name) == names.end();
+                                  }),
+                   common.end());
+    if (common.empty())
+      break;
+  }
+  return common;
+}
+
 void Session::target(const CommandElement &c, int which, bool call) {
   if (which < 0 || static_cast<std::size_t>(which) >= c.GetPointersCount()) {
     ++pc_;

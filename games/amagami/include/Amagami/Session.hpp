@@ -107,6 +107,8 @@ public:
   }
   const std::string &name() const { return scenario_; }
   std::string location() const { return scenario_ + " | " + vm_.location(); }
+  size_t predictivePosition() const { return vm_.pc(); }
+  std::optional<std::string> predictiveGraphic() const;
   std::function<void(const std::string &, int)> sound;
   const std::vector<Dialogue> &history() const { return history_; }
   int messageSpeed() const;

@@ -10,6 +10,18 @@ namespace Kotonoha {
 
 InGameMenu::InGameMenu(Engine &engineRef) : Scene(engineRef) {}
 
+void InGameMenu::close() {
+  if (!isOpen)
+    return;
+  isOpen = false;
+  // The last frame's widget tree would otherwise keep focus and stay modal
+  // for events arriving before the next frame.
+  engine.GetUI().removeElement(menuElementId);
+  menuElementId = 0;
+  if (onCloseCb)
+    onCloseCb();
+}
+
 std::string InGameMenu::itemLabel(int index) const {
   static const char *labels[]{"Continue", "History [B]", "Settings",
                               "Save...",  "Load...",     "Main Menu"};
@@ -66,10 +78,9 @@ bool InGameMenu::onEvent(EventRef rawEvent) {
     toggle();
     return true;
   }
-
+  if (!IsOpen() || count <= 0)
+    return false;
   if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat) {
-    if (!IsOpen() || count <= 0)
-      return false;
     if (event.key.key == SDLK_B) {
       activate(1);
       return true;
@@ -88,26 +99,22 @@ bool InGameMenu::onEvent(EventRef rawEvent) {
       return true;
     }
   }
-  if (!IsOpen())
+  if (event.type != SDL_EVENT_MOUSE_MOTION &&
+      event.type != SDL_EVENT_MOUSE_BUTTON_DOWN &&
+      event.type != SDL_EVENT_MOUSE_BUTTON_UP)
     return false;
-  if (event.type == SDL_EVENT_MOUSE_MOTION &&
-      event.motion.which != SDL_TOUCH_MOUSEID) {
-    const SDL_FPoint point{event.motion.x, event.motion.y};
-    for (int i = 0; i < count; ++i) {
-      const auto rect = itemRect(i);
-      if (SDL_PointInRectFloat(&point, &rect)) {
-        selected = i;
-        return true;
-      }
-    }
-    return false;
+  auto &ui = engine.GetUI();
+  ui.routeEvent(event);
+  for (size_t i = 0; i < itemElementIds.size(); ++i) {
+    if (!ui.consumeActivation(itemElementIds[i]))
+      continue;
+    selected = static_cast<int>(i);
+    activate(selected);
+    return true;
   }
-  for (int i = 0; i < count; ++i)
-    if (UI::clicked(event, itemRect(i))) {
-      selected = i;
-      activate(i);
-      return true;
-    }
+  for (size_t i = 0; i < itemElementIds.size(); ++i)
+    if (itemElementIds[i] == ui.focusedElement())
+      selected = static_cast<int>(i);
   return false;
 }
 
@@ -117,8 +124,23 @@ void InGameMenu::render(RendererRef renderer, float) {
   if (!IsOpen())
     return;
   renderPanel(renderer);
-  for (int i = 0; i < itemCount(); ++i)
+  auto &ui = engine.GetUI();
+  UI::ElementFrame frame(ui);
+  UI::ElementOptions panelOptions;
+  panelOptions.modal = true;
+  UI::ElementScope menu(ui, "ingame-menu", {440, 120, 400, 440},
+                        panelOptions);
+  menuElementId = menu.id();
+  itemElementIds.clear();
+  for (int i = 0; i < itemCount(); ++i) {
+    UI::ElementOptions itemOptions;
+    itemOptions.key = "item" + std::to_string(i);
+    itemOptions.label = itemLabel(i);
+    itemOptions.focusable = true;
+    itemOptions.autofocus = i == selected;
+    itemElementIds.push_back(ui.element(itemRect(i), itemOptions).id);
     renderItem(renderer, i, selected == i);
+  }
 }
 
 void InGameMenu::renderPanel(RendererRef renderer) {

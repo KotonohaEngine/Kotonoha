@@ -3,9 +3,11 @@
 
 #include <Kotonoha/core/Engine.hpp>
 #include <Kotonoha/core/Scene.hpp>
+#include <Kotonoha/core/UI.hpp>
 
 #include <functional>
 #include <string>
+#include <vector>
 
 namespace Kotonoha {
 
@@ -26,6 +28,8 @@ protected:
   std::function<void()> onOpenBacklogCb;
   std::function<void()> onSettingsCb;
   std::function<void()> onQuitCb;
+  // UI children for the items declared by the last render.
+  std::vector<UI::ElementId> itemElementIds;
 
 public:
   bool designSpace() const override { return true; }

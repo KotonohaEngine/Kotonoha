@@ -4,6 +4,7 @@
 #include <Kotonoha/media/upscaling/Upscaler.hpp>
 #include <Pmail/Port.hpp>
 #include <algorithm>
+#include <initializer_list>
 #include <iostream>
 #include <set>
 #include <stdexcept>
@@ -11,6 +12,11 @@
 
 namespace Kotonoha::PmailPort {
 namespace {
+constexpr std::initializer_list<const char *> backgroundExtensions{
+    ".CRGB", ".DIB", ".img", ".evd"};
+constexpr std::initializer_list<const char *> spriteExtensions{
+    ".CHAR", ".chd", ".img", ".evd", ".CRGB"};
+
 // The original 16-color text palette is not yet recovered. These values
 // preserve readable contrast over the computer backgrounds until native
 // palette entries can be verified.
@@ -47,6 +53,18 @@ PmailStage::PmailStage(Kotonoha::Engine &engine, PmailGame &game,
     : Kotonoha::Scene(engine), game_(game), assets_(assets) {}
 
 PmailStage::~PmailStage() = default;
+
+std::optional<Providers::SnowAssets::ArchiveRange>
+PmailStage::predictiveRange(const Providers::SnowAssets &assets,
+                            const std::string &name, bool sprite) {
+  const auto extensions = sprite ? spriteExtensions : backgroundExtensions;
+  for (const char *extension : extensions) {
+    const auto id = "graphic/" + name + extension;
+    if (assets.contains(id))
+      return assets.predictiveRange(id);
+  }
+  return std::nullopt;
+}
 
 void PmailStage::update() {
   // The stage doesn't really own game logic, it just reflects it.
@@ -174,9 +192,9 @@ void PmailStage::updateBackground(Kotonoha::RendererRef renderer) {
   if (renderedBackground_ != bgName) {
     backgroundTexture_.reset();
 
-    for (const char *ext : {".CRGB", ".DIB", ".img", ".evd"}) {
+    for (const char *ext : backgroundExtensions) {
       try {
-        auto surface = assets_.loadSurfaceAsset("graphic/" + bgName + ext);
+        auto surface = assets_.loadSurface("graphic/" + bgName + ext);
         if (surface) {
           backgroundTexture_.reset(
               SDL_CreateTextureFromSurface(&renderer, surface.get()));
@@ -199,11 +217,10 @@ void PmailStage::renderSprites(Kotonoha::RendererRef renderer) {
     if (it == spriteCache_.end()) {
       // Load sprite. We'll try common extensions.
       SpriteTex st;
-      const char *exts[] = {".CHAR", ".chd", ".img", ".evd", ".CRGB"};
-      for (const char *ext : exts) {
+      for (const char *ext : spriteExtensions) {
         std::string fullPath = sp.name + ext;
         try {
-          auto surface = assets_.loadSurfaceAsset("graphic/" + fullPath);
+          auto surface = assets_.loadSurface("graphic/" + fullPath);
           if (surface) {
             st.tex.reset(
                 SDL_CreateTextureFromSurface(&renderer, surface.get()));

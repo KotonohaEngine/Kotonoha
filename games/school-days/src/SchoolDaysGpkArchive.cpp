@@ -5,6 +5,7 @@
 #include <Kotonoha/Filesystem/Adapters/StreamAdapter.hpp>
 #include <Kotonoha/Filesystem/Filesystem.hpp>
 #include <Kotonoha/Filesystem/RemoteAssets.hpp>
+#include <Kotonoha/Filesystem/Sources/SDLFileSource.hpp>
 #include <algorithm>
 #include <array>
 #include <cstring>
@@ -174,42 +175,46 @@ bool FoldLogicalPath(std::string_view input, std::string *folded) {
   return NormalizeLogicalPath(input, nullptr, folded);
 }
 
-std::unique_ptr<std::istream>
-ArchiveInput(const std::filesystem::path &path,
-             const std::shared_ptr<const Filesystem::IMount> &source) {
-  if (!source)
-    return std::make_unique<Filesystem::InputFile>(path, std::ios::binary);
+std::unique_ptr<Filesystem::FileHandle>
+OpenArchiveFile(const std::filesystem::path &path,
+                const std::shared_ptr<const Filesystem::IMount> &source) {
   try {
-    return std::make_unique<Filesystem::InputFile>(
-        source->open(path.generic_string()));
+    if (source)
+      return source->open(path.generic_string());
+#ifdef __EMSCRIPTEN__
+    const auto name = path.generic_string();
+    constexpr std::string_view root = "game-assets/";
+    auto relative = std::string_view(name);
+    if (!relative.empty() && relative.front() == '/')
+      relative.remove_prefix(1);
+    if (relative.substr(0, root.size()) == root)
+      return Filesystem::mountGameAssets("/game-assets")
+          ->open(relative.substr(root.size()));
+#endif
+    return std::make_unique<Filesystem::SDLFileSource>(path);
   } catch (const Filesystem::FilesystemError &) {
     return {};
   }
 }
 
-bool ReadRange(std::istream *file, uint64_t offset, size_t size,
+bool ReadRange(Filesystem::FileHandle &file, uint64_t offset, size_t size,
                std::vector<uint8_t> *out) {
-  if (file == nullptr || out == nullptr ||
-      size > static_cast<size_t>(std::numeric_limits<std::streamsize>::max()) ||
-      offset >
-          static_cast<uint64_t>(std::numeric_limits<std::streamoff>::max())) {
+  if (offset > static_cast<uint64_t>(std::numeric_limits<int64_t>::max()))
     return false;
-  }
+  const auto start = static_cast<int64_t>(offset);
+  if (file.seek(start, Filesystem::SeekOrigin::Begin) != start)
+    return false;
   try {
     out->resize(size);
   } catch (...) {
     out->clear();
     return false;
   }
-  file->clear();
-  file->seekg(static_cast<std::streamoff>(offset), std::ios::beg);
-  if (!*file)
-    return false;
-  if (size != 0u) {
-    file->read(reinterpret_cast<char *>(out->data()),
-               static_cast<std::streamsize>(size));
-    if (file->gcount() != static_cast<std::streamsize>(size))
+  for (size_t cursor = 0; cursor < size;) {
+    const auto got = file.readBounded(out->data() + cursor, size - cursor);
+    if (got <= 0)
       return false;
+    cursor += static_cast<size_t>(got);
   }
   return true;
 }
@@ -253,7 +258,7 @@ const std::array<SchoolDaysRetailGpkSpec, 29> &SchoolDaysRetailGpkSpecs() {
 
 void SchoolDaysGpkArchive::Close() {
   path_.clear();
-  cachedStream_.reset();
+  cachedFile_.reset();
   streamMutex_.reset();
   source_.reset();
   directoryIndexBuilt_ = false;
@@ -266,9 +271,9 @@ void SchoolDaysGpkArchive::Close() {
 }
 
 std::unique_ptr<std::istream> SchoolDaysGpkArchive::OpenStream() const {
-  if (source_)
-    return ArchiveInput(path_, source_);
-  return std::make_unique<Kotonoha::Filesystem::InputFile>(path_, std::ios::binary);
+  auto file = OpenArchiveFile(path_, source_);
+  return file ? std::make_unique<Filesystem::InputFile>(std::move(file))
+              : nullptr;
 }
 
 bool SchoolDaysGpkArchive::Open(
@@ -278,17 +283,16 @@ bool SchoolDaysGpkArchive::Open(
     error->clear();
   Close();
 
-  auto file = ArchiveInput(path, source);
-  if (!file || !*file)
+  auto file = OpenArchiveFile(path, source);
+  if (!file)
     return Fail(error, "School Days GPK could not be opened");
-  file->seekg(0, std::ios::end);
-  const std::streamoff fileEnd = file->tellg();
-  if (fileEnd < static_cast<std::streamoff>(kTrailerSize))
+  const auto fileEnd = file->size();
+  if (fileEnd < static_cast<int64_t>(kTrailerSize))
     return Fail(error, "School Days GPK is too short for the retail trailer");
   const uint64_t fileSize = static_cast<uint64_t>(fileEnd);
 
   std::vector<uint8_t> trailer;
-  if (!ReadRange(file.get(), fileSize - kTrailerSize, kTrailerSize, &trailer))
+  if (!ReadRange(*file, fileSize - kTrailerSize, kTrailerSize, &trailer))
     return Fail(error, "School Days GPK trailer could not be read");
   if (std::memcmp(trailer.data(), kPidxSignature, 12u) != 0 ||
       std::memcmp(trailer.data() + 16u, kPackSignature, 16u) != 0) {
@@ -301,7 +305,7 @@ bool SchoolDaysGpkArchive::Open(
   const uint64_t pidxOffset = fileSize - kTrailerSize - pidxLength;
 
   std::vector<uint8_t> encoded;
-  if (!ReadRange(file.get(), pidxOffset, pidxLength, &encoded))
+  if (!ReadRange(*file, pidxOffset, pidxLength, &encoded))
     return Fail(error, "School Days GPK PIDX could not be read");
   for (size_t i = 0u; i < encoded.size(); ++i)
     encoded[i] ^= kPidxXorKey[i & 15u];
@@ -359,7 +363,7 @@ bool SchoolDaysGpkArchive::Open(
   path_ = path;
   source_ = std::move(source);
   streamMutex_ = std::make_unique<std::mutex>();
-  cachedStream_.reset();
+  cachedFile_.reset();
   directoryIndexBuilt_ = false;
   directoryIndex_.clear();
   pidxOffset_ = pidxOffset;
@@ -529,16 +533,14 @@ bool SchoolDaysGpkArchive::ReadEntry(size_t entryIndex,
   {
     std::lock_guard<std::mutex> lock(*streamMutex_);
     auto readCached = [&]() -> bool {
-      if (!cachedStream_ || !*cachedStream_)
-        cachedStream_ = ArchiveInput(path_, source_);
-      if (!cachedStream_ || !*cachedStream_)
-        return false;
-      return ReadRange(cachedStream_.get(), entry.offset, bodySize, target);
+      if (!cachedFile_)
+        cachedFile_ = OpenArchiveFile(path_, source_);
+      return cachedFile_ && ReadRange(*cachedFile_, entry.offset, bodySize, target);
     };
     if (!readCached()) {
-      cachedStream_.reset();
+      cachedFile_.reset();
       if (!readCached()) {
-        cachedStream_.reset();
+        cachedFile_.reset();
         return Fail(error, "School Days GPK entry body could not be read");
       }
     }

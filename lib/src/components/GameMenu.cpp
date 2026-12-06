@@ -49,6 +49,9 @@ bool GameMenu::onEvent(EventRef rawEvent) {
   const int count = itemCount();
   if (count <= 0)
     return false;
+  // Keyboard and gamepad (mapped to keys by MapControllerEvent) keep the
+  // authored menu semantics: confirm activates the current selection even
+  // when the element tree is one frame stale after a state change.
   if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat) {
     if (event.key.key == SDLK_DOWN)
       selected = (selected + 1) % count;
@@ -61,24 +64,23 @@ bool GameMenu::onEvent(EventRef rawEvent) {
     }
     return true;
   }
-  if (event.type == SDL_EVENT_MOUSE_MOTION &&
-      event.motion.which != SDL_TOUCH_MOUSEID) {
-    const SDL_FPoint point{event.motion.x, event.motion.y};
-    for (int i = 0; i < count; ++i) {
-      const auto rect = itemRect(i);
-      if (SDL_PointInRectFloat(&point, &rect)) {
-        selected = i;
-        return true;
-      }
-    }
+  // Pointer and touch resolve through the UI element tree.
+  if (event.type != SDL_EVENT_MOUSE_MOTION &&
+      event.type != SDL_EVENT_MOUSE_BUTTON_DOWN &&
+      event.type != SDL_EVENT_MOUSE_BUTTON_UP)
     return false;
-  }
+  auto &ui = engine.GetUI();
+  ui.routeEvent(event);
   for (int i = 0; i < count; ++i)
-    if (UI::clicked(event, itemRect(i))) {
+    if (i < static_cast<int>(itemElementIds.size()) &&
+        ui.consumeActivation(itemElementIds[static_cast<size_t>(i)])) {
       selected = i;
       activate(i);
       return true;
     }
+  for (int i = 0; i < static_cast<int>(itemElementIds.size()); ++i)
+    if (itemElementIds[static_cast<size_t>(i)] == ui.focusedElement())
+      selected = i;
   return false;
 }
 
@@ -87,10 +89,24 @@ void GameMenu::update() {}
 void GameMenu::render(RendererRef renderer, float) {
   if (!isVisible())
     return;
-  engine.GetUI().backdrop(renderer);
+  auto &ui = engine.GetUI();
+  ui.backdrop(renderer);
   renderTitle(renderer);
-  for (int i = 0; i < itemCount(); ++i)
+  UI::ElementFrame frame(ui);
+  UI::ElementOptions panelOptions;
+  panelOptions.modal = true;
+  UI::ElementScope menu(ui, "game-menu", {440, 150, 400, 340},
+                        panelOptions);
+  itemElementIds.clear();
+  for (int i = 0; i < itemCount(); ++i) {
+    UI::ElementOptions itemOptions;
+    itemOptions.key = "item" + std::to_string(i);
+    itemOptions.label = itemLabel(i);
+    itemOptions.focusable = true;
+    itemOptions.autofocus = selected == i;
+    itemElementIds.push_back(ui.element(itemRect(i), itemOptions).id);
     renderItem(renderer, i, selected == i);
+  }
 }
 
 void GameMenu::renderTitle(RendererRef renderer) {

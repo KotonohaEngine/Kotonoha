@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Browser startup and input smoke for the bundled, copyright-safe example game.
+// Browser startup and input flow for the bundled example game.
 // This is deliberately not a certificate for retail game playthrough parity.
 'use strict';
 
@@ -25,30 +25,106 @@ const visitedNode = (page, id) => page.evaluate(async node =>
   Object.hasOwn((await window.KotonohaAssetCache.buildPreload()).nodes,
     'example | node ' + node), id);
 
-async function activate(page, canvas, mode) {
-  // Menu "New Game" is at design (640, 274). The canvas letterboxes 1280x720
-  // into 960x640, so that point is CSS (480, 256).
-  if (mode === 'touch') {
-    await page.touchscreen.tap(480, 256);
-  } else if (mode === 'keyboard') {
+async function input(page, canvas, mode, [x, y],
+                     key = 'Enter', button = 1) {
+  if (mode === 'keyboard') {
     await canvas.focus();
-    await page.keyboard.press('Enter');
+    await page.keyboard.press(key);
   } else if (mode === 'controller') {
-    // Standard gamepad east face button is the engine's confirm control.
-    await page.evaluate(() => window.__pressController(1, true));
+    await page.evaluate(index => window.__pressController(index, true), button);
     await page.waitForTimeout(120);
-    await page.evaluate(() => window.__pressController(1, false));
+    await page.evaluate(index => window.__pressController(index, false), button);
+    await page.waitForTimeout(120);
   } else {
-    await canvas.click({ position: {x: 480, y: 256} });
+    // The canvas backing store is the SDL window in device pixels while
+    // boundingBox() is CSS pixels. Map design -> backing -> CSS instead of
+    // assuming both are equal; on a 960x640 viewport the backing store is
+    // still 1280x720, so letterboxing in CSS space would miss buttons.
+    const box = await canvas.boundingBox();
+    const backing = await canvas.evaluate(
+      element => ({width: element.width, height: element.height}));
+    const scale = Math.min(backing.width / 1280, backing.height / 720);
+    const px = ((backing.width - 1280 * scale) / 2 + x * scale) *
+      box.width / backing.width;
+    const py = ((backing.height - 720 * scale) / 2 + y * scale) *
+      box.height / backing.height;
+    if (mode === 'touch')
+      await page.touchscreen.tap(box.x + px, box.y + py);
+    else
+      await canvas.click({ position: {x: px, y: py} });
   }
-  await page.waitForTimeout(950);
 }
 
 async function advanceToCamp(page, canvas, mode) {
-  for (let attempt = 0; attempt < 8 && !await visitedNode(page, 0); ++attempt)
-    await activate(page, canvas, mode);
+  for (let attempt = 0; attempt < 8 && !await visitedNode(page, 0); ++attempt) {
+    await input(page, canvas, mode, [640, 274]);
+    await page.waitForTimeout(950);
+  }
   assert(await visitedNode(page, 0),
     'Example (' + mode + ') must reach the camp scene');
+}
+
+async function checkCampInput(page, canvas, mode) {
+  await page.evaluate(() => {
+    const enterScene = window.KotonohaSceneEntered;
+    window.KotonohaSceneEntered = (node, oracle) => {
+      window.testExampleNode = node;
+      return enterScene(node, oracle);
+    };
+  });
+  const trigger = (point, key, button) => input(page, canvas, mode, point, key, button);
+  const waitForNode = id => page.waitForFunction(expected =>
+    window.testExampleNode === expected, 'example | node ' + id, {timeout: 10000})
+    .catch(cause => { throw new Error(`Example (${mode}) did not enter node ${id}`, {cause}); });
+  const advanceTo = async id => {
+    const reached = () => visitedNode(page, id);
+    for (let attempt = 0; attempt < 6 && !await reached(); ++attempt) {
+      await trigger([640, 350]);
+      await page.waitForTimeout(150);
+    }
+    assert(await reached(), `Example (${mode}) must reach node ${id}`);
+  };
+  const directional = mode === 'keyboard' || mode === 'controller';
+  const down = () => trigger([640, 274], 'ArrowDown', 13);
+
+  await advanceTo(2); // Ask for a name.
+  if (mode === 'keyboard') await page.keyboard.type('Alex');
+  await trigger([500, 426]); // Accept the optional name.
+  await waitForNode(3);
+
+  const togglePause = point => trigger(point, 'Escape', 9);
+  await togglePause([980, 528]);
+  if (directional) for (let i = 0; i < 3; ++i) await down();
+  await trigger([640, 384]); // Save...
+  await trigger([500, 182]); // New save.
+  await trigger([500, 426]); // Accept the default slot name.
+  await page.waitForFunction(() =>
+    Module.FS.readdir('/save').some(name => name.endsWith('.vn')),
+    null, {timeout: 10000});
+  const saved = await page.evaluate(() => {
+    const file = Module.FS.readdir('/save').find(name => name.endsWith('.vn'));
+    return Module.FS.readFile('/save/' + file, {encoding: 'utf8'});
+  });
+  assert.match(saved, /^KOTONOHA_SAVE 1\r?\n3 /, 'save must capture the greeting');
+  assert.match(saved,
+    mode === 'keyboard' ? /\\"Alex\\"/ : /\\"(Viajante|Traveler)\\"/);
+
+  await togglePause([640, 222]); // Continue without advancing the story.
+  await page.evaluate(() => new Promise(resolve =>
+    requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  assert(!await visitedNode(page, 4), `Example (${mode}) must resume without click-through`);
+  await advanceTo(4);
+  if (directional) await down();
+  await trigger([640, 272]); // Second equipment option: map.
+  await waitForNode(8);
+  assert(!await visitedNode(page, 7), `Example (${mode}) must not select the torch`);
+
+  await togglePause([980, 528]);
+  if (directional) await down(); // Pause menu remembers Save as its selection.
+  await trigger([640, 438]); // Load...
+  await trigger([500, 182]); // Restore the saved greeting.
+  await waitForNode(3);
+  return {choice: 'map', savedNode: 3, restoredNode: 3};
 }
 
 async function checkWebGLRecovery(page, canvas) {
@@ -136,12 +212,14 @@ async function run() {
       const touch = mode === 'touch';
       const context = await browser.newContext({
         hasTouch: touch, isMobile: touch,
-        viewport: {width: 960, height: 640}
+        viewport: testWebGL || mode === 'mouse'
+          ? {width: 960, height: 640} : {width: 1280, height: 720}
       });
       const page = await context.newPage();
-      const consoleErrors = [];
+      const startupLogs = [];
       page.on('console', message => {
-        if (message.type() === 'error') consoleErrors.push(message.text());
+        if (/Game window created|Engine started/.test(message.text()))
+          startupLogs.push(message.type());
         if (testWebGL && /WebGL renderer restored|Frame failed/.test(message.text()))
           console.log('EXAMPLE_WEBGL_RENDERER', message.text());
       });
@@ -180,6 +258,7 @@ async function run() {
       const canvas = page.locator('#canvas');
       await advanceToCamp(page, canvas, mode);
       if (testWebGL) await checkWebGLRecovery(page, canvas);
+      const controls = testWebGL ? null : await checkCampInput(page, canvas, mode);
       assert(pageErrors.length === 0,
         'Example (' + mode + ') JS exception: ' + pageErrors.join('; '));
       const state = await page.evaluate(() => ({
@@ -191,10 +270,9 @@ async function run() {
         'Example canvas did not initialize');
       assert(!state.abort.startsWith('Erro fatal:'),
         'WASM abort reported during example startup');
-      assert(!consoleErrors.some(text =>
-        /\[Kotonoha\] (Game window created|Engine started)/.test(text)),
-        'SDL informational logs must not be reported as browser errors');
-      console.log('EXAMPLE_SMOKE', mode, JSON.stringify(state));
+      assert(startupLogs.length >= 2 && startupLogs.every(level => level === 'info'),
+        'SDL startup logs must be reported as browser info');
+      console.log('EXAMPLE_SMOKE', mode, JSON.stringify({...state, controls}));
       await context.close();
     }
   } finally {

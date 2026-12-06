@@ -27,6 +27,7 @@ public:
   RealLiveAssets(std::shared_ptr<Kotonoha::Filesystem::Filesystem> source,
                  const std::filesystem::path &overlay = {});
   std::string name() const override { return "REALLIVE RealLive data"; }
+  std::string predictiveGraphicId(const std::string &name) const;
   Kotonoha::SurfacePtr loadSurfaceAsset(const std::string &) const override;
   Kotonoha::AudioClip loadAudioAsset(const std::string &) const override;
   std::string graphic(const std::string &name, bool warn = true) const;
