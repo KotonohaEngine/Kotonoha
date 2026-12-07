@@ -18,6 +18,9 @@
 #include <vector>
 #ifdef __APPLE__
 #include <TargetConditionals.h>
+#if TARGET_OS_IPHONE
+#include <CoreFoundation/CoreFoundation.h>
+#endif
 #endif
 
 #ifdef __ANDROID__
@@ -194,6 +197,14 @@ std::string preferredGameIdentifier() {
           SDL_GetAppMetadataProperty(SDL_PROP_APP_METADATA_IDENTIFIER_STRING);
       meta && *meta)
     return meta;
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+  if (CFStringRef identifier = CFBundleGetIdentifier(CFBundleGetMainBundle())) {
+    char buffer[256];
+    if (CFStringGetCString(identifier, buffer, sizeof(buffer),
+                           kCFStringEncodingUTF8))
+      return buffer;
+  }
+#endif
   return {};
 #endif
 }

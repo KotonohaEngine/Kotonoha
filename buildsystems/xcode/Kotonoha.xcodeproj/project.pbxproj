@@ -10688,6 +10688,8 @@
 			isa = XCBuildConfiguration;
 			baseConfigurationReference = F2BC27C53F62A184517430AC /* LauncherCore.iOS.xcconfig */;
 			buildSettings = {
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 			};
 			name = Debug;
 		};
@@ -11622,6 +11624,8 @@
 			isa = XCBuildConfiguration;
 			baseConfigurationReference = F2BC27C53F62A184517430AC /* LauncherCore.iOS.xcconfig */;
 			buildSettings = {
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 			};
 			name = Release;
 		};

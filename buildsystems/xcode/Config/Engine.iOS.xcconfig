@@ -1,2 +1,9 @@
 #include "iOS.xcconfig"
 // Dear ImGui is linked from vcpkg; no engine framework wrapper is needed.
+// Keep SDL and its related static libraries in this one dynamic framework so
+// the executable, launcher core, and engine share one SDL process state.
+// SDL_RunApp must be retained here because the app's SDL_main.h inline entry
+// point resolves to it through KotonohaEngine.framework.
+KOTONOHA_SDL_LINK_FLAGS = \
+    -Wl,-force_load,$(KOTONOHA_VCPKG_LIB)/libSDL3.a \
+    -lSDL3_ttf -lplutosvg -lplutovg -limgui
