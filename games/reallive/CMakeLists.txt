@@ -276,7 +276,8 @@ if(BUILD_TESTING)
     endif()
     add_test(NAME RealLive.G00RetailArt
         COMMAND RealLiveG00RetailArtTests ${_reallive_g00_art_args})
-    set_tests_properties(RealLive.G00RetailArt PROPERTIES LABELS "${_reallive_g00_art_label}")
+    set_tests_properties(RealLive.G00RetailArt PROPERTIES
+        LABELS "${_reallive_g00_art_label}" SKIP_RETURN_CODE 77)
 
     # One generic gate per edition: mount the ISO or installed directory,
     # read Seen.txt, decode a real G00, list scenarios and boot the runtime.
@@ -366,7 +367,8 @@ if(BUILD_TESTING)
         set(_reallive_movie_label real)
     endif()
     add_test(NAME RealLive.Movie COMMAND RealLiveMovieTests ${_reallive_movie_args})
-    set_tests_properties(RealLive.Movie PROPERTIES LABELS "${_reallive_movie_label}")
+    set_tests_properties(RealLive.Movie PROPERTIES
+        LABELS "${_reallive_movie_label}" SKIP_RETURN_CODE 77)
     # Retail sprite-atlas layout guards for the Key logo clip, AIR textbox
     # toggle frames and CLANNAD animated indicator strip.
     add_executable(RealLiveSpriteAtlasTests tests/SpriteAtlasTest.cpp)

@@ -370,6 +370,7 @@ endif()
 add_test(NAME SchoolDaysRuntimeSmoke COMMAND SchoolDays
     --school-days "${CMAKE_CURRENT_BINARY_DIR}/fixtures"
     --documents "${CMAKE_CURRENT_BINARY_DIR}/documents"
+    --ktrf "${SCHOOL_DAYS_ROUTE}"
     ${_school_days_runtime_smoke_args})
 unset(_school_days_runtime_smoke_args)
 set_tests_properties(SchoolDaysRuntimeSmoke PROPERTIES
@@ -385,6 +386,7 @@ add_test(NAME SchoolDaysLauncherTest COMMAND SchoolDaysLauncherTest
     "$<TARGET_FILE:SchoolDays>")
 set_tests_properties(SchoolDaysLauncherTest PROPERTIES
     FIXTURES_REQUIRED school_days_assets
+    SKIP_REGULAR_EXPRESSION "launcher artwork is missing"
     ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy")
 
 # The media QA test uses Engine::GetDebug() and debugJumpToNode().
@@ -525,6 +527,20 @@ endif()
 if(SCHOOL_DAYS_DATA_DIR)
     set_property(TEST SchoolDays.Save APPEND PROPERTY FAIL_REGULAR_EXPRESSION
         "Could not update timestamps for discarded samples" "Extra data: 8 bits left, value: 0")
+endif()
+
+# These runtime cases need a full retail/QA profile (save browser, custom
+# presentation registration and real media). A generic local build has only
+# synthetic fixtures, so keep them discoverable but not run by default.
+if(NOT SCHOOL_DAYS_DATA_DIR)
+    set_tests_properties(
+        SchoolDaysMenuBarRuntimeTest
+        SchoolDaysNextChoiceRuntimeTest
+        SchoolDaysRuntimeConfigStorageTest
+        SchoolDaysHandoffRuntimeTest
+        SchoolDaysReplayRuntimeUiTest
+        SchoolDaysMediaTest
+        PROPERTIES DISABLED TRUE)
 endif()
 
 # Retail game-assets route and fixture-dependent cases are not run in CI.

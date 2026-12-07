@@ -114,11 +114,12 @@ class TestSchoolDaysStyles(unittest.TestCase):
             if inside and line.startswith('Style: '):
                 cls.rows.append(line[len('Style: '):].split(','))
 
-    def test_utf8_no_bom_crlf_only(self):
+    def test_utf8_no_bom_lf_only(self):
+        # Repository text files use LF (see AGENTS.md); mixed endings are not
+        # acceptable, and ASS decoders accept LF line endings.
         self.assertFalse(self.content.startswith(b'\xef\xbb\xbf'))
-        self.assertNotIn(b'\n', self.content.replace(b'\r\n', b''))
-        self.assertNotIn(b'\r', self.content.replace(b'\r\n', b''))
-        self.assertTrue(self.content.endswith(b'\r\n'))
+        self.assertNotIn(b'\r', self.content)
+        self.assertTrue(self.content.endswith(b'\n'))
 
     def test_layout_and_uniqueness(self):
         self.assertIn('Format: ' + ', '.join(FIELDS), self.lines)

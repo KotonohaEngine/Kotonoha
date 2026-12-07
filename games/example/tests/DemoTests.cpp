@@ -321,10 +321,13 @@ void testSaveManagement(KotonohaExample::DemoGame &game,
   require(std::filesystem::exists(original),
           "Deleted numbered names are reusable for new saves");
   open(false);
-  click(engine, 820, 230); // Rename existing row, not the new-save item.
+  // Save mode starts on the "new save" placeholder; move to the existing save
+  // before renaming/deleting it.
+  press(engine, SDLK_UP);
+  press(engine, SDLK_F2);
   text("final.vn");
   press(engine, SDLK_RETURN);
-  click(engine, 970, 230); // Delete the renamed row directly.
+  press(engine, SDLK_DELETE);
   press(engine, SDLK_RETURN);
   require(storage.list().empty(), "Save-mode browser also supports management");
   menu.close();

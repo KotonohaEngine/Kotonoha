@@ -129,9 +129,16 @@ int main() {
       const auto logical = "System/Option/" + name;
       const auto replacement =
           Kotonoha::ResolveSchoolDaysAssetPath(root.string().c_str(), logical);
-      require(replacement.present && !replacement.collision &&
-                  fs::path(replacement.physical) == optionOverlay / "System/Option" / name,
-              "General/Sound PNG did not resolve to the external override");
+      const auto expectedOverlay =
+          optionOverlay / "System/Option" / name;
+      if (!replacement.present || replacement.collision ||
+          !fs::equivalent(replacement.physical, expectedOverlay)) {
+        std::cerr << "overlay resolution failed for " << logical
+                  << ": present=" << replacement.present
+                  << " collision=" << replacement.collision
+                  << " physical=" << replacement.physical << '\n';
+        require(false, "General/Sound PNG did not resolve to the external override");
+      }
     }
     Kotonoha::UninstallMountedSchoolDaysAssetResolver();
     require(Kotonoha::SetSchoolDaysAssetOverlay({}, &overlayError),
@@ -140,7 +147,8 @@ int main() {
       const auto fallback = Kotonoha::ResolveSchoolDaysAssetPath(
           root.string().c_str(), "System/Option/" + name);
       require(fallback.present &&
-                  fs::path(fallback.physical) == root / "System/Option" / name,
+                  fs::equivalent(fallback.physical,
+                                 root / "System/Option" / name),
               "removing the overlay did not restore the original asset path");
     }
 
