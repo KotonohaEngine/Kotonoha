@@ -20,6 +20,7 @@ public sealed class SettingsViewModel : ViewModelBase
     {
         _settings = settings;
         foreach (var root in settings.LibraryRoots) Roots.Add(root);
+        MaxSearchDepth = Math.Max(0, settings.MaxSearchDepth);
         SplitSavesByGame = settings.SplitSavesByGame;
         CustomSaveRoot = settings.CustomSaveRoot ?? "";
         RendererBackend = settings.RendererBackend ?? GlobalLabel;
@@ -59,6 +60,12 @@ public sealed class SettingsViewModel : ViewModelBase
     }
 
     public ObservableCollection<string> Roots { get; } = new();
+    private int _maxSearchDepth;
+    public int MaxSearchDepth
+    {
+        get => _maxSearchDepth;
+        set => SetProperty(ref _maxSearchDepth, Math.Max(0, value));
+    }
     public ObservableCollection<string> PresetOptions { get; } = new();
     internal const string GlobalLabel = "Padrão global";
     private static readonly string[] FallbackPresets =
@@ -132,6 +139,7 @@ public sealed class SettingsViewModel : ViewModelBase
     public void Save()
     {
         _settings.LibraryRoots = Roots.ToList();
+        _settings.MaxSearchDepth = MaxSearchDepth;
         _settings.SplitSavesByGame = SplitSavesByGame;
         _settings.CustomSaveRoot = string.IsNullOrWhiteSpace(CustomSaveRoot) ? null : CustomSaveRoot;
         _settings.RendererBackend = Normalize(RendererBackend);

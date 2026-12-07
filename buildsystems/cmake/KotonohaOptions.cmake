@@ -6,6 +6,8 @@ option(KOTONOHA_VERBOSE_BUILD "Print full compiler and linker commands" OFF)
 option(KOTONOHA_BUILD_MACOS_BUNDLES "Build macOS application bundles" OFF)
 option(KOTONOHA_BUILD_ALL "Build every game port" OFF)
 option(KOTONOHA_BUILD_LAUNCHER "Build the unified multi-engine launcher" OFF)
+set(KOTONOHA_MINGW_RUNTIME_DIR "" CACHE PATH
+    "Optional directory containing MinGW runtime DLL overrides")
 # Single feature switches propagated to engine, game ports and public headers.
 set(_kotonoha_upscaler_default ON)
 set(_kotonoha_mcp_default ON)
@@ -70,17 +72,13 @@ foreach (game IN LISTS KOTONOHA_GAMES)
     option(KOTONOHA_BUILD_${game_option} "Build ${game_option} game" OFF)
 endforeach ()
 
-# KOTONOHA_BUILD_ALL enables all games (non-Android desktop targets).
+# KOTONOHA_BUILD_ALL enables every game except on Android, where one app flavor
+# is selected. Ren'Py ports use the Emscripten-compatible Python dummy VM.
 if (KOTONOHA_BUILD_ALL AND NOT ANDROID)
     foreach (game IN LISTS KOTONOHA_GAMES)
         string(REPLACE "|" ";" fields "${game}")
         list(GET fields 0 game_option)
-        if (EMSCRIPTEN AND ("${game_option}" STREQUAL "DDLC" OR
-                           "${game_option}" STREQUAL "KATAWA"))
-            set(KOTONOHA_BUILD_${game_option} OFF CACHE BOOL "" FORCE)
-        else ()
-            set(KOTONOHA_BUILD_${game_option} ON)
-        endif ()
+        set(KOTONOHA_BUILD_${game_option} ON)
     endforeach ()
 endif ()
 

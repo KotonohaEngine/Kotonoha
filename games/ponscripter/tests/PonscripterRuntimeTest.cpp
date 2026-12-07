@@ -448,6 +448,60 @@ void runEngineExitTest() {
         "Halting Ponscripter VM must push SDL_EVENT_QUIT to exit cleanly");
 }
 
+void runEngineTouchAdvanceTest() {
+  SDL_FlushEvents(SDL_EVENT_FIRST, SDL_EVENT_LAST);
+  auto assets = std::make_shared<Ponscripter::PonscripterAssets>();
+  Ponscripter::PonscripterRuntime runtime(assets);
+  Kotonoha::EngineOptions options;
+  options.assets = assets;
+  options.persistSettings = false;
+  Kotonoha::Engine engine(runtime, options);
+  struct ShutdownGuard {
+    Ponscripter::PonscripterRuntime &runtime;
+    ~ShutdownGuard() { runtime.shutdown(); }
+  } guard{runtime};
+
+  const std::string script =
+      "\xEF\xBB\xBF;mode800\n"
+      "*define\n"
+      "game\n"
+      "*start\n"
+      "^First page.@\n"
+      "br\n"
+      "^Second page.@\n"
+      "br\n"
+      "end\n";
+  runtime.finishEngineSplash();
+  runtime.vm().clear();
+  runtime.vm().appendScriptFile("00.utf", script);
+  check(runtime.vm().start(), "Touch test script must start");
+  for (int i = 0; i < 30 &&
+                  runtime.vm().waitState() !=
+                      Ponscripter::WaitState::WaitClickInline;
+       ++i)
+    runtime.vm().tick(1000.0);
+  check(runtime.vm().waitState() == Ponscripter::WaitState::WaitClickInline,
+        "Touch test must reach the first dialogue wait");
+
+  SDL_Event down{};
+  down.type = SDL_EVENT_FINGER_DOWN;
+  down.tfinger.touchID = 1;
+  down.tfinger.fingerID = 1;
+  down.tfinger.x = 0.5f;
+  down.tfinger.y = 0.5f;
+  check(engine.Event(&down) == SDL_APP_CONTINUE,
+        "Engine rejected synthetic touch-down");
+  SDL_Event up = down;
+  up.type = SDL_EVENT_FINGER_UP;
+  check(engine.Event(&up) == SDL_APP_CONTINUE,
+        "Engine rejected synthetic touch-up");
+  engine.Iterate();
+  check(runtime.vm().waitState() == Ponscripter::WaitState::WaitClickInline,
+        "One Engine touch must advance one page, not halt or consume two");
+  check(!runtime.vm().isHalted(),
+        "One Engine touch must leave the second page available");
+}
+
 void runRetailExitTest(const std::string &sayaDir) {
   SDL_FlushEvents(SDL_EVENT_FIRST, SDL_EVENT_LAST);
   auto assets = std::make_shared<Ponscripter::PonscripterAssets>(sayaDir);
@@ -520,6 +574,7 @@ int main(int argc, char **argv) {
     runSyntheticTest();
     runEngineMenuIntegrationTest();
     runEngineExitTest();
+    runEngineTouchAdvanceTest();
     if (argc > 1 && std::filesystem::exists(argv[1])) {
       runRetailSayaAudit(argv[1]);
       runRetailMenuIntegrationTest(argv[1]);

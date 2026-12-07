@@ -122,6 +122,12 @@ final class KotonohaIOSBookmarkStore: ObservableObject {
     @Published var bookmarkedPaths: [String] = []
     @Published var isScanning: Bool = false
     @Published var statusMessage: String = ""
+    @Published var maxSearchDepth: Int {
+        didSet {
+            UserDefaults.standard.set(maxSearchDepth, forKey: Self.maxSearchDepthKey)
+            rescan()
+        }
+    }
     @Published var splitSavesByGame: Bool {
         didSet {
             UserDefaults.standard.set(splitSavesByGame, forKey: Self.splitSavesKey)
@@ -168,6 +174,7 @@ final class KotonohaIOSBookmarkStore: ObservableObject {
     private static let bookmarksKey = "me.hirameki.kotonoha.bookmarks.v1"
     private static let manualPathsKey = "me.hirameki.kotonoha.manualPaths.v1"
     private static let splitSavesKey = "me.hirameki.kotonoha.splitSaves.v1"
+    private static let maxSearchDepthKey = "me.hirameki.kotonoha.maxSearchDepth.v1"
     private static let customSaveRootKey = "me.hirameki.kotonoha.customSaveRoot.v1"
     private static let rendererBackendKey = "me.hirameki.kotonoha.rendererBackend.v1"
     private static let upscalerBackendKey = "me.hirameki.kotonoha.upscalerBackend.v1"
@@ -182,6 +189,7 @@ final class KotonohaIOSBookmarkStore: ObservableObject {
 
     private init() {
         let defaults = UserDefaults.standard
+        self.maxSearchDepth = max(0, defaults.integer(forKey: Self.maxSearchDepthKey))
         if defaults.object(forKey: Self.splitSavesKey) != nil {
             self.splitSavesByGame = defaults.bool(forKey: Self.splitSavesKey)
         } else {
@@ -284,6 +292,7 @@ final class KotonohaIOSBookmarkStore: ObservableObject {
     func rescan() {
         let roots = allScanRoots()
         let split = splitSavesByGame ? Int32(1) : Int32(0)
+        let maxDepth = Int32(max(0, maxSearchDepth))
         let saveRoot = customSaveRoot
         isScanning = true
         statusMessage = "Scanning library..."
@@ -292,7 +301,8 @@ final class KotonohaIOSBookmarkStore: ObservableObject {
             let scanned = Self.scanRootsOffMainThread(
                 roots: roots,
                 splitSaves: split,
-                customSaveRoot: saveRoot
+                customSaveRoot: saveRoot,
+                maxDepth: maxDepth
             )
             await MainActor.run {
                 self.games = scanned
@@ -329,7 +339,8 @@ final class KotonohaIOSBookmarkStore: ObservableObject {
     nonisolated private static func scanRootsOffMainThread(
         roots: [String],
         splitSaves: Int32,
-        customSaveRoot: String
+        customSaveRoot: String,
+        maxDepth: Int32
     ) -> [KotonohaGameItem] {
         let cStrings: [UnsafeMutablePointer<CChar>?] = roots.map { strdup($0) }
         defer {
@@ -340,11 +351,12 @@ final class KotonohaIOSBookmarkStore: ObservableObject {
         let constPtrs: [UnsafePointer<CChar>?] = cStrings.map { UnsafePointer($0) }
         let jsonPtr: UnsafeMutablePointer<CChar>? = constPtrs.withUnsafeBufferPointer { buffer in
             customSaveRoot.withCString { saveRootC in
-                KotonohaLauncherScanRootsJson(
+                KotonohaLauncherScanRootsJsonWithDepth(
                     buffer.baseAddress,
                     Int32(buffer.count),
                     splitSaves,
-                    saveRootC
+                    saveRootC,
+                    maxDepth
                 )
             }
         }

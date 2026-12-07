@@ -49,6 +49,16 @@ SDL_Event release(float x, float y) {
   event.button.y = y;
   return event;
 }
+SDL_Event press(float x, float y) {
+  SDL_Event event{};
+  event.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+  event.button.which = SDL_TOUCH_MOUSEID;
+  event.button.button = SDL_BUTTON_LEFT;
+  event.button.down = true;
+  event.button.x = x;
+  event.button.y = y;
+  return event;
+}
 class TestRuntime : public Runtime {
 public:
   TestRuntime() : Runtime("Native input", "1", "native-input-test") {}
@@ -77,6 +87,17 @@ public:
   }
   bool capturesInput() const override { return true; }
 };
+class MouseOnlyScene : public Scene {
+public:
+  int clicks = 0;
+  explicit MouseOnlyScene(Engine &engine) : Scene(engine) {}
+  bool handleEvent(EventRef event) override {
+    if (event.type != SDL_EVENT_MOUSE_BUTTON_DOWN)
+      return false;
+    ++clicks;
+    return true;
+  }
+};
 class TextBox : public VNTextBox {
 public:
   int menus = 0, logs = 0;
@@ -100,24 +121,38 @@ void choices(Engine &engine) {
                       [&](int value, const std::string &) { choice = value; });
   };
   reset();
+  scene.render(engine.GetRenderer(), 0);
+  SDL_FRect firstBox{}, secondBox{};
+  for (const auto &element : engine.GetUI().elements())
+    if (element.label == "First")
+      firstBox = element.rect;
+    else if (element.label == "Second")
+      secondBox = element.rect;
   SDL_Event hover{};
   hover.type = SDL_EVENT_MOUSE_MOTION;
-  hover.motion.x = 640;
-  hover.motion.y = 265;
+  hover.motion.x = secondBox.x + secondBox.w * 0.5f;
+  hover.motion.y = secondBox.y + secondBox.h * 0.5f;
   scene.onEvent(hover);
+  require(engine.GetUI().hoveredElement() != 0,
+          "Physical mouse motion hits a declared choice item");
   scene.onEvent(key(SDLK_KP_ENTER));
   require(choice == 1,
           "Physical mouse hover updates selection for keypad confirmation");
   reset();
-  scene.onEvent(finger(SDL_EVENT_FINGER_DOWN, .3f, .3f));
+  scene.render(engine.GetRenderer(), 0);
+  const float tapX = firstBox.x + firstBox.w * 0.5f;
+  const float tapY = firstBox.y + firstBox.h * 0.5f;
+  scene.onEvent(finger(SDL_EVENT_FINGER_DOWN, tapX / 1280.f, tapY / 720.f));
+  scene.onEvent(press(tapX, tapY));
   scene.onEvent(finger(SDL_EVENT_FINGER_MOTION, .3f, .1f));
   scene.onEvent(finger(SDL_EVENT_FINGER_UP, .3f, .1f));
-  scene.onEvent(release(250, 205));
+  scene.onEvent(release(384, 72));
   require(choice == -1 && scene.isActive(),
           "A touch scroll cannot select a choice on release");
-  scene.onEvent(finger(SDL_EVENT_FINGER_DOWN, .3f, .3f));
-  scene.onEvent(finger(SDL_EVENT_FINGER_UP, .3f, .3f));
-  scene.onEvent(release(250, 205));
+  scene.onEvent(finger(SDL_EVENT_FINGER_DOWN, tapX / 1280.f, tapY / 720.f));
+  scene.onEvent(press(tapX, tapY));
+  scene.onEvent(finger(SDL_EVENT_FINGER_UP, tapX / 1280.f, tapY / 720.f));
+  scene.onEvent(release(tapX, tapY));
   require(choice == 0, "A fresh touch tap selects after a canceled scroll");
   reset();
   scene.onEvent(finger(SDL_EVENT_FINGER_DOWN, .3f, .3f));
@@ -127,6 +162,56 @@ void choices(Engine &engine) {
   scene.hide();
   require(!scene.onEvent(release(250, 205)),
           "An inactive choice cannot consume a canceled touch release");
+}
+void touchChoiceThroughEngine(Engine &engine, TestRuntime &runtime) {
+  SDL_SetWindowSize(&engine.GetWindow(), 1280, 720);
+  engine.Iterate();
+  int selected = -1;
+  ChoiceQuestionScene scene(
+      engine, "Touch choice", {{"First", 0}, {"Second", 1}},
+      [&](int value, const std::string &) { selected = value; });
+  runtime.SetState(GameState::Gameplay);
+  runtime.AddScene(&scene);
+  scene.render(engine.GetRenderer(), 0);
+  SDL_FRect first{};
+  for (const auto &element : engine.GetUI().elements())
+    if (element.label == "First")
+      first = element.rect;
+  require(first.w > 0 && first.h > 0,
+          "The integrated touch choice declares its first hit target");
+  const float x = first.x + first.w * .5f;
+  const float y = first.y + first.h * .5f;
+  auto dragDown = finger(SDL_EVENT_FINGER_DOWN, x / 1280.f, y / 720.f);
+  require(engine.Event(&dragDown) == SDL_APP_CONTINUE,
+          "Engine accepts touch-down before a choice-list drag");
+  auto dragMotion = finger(SDL_EVENT_FINGER_MOTION, .05f, .05f);
+  require(engine.Event(&dragMotion) == SDL_APP_CONTINUE,
+          "Engine keeps the choice runtime alive during a touch drag");
+  auto dragUp = finger(SDL_EVENT_FINGER_UP, .05f, .05f);
+  require(engine.Event(&dragUp) == SDL_APP_CONTINUE && selected == -1,
+          "Dragging out of a shared choice never activates it");
+  auto down = finger(SDL_EVENT_FINGER_DOWN, x / 1280.f, y / 720.f);
+  require(engine.Event(&down) == SDL_APP_CONTINUE,
+          "Engine keeps the choice runtime alive on touch-down");
+  auto up = finger(SDL_EVENT_FINGER_UP, x / 1280.f, y / 720.f);
+  require(engine.Event(&up) == SDL_APP_CONTINUE,
+          "Engine keeps the choice runtime alive on touch-up");
+  require(selected == 0,
+          "A complete touch tap through Engine selects the shared VN choice");
+  runtime.RemoveScene(&scene);
+}
+void touchTapForMouseOnlyRuntime(Engine &engine, TestRuntime &runtime) {
+  MouseOnlyScene scene(engine);
+  runtime.SetState(GameState::Gameplay);
+  runtime.AddScene(&scene);
+  auto down = finger(SDL_EVENT_FINGER_DOWN, .5f, .5f, 17);
+  auto up = finger(SDL_EVENT_FINGER_UP, .5f, .5f, 17);
+  require(engine.Event(&down) == SDL_APP_CONTINUE &&
+              engine.Event(&up) == SDL_APP_CONTINUE,
+          "Engine keeps a mouse-only runtime active during a touch tap");
+  require(scene.clicks == 1,
+          "Engine synthesizes one mouse activation for an unconsumed touch tap");
+  runtime.RemoveScene(&scene);
 }
 void settings(Engine &engine) {
   auto &menu = engine.GetSettingsMenu();
@@ -311,6 +396,8 @@ int main() {
     options.skipEngineSplash = true;
     Engine engine(runtime, options);
     choices(engine);
+    touchChoiceThroughEngine(engine, runtime);
+    touchTapForMouseOnlyRuntime(engine, runtime);
     settings(engine);
     dialogs(engine);
     story(engine);

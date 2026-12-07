@@ -719,7 +719,7 @@ void UI::removeElement(ElementId id) {
   drop(pressedElement_);
 }
 
-bool UI::routeEvent(EventRef rawEvent, int space) {
+bool UI::routeEvent(EventRef rawEvent, int space, SDL_Point viewport) {
   const SDL_Event event = MapControllerEvent(rawEvent);
   const auto activeFocusable = [&]() {
     std::vector<ElementId> result;
@@ -741,6 +741,19 @@ bool UI::routeEvent(EventRef rawEvent, int space) {
         return entry.id;
     }
     return ElementId{0};
+  };
+  const auto touchPoint = [&](const SDL_TouchFingerEvent &finger,
+                              float &x, float &y) {
+    SDL_Point size = viewport;
+    if (size.x <= 0 || size.y <= 0) {
+      if (SDL_Window *window = SDL_GetWindowFromID(finger.windowID))
+        SDL_GetWindowSize(window, &size.x, &size.y);
+    }
+    if (size.x <= 0 || size.y <= 0)
+      return false;
+    x = finger.x * static_cast<float>(size.x);
+    y = finger.y * static_cast<float>(size.y);
+    return true;
   };
   const auto moveFocus = [&](int delta) {
     const auto focusable = activeFocusable();
@@ -788,6 +801,115 @@ bool UI::routeEvent(EventRef rawEvent, int space) {
     pressedElement_ = 0;
     return false;
   }
+  case SDL_EVENT_FINGER_DOWN:
+  case SDL_EVENT_FINGER_MOTION:
+  case SDL_EVENT_FINGER_UP:
+  case SDL_EVENT_FINGER_CANCELED: {
+    const auto &finger = event.tfinger;
+    const bool down = event.type == SDL_EVENT_FINGER_DOWN;
+    const auto contact = std::make_pair(finger.touchID, finger.fingerID);
+    const bool matching =
+        touchActive_ && activeTouch_ == finger.touchID &&
+        activeFinger_ == finger.fingerID;
+    if (down) {
+      if (!touchContacts_.insert(contact).second)
+        return false;
+      if (touchCanceled_ || touchContacts_.size() > 1) {
+        // A second contact cancels the tap rather than activating a control
+        // after a pinch or a multi-finger gesture. Keep blocking until every
+        // contact from that gesture has ended.
+        touchCanceled_ = true;
+        pressedElement_ = 0;
+        return true;
+      }
+      float x = 0, y = 0;
+      if (!touchPoint(finger, x, y)) {
+        touchContacts_.erase(contact);
+        return false;
+      }
+      activeTouch_ = finger.touchID;
+      activeFinger_ = finger.fingerID;
+      touchActive_ = true;
+      pressedElement_ = hitTest(x, y);
+      touchCanceled_ = pressedElement_ == 0;
+      if (pressedElement_ != 0)
+        focusedElement_ = pressedElement_;
+      return pressedElement_ != 0;
+    }
+    if (event.type == SDL_EVENT_FINGER_CANCELED) {
+      if (touchContacts_.erase(contact) == 0)
+        return false;
+      if (touchCanceled_) {
+        if (touchContacts_.empty()) {
+          pressedElement_ = 0;
+          activeTouch_ = 0;
+          activeFinger_ = 0;
+          touchActive_ = false;
+          touchCanceled_ = false;
+        }
+        return true;
+      }
+      if (!matching)
+        return true;
+      pressedElement_ = 0;
+      activeTouch_ = 0;
+      activeFinger_ = 0;
+      touchActive_ = false;
+      touchCanceled_ = false;
+      return true;
+    }
+    if (!touchContacts_.count(contact))
+      return false;
+    if (touchCanceled_) {
+      if (event.type == SDL_EVENT_FINGER_UP) {
+        touchContacts_.erase(contact);
+        if (touchContacts_.empty()) {
+          pressedElement_ = 0;
+          activeTouch_ = 0;
+          activeFinger_ = 0;
+          touchActive_ = false;
+          touchCanceled_ = false;
+        }
+      }
+      return true;
+    }
+    if (!matching)
+      return false;
+    if (event.type == SDL_EVENT_FINGER_MOTION) {
+      float x = 0, y = 0;
+      if (!touchPoint(finger, x, y))
+        return false;
+      hoveredElement_ = hitTest(x, y);
+      if (pressedElement_ != 0 && hoveredElement_ != pressedElement_) {
+        pressedElement_ = 0;
+        touchCanceled_ = true;
+      }
+      return true;
+    }
+    float x = 0, y = 0;
+    const ElementId hit =
+        touchPoint(finger, x, y) ? hitTest(x, y) : ElementId{0};
+    const bool activate =
+        !touchCanceled_ && pressedElement_ != 0 && hit == pressedElement_;
+    touchContacts_.erase(contact);
+    if (activate)
+      pendingActivations_.push_back(pressedElement_);
+    pressedElement_ = 0;
+    activeTouch_ = 0;
+    activeFinger_ = 0;
+    touchContacts_.clear();
+    touchActive_ = false;
+    touchCanceled_ = false;
+    return activate || hit != 0;
+  }
+  case SDL_EVENT_WINDOW_FOCUS_LOST:
+    pressedElement_ = 0;
+    activeTouch_ = 0;
+    activeFinger_ = 0;
+    touchContacts_.clear();
+    touchActive_ = false;
+    touchCanceled_ = false;
+    return false;
   case SDL_EVENT_KEY_DOWN: {
     if (event.key.repeat)
       return false;

@@ -223,6 +223,18 @@ function(kotonoha_find_mingw_runtime_dlls _out)
     endforeach()
     list(REMOVE_DUPLICATES _dlls)
 
+    if(KOTONOHA_MINGW_RUNTIME_DIR)
+        set(_xp_winpthread
+            "${KOTONOHA_MINGW_RUNTIME_DIR}/libwinpthread-1.dll")
+        if(NOT EXISTS "${_xp_winpthread}")
+            message(FATAL_ERROR
+                "[Kotonoha] MinGW runtime override is missing: "
+                "${_xp_winpthread}")
+        endif()
+        list(FILTER _dlls EXCLUDE REGEX "libwinpthread-1\\.dll$")
+        list(APPEND _dlls "${_xp_winpthread}")
+    endif()
+
     set(_have_pthread FALSE)
     set(_have_gcc FALSE)
     set(_have_stdcxx FALSE)

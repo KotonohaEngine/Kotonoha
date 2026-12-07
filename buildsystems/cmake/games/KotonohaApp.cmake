@@ -96,6 +96,19 @@ function(kotonoha_add_app target)
         add_library(${target} SHARED ${ARGN})
     else()
         add_executable(${target} ${ARGN})
+        # Player-facing apps use the Windows GUI subsystem; CLI tools and tests
+        # keep their console subsystem.
+        if(WIN32)
+            if(MSVC)
+                target_link_options(${target} PRIVATE /SUBSYSTEM:WINDOWS)
+            elseif(MINGW AND CMAKE_SYSTEM_VERSION VERSION_EQUAL "5.1")
+                target_link_options(${target} PRIVATE
+                    "-Wl,--subsystem,windows:5.1")
+            elseif(MINGW)
+                target_link_options(${target} PRIVATE
+                    "-Wl,--subsystem,windows")
+            endif()
+        endif()
     endif()
 
     # Habilita implantação local do vcpkg globalmente para o target
@@ -309,6 +322,12 @@ function(kotonoha_configure_app target)
                     "${KOTONOHA_PROJECT_ROOT}/games/${APP_GAME}/web/launch.json")
                 if(EXISTS "${_launch_schema}")
                     file(READ "${_launch_schema}" KOTONOHA_LAUNCH_SCHEMA)
+                else()
+                    file(READ
+                        "${KOTONOHA_PROJECT_ROOT}/buildsystems/cmake/packaging/default-launch-schema.json.in"
+                        KOTONOHA_LAUNCH_SCHEMA)
+                    string(REPLACE "@APP_GAME@" "${APP_GAME}"
+                        KOTONOHA_LAUNCH_SCHEMA "${KOTONOHA_LAUNCH_SCHEMA}")
                 endif()
             endif()
 
@@ -388,4 +407,3 @@ function(kotonoha_configure_app target)
             ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy")
     endif()
 endfunction()
-

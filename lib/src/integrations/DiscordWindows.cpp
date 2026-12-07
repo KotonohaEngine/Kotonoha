@@ -95,7 +95,7 @@ private:
       if (GetLastError() != ERROR_IO_PENDING)
         return false;
       if (WaitForSingleObject(event_, 300) != WAIT_OBJECT_0) {
-        CancelIoEx(pipe_, &operation);
+        CancelIo(pipe_);
         GetOverlappedResult(pipe_, &operation, &done, TRUE);
         return false;
       }

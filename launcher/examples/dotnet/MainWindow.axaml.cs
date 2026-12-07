@@ -250,9 +250,10 @@ public partial class MainWindow : Window
         }
         var split = SplitCheck.IsChecked == true;
         var custom = Opt(CustomSaveRootTextBox);
-        Log($"ScanRootsJson roots=[{string.Join(", ", roots)}] split={split} custom={custom ?? "<null>"}");
+        var maxDepth = Math.Max(0, (int)(SearchDepth.Value ?? 0));
+        Log($"ScanRootsJson roots=[{string.Join(", ", roots)}] split={split} depth={maxDepth} custom={custom ?? "<null>"}");
         await RunJsonAsync("ScanRootsJson",
-            () => KotonohaLauncher.ScanRoots(roots, split, custom));
+            () => KotonohaLauncher.ScanRoots(roots, split, custom, maxDepth));
     }
 
     private void UpdateLaunchButton(GameEntry? game)

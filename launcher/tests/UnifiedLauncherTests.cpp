@@ -1,6 +1,7 @@
 // Copyright 2026 Kotonoha contributors. SPDX-License-Identifier: MIT
 #include <KotonohaLauncher/LauncherBridge.h>
 #include <KotonohaLauncher/UnifiedLauncher.hpp>
+#include <KotonohaLauncher/LauncherBridge.h>
 
 #include <Kotonoha/Filesystem/StoragePaths.hpp>
 
@@ -253,6 +254,18 @@ int main(int, char **argv) {
             "Depth zero must not descend into collections");
     require(scanGameLibrary(nested.root.string(), 1).size() == 2,
             "Depth one must discover both nested titles");
+    const std::string nestedRootString = nested.root.string();
+    const char *nestedRoots[] = {nestedRootString.c_str()};
+    char *depthJson =
+        KotonohaLauncherScanRootsJsonWithDepth(nestedRoots, 1, 1, "", 1);
+    require(depthJson != nullptr, "Depth-aware C ABI scan returned null");
+    const std::string depthJsonText(depthJson);
+    KotonohaLauncherFreeString(depthJson);
+    const auto firstTitle = depthJsonText.find("\"title\"");
+    require(firstTitle != std::string::npos &&
+                depthJsonText.find("\"title\"", firstTitle + 1) !=
+                    std::string::npos,
+            "Depth-aware C ABI scan must include both nested games");
 
     // The library may also contain non-game folders. Cache their negative
     // probes without masking a game installed into one of them later.

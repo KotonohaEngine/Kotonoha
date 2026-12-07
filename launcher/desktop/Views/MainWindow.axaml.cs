@@ -109,6 +109,7 @@ public partial class MainWindow : Window
         var dialog = new SettingsWindow { DataContext = vm };
         await dialog.ShowDialog(this);
         Model.SyncSettings();
+        await Model.ScanAsync();
     }
 
     private void Quit_Click(object? sender, RoutedEventArgs e) =>

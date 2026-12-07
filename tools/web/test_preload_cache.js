@@ -27,6 +27,8 @@ const indexes = new Map();
 // cursor iteration, atomic delete/put, and completion ordering are exercised.
 let installedVersion = 0;
 let quotaCap = Infinity;
+let persistenceGranted = false;
+let persistenceCalls = 0;
 function copyTables() {
     return new Map([...tables].map(([name, rows]) =>
         [name, new Map(rows)]));
@@ -249,6 +251,8 @@ const files = new Map([
     ["retry.bin", new TextEncoder().encode("retry succeeded")],
     ["background.bin", new TextEncoder().encode("speculative background")],
     ["transient.bin", new TextEncoder().encode("retry succeeded")],
+    ["resume-a.bin", new TextEncoder().encode("cached before interruption")],
+    ["resume-b.bin", new TextEncoder().encode("retried after interruption")],
     ["truncated.bin", new TextEncoder().encode("truncated response")],
     ["cancel.bin", new TextEncoder().encode("shared speculative request")],
     ["orphan.bin", new TextEncoder().encode("cancel this request")],
@@ -312,7 +316,12 @@ async function fetchNetwork(url, options = {}) {
 }
 const browserWindow = {indexedDB, crypto: require("node:crypto").webcrypto,
     navigator: {onLine: true, connection: {saveData: false,
-        effectiveType: "4g"}}, document: {hidden: false}};
+        effectiveType: "4g"}, storage: {
+        async persist() {
+            persistenceCalls++;
+            return persistenceGranted;
+        }
+    }}, document: {hidden: false}};
 vm.runInNewContext(source, {
     window: browserWindow, indexedDB, IDBKeyRange: idbRange,
     URL, TextEncoder, TextDecoder, Uint8Array, Blob, Response, AbortController,
@@ -433,7 +442,15 @@ const manager = browserWindow.KotonohaAssetCache;
     assert.equal(await manager.readRange("future.bin", 0, 18), null,
         "data saver disables speculative transfers");
     browserWindow.navigator.connection.saveData = false;
-    await manager.sceneEntered("node-B");
+    let releasePrediction;
+    withhold = new Promise(resolve => {releasePrediction = resolve;});
+    const prediction = manager.sceneEntered("node-B");
+    await new Promise(resolve => setTimeout(resolve, 10));
+    assert(activeNetworkFetches >= 2,
+        "predictive prefetch should fetch independent next-node assets concurrently");
+    releasePrediction();
+    await prediction;
+    withhold = null;
     assert.equal(Buffer.from(await manager.readRange(
         "future.bin", 0, 18)).toString(), "Future scene asset");
     assert.equal(Buffer.from(await manager.readRange(
@@ -681,7 +698,15 @@ const manager = browserWindow.KotonohaAssetCache;
         "for", "runtime oracle can prefetch without preload.json");
     assert.equal(await manager.readRange("n3.bin", 0, 3), null,
         "an unpredicted asset is not fetched");
-    await manager.warmAll();
+    const offlineProgress = [];
+    assert((await manager.requestOfflineDownload((done, total, cached, complete) =>
+        offlineProgress.push({done, total, cached, complete}))) > 0,
+        "explicit offline download must warm the catalog after startup");
+    assert(offlineProgress.length > 0 &&
+        offlineProgress.at(-1).complete &&
+        offlineProgress.at(-1).done === offlineProgress.at(-1).total &&
+        offlineProgress.at(-1).cached > 0,
+    "explicit download reports completion after catalog chunks are cached");
     for (const entry of JSON.parse(manifest).entries) {
         if (!entry.size) continue;
         const expected = Math.min(entry.size, 1024 * 1024);
@@ -689,8 +714,68 @@ const manager = browserWindow.KotonohaAssetCache;
         assert(chunk && chunk.byteLength === expected,
             "background warming must persist " + entry.path);
     }
+    persistenceGranted = false;
     assert.equal(await manager.requestPersistence(), false,
-        "persistence hint must be harmless without navigator.storage");
+        "denied persistence request is a best-effort failure");
+    const callsAfterDenial = persistenceCalls;
+    persistenceGranted = true;
+    assert.equal(await manager.requestPersistence(), true,
+        "a denied automatic request can be retried and granted later");
+    assert.equal(persistenceCalls, callsAfterDenial + 1,
+        "retry must call navigator.storage.persist again");
+    assert.equal(await manager.requestPersistence(), true);
+    assert.equal(persistenceCalls, callsAfterDenial + 1,
+        "a granted persistence request is memoized");
+
+    // An interrupted full-catalog download retains completed chunks. A retry
+    // should fill only missing bytes and report completion without refetching
+    // assets already committed to the cache.
+    const resumableManifest = JSON.stringify({entries: [
+        {path: "resume-a.bin", size: files.get("resume-a.bin").length},
+        {path: "resume-b.bin", size: files.get("resume-b.bin").length}
+    ]});
+    manager.configure(base, resumableManifest);
+    manager.onFirstFrame();
+    transientFailures = 1;
+    const interruptedProgress = [];
+    await manager.requestOfflineDownload((done, total, cached, complete) =>
+        interruptedProgress.push({done, total, cached, complete}));
+    await manager.whenWritesSettled();
+    assert(interruptedProgress.length > 0 &&
+        !interruptedProgress.at(-1).complete &&
+        interruptedProgress.at(-1).cached > 0,
+    "interrupted catalog download reports incomplete progress and retains bytes");
+    const fetchesBeforeResume = networkFetches;
+    const resumedProgress = [];
+    await manager.requestOfflineDownload((done, total, cached, complete) =>
+        resumedProgress.push({done, total, cached, complete}));
+    await manager.whenWritesSettled();
+    assert(resumedProgress.at(-1).complete &&
+        resumedProgress.at(-1).done === resumedProgress.at(-1).total,
+    "retry completes the interrupted offline catalog download");
+    assert.equal(networkFetches - fetchesBeforeResume, 1,
+        "retry fetches the missing file without redownloading cached chunks");
+
+    // The per-origin cache can be smaller than the full catalog. Each file
+    // fits individually, but LRU evicts the first while the second is stored.
+    // The download must not claim offline completion in that state.
+    await manager.clear();
+    browserWindow.KotonohaCacheMaxBytes = Math.max(
+        files.get("resume-a.bin").length,
+        files.get("resume-b.bin").length);
+    manager.configure(base, resumableManifest);
+    manager.onFirstFrame();
+    const capacityProgress = [];
+    await manager.requestOfflineDownload((done, total, cached, complete) =>
+        capacityProgress.push({done, total, cached, complete}));
+    await manager.whenWritesSettled();
+    assert(capacityProgress.length > 0 &&
+        !capacityProgress.at(-1).complete,
+    "catalog larger than persistent cache capacity must remain incomplete");
+    assert((await manager.getCacheStats()).usageBytes <=
+        browserWindow.KotonohaCacheMaxBytes,
+    "offline catalog still respects the persistent cache capacity");
+    delete browserWindow.KotonohaCacheMaxBytes;
 
     // An archive hint warms only the indexed entry. When the entry is used,
     // its exact demand read must survive cancellation of the old scene.

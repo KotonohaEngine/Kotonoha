@@ -20,6 +20,12 @@ const browserTransport = fs.readFileSync(path.join(__dirname, '..', '..',
   'lib', 'src', 'filesystem', 'sources', 'FetchAssetProvider.cpp'), 'utf8');
 const persistentCache = fs.readFileSync(path.join(__dirname, '..', '..',
   'lib', 'web', 'KotonohaPreloadCache.js'), 'utf8');
+const defaultLaunchSchema = JSON.parse(fs.readFileSync(path.join(__dirname, '..',
+  '..', 'buildsystems', 'cmake', 'packaging',
+  'default-launch-schema.json.in'), 'utf8').replaceAll('@APP_GAME@', 'synthetic'));
+const gamesRoot = path.join(__dirname, '..', '..', 'games');
+const gamePorts = fs.readdirSync(gamesRoot).filter(game =>
+  fs.existsSync(path.join(gamesRoot, game, 'src', 'main.cpp')));
 new vm.Script(persistentCache, {filename: 'KotonohaPreloadCache.js'});
 // Each Emscripten game must package a valid standalone PWA, with a scoped
 // Service Worker which leaves HTTP Range/game-assets to IndexedDB.
@@ -168,9 +174,18 @@ assert(persistentCache.includes('window.KotonohaDumpPreload = dumpPreload') &&
   'Console dump must export actually downloaded ranges to the preload guide');
 assert(persistentCache.includes('await readRange(path, start, length)') &&
        persistentCache.includes('await fetchRequiredRange(path, start, length, signal)') &&
-       persistentCache.includes('async function warmAll(signal)') &&
+        persistentCache.includes('async function warmAll(signal, onProgress = null)') &&
+        persistentCache.includes('requestOfflineDownload(onProgress = null)') &&
+        html.includes('kotonoha-remote-catalog-ready') &&
+        html.includes('offlineDownloadProgress') &&
        persistentCache.includes('startBackgroundPreload'),
-  'Background warming must reuse IndexedDB and fetch missing ranges off the boot path');
+   'Background warming must reuse IndexedDB and fetch missing ranges off the boot path');
+ assert(html.includes('id="offline-download-tools" hidden') &&
+        html.includes('id="offline-download"') &&
+        html.includes('cache.requestOfflineDownload(') &&
+        html.includes('offlineDownloadComplete') &&
+        html.includes('offlineDownloadIncomplete'),
+   'HTTP catalog download must be user-triggered, visible, localized, and retryable');
 assert(browserTransport.includes('KotonohaCompleteBrowserFetch') &&
        browserTransport.includes('window.KotonohaAssetCache.fetchJob') &&
        webBridge.includes('KotonohaAllocateRemoteFetchBuffer'),
@@ -184,7 +199,21 @@ assert(html.includes('setStatus("chooseSource");') &&
        html.includes('id="import-progress"') &&
        html.includes('const syncError = await window.KotonohaSyncSave()') &&
        html.includes('await hash(bytes) !== item.sha256'),
-  'Boot needs explicit source, opt-in catalog download, and save backup controls');
+   'Boot needs explicit source, opt-in catalog download, and save backup controls');
+assert(defaultLaunchSchema.game === 'synthetic' &&
+       defaultLaunchSchema.settingsPath ===
+         '/save/synthetic/settings.json' &&
+       defaultLaunchSchema.settings.map(setting => setting.json).join(',') ===
+         'vsync,masterVolume,masterMuted,vnTextSpeed,vnTextInstant' &&
+       defaultLaunchSchema.settings.find(setting =>
+         setting.json === 'vnTextSpeed').max === 300 &&
+       wasmBuild.includes('default-launch-schema.json.in'),
+  'Ports without custom schemas must expose the shared engine settings form');
+assert(gamePorts.length === 16 &&
+       wasmBuild.includes('if(EXISTS "${_launch_schema}")') &&
+       wasmBuild.includes('else()') &&
+       wasmBuild.includes('string(REPLACE "@APP_GAME@" "${APP_GAME}"'),
+  'All 16 game ports must receive either a custom or shared web launch schema');
 assert(html.includes('setStatus("localReady");') &&
        persistentCache.includes('!indexedSizes.has(canonical(path))'),
   'Local startup must stay independent and remote files must be allow-listed');

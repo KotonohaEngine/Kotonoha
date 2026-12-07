@@ -75,6 +75,10 @@ constexpr AirTitleItem storyItems[] = {
 constexpr const char *storyRoots[]{"seen170", "seen700", "seen163", "seen800"};
 constexpr SDL_FRect storyClose{1140, 680, 134, 40};
 
+Kotonoha::UI::ElementId airTitleElementId(const std::string &key) {
+  return Kotonoha::UI::elementId("/air-title/" + key);
+}
+
 bool drawAirArt(Kotonoha::Providers::LucaSystemAssets &assets,
                 Kotonoha::RendererRef renderer, const char *id, SDL_FRect dst,
                 const SDL_FRect *src = nullptr) {
@@ -1086,6 +1090,10 @@ class AirGallery final : public Kotonoha::Scene {
   static constexpr SDL_FRect previous_{450, 665, 170, 42};
   static constexpr SDL_FRect next_{660, 665, 170, 42};
 
+  static Kotonoha::UI::ElementId elementId(const std::string &key) {
+    return Kotonoha::UI::elementId("/air-gallery/" + key);
+  }
+
   bool draw(Kotonoha::RendererRef renderer, const std::string &id,
             SDL_FRect dst, const SDL_FRect *source = nullptr,
             bool fit = false) {
@@ -1173,10 +1181,26 @@ public:
     if (!open_)
       return false;
     const auto event = Kotonoha::MapControllerEvent(raw);
-    if (!touch_.accept(event))
+    if (!touch_.accept(event)) {
+      // TouchActivation suppresses a canceled synthetic release so it cannot
+      // click a control, but the shared UI still needs to release its captured
+      // pointer. Send an off-screen release to clear that capture without a
+      // second activation.
+      if (event.type == SDL_EVENT_MOUSE_BUTTON_UP &&
+          event.button.which == SDL_TOUCH_MOUSEID) {
+        SDL_Event cancel = event;
+        cancel.button.x = cancel.button.y = -1;
+        engine.GetUI().routeEvent(cancel);
+      }
       return true;
+    }
+    const bool pointerEvent = event.type == SDL_EVENT_MOUSE_MOTION ||
+                              event.type == SDL_EVENT_MOUSE_BUTTON_DOWN ||
+                              event.type == SDL_EVENT_MOUSE_BUTTON_UP;
+    if (pointerEvent)
+      engine.GetUI().routeEvent(event);
     if (Kotonoha::BackAction(engine, event) ||
-        Kotonoha::UI::clicked(event, back_)) {
+        (pointerEvent && engine.GetUI().consumeActivation(elementId("back")))) {
       back();
       return true;
     }
@@ -1206,23 +1230,25 @@ public:
         return true;
       }
     }
-    if (grid_ && Kotonoha::UI::clicked(event, previous_)) {
+    auto &ui = engine.GetUI();
+    if (grid_ && pointerEvent && ui.consumeActivation(elementId("previous"))) {
       moveSelection(viewer_.empty() ? -pageSize_ : -1);
-    } else if (grid_ && Kotonoha::UI::clicked(event, next_)) {
+    } else if (grid_ && pointerEvent &&
+               ui.consumeActivation(elementId("next"))) {
       moveSelection(viewer_.empty() ? pageSize_ : 1);
-    } else if (!grid_) {
+    } else if (!grid_ && pointerEvent) {
       for (int i = 0; i < int(catalog_.size()); ++i) {
-        if (Kotonoha::UI::clicked(event, categoryRect(i))) {
+        if (ui.consumeActivation(elementId("category-" + std::to_string(i)))) {
           category_ = i;
           activate();
           break;
         }
       }
-    } else if (viewer_.empty()) {
+    } else if (viewer_.empty() && pointerEvent) {
       const int first = slot_ / pageSize_ * pageSize_;
       for (int i = first; i < std::min(first + pageSize_, int(slots().size()));
            ++i) {
-        if (Kotonoha::UI::clicked(event, slotRect(i))) {
+        if (ui.consumeActivation(elementId("slot-" + std::to_string(i)))) {
           slot_ = i;
           activate();
           break;
@@ -1236,6 +1262,11 @@ public:
     if (!open_)
       return;
     auto &ui = engine.GetUI();
+    Kotonoha::UI::ElementFrame elements(ui);
+    Kotonoha::UI::ElementOptions scopeOptions;
+    scopeOptions.modal = true;
+    Kotonoha::UI::ElementScope scope(ui, "air-gallery", {0, 0, 1280, 720},
+                                     scopeOptions);
     const SDL_FRect screen{0, 0, 1280, 720};
     const SDL_Color ink{18, 40, 89, 255};
     SDL_SetRenderDrawColor(&renderer, 225, 235, 249, 255);
@@ -1244,8 +1275,16 @@ public:
       SDL_SetRenderDrawColor(&renderer, 8, 14, 28, 255);
       SDL_RenderFillRect(&renderer, &screen);
       drawImage(renderer, viewedImage(), {0, 0, 1280, 655});
-      ui.button(renderer, previous_, "Previous CG");
-      ui.button(renderer, next_, "Next CG");
+      Kotonoha::UI::ElementOptions previous;
+      previous.key = "previous";
+      previous.label = "Previous CG";
+      previous.focusable = true;
+      ui.buttonElement(renderer, previous_, "Previous CG", false, previous);
+      Kotonoha::UI::ElementOptions next;
+      next.key = "next";
+      next.label = "Next CG";
+      next.focusable = true;
+      ui.buttonElement(renderer, next_, "Next CG", false, next);
     } else {
       draw(renderer, "CGM_BG" + std::to_string(grid_ ? category_ + 1 : 0),
            screen);
@@ -1256,6 +1295,11 @@ public:
         for (int i = 0; i < int(catalog_.size()); ++i) {
           const SDL_FRect source{i * 300.0f, i == category_ ? 305.0f : 0.0f,
                                  300, 305};
+          Kotonoha::UI::ElementOptions category;
+          category.key = "category-" + std::to_string(i);
+          category.label = names[i];
+          category.focusable = true;
+          ui.element(categoryRect(i), category);
           if (!draw(renderer, "CGM_PT0_EN", categoryRect(i), &source))
             ui.button(renderer, categoryRect(i), names[i], i == category_);
         }
@@ -1269,6 +1313,12 @@ public:
         for (int i = first;
              i < std::min(first + pageSize_, int(slots().size())); ++i) {
           const auto dst = slotRect(i);
+          Kotonoha::UI::ElementOptions slot;
+          slot.key = "slot-" + std::to_string(i);
+          slot.label =
+              std::string(names[category_]) + " CG " + std::to_string(i + 1);
+          slot.focusable = true;
+          ui.element(dst, slot);
           const auto &variants = slots()[i].variants;
           const auto available =
               std::find_if(variants.begin(), variants.end(), unlocked_);
@@ -1289,11 +1339,24 @@ public:
           draw(renderer, i == slot_ ? "cg_cursor_on" : "cg_cursor",
                {dst.x - 4, dst.y - 5, 288, 162});
         }
-        ui.button(renderer, previous_, "Previous Page");
-        ui.button(renderer, next_, "Next Page");
+        Kotonoha::UI::ElementOptions previous;
+        previous.key = "previous";
+        previous.label = "Previous Page";
+        previous.focusable = true;
+        ui.buttonElement(renderer, previous_, "Previous Page", false,
+                         previous);
+        Kotonoha::UI::ElementOptions next;
+        next.key = "next";
+        next.label = "Next Page";
+        next.focusable = true;
+        ui.buttonElement(renderer, next_, "Next Page", false, next);
       }
     }
-    ui.button(renderer, back_, "Back [ESC]");
+    Kotonoha::UI::ElementOptions back;
+    back.key = "back";
+    back.label = "Back";
+    back.focusable = true;
+    ui.buttonElement(renderer, back_, "Back [ESC]", false, back);
   }
 };
 
@@ -4114,6 +4177,12 @@ void LucaSystemRuntime::renderGameplay(Kotonoha::RendererRef renderer,
 
   if (impl.originalTitle) {
     auto &assets = *impl.assets;
+    auto &ui = impl.engine->GetUI();
+    Kotonoha::UI::ElementFrame elements(ui);
+    Kotonoha::UI::ElementOptions titleScopeOptions;
+    titleScopeOptions.modal = true;
+    Kotonoha::UI::ElementScope titleScope(ui, "air-title", {0, 0, 1280, 720},
+                                          titleScopeOptions);
     const SDL_FRect screen{0, 0, 1280, 720};
     if (impl.storyOpen) {
       if (!drawAirArt(assets, renderer, "scenario_bg", screen)) {
@@ -4123,6 +4192,11 @@ void LucaSystemRuntime::renderGameplay(Kotonoha::RendererRef renderer,
       drawAirArt(assets, renderer, "scenario_bg_hat", {452, 473, 376, 216});
       for (int i = 0; i < impl.storyCount(); ++i) {
         const auto &item = storyItems[i];
+        Kotonoha::UI::ElementOptions storyOption;
+        storyOption.key = "story-" + std::to_string(i);
+        storyOption.label = "Story " + std::to_string(i + 1);
+        storyOption.focusable = true;
+        ui.element(impl.storyRect(i), storyOption);
         const SDL_FRect src{
             float(item.atlasX),
             impl.storyHighlight && i == impl.storySelection ? 72.0f : 0.0f,
@@ -4130,9 +4204,14 @@ void LucaSystemRuntime::renderGameplay(Kotonoha::RendererRef renderer,
         drawAirArt(assets, renderer, "scenario_menu_en", impl.storyRect(i),
                    &src);
       }
-      auto &ui = impl.engine->GetUI();
+      Kotonoha::UI::ElementOptions closeOption;
+      closeOption.key = "story-close";
+      closeOption.label = "Close story selection";
+      closeOption.focusable = true;
+      ui.element(storyClose, closeOption);
       ui.panel(renderer, storyClose, {82, 105, 178, 255});
-      ui.text(renderer, "[X] " + impl.engine->GetTranslation().text(-1, "Close"),
+      ui.text(renderer,
+              "[X] " + impl.engine->GetTranslation().text(-1, "Close"),
               storyClose.x + 10, storyClose.y + 5, storyClose.w - 20);
       return;
     }
@@ -4154,25 +4233,44 @@ void LucaSystemRuntime::renderGameplay(Kotonoha::RendererRef renderer,
       Kotonoha::RenderUpscaledTexture(&renderer, bgTex, nullptr, &screen);
     }
     const float offset = impl.titleOffset();
+    static constexpr const char *titleLabels[]{
+        "New Game", "Load", "Options", "Manual", "Exit", "Gallery", "Music"};
     for (int i = 0; i < int(std::size(titleItems)); ++i) {
       const auto &item = titleItems[i];
       const auto dst = impl.titleRect(i, offset);
       if (dst.x + dst.w < 0 || dst.x >= 1280)
         continue;
+      if (titlePages[i] == impl.titlePage) {
+        Kotonoha::UI::ElementOptions itemOption;
+        itemOption.key = "item-" + std::to_string(i);
+        itemOption.label =
+            impl.engine->GetTranslation().text(-1, titleLabels[i]);
+        itemOption.focusable = true;
+        itemOption.autofocus = i == impl.titleSelection;
+        ui.element(dst, itemOption);
+      }
       const SDL_FRect src{
           float(item.atlasX),
           impl.titleHighlight && i == impl.titleSelection ? 70.0f : 0.0f,
           float(item.width), 70};
-      static constexpr const char *titleLabels[]{"New Game", "Load", "Options",
-                                                 "Manual", "Exit", "Gallery",
-                                                 "Music"};
       const auto label = impl.engine->GetTranslation().text(-1, titleLabels[i]);
       if (label != titleLabels[i] ||
           !drawAirArt(assets, renderer, "title_menu", dst, &src)) {
         impl.engine->GetUI().button(renderer, dst, label,
-                                    impl.titleHighlight && i == impl.titleSelection);
+                                    impl.titleHighlight &&
+                                        i == impl.titleSelection);
       }
     }
+    Kotonoha::UI::ElementOptions previousPage;
+    previousPage.key = "previous-page";
+    previousPage.label = "Previous title page";
+    previousPage.focusable = true;
+    Kotonoha::UI::ElementOptions nextPage;
+    nextPage.key = "next-page";
+    nextPage.label = "Next title page";
+    nextPage.focusable = true;
+    ui.element({66, 540, 60, 70}, previousPage);
+    ui.element({1150, 540, 60, 70}, nextPage);
     const SDL_FRect arrowSrc{impl.titlePage ? 0.0f : 60.0f, 0, 60, 54};
     drawAirArt(assets, renderer, "title_arrow",
                {impl.titlePage ? 66.0f : 1150.0f, 548, 60, 54}, &arrowSrc);
@@ -4350,26 +4448,29 @@ bool LucaSystemRuntime::onEvent(Kotonoha::EventRef event) {
     if (back)
       return handleBackAction();
   }
-  const bool hover = mapped.type == SDL_EVENT_MOUSE_MOTION;
-  const SDL_FPoint pointer =
-      hover ? SDL_FPoint{mapped.motion.x, mapped.motion.y} : SDL_FPoint{};
+  const bool pointerEvent = mapped.type == SDL_EVENT_MOUSE_MOTION ||
+                            mapped.type == SDL_EVENT_MOUSE_BUTTON_DOWN ||
+                            mapped.type == SDL_EVENT_MOUSE_BUTTON_UP;
+  if (impl.originalTitle && pointerEvent && impl.engine)
+    impl.engine->GetUI().routeEvent(mapped);
   bool confirm =
       mapped.type == SDL_EVENT_KEY_DOWN && !mapped.key.repeat &&
       (mapped.key.key == SDLK_RETURN || mapped.key.key == SDLK_KP_ENTER ||
        mapped.key.key == SDLK_SPACE);
   if (impl.originalTitle && impl.storyOpen) {
-    if (Kotonoha::UI::clicked(mapped, storyClose))
+    auto &ui = impl.engine->GetUI();
+    if (pointerEvent && ui.consumeActivation(airTitleElementId("story-close")))
       return handleBackAction();
     for (int i = 0; i < impl.storyCount(); ++i) {
-      const auto rect = impl.storyRect(i);
-      if (Kotonoha::UI::clicked(mapped, rect)) {
+      const auto id = airTitleElementId("story-" + std::to_string(i));
+      if (pointerEvent && ui.consumeActivation(id)) {
         impl.storySelection = i;
         impl.playSysSe("ENTER");
         impl.launchChapterFromTitle(i == 0 ? impl.startupScenario()
                                            : storyRoots[i]);
         return true;
       }
-      if (hover && SDL_PointInRectFloat(&pointer, &rect)) {
+      if (mapped.type == SDL_EVENT_MOUSE_MOTION && ui.hoveredElement() == id) {
         if (!impl.storyHighlight || impl.storySelection != i)
           impl.playSysSe("CURSOR");
         impl.storySelection = i;
@@ -4397,38 +4498,38 @@ bool LucaSystemRuntime::onEvent(Kotonoha::EventRef event) {
     return true;
   }
 
-  const auto titleHit = [&](float x, float y) {
-    const SDL_FPoint point{x, y};
-    const float offset = impl.titleOffset();
+  if (impl.originalTitle && mapped.type == SDL_EVENT_MOUSE_MOTION) {
+    const auto hovered = impl.engine->GetUI().hoveredElement();
     for (int i = 0; i < int(std::size(titleItems)); ++i) {
-      const auto rect = impl.titleRect(i, offset);
-      if (SDL_PointInRectFloat(&point, &rect))
-        return i;
+      if (titlePages[i] == impl.titlePage &&
+          hovered == airTitleElementId("item-" + std::to_string(i)) &&
+          (!impl.titleHighlight || i != impl.titleSelection)) {
+        impl.titleSelection = i;
+        impl.titleHighlight = true;
+        impl.playSysSe("CURSOR");
+        break;
+      }
     }
-    return -1;
-  };
-  if (impl.originalTitle && hover) {
-    const int hit = titleHit(mapped.motion.x, mapped.motion.y);
-    if (hit >= 0 && titlePages[hit] == impl.titlePage &&
-        (!impl.titleHighlight || hit != impl.titleSelection)) {
-      impl.titleSelection = hit;
-      impl.titleHighlight = true;
-      impl.playSysSe("CURSOR");
-    }
-    return hit >= 0;
+    return hovered != 0;
   }
-  if (impl.originalTitle && Kotonoha::UI::clicked(mapped, {0, 540, 1280, 70})) {
-    if (Kotonoha::UI::clicked(
-            mapped, {impl.titlePage ? 66.0f : 1150.0f, 540, 60, 70})) {
+  if (impl.originalTitle && pointerEvent) {
+    auto &ui = impl.engine->GetUI();
+    if (ui.consumeActivation(airTitleElementId(
+            impl.titlePage ? "previous-page" : "next-page"))) {
       impl.selectTitle(impl.titlePage ? 0 : 5);
       return true;
     }
-    const int hit = titleHit(mapped.button.x, mapped.button.y);
-    if (hit < 0 || titlePages[hit] != impl.titlePage)
+    for (int i = 0; i < int(std::size(titleItems)); ++i) {
+      if (titlePages[i] == impl.titlePage &&
+          ui.consumeActivation(airTitleElementId("item-" + std::to_string(i)))) {
+        impl.titleSelection = i;
+        impl.titleHighlight = true;
+        confirm = true;
+        break;
+      }
+    }
+    if (!confirm)
       return true;
-    impl.titleSelection = hit;
-    impl.titleHighlight = true;
-    confirm = true;
   }
   if (impl.originalTitle && mapped.type == SDL_EVENT_KEY_DOWN &&
       !mapped.key.repeat &&

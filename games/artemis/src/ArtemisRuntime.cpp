@@ -32,6 +32,20 @@
 namespace Artemis {
 namespace {
 
+Kotonoha::UI::ElementId titleButtonElementId(int item) {
+  return Kotonoha::UI::elementId("/artemis-title/button-" +
+                                 std::to_string(item));
+}
+
+Kotonoha::UI::ElementId choiceElementId(int item) {
+  return Kotonoha::UI::elementId("/artemis-choice/choice-" +
+                                 std::to_string(item));
+}
+
+Kotonoha::UI::ElementId gameplayButtonElementId(const char *name) {
+  return Kotonoha::UI::elementId(std::string("/artemis-gameplay/") + name);
+}
+
 Kotonoha::PcmPlayer::Clip toPcmClip(const Kotonoha::AudioClip &decoded,
                                     bool loop, float gain) {
   Kotonoha::PcmPlayer::Clip clip;
@@ -847,6 +861,28 @@ void ArtemisRuntime::renderMenu(Kotonoha::RendererRef renderer, float scale) {
   ArtemisUi *ui = ensureUi();
   if (!ui)
     return;
+  if (impl_->engine) {
+    auto &engineUi = impl_->engine->GetUI();
+    Kotonoha::UI::ElementFrame elements(engineUi);
+    Kotonoha::UI::ElementOptions scopeOptions;
+    scopeOptions.modal = true;
+    Kotonoha::UI::ElementScope scope(
+        engineUi, "artemis-title",
+        {0, 0, static_cast<float>(view.x), static_cast<float>(view.y)},
+        scopeOptions);
+    const auto &buttons = ui->titleButtons();
+    const auto &order = visibleTitleButtons(*ui);
+    for (std::size_t i = 0; i < order.size(); ++i) {
+      const int itemIndex = order[i];
+      const auto &item = buttons[static_cast<std::size_t>(itemIndex)];
+      Kotonoha::UI::ElementOptions button;
+      button.key = "button-" + std::to_string(itemIndex);
+      button.label = item.name;
+      button.focusable = true;
+      button.autofocus = static_cast<int>(i) == impl_->selectedTitleItem;
+      engineUi.element(item.rect, button);
+    }
+  }
   impl_->titleLoaded = true;
   const Uint8 fade = static_cast<Uint8>(
       std::clamp(impl_->titleElapsedMs / 400.0, 0.0, 1.0) * 255.0);
@@ -895,6 +931,31 @@ void ArtemisRuntime::renderGameplay(Kotonoha::RendererRef renderer,
     impl_->moviePlayer->render(
         renderer, impl_->engine ? &impl_->engine->GetUpscaler() : nullptr);
     return;
+  }
+
+  Kotonoha::UI::ElementFrame gameplayElements(impl_->engine->GetUI());
+  Kotonoha::UI::ElementOptions gameplayScopeOptions;
+  gameplayScopeOptions.modal = (impl_->menu && impl_->menu->IsOpen()) ||
+                               (impl_->saveMenu && impl_->saveMenu->isOpen()) ||
+                               (impl_->backlog && impl_->backlog->isVisible());
+  Kotonoha::UI::ElementScope gameplayScope(
+      impl_->engine->GetUI(), "artemis-gameplay", {0, 0, vw, vh},
+      gameplayScopeOptions);
+  if (impl_->ui) {
+    static const char *dockButtons[] = {
+        "bt_save", "bt_load",  "bt_qsave", "bt_qload", "bt_conf",
+        "bt_back", "bt_title", "bt_lock",  "bt_mute",  "bt_voice",
+        "bt_auto", "bt_skip",  "bt_close"};
+    for (const char *name : dockButtons) {
+      const auto item = impl_->ui->findItem(name);
+      if (!item)
+        continue;
+      Kotonoha::UI::ElementOptions option;
+      option.key = name;
+      option.label = name;
+      option.focusable = true;
+      impl_->engine->GetUI().element(item->rect, option);
+    }
   }
 
   // Quake offset.
@@ -995,6 +1056,11 @@ void ArtemisRuntime::renderGameplay(Kotonoha::RendererRef renderer,
   // 5. Choices overlay.
   if (vm_.waitReason() == VmWaitReason::Choice && !vm_.choices().empty() &&
       impl_->engine) {
+    auto &ui = impl_->engine->GetUI();
+    Kotonoha::UI::ElementOptions choiceScopeOptions;
+    choiceScopeOptions.modal = true;
+    Kotonoha::UI::ElementScope choiceScope(ui, "artemis-choice", {0, 0, vw, vh},
+                                           choiceScopeOptions);
     const auto &choices = vm_.choices();
     const float btnW = vw * 0.6f;
     const float btnH = 56.0f;
@@ -1007,6 +1073,12 @@ void ArtemisRuntime::renderGameplay(Kotonoha::RendererRef renderer,
     for (std::size_t i = 0; i < choices.size(); ++i) {
       const SDL_FRect rect{
           startX, startY + static_cast<float>(i) * (btnH + gap), btnW, btnH};
+      Kotonoha::UI::ElementOptions option;
+      option.key = "choice-" + std::to_string(i);
+      option.label = choices[i].text;
+      option.focusable = true;
+      option.autofocus = static_cast<int>(i) == impl_->selectedChoice;
+      ui.element(rect, option);
       const bool focused = (static_cast<int>(i) == impl_->selectedChoice);
       // `select` is defined in the shared table; when that table is not
       // shipped, fall back to its logical picture ID, still resolved through
@@ -1042,31 +1114,56 @@ void ArtemisRuntime::renderGameplay(Kotonoha::RendererRef renderer,
 }
 
 bool ArtemisRuntime::onEvent(Kotonoha::EventRef event) {
+  if (event.type >= SDL_EVENT_FINGER_DOWN &&
+      event.type <= SDL_EVENT_FINGER_CANCELED) {
+    if (titleVisible() && impl_->engine) {
+      auto &engineUi = impl_->engine->GetUI();
+      const bool routed =
+          engineUi.routeEvent(event, 0, viewport());
+      if (event.type == SDL_EVENT_FINGER_UP) {
+        ArtemisUi *ui = ensureUi();
+        if (ui) {
+          const auto &order = visibleTitleButtons(*ui);
+          for (std::size_t i = 0; i < order.size(); ++i) {
+            if (engineUi.consumeActivation(
+                    titleButtonElementId(order[i]))) {
+              impl_->selectedTitleItem = static_cast<int>(i);
+              return activateTitleButton(static_cast<int>(i));
+            }
+          }
+        }
+      }
+      return routed;
+    }
+    return false;
+  }
+
   if (titleVisible()) {
     ArtemisUi *ui = ensureUi();
     const auto &order = ui ? visibleTitleButtons(*ui) : std::vector<int>{};
     const int count = static_cast<int>(order.size());
-    if (event.type == SDL_EVENT_MOUSE_MOTION) {
+    const bool pointerEvent = event.type == SDL_EVENT_MOUSE_MOTION ||
+                              event.type == SDL_EVENT_MOUSE_BUTTON_DOWN ||
+                              event.type == SDL_EVENT_MOUSE_BUTTON_UP;
+    if (pointerEvent && impl_->engine)
+      impl_->engine->GetUI().routeEvent(event);
+    if (event.type == SDL_EVENT_MOUSE_MOTION && ui && impl_->engine) {
+      const auto hovered = impl_->engine->GetUI().hoveredElement();
       for (int i = 0; i < count; ++i) {
-        const SDL_FRect &rect =
-            ui->titleButtons()[static_cast<std::size_t>(
-                                   order[static_cast<std::size_t>(i)])]
-                .rect;
-        const SDL_FPoint point{event.motion.x, event.motion.y};
-        if (SDL_PointInRectFloat(&point, &rect))
+        if (hovered ==
+            titleButtonElementId(order[static_cast<std::size_t>(i)])) {
           impl_->selectedTitleItem = i;
+          break;
+        }
       }
       return true;
     }
-    if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
-        event.button.button == SDL_BUTTON_LEFT) {
-      const SDL_FPoint point{event.button.x, event.button.y};
+    if ((event.type == SDL_EVENT_MOUSE_BUTTON_DOWN ||
+         event.type == SDL_EVENT_MOUSE_BUTTON_UP) &&
+        event.button.button == SDL_BUTTON_LEFT && ui && impl_->engine) {
       for (int i = 0; i < count; ++i) {
-        if (SDL_PointInRectFloat(
-                &point,
-                &ui->titleButtons()[static_cast<std::size_t>(
-                                        order[static_cast<std::size_t>(i)])]
-                     .rect)) {
+        if (impl_->engine->GetUI().consumeActivation(
+                titleButtonElementId(order[static_cast<std::size_t>(i)]))) {
           impl_->selectedTitleItem = i;
           return activateTitleButton(i);
         }
@@ -1091,9 +1188,16 @@ bool ArtemisRuntime::onEvent(Kotonoha::EventRef event) {
   }
 
   // Native dock buttons reuse the game's own artwork and stay functional.
-  if (impl_->engine && event.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
+  const bool gameplayPointerEvent =
+      event.type == SDL_EVENT_MOUSE_MOTION ||
+      event.type == SDL_EVENT_MOUSE_BUTTON_DOWN ||
+      event.type == SDL_EVENT_MOUSE_BUTTON_UP;
+  if (impl_->engine && gameplayPointerEvent)
+    impl_->engine->GetUI().routeEvent(event);
+  if (impl_->engine &&
+      (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN ||
+       event.type == SDL_EVENT_MOUSE_BUTTON_UP) &&
       event.button.button == SDL_BUTTON_LEFT) {
-    const SDL_FPoint point{event.button.x, event.button.y};
     static const char *dockButtons[] = {
         "bt_save", "bt_load",  "bt_qsave", "bt_qload", "bt_conf",
         "bt_back", "bt_title", "bt_lock",  "bt_mute",  "bt_voice",
@@ -1101,7 +1205,8 @@ bool ArtemisRuntime::onEvent(Kotonoha::EventRef event) {
     for (const char *name : dockButtons) {
       const auto item =
           impl_->ui ? impl_->ui->findItem(name) : std::optional<UiItem>{};
-      if (!item || !SDL_PointInRectFloat(&point, &item->rect))
+      if (!item || !impl_->engine->GetUI().consumeActivation(
+                       gameplayButtonElementId(name)))
         continue;
       playUiClickSe();
       const std::string action(name);
@@ -1155,6 +1260,24 @@ bool ArtemisRuntime::onEvent(Kotonoha::EventRef event) {
   if (impl_->backlog && impl_->backlog->isVisible())
     return impl_->backlog->onEvent(event);
 
+  if (impl_->engine && vm_.waitReason() == VmWaitReason::Choice &&
+      !vm_.choices().empty() &&
+      (event.type == SDL_EVENT_MOUSE_MOTION ||
+       event.type == SDL_EVENT_MOUSE_BUTTON_DOWN ||
+       event.type == SDL_EVENT_MOUSE_BUTTON_UP)) {
+    auto &ui = impl_->engine->GetUI();
+    ui.routeEvent(event);
+    for (std::size_t i = 0; i < vm_.choices().size(); ++i) {
+      if (ui.consumeActivation(choiceElementId(static_cast<int>(i)))) {
+        vm_.selectChoice(i);
+        impl_->selectedChoice = 0;
+        return true;
+      }
+    }
+    if (event.type != SDL_EVENT_MOUSE_MOTION)
+      return true;
+  }
+
   if (event.type == SDL_EVENT_KEY_DOWN) {
     const SDL_Keycode key = event.key.key;
     if (key == SDLK_LCTRL || key == SDLK_RCTRL) {
@@ -1204,28 +1327,8 @@ bool ArtemisRuntime::onEvent(Kotonoha::EventRef event) {
       return true;
     }
     if (event.button.button == SDL_BUTTON_LEFT) {
-      if (vm_.waitReason() == VmWaitReason::Choice && !vm_.choices().empty()) {
-        const SDL_Point vp = viewport();
-        const float vw = static_cast<float>(vp.x);
-        const float vh = static_cast<float>(vp.y);
-        const float btnW = vw * 0.6f;
-        const float btnH = 56.0f;
-        const float gap = 14.0f;
-        const float totalH =
-            static_cast<float>(vm_.choices().size()) * (btnH + gap) - gap;
-        const float startX = (vw - btnW) * 0.5f;
-        const float startY = (vh - totalH) * 0.45f;
-        for (std::size_t i = 0; i < vm_.choices().size(); ++i) {
-          const float y = startY + static_cast<float>(i) * (btnH + gap);
-          if (event.button.x >= startX && event.button.x <= startX + btnW &&
-              event.button.y >= y && event.button.y <= y + btnH) {
-            vm_.selectChoice(i);
-            impl_->selectedChoice = 0;
-            return true;
-          }
-        }
+      if (vm_.waitReason() == VmWaitReason::Choice && !vm_.choices().empty())
         return true;
-      }
       return handleAdvanceAction();
     }
   } else if (event.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) {

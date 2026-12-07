@@ -2,6 +2,13 @@ add_executable(SnowPackTest PackTest.cpp)
 target_link_libraries(SnowPackTest PRIVATE SnowRadishFormats)
 add_test(NAME SnowRadish.Pack COMMAND SnowPackTest)
 
+add_executable(SnowTouchChoiceTest SnowTouchChoiceTest.cpp)
+target_link_libraries(SnowTouchChoiceTest PRIVATE snow_radish_vacation)
+add_test(NAME SnowRadish.TouchChoice COMMAND SnowTouchChoiceTest)
+set_tests_properties(SnowRadish.TouchChoice PROPERTIES
+    ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy"
+    LABELS "synthetic;fast")
+
 # Checks against the user's DAT directory (never in the repository).
 set(SNOW_DATA_DIR "" CACHE PATH "Snow Radish Vacation DAT directory for the smoke tests")
 if(SNOW_DATA_DIR AND EXISTS "${SNOW_DATA_DIR}")

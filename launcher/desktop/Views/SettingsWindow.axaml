@@ -27,6 +27,20 @@
                 </Border>
 
                 <Border Classes="Surface" Padding="14">
+                    <StackPanel Spacing="8">
+                        <TextBlock Text="Busca de jogos" Classes="Accent" FontWeight="SemiBold" />
+                        <Grid ColumnDefinitions="150,120,*">
+                            <TextBlock Grid.Column="0" Text="Profundidade" VerticalAlignment="Center" Classes="Muted" />
+                            <NumericUpDown Grid.Column="1" Minimum="0" Maximum="32"
+                                           Increment="1" Value="{Binding MaxSearchDepth}" />
+                            <TextBlock Grid.Column="2" Text="0 = raiz e pastas imediatamente internas"
+                                       Margin="10,0,0,0" VerticalAlignment="Center"
+                                       Classes="Muted" TextWrapping="Wrap" />
+                        </Grid>
+                    </StackPanel>
+                </Border>
+
+                <Border Classes="Surface" Padding="14">
                     <StackPanel Spacing="10">
                         <TextBlock Text="{Binding Strings.Saves}" Classes="Accent" FontWeight="SemiBold" />
                         <ToggleSwitch Content="{Binding Strings.IsolateSaves}"

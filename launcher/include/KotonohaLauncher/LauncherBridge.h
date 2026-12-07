@@ -55,6 +55,11 @@ typedef struct KotonohaGameLaunchRequest {
 KOTONOHA_LAUNCHER_EXPORT char *KotonohaLauncherScanRootsJson(const char *const *roots, int rootCount,
                                     int splitSavesByGame,
                                     const char *customSaveRoot);
+// Same result as ScanRootsJson, with configurable folder depth (0 visits the
+// selected root and its direct children).
+KOTONOHA_LAUNCHER_EXPORT char *KotonohaLauncherScanRootsJsonWithDepth(
+    const char *const *roots, int rootCount, int splitSavesByGame,
+    const char *customSaveRoot, int maxDepth);
 
 // Delivers one owned JSON object per final catalog entry on the calling
 // thread, after deduplication, overlay pairing and parameter resolution.

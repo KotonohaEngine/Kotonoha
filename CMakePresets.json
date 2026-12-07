@@ -24,7 +24,7 @@
     },
     {
       "name": "macos-arm64-vcpkg",
-      "displayName": "macOS arm64 - vcpkg (all games, bundles)",
+      "displayName": "macOS arm64 - vcpkg",
       "inherits": "macos-base",
       "environment": {
         "VCPKG_ROOT": "$env{HOME}/.local/vcpkg",
@@ -47,7 +47,7 @@
     },
     {
       "name": "macos-amd64-vcpkg",
-      "displayName": "macOS x86_64 - vcpkg (all games, bundles)",
+      "displayName": "macOS x86_64 - vcpkg",
       "inherits": "macos-base",
       "environment": {
         "VCPKG_ROOT": "$env{HOME}/.local/vcpkg",
@@ -70,28 +70,13 @@
     },
     {
       "name": "macos-amd64-macports",
-      "displayName": "macOS x86_64 - MacPorts (all games, bundles)",
+      "displayName": "macOS x86_64 - MacPorts",
       "inherits": "macos-base",
       "environment": {
         "PKG_CONFIG_PATH": "/opt/local/lib/pkgconfig:/opt/local/share/pkgconfig"
       },
       "cacheVariables": {
         "CMAKE_OSX_ARCHITECTURES": "x86_64",
-        "CMAKE_PREFIX_PATH": "/opt/local",
-        "CMAKE_LIBRARY_PATH": "/opt/local/lib",
-        "KOTONOHA_DEPS_PROVIDER": "SYSTEM",
-        "KOTONOHA_SDL_PROVIDER": "SYSTEM"
-      }
-    },
-    {
-      "name": "macos-arm64-macports",
-      "displayName": "macOS arm64 - MacPorts only on native Apple Silicon",
-      "inherits": "macos-base",
-      "environment": {
-        "PKG_CONFIG_PATH": "/opt/local/lib/pkgconfig:/opt/local/share/pkgconfig"
-      },
-      "cacheVariables": {
-        "CMAKE_OSX_ARCHITECTURES": "arm64",
         "CMAKE_PREFIX_PATH": "/opt/local",
         "CMAKE_LIBRARY_PATH": "/opt/local/lib",
         "KOTONOHA_DEPS_PROVIDER": "SYSTEM",
@@ -100,7 +85,7 @@
     },
     {
       "name": "macos-arm64-brew",
-      "displayName": "macOS arm64 - Homebrew (Apple Silicon)",
+      "displayName": "macOS arm64 - Homebrew",
       "inherits": "macos-base",
       "environment": {
         "PKG_CONFIG_PATH": "/opt/homebrew/lib/pkgconfig:/opt/homebrew/share/pkgconfig"
@@ -109,21 +94,6 @@
         "CMAKE_OSX_ARCHITECTURES": "arm64",
         "CMAKE_PREFIX_PATH": "/opt/homebrew",
         "CMAKE_LIBRARY_PATH": "/opt/homebrew/lib",
-        "KOTONOHA_DEPS_PROVIDER": "SYSTEM",
-        "KOTONOHA_SDL_PROVIDER": "SYSTEM"
-      }
-    },
-    {
-      "name": "macos-amd64-brew",
-      "displayName": "macOS x86_64 - Homebrew (Intel, if installed)",
-      "inherits": "macos-base",
-      "environment": {
-        "PKG_CONFIG_PATH": "/usr/local/lib/pkgconfig:/usr/local/share/pkgconfig"
-      },
-      "cacheVariables": {
-        "CMAKE_OSX_ARCHITECTURES": "x86_64",
-        "CMAKE_PREFIX_PATH": "/usr/local",
-        "CMAKE_LIBRARY_PATH": "/usr/local/lib",
         "KOTONOHA_DEPS_PROVIDER": "SYSTEM",
         "KOTONOHA_SDL_PROVIDER": "SYSTEM"
       }
@@ -142,7 +112,7 @@
     },
     {
       "name": "windows-x64-mingw-system",
-      "displayName": "Windows x86_64 - MinGW UCRT64 (system deps)",
+      "displayName": "Windows x86_64 - MinGW UCRT64 + system dependencies",
       "inherits": "windows-base",
       "environment": {
         "PKG_CONFIG_PATH": "C:/msys64/ucrt64/lib/pkgconfig;C:/msys64/ucrt64/share/pkgconfig"
@@ -155,6 +125,33 @@
         "KOTONOHA_IMGUI_PROVIDER": "SUBMODULES",
         "CMAKE_PREFIX_PATH": "C:/msys64/ucrt64",
         "PKG_CONFIG_EXECUTABLE": "C:/msys64/ucrt64/bin/pkg-config.exe"
+      }
+    },
+    {
+      "name": "windows-x86-legacy-mingw",
+      "displayName": "Windows XP RTM x86 - MinGW + vcpkg",
+      "inherits": "windows-base",
+      "environment": {
+        "PATH": "C:/msys64/mingw32/bin;$penv{PATH}"
+      },
+      "cacheVariables": {
+        "CMAKE_C_COMPILER": "C:/msys64/mingw32/bin/gcc.exe",
+        "CMAKE_CXX_COMPILER": "C:/msys64/mingw32/bin/g++.exe",
+        "CMAKE_RC_COMPILER": "C:/msys64/mingw32/bin/windres.exe",
+        "CMAKE_SYSTEM_VERSION": "5.1",
+        "CMAKE_C_FLAGS": "-DWINVER=0x0501 -D_WIN32_WINNT=0x0501",
+        "CMAKE_CXX_FLAGS": "-DWINVER=0x0501 -D_WIN32_WINNT=0x0501",
+        "CMAKE_EXE_LINKER_FLAGS": "",
+        "KOTONOHA_MINGW_RUNTIME_DIR": "${sourceDir}/out/build/windows-x86-legacy-mingw/xp-runtime",
+        "CMAKE_TOOLCHAIN_FILE": "$env{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake",
+        "VCPKG_TARGET_TRIPLET": "x86-mingw-xp-dynamic",
+        "VCPKG_HOST_TRIPLET": "x64-mingw-dynamic",
+        "VCPKG_OVERLAY_PORTS": "${sourceDir}/vcpkg-overlays/ports",
+        "VCPKG_OVERLAY_TRIPLETS": "${sourceDir}/vcpkg-overlays/triplets",
+        "VCPKG_MANIFEST_FEATURES": "sdl-vcpkg;imgui-vcpkg",
+        "KOTONOHA_DEPS_PROVIDER": "VCPKG",
+        "KOTONOHA_SDL_PROVIDER": "VCPKG",
+        "KOTONOHA_IMGUI_PROVIDER": "VCPKG"
       }
     },
     {
@@ -204,7 +201,7 @@
     },
     {
       "name": "wasm-vcpkg",
-      "displayName": "WebAssembly - Emscripten + vcpkg",
+      "displayName": "WebAssembly wasm32 - Emscripten + vcpkg",
       "inherits": "windows-base",
       "cacheVariables": {
         "CMAKE_TOOLCHAIN_FILE": "$env{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake",
@@ -233,7 +230,7 @@
     },
     {
       "name": "linux-x64-system",
-      "displayName": "Linux x86_64 - system packages (all games)",
+      "displayName": "Linux x86_64 - system dependencies",
       "inherits": "linux-base",
       "cacheVariables": {
         "KOTONOHA_DEPS_PROVIDER": "SYSTEM",
@@ -243,7 +240,7 @@
     },
     {
       "name": "linux-x64-vcpkg",
-      "displayName": "Linux x86_64 - vcpkg (all games)",
+      "displayName": "Linux x86_64 - vcpkg",
       "inherits": "linux-base",
       "cacheVariables": {
         "CMAKE_TOOLCHAIN_FILE": "$env{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake",
@@ -273,24 +270,20 @@
       "configuration": "Release"
     },
     {
-      "name": "macos-arm64-macports",
-      "configurePreset": "macos-arm64-macports",
-      "configuration": "Release"
-    },
-    {
       "name": "macos-arm64-brew",
       "configurePreset": "macos-arm64-brew",
-      "configuration": "Release"
-    },
-    {
-      "name": "macos-amd64-brew",
-      "configurePreset": "macos-amd64-brew",
       "configuration": "Release"
     },
     {
       "name": "windows-x64-mingw-system",
       "configurePreset": "windows-x64-mingw-system",
       "configuration": "Release"
+    },
+    {
+      "name": "windows-x86-legacy-mingw",
+      "configurePreset": "windows-x86-legacy-mingw",
+      "configuration": "Release",
+      "jobs": 14
     },
     {
       "name": "windows-x86-msvc-vcpkg",

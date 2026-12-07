@@ -134,15 +134,23 @@ std::string WindowsCp932ToUtf8(std::string_view text) {
   std::string out;
   out.reserve(text.size() * 3);
 
+#if defined(_WIN32_WINNT) && _WIN32_WINNT >= 0x0600
+  constexpr DWORD inputFlags = MB_ERR_INVALID_CHARS;
+  constexpr DWORD outputFlags = WC_ERR_INVALID_CHARS;
+#else
+  constexpr DWORD inputFlags = 0;
+  constexpr DWORD outputFlags = 0;
+#endif
+
   const auto append = [&](const char *bytes, int count) -> bool {
     wchar_t wide[2]{};
     const int wideCount =
-        MultiByteToWideChar(932, MB_ERR_INVALID_CHARS, bytes, count, wide, 2);
+        MultiByteToWideChar(932, inputFlags, bytes, count, wide, 2);
     if (wideCount <= 0)
       return false;
     char utf8[8]{};
     const int utf8Count =
-        WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, wide, wideCount,
+        WideCharToMultiByte(CP_UTF8, outputFlags, wide, wideCount,
                             utf8, int(sizeof utf8), nullptr, nullptr);
     if (utf8Count <= 0)
       return false;

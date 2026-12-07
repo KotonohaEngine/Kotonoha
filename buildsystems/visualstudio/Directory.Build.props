@@ -62,4 +62,25 @@
       <SubSystem>Console</SubSystem>
     </Link>
   </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(MSBuildProjectName)' == 'Game_KotonohaExample' Or
+      '$(MSBuildProjectName)' == 'Game_Amagami' Or
+      '$(MSBuildProjectName)' == 'Game_ZeroNoTsukaima' Or
+      '$(MSBuildProjectName)' == 'Game_SnowRadish' Or
+      '$(MSBuildProjectName)' == 'Game_SummerRadish' Or
+      '$(MSBuildProjectName)' == 'Game_MEO' Or
+      '$(MSBuildProjectName)' == 'Game_DokiDoki' Or
+      '$(MSBuildProjectName)' == 'Game_KatawaShoujo' Or
+      '$(MSBuildProjectName)' == 'Game_SchoolDays' Or
+      '$(MSBuildProjectName)' == 'Game_RealLive' Or
+      '$(MSBuildProjectName)' == 'Game_Kirikiri' Or
+      '$(MSBuildProjectName)' == 'Game_LucaSystem' Or
+      '$(MSBuildProjectName)' == 'Game_Pmail' Or
+      '$(MSBuildProjectName)' == 'Game_Ponscripter' Or
+      '$(MSBuildProjectName)' == 'Game_N2System' Or
+      '$(MSBuildProjectName)' == 'Game_Artemis' Or
+      '$(MSBuildProjectName)' == 'KotonohaLauncher'">
+    <Link>
+      <SubSystem>Windows</SubSystem>
+    </Link>
+  </ItemDefinitionGroup>
 </Project>

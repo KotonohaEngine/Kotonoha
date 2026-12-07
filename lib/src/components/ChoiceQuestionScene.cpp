@@ -123,12 +123,21 @@ bool ChoiceQuestionScene::onEvent(EventRef rawEvent) {
         select(i);
         return true;
       }
+    bool hoveredOption = false;
     for (std::size_t i = 0; i < optionElementIds.size() && i < options.size();
          ++i)
-      if (optionElementIds[i] == ui.focusedElement() && options[i].enabled) {
+      if (optionElementIds[i] == ui.hoveredElement() && options[i].enabled) {
         selected = i;
+        hoveredOption = true;
         break;
       }
+    if (!hoveredOption)
+      for (std::size_t i = 0;
+           i < optionElementIds.size() && i < options.size(); ++i)
+        if (optionElementIds[i] == ui.focusedElement() && options[i].enabled) {
+          selected = i;
+          break;
+        }
   }
   return false;
 }

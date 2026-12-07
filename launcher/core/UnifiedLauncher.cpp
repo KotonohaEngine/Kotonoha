@@ -1126,12 +1126,19 @@ UnifiedLauncher::UnifiedLauncher(std::string settingsPath,
     rememberFilePath = (parent / "library.txt").string();
     rememberSaveSplitPath = (parent / "save-isolation.txt").string();
     rememberSaveRootPath = (parent / "save-root.txt").string();
+    rememberSearchDepthPath = (parent / "search-depth.txt").string();
     rememberGameParamsPath = (parent / "game-params.txt").string();
   }
   const std::string savedSplit = readFirstLineFromFile(rememberSaveSplitPath);
   if (savedSplit == "0" || savedSplit == "false")
     isolateSavesPerGame = false;
   customSaveRootPath = readFirstLineFromFile(rememberSaveRootPath);
+  try {
+    searchMaxDepth =
+        std::max(0, std::stoi(readFirstLineFromFile(rememberSearchDepthPath)));
+  } catch (...) {
+    searchMaxDepth = 0;
+  }
   loadSavedGameParams();
 
 #if defined(__APPLE__) && TARGET_OS_IPHONE
@@ -1197,8 +1204,9 @@ void UnifiedLauncher::startDeferredScan() {
 #else
   if (deferredScan_.valid())
     return;
-  deferredScan_ = std::async(std::launch::async, [this] {
-    return scanGameLibrary(deferredScanPath_, 0, {}, true);
+  const int depth = searchMaxDepth;
+  deferredScan_ = std::async(std::launch::async, [this, depth] {
+    return scanGameLibrary(deferredScanPath_, depth, {}, true);
   });
 #endif
 }
@@ -1221,7 +1229,8 @@ void UnifiedLauncher::pollDeferredScan() {
   if (!deferredScanPending_)
     return;
 #if defined(__EMSCRIPTEN__)
-  applyScannedCatalog(scanGameLibrary(deferredScanPath_, 0, {}, true));
+  applyScannedCatalog(
+      scanGameLibrary(deferredScanPath_, searchMaxDepth, {}, true));
 #else
   if (!deferredScan_.valid())
     return;
@@ -1242,6 +1251,19 @@ void UnifiedLauncher::setLibraryPath(std::string path) {
   rescan();
 }
 
+void UnifiedLauncher::setMaxSearchDepth(int depth) {
+  depth = std::max(0, depth);
+  if (searchMaxDepth == depth)
+    return;
+  searchMaxDepth = depth;
+  if (!rememberSearchDepthPath.empty()) {
+    std::ofstream out(rememberSearchDepthPath, std::ios::trunc);
+    if (out)
+      out << searchMaxDepth << '\n';
+  }
+  rescan();
+}
+
 void UnifiedLauncher::rescan() {
   for (const auto &entry : catalog) {
     if (!entry.saveProfileId.empty())
@@ -1250,7 +1272,7 @@ void UnifiedLauncher::rescan() {
   // An explicit Rescan (and the initial catalog build) must re-probe even
   // when the root/hour fingerprint is unchanged: newly added files inside an
   // existing game folder would otherwise keep a stale negative result.
-  catalog = scanGameLibrary(currentLibraryPath, 0, {}, true);
+  catalog = scanGameLibrary(currentLibraryPath, searchMaxDepth, {}, true);
   for (auto &entry : catalog) {
     auto it = savedGameParams.find(entry.saveProfileId);
     if (it != savedGameParams.end())
@@ -1352,6 +1374,15 @@ void UnifiedLauncher::drawGameOptions() {
   if (ImGui::Button("Rescan")) {
     rescan();
   }
+  ImGui::SetNextItemWidth(120.0f);
+  int depth = searchMaxDepth;
+  if (ImGui::InputInt("Folder search depth", &depth, 1, 3)) {
+    depth = std::max(0, depth);
+    if (depth != searchMaxDepth)
+      setMaxSearchDepth(depth);
+  }
+  ImGui::SameLine();
+  ImGui::TextDisabled("0 = root + direct folders");
 
   ImGui::PushStyleColor(ImGuiCol_Text, !catalog.empty()
                                            ? Kotonoha::ImGuiTheme::success()

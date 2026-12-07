@@ -1831,10 +1831,13 @@ bool KirikiriRuntime::onEvent(Kotonoha::EventRef event) {
     }
   }
   if (impl.dialogueVisible && !impl.waitingChoice &&
-      !impl.choiceScene->isActive() &&
-      (mapped.type == SDL_EVENT_KEY_DOWN ||
-       mapped.type == SDL_EVENT_MOUSE_BUTTON_DOWN ||
-       mapped.type == SDL_EVENT_FINGER_DOWN)) {
+       !impl.choiceScene->isActive() &&
+       (mapped.type == SDL_EVENT_KEY_DOWN ||
+        mapped.type == SDL_EVENT_MOUSE_BUTTON_DOWN)) {
+    // This runtime opts into continuous touch forwarding. Engine::Event also
+    // translates that stream into mouse pointer events, so consuming
+    // FINGER_DOWN here would advance once natively and a second time on the
+    // synthesized mouse-down.
     if (mapped.type != SDL_EVENT_KEY_DOWN || !mapped.key.repeat) {
       impl.skipMode = false;
       advanceDialogue();

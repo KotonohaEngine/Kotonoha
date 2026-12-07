@@ -205,6 +205,8 @@ public:
 
   const std::string &libraryPath() const { return currentLibraryPath; }
   void setLibraryPath(std::string path);
+  int maxSearchDepth() const { return searchMaxDepth; }
+  void setMaxSearchDepth(int depth);
 
   bool splitSavesByGame() const { return isolateSavesPerGame; }
   void setSplitSavesByGame(bool enabled) { isolateSavesPerGame = enabled; }
@@ -252,6 +254,7 @@ private:
   std::string rememberFilePath;
   std::string rememberSaveSplitPath;
   std::string rememberSaveRootPath;
+  std::string rememberSearchDepthPath;
   std::string rememberGameParamsPath;
   std::string filterText;
   std::vector<DiscoveredGameEntry> catalog;
@@ -260,6 +263,7 @@ private:
   std::uint64_t lastDetachedPollMs = 0;
   int selected = 0;
   bool isolateSavesPerGame = true;
+  int searchMaxDepth = 0;
 
   // Route parsing opens and validates a .ktrf file. Cache it by path so the
   // always-open School Days parameter panel does not reparse it every frame.

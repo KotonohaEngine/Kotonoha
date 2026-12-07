@@ -365,6 +365,12 @@ bool PmailRuntime::onEvent(Kotonoha::EventRef rawEvent) {
     }
     return true;
   }
+  // PmailSession consumes its events as a void callback and handles pointer
+  // input as mouse events. Let native finger events escape so Engine can
+  // synthesize a drag-safe mouse tap for choices and other mouse-only UI.
+  if (session_ && event.type >= SDL_EVENT_FINGER_DOWN &&
+      event.type <= SDL_EVENT_FINGER_CANCELED)
+    return false;
   if (session_) {
     session_->onEvent(event);
     return true;

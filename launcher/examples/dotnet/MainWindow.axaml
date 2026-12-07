@@ -59,6 +59,15 @@
           <ListBox x:Name="RootsList" Height="76" SelectionMode="Multiple" />
 
           <TextBlock Text="Opcoes de busca" FontWeight="Bold" Margin="0,6,0,0" />
+          <Grid ColumnDefinitions="Auto,100,*">
+            <TextBlock Text="Profundidade de pastas" VerticalAlignment="Center"
+                       Margin="0,0,8,0" />
+            <NumericUpDown x:Name="SearchDepth" Grid.Column="1" Minimum="0"
+                           Maximum="32" Increment="1" Value="0" />
+            <TextBlock Grid.Column="2" Text="0 = raiz e pastas imediatamente internas"
+                       Margin="8,0,0,0" VerticalAlignment="Center"
+                       Opacity="0.7" TextWrapping="Wrap" />
+          </Grid>
           <Grid ColumnDefinitions="Auto,*,Auto,*" RowDefinitions="Auto,Auto">
             <CheckBox x:Name="SplitCheck" Content="Separar saves por jogo"
                       IsChecked="True"

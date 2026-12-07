@@ -1032,6 +1032,14 @@ private struct KotonohaLibraryRootsSheet: View {
                     }
                 }
 
+                Section("Game Search") {
+                    Stepper("Folder depth: \(store.maxSearchDepth)",
+                            value: $store.maxSearchDepth, in: 0...32)
+                    Text("0 scans the selected root and its direct folders.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+
                 Section("Built-In Sandbox Folders (Files.app)") {
                     Label(store.documentsGamesPath, systemImage: "folder.fill")
                         .font(.caption.monospaced())

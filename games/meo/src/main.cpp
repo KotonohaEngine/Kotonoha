@@ -111,6 +111,7 @@ SDL_AppResult KotonohaPortCallbacks::init(void **state, int argc, char **argv) {
   } catch (const std::exception &error) {
     SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Miss Each Other: %s",
                  error.what());
+    Kotonoha::Engine::showError("Miss Each Other", error.what());
     return SDL_APP_FAILURE;
   }
 }
@@ -121,7 +122,13 @@ SDL_AppResult KotonohaPortCallbacks::event(void *state, SDL_Event *event) {
                         : app.game->engine.Event(event);
   } catch (const std::exception &error) {
     SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Game event: %s", error.what());
-    return SDL_APP_FAILURE;
+    auto &app = *static_cast<App *>(state);
+    if (app.game)
+      app.game->engine.showAlert("Miss Each Other — game event", error.what());
+    else
+      Kotonoha::Engine::showError("Miss Each Other — game event",
+                                  error.what());
+    return app.game ? SDL_APP_CONTINUE : SDL_APP_FAILURE;
   }
 }
 SDL_AppResult KotonohaPortCallbacks::iterate(void *state) {
@@ -142,7 +149,13 @@ SDL_AppResult KotonohaPortCallbacks::iterate(void *state) {
     return app.frames > 0 && --app.frames == 0 ? SDL_APP_SUCCESS : result;
   } catch (const std::exception &error) {
     SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Game frame: %s", error.what());
-    return SDL_APP_FAILURE;
+    auto &app = *static_cast<App *>(state);
+    if (app.game)
+      app.game->engine.showAlert("Miss Each Other — game frame", error.what());
+    else
+      Kotonoha::Engine::showError("Miss Each Other — game frame",
+                                  error.what());
+    return app.game ? SDL_APP_CONTINUE : SDL_APP_FAILURE;
   }
 }
 void KotonohaPortCallbacks::quit(void *state, SDL_AppResult) {

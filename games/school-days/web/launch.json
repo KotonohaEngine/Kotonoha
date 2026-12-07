@@ -54,6 +54,29 @@
       "min": 0,
       "max": 1,
       "default": 1
+    },
+    {
+      "id": "masterMuted",
+      "label": "Mute audio",
+      "type": "boolean",
+      "json": "masterMuted",
+      "default": false
+    },
+    {
+      "id": "vnTextSpeed",
+      "label": "Text speed (0 = game default)",
+      "type": "number",
+      "json": "vnTextSpeed",
+      "min": 0,
+      "max": 300,
+      "default": 0
+    },
+    {
+      "id": "vnTextInstant",
+      "label": "Show text instantly",
+      "type": "boolean",
+      "json": "vnTextInstant",
+      "default": false
     }
   ]
 }

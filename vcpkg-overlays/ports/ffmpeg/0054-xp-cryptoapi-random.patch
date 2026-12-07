@@ -1,0 +1,42 @@
+diff --git a/libavutil/random_seed.c b/libavutil/random_seed.c
+index 0000000..0000000 100644
+--- a/libavutil/random_seed.c
++++ b/libavutil/random_seed.c
+@@ -26,6 +26,10 @@
+ #if HAVE_IO_H
+ #include <io.h>
+ #endif
++#if defined(_WIN32) && !HAVE_BCRYPT
++#include <windows.h>
++#include <wincrypt.h>
++#endif
+ #if HAVE_BCRYPT
+ #include <windows.h>
+ #include <bcrypt.h>
+@@ -171,6 +175,26 @@ int av_random_bytes(uint8_t* buf, size_t len)
+     }
+ #endif
+ 
++#if defined(_WIN32) && !HAVE_BCRYPT
++    {
++        HCRYPTPROV provider;
++        if (CryptAcquireContextW(&provider, NULL, NULL, PROV_RSA_FULL,
++                                 CRYPT_VERIFYCONTEXT | CRYPT_SILENT)) {
++            size_t offset = 0;
++            while (offset < len) {
++                DWORD chunk = len - offset > MAXDWORD
++                                  ? MAXDWORD : (DWORD)(len - offset);
++                if (!CryptGenRandom(provider, chunk, buf + offset))
++                    break;
++                offset += chunk;
++            }
++            CryptReleaseContext(provider, 0);
++            if (offset == len)
++                return 0;
++        }
++    }
++#endif
++
+ #if HAVE_ARC4RANDOM_BUF
+     arc4random_buf(buf, len);
+     return 0;

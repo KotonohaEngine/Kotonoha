@@ -324,6 +324,12 @@ private final class MacLauncherStore: ObservableObject {
     @Published var roots: [String] = []
     @Published var isScanning: Bool = false
     @Published var statusMessage: String = ""
+    @Published var maxSearchDepth: Int {
+        didSet {
+            UserDefaults.standard.set(maxSearchDepth, forKey: Self.maxSearchDepthKey)
+            rescan()
+        }
+    }
     /// PID of every detached host, keyed by game path. Polled via
     /// KotonohaLauncherIsGameRunning (which also reaps POSIX child zombies).
     @Published var runningPids: [String: Int32] = [:]
@@ -383,6 +389,7 @@ private final class MacLauncherStore: ObservableObject {
     private var pollTimer: Timer?
 
     private static let rootsKey = "KotonohaMacLibraryRoots"
+    private static let maxSearchDepthKey = "me.hirameki.kotonoha.mac.maxSearchDepth.v1"
     private static let splitSavesKey = "me.hirameki.kotonoha.mac.splitSaves.v1"
     private static let customSaveRootKey = "me.hirameki.kotonoha.mac.customSaveRoot.v1"
     private static let rendererBackendKey = "me.hirameki.kotonoha.mac.rendererBackend.v1"
@@ -395,6 +402,7 @@ private final class MacLauncherStore: ObservableObject {
     private init() {
         let defaults = UserDefaults.standard
         self.roots = defaults.stringArray(forKey: Self.rootsKey) ?? []
+        self.maxSearchDepth = max(0, defaults.integer(forKey: Self.maxSearchDepthKey))
         if defaults.object(forKey: Self.splitSavesKey) != nil {
             self.splitSavesByGame = defaults.bool(forKey: Self.splitSavesKey)
         } else {
@@ -584,13 +592,15 @@ private final class MacLauncherStore: ObservableObject {
         let scanRoots = roots
         let split = splitSavesByGame ? Int32(1) : Int32(0)
         let saveRoot = customSaveRoot
+        let maxDepth = Int32(max(0, maxSearchDepth))
         isScanning = true
         statusMessage = "Scanning library..."
         Task.detached(priority: .userInitiated) {
             let discovered = Self.scanOffMain(
                 roots: scanRoots,
                 splitSaves: split,
-                customSaveRoot: saveRoot
+                customSaveRoot: saveRoot,
+                maxDepth: maxDepth
             )
             await MainActor.run {
                 self.games = discovered
@@ -605,18 +615,20 @@ private final class MacLauncherStore: ObservableObject {
     nonisolated private static func scanOffMain(
         roots: [String],
         splitSaves: Int32,
-        customSaveRoot: String
+        customSaveRoot: String,
+        maxDepth: Int32
     ) -> [MacGameItem] {
         let cPaths = roots.map { strdup($0) }
         defer { cPaths.forEach { free($0) } }
         let pointers: [UnsafePointer<CChar>?] = cPaths.map { UnsafePointer($0) }
         let result = pointers.withUnsafeBufferPointer { buffer in
             customSaveRoot.withCString { saveRootC in
-                KotonohaLauncherScanRootsJson(
+                KotonohaLauncherScanRootsJsonWithDepth(
                     buffer.baseAddress,
                     Int32(buffer.count),
                     splitSaves,
-                    saveRootC
+                    saveRootC,
+                    maxDepth
                 )
             }
         }
@@ -1504,6 +1516,13 @@ private struct MacSettingsSheet: View {
             Divider()
 
             Form {
+                Section("Game Search") {
+                    Stepper("Folder depth: \(store.maxSearchDepth)",
+                            value: $store.maxSearchDepth, in: 0...32)
+                    Text("0 scans the selected root and its direct folders.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
                 Section("Graphics & Upscaling") {
                     Picker("Renderer Backend", selection: $store.rendererBackend) {
                         ForEach(MacGraphicsOptions.renderers) { opt in

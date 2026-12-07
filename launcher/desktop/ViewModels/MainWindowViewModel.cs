@@ -210,6 +210,7 @@ public sealed class MainWindowViewModel : ViewModelBase
             var roots = _settings.LibraryRoots.ToArray();
             var splitSaves = _settings.SplitSavesByGame;
             var saveRoot = _settings.CustomSaveRoot;
+            var maxDepth = Math.Max(0, _settings.MaxSearchDepth);
             List<CatalogGame> catalog;
             await _nativeLock.WaitAsync();
             try
@@ -218,7 +219,8 @@ public sealed class MainWindowViewModel : ViewModelBase
                 // provisional cards with the previous scan's collection.
                 catalog = await Task.Run(() =>
                     JsonSerializer.Deserialize<List<CatalogGame>>(
-                        KotonohaLauncher.ScanRoots(roots, splitSaves, saveRoot),
+                        KotonohaLauncher.ScanRoots(roots, splitSaves, saveRoot,
+                                                   maxDepth),
                         JsonOptions) ?? new List<CatalogGame>());
             }
             finally { _nativeLock.Release(); }

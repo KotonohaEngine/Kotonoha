@@ -20,7 +20,6 @@ public:
   void shutdown();
 
   SDL_Point viewport() const override;
-  bool continuousTouch() const override { return true; }
   std::string gameTitle() const override;
   bool hasGenericRuntimeName() const override;
 

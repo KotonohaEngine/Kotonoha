@@ -51,10 +51,11 @@ public static class KotonohaLauncher
     private const string Library = "KotonohaLauncherCore";
 
     [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
-    private static extern IntPtr KotonohaLauncherScanRootsJson(
+    private static extern IntPtr KotonohaLauncherScanRootsJsonWithDepth(
         IntPtr[] roots, int rootCount,
         [MarshalAs(UnmanagedType.Bool)] bool splitSavesByGame,
-        [MarshalAs(UnmanagedType.LPUTF8Str)] string? customSaveRoot);
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string? customSaveRoot,
+        int maxDepth);
 
     /// <summary>Native callback: game JSON must be released with FreeString.</summary>
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
@@ -156,15 +157,17 @@ public static class KotonohaLauncher
 
     /// <summary>Scan library roots and return the discovered games as JSON.</summary>
     public static string ScanRoots(string[] roots, bool splitSavesByGame = false,
-                                   string? customSaveRoot = null)
+                                   string? customSaveRoot = null,
+                                   int maxDepth = 0)
     {
         var native = new IntPtr[roots.Length];
         try
         {
             for (int i = 0; i < roots.Length; ++i)
                 native[i] = Marshal.StringToCoTaskMemUTF8(roots[i] ?? string.Empty);
-            return TakeString(KotonohaLauncherScanRootsJson(
-                native, native.Length, splitSavesByGame, customSaveRoot));
+            return TakeString(KotonohaLauncherScanRootsJsonWithDepth(
+                native, native.Length, splitSavesByGame, customSaveRoot,
+                Math.Max(0, maxDepth)));
         }
         finally
         {

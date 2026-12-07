@@ -5,6 +5,7 @@
 #include <Artemis/ArtemisUi.hpp>
 #include <Artemis/PfsArchive.hpp>
 #include <Kotonoha/core/Engine.hpp>
+#include <Kotonoha/core/UI.hpp>
 #include <SDL3/SDL.h>
 
 #include <algorithm>
@@ -12,9 +13,9 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <random>
 #include <sstream>
 #include <stdexcept>
-#include <random>
 #include <string>
 #include <vector>
 
@@ -301,21 +302,52 @@ void requireRuntimeBoot(const std::shared_ptr<Artemis::ArtemisAssets> &assets,
   require(!clickSePath.empty(),
           "click SE ID '" + clickSeId + "' does not resolve to an asset");
 
-  // Click EXIT: the native switch only closes/keeps the title, so this proves
-  // the real event -> activateTitleButton -> se_ok path without starting the
-  // game before the existing START checks below.
+  // Tap EXIT through Engine::Event(): the native switch keeps the title open,
+  // allowing this to prove Engine -> Kotonoha::UI -> se_ok without starting it.
   const auto exitButton = ui.titleItem("bt_exit");
   require(exitButton.has_value() && exitButton->isButton,
           "UI table has no 'bt_exit' title button for the click test");
+  const auto exitItem = std::find_if(
+      ui.titleButtons().begin(), ui.titleButtons().end(),
+      [](const Artemis::UiItem &item) { return item.name == "bt_exit"; });
+  require(exitItem != ui.titleButtons().end(),
+          "UI button list has no 'bt_exit' entry");
+  const auto exitIndex = static_cast<int>(exitItem - ui.titleButtons().begin());
+  const auto exitElement = engine.GetUI().findElement(Kotonoha::UI::elementId(
+      "/artemis-title/button-" + std::to_string(exitIndex)));
+  require(exitElement && exitElement->focusable &&
+              exitElement->label == "bt_exit",
+          "title EXIT is missing from the Kotonoha::UI element tree");
+  const auto *titleParent = engine.GetUI().findElement(exitElement->parent);
+  require(titleParent && titleParent->path == "/artemis-title",
+          "title EXIT is not a child of the Artemis title UI scope");
   SDL_Event click{};
   click.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
   click.button.button = SDL_BUTTON_LEFT;
   click.button.x = exitButton->rect.x + exitButton->rect.w * 0.5f;
   click.button.y = exitButton->rect.y + exitButton->rect.h * 0.5f;
   const int seBefore = runtime.titleClickSeCount();
-  require(runtime.onEvent(click), "EXIT title click was not consumed");
+  int windowW = 0, windowH = 0;
+  require(SDL_GetWindowSize(&engine.GetWindow(), &windowW, &windowH),
+          "cannot query Artemis window dimensions");
+  const auto touchFrame = Kotonoha::UI::fit(
+      {float(runtime.viewport().x), float(runtime.viewport().y)},
+      {windowW, windowH});
+  SDL_Event touch{};
+  touch.type = SDL_EVENT_FINGER_DOWN;
+  touch.tfinger.touchID = 7;
+  touch.tfinger.fingerID = 1;
+  touch.tfinger.x =
+      (touchFrame.x + click.button.x * touchFrame.scale) / windowW;
+  touch.tfinger.y =
+      (touchFrame.y + click.button.y * touchFrame.scale) / windowH;
+  require(engine.Event(&touch) == SDL_APP_CONTINUE,
+          "Engine stopped on Artemis finger down");
+  touch.type = SDL_EVENT_FINGER_UP;
+  require(engine.Event(&touch) == SDL_APP_CONTINUE,
+          "Engine stopped on Artemis finger up");
   require(runtime.titleClickSeCount() == seBefore + 1,
-          "title click did not trigger the native se_ok() confirmation");
+          "Engine touch did not activate Artemis EXIT exactly once");
   require(runtime.titleClickSeAsset() == clickSePath,
           "click SE asset mismatch: player='" + runtime.titleClickSeAsset() +
               "' expected='" + clickSePath + "'");
@@ -366,6 +398,23 @@ void requireRuntimeBoot(const std::shared_ptr<Artemis::ArtemisAssets> &assets,
     SDL_Delay(50);
   }
   capture(engine, captureDir, "artemis-boot-gameplay-ui.bmp");
+  const auto dockButton = engine.GetUI().findElement(
+      Kotonoha::UI::elementId("/artemis-gameplay/bt_save"));
+  require(dockButton && dockButton->focusable &&
+              dockButton->label == "bt_save",
+          "gameplay SAVE dock button is missing from Kotonoha::UI");
+  const auto *gameplayParent = engine.GetUI().findElement(dockButton->parent);
+  require(gameplayParent && gameplayParent->path == "/artemis-gameplay",
+          "gameplay SAVE button is not a child of its UI scope");
+  SDL_Event dockClick{};
+  dockClick.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+  dockClick.button.button = SDL_BUTTON_LEFT;
+  dockClick.button.x = dockButton->rect.x + dockButton->rect.w * 0.5f;
+  dockClick.button.y = dockButton->rect.y + dockButton->rect.h * 0.5f;
+  require(engine.GetUI().routeEvent(dockClick),
+          "Kotonoha::UI did not route mouse activation to SAVE");
+  require(engine.GetUI().consumeActivation(dockButton->id),
+          "Kotonoha::UI did not expose SAVE activation to Artemis");
 }
 
 // CTest can run Artemis.Boot and Artemis.Retail (from different build trees)

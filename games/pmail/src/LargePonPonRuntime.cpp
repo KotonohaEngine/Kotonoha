@@ -41,6 +41,14 @@ constexpr std::array<const char *, 11> kMapLocNames = {
     "駅",   "商店街", "公園",   "学校", "自宅",  "喫茶店",
     "神社", "海岸",   "プール", "病院", "その他"};
 
+Kotonoha::UI::ElementId mapElementId(const std::string &key) {
+  return Kotonoha::UI::elementId("/lpp-map/" + key);
+}
+
+Kotonoha::UI::ElementId cgElementId(const std::string &key) {
+  return Kotonoha::UI::elementId("/lpp-cg/" + key);
+}
+
 uint64_t transitionMsFromSpeed(int32_t speed) {
   switch (speed) {
   case 0:
@@ -1171,9 +1179,22 @@ void LargePonPonRuntime::render(Kotonoha::RendererRef rendererRef, float) {
   // Map Mode (0xF4)
   if (mode_ == Mode::MapMode && engine_) {
     auto &ui = engine_->GetUI();
+    Kotonoha::UI::ElementFrame elements(ui);
+    Kotonoha::UI::ElementOptions mapOptions;
+    mapOptions.modal = true;
+    Kotonoha::UI::ElementScope mapScope(ui, "lpp-map", {0, 0, 800, 600},
+                                        mapOptions);
     for (int i = 0; i < 11; ++i) {
       const auto pos = kMapLocPos[static_cast<size_t>(i)];
       const bool hov = (mapHover_ == i);
+      Kotonoha::UI::ElementOptions option;
+      option.key = "location-" + std::to_string(i);
+      option.label = kMapLocNames[static_cast<size_t>(i)];
+      option.focusable = true;
+      option.autofocus = i == 0;
+      ui.element(
+          {static_cast<float>(pos.x), static_cast<float>(pos.y), 110.0f, 34.0f},
+          option);
       ui.panel(
           rendererRef,
           {static_cast<float>(pos.x), static_cast<float>(pos.y), 110.0f, 34.0f},
@@ -1189,8 +1210,18 @@ void LargePonPonRuntime::render(Kotonoha::RendererRef rendererRef, float) {
     ui.panel(rendererRef, {40.0f, 480.0f, 720.0f, 90.0f}, {10, 15, 25, 210});
     ui.textSized(rendererRef, hud, 60.0f, 495.0f, 420.0f, 22.0f,
                  {245, 245, 220, 255});
-    ui.button(rendererRef, {520.0f, 515.0f, 100.0f, 38.0f}, "Heart", false);
-    ui.button(rendererRef, {635.0f, 515.0f, 100.0f, 38.0f}, "Rest", false);
+    Kotonoha::UI::ElementOptions heart;
+    heart.key = "heart";
+    heart.label = "Heart";
+    heart.focusable = true;
+    ui.buttonElement(rendererRef, {520.0f, 515.0f, 100.0f, 38.0f}, "Heart",
+                     false, heart);
+    Kotonoha::UI::ElementOptions rest;
+    rest.key = "rest";
+    rest.label = "Rest";
+    rest.focusable = true;
+    ui.buttonElement(rendererRef, {635.0f, 515.0f, 100.0f, 38.0f}, "Rest",
+                     false, rest);
   }
 
   // Heart Mode (0xFA)
@@ -1218,14 +1249,6 @@ void LargePonPonRuntime::render(Kotonoha::RendererRef rendererRef, float) {
     cgScopeOptions.modal = true;
     Kotonoha::UI::ElementScope cgScope(ui, "lpp-cg", {0, 0, 800, 600},
                                        cgScopeOptions);
-    const auto declareCg = [&](const char *key, SDL_FRect rect,
-                               const char *label) {
-      Kotonoha::UI::ElementOptions options;
-      options.key = key;
-      options.label = label;
-      options.focusable = true;
-      return ui.element(rect, options).id;
-    };
     const int p256Idx = cgPage_ / 4;
     const int baseInFile = (cgPage_ % 4) * 20;
     if (p256Idx >= 0 && p256Idx < 4 && !cgP256Raw_[p256Idx].empty()) {
@@ -1240,22 +1263,41 @@ void LargePonPonRuntime::render(Kotonoha::RendererRef rendererRef, float) {
         const int row = i / 5;
         const int x = 24 + col * 152;
         const int y = 26 + row * 114;
+        Kotonoha::UI::ElementOptions thumbnail;
+        thumbnail.key = "thumbnail-" + std::to_string(i);
+        thumbnail.label = "CG " + std::to_string(cgPage_ * 20 + i + 1);
+        thumbnail.focusable = true;
+        ui.element(
+            {static_cast<float>(x), static_cast<float>(y), 150.0f, 112.0f},
+            thumbnail);
         auto thumb = Kotonoha::Formats::Crgb::decodeP256Thumbnail(
             raw.data(), raw.size(), ti, cgHover_ == i);
         auto thumbSurface = Kotonoha::media::surfaceFromDecoded(thumb);
         drawSurfaceAt(r, thumbSurface.get(), x, y);
       }
     }
-    declareCg("prev", {32.0f, 487.0f, 120.0f, 38.0f}, "Prev");
-    declareCg("next", {186.0f, 487.0f, 120.0f, 38.0f}, "Next");
-    ui.button(rendererRef, {32.0f, 487.0f, 120.0f, 38.0f}, "Prev", false);
-    ui.button(rendererRef, {186.0f, 487.0f, 120.0f, 38.0f}, "Next", false);
+    Kotonoha::UI::ElementOptions previous;
+    previous.key = "prev";
+    previous.label = "Prev";
+    previous.focusable = true;
+    ui.buttonElement(rendererRef, {32.0f, 487.0f, 120.0f, 38.0f}, "Prev", false,
+                     previous);
+    Kotonoha::UI::ElementOptions next;
+    next.key = "next";
+    next.label = "Next";
+    next.focusable = true;
+    ui.buttonElement(rendererRef, {186.0f, 487.0f, 120.0f, 38.0f}, "Next",
+                     false, next);
     char pageBuf[32];
     std::snprintf(pageBuf, sizeof(pageBuf), "Page %d / 16", cgPage_ + 1);
     ui.textSized(rendererRef, pageBuf, 330.0f, 495.0f, 160.0f, 22.0f,
                  {255, 255, 255, 255});
-    declareCg("exit", {653.0f, 487.0f, 115.0f, 38.0f}, "Exit");
-    ui.button(rendererRef, {653.0f, 487.0f, 115.0f, 38.0f}, "Exit", false);
+    Kotonoha::UI::ElementOptions exit;
+    exit.key = "exit";
+    exit.label = "Exit";
+    exit.focusable = true;
+    ui.buttonElement(rendererRef, {653.0f, 487.0f, 115.0f, 38.0f}, "Exit",
+                     false, exit);
   }
 
   // Name Input (0xF3)
@@ -1304,6 +1346,73 @@ bool LargePonPonRuntime::onEvent(Kotonoha::EventRef eventRef) {
       eventRef, inDialogue ? Kotonoha::InputContext::Dialogue
                            : Kotonoha::InputContext::Menu);
 
+  const bool pointerInput = ev.type == SDL_EVENT_MOUSE_MOTION ||
+                            ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN ||
+                            ev.type == SDL_EVENT_MOUSE_BUTTON_UP ||
+                            (ev.type >= SDL_EVENT_FINGER_DOWN &&
+                             ev.type <= SDL_EVENT_FINGER_CANCELED);
+  if (engine_ && pointerInput &&
+      (mode_ == Mode::MapMode || mode_ == Mode::CgMode)) {
+    auto &ui = engine_->GetUI();
+    ui.routeEvent(eventRef);
+    if (mode_ == Mode::MapMode) {
+      mapHover_ = -1;
+      for (int i = 0; i < 11; ++i) {
+        const auto id = mapElementId("location-" + std::to_string(i));
+        if (ui.hoveredElement() == id)
+          mapHover_ = i;
+        if (ui.consumeActivation(id)) {
+          vm_.setW(1, i);
+          mode_ = Mode::Running;
+          stepVm();
+          return true;
+        }
+      }
+      if (ui.consumeActivation(mapElementId("heart"))) {
+        vm_.setW(1, 30);
+        mode_ = Mode::Running;
+        stepVm();
+        return true;
+      }
+      if (ui.consumeActivation(mapElementId("rest"))) {
+        vm_.setW(1, -1);
+        mode_ = Mode::Running;
+        stepVm();
+        return true;
+      }
+    } else {
+      cgHover_ = -1;
+      for (int i = 0; i < 20; ++i) {
+        const auto id = cgElementId("thumbnail-" + std::to_string(i));
+        if (ui.hoveredElement() == id)
+          cgHover_ = i;
+      }
+      if (ui.consumeActivation(cgElementId("prev"))) {
+        cgPage_ = (cgPage_ + 15) % 16;
+        return true;
+      }
+      if (ui.consumeActivation(cgElementId("next"))) {
+        cgPage_ = (cgPage_ + 1) % 16;
+        return true;
+      }
+      if (ui.consumeActivation(cgElementId("exit"))) {
+        vm_.setW(1, -1);
+        mode_ = Mode::Running;
+        stepVm();
+        return true;
+      }
+      for (int i = 0; i < 20; ++i) {
+        if (ui.consumeActivation(
+                cgElementId("thumbnail-" + std::to_string(i)))) {
+          vm_.setW(1, cgPage_ * 20 + i);
+          mode_ = Mode::Running;
+          stepVm();
+          return true;
+        }
+      }
+    }
+  }
+
   if (ev.type == SDL_EVENT_MOUSE_MOTION) {
     mouseX_ = ev.motion.x;
     mouseY_ = ev.motion.y;
@@ -1328,26 +1437,6 @@ bool LargePonPonRuntime::onEvent(Kotonoha::EventRef eventRef) {
                         y0 + static_cast<float>(i) * 44.0f, 720.0f, 40.0f)) {
           hoveredChoice_ = i;
           selectedChoice_ = i;
-          break;
-        }
-      }
-    } else if (mode_ == Mode::MapMode) {
-      mapHover_ = -1;
-      for (int i = 0; i < 11; ++i) {
-        if (pointInRect(mouseX_, mouseY_, static_cast<float>(kMapLocPos[i].x),
-                        static_cast<float>(kMapLocPos[i].y), 110.0f, 34.0f)) {
-          mapHover_ = i;
-          break;
-        }
-      }
-    } else if (mode_ == Mode::CgMode) {
-      cgHover_ = -1;
-      for (int i = 0; i < 20; ++i) {
-        const int col = i % 5;
-        const int row = i / 5;
-        if (pointInRect(mouseX_, mouseY_, static_cast<float>(24 + col * 152),
-                        static_cast<float>(26 + row * 114), 150.0f, 112.0f)) {
-          cgHover_ = i;
           break;
         }
       }
@@ -1529,59 +1618,8 @@ bool LargePonPonRuntime::onEvent(Kotonoha::EventRef eventRef) {
       return true;
     }
 
-    if (mode_ == Mode::MapMode) {
-      for (int i = 0; i < 11; ++i) {
-        if (pointInRect(mx, my, static_cast<float>(kMapLocPos[i].x),
-                        static_cast<float>(kMapLocPos[i].y), 110.0f, 34.0f)) {
-          vm_.setW(1, i);
-          mode_ = Mode::Running;
-          stepVm();
-          return true;
-        }
-      }
-      if (pointInRect(mx, my, 520.0f, 515.0f, 100.0f, 38.0f)) {
-        vm_.setW(1, 30);
-        mode_ = Mode::Running;
-        stepVm();
-        return true;
-      }
-      if (pointInRect(mx, my, 635.0f, 515.0f, 100.0f, 38.0f)) {
-        vm_.setW(1, -1);
-        mode_ = Mode::Running;
-        stepVm();
-        return true;
-      }
+    if (mode_ == Mode::MapMode || mode_ == Mode::CgMode)
       return true;
-    }
-
-    if (mode_ == Mode::CgMode) {
-      if (pointInRect(mx, my, 32.0f, 487.0f, 120.0f, 38.0f)) {
-        cgPage_ = (cgPage_ + 15) % 16;
-        return true;
-      }
-      if (pointInRect(mx, my, 186.0f, 487.0f, 120.0f, 38.0f)) {
-        cgPage_ = (cgPage_ + 1) % 16;
-        return true;
-      }
-      if (pointInRect(mx, my, 653.0f, 487.0f, 115.0f, 38.0f)) {
-        vm_.setW(1, -1);
-        mode_ = Mode::Running;
-        stepVm();
-        return true;
-      }
-      for (int i = 0; i < 20; ++i) {
-        const int col = i % 5;
-        const int row = i / 5;
-        if (pointInRect(mx, my, static_cast<float>(24 + col * 152),
-                        static_cast<float>(26 + row * 114), 150.0f, 112.0f)) {
-          vm_.setW(1, cgPage_ * 20 + i);
-          mode_ = Mode::Running;
-          stepVm();
-          return true;
-        }
-      }
-      return true;
-    }
 
     if (mode_ == Mode::SaveLoadDialog) {
       for (int i = 0; i < 20; ++i) {

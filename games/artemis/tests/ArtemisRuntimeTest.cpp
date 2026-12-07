@@ -19,6 +19,14 @@ void testSyntheticRuntime() {
   Artemis::ArtemisRuntime runtime(assets);
   assert(runtime.viewport().x == 1280);
   assert(runtime.viewport().y == 720);
+  assert(!runtime.continuousTouch());
+  SDL_Event touch{};
+  touch.type = SDL_EVENT_FINGER_DOWN;
+  touch.tfinger.touchID = 1;
+  touch.tfinger.fingerID = 1;
+  touch.tfinger.x = 0.5f;
+  touch.tfinger.y = 0.5f;
+  assert(!runtime.onEvent(touch));
   std::cout << "[ArtemisRuntimeTest] Synthetic runtime check passed.\n";
 }
 

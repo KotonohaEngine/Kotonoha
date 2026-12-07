@@ -112,6 +112,36 @@
             box-sizing: border-box;
             user-select: none;
         }
+        #offline-download-tools {
+            position: fixed;
+            right: max(8px, env(safe-area-inset-right, 0px));
+            bottom: max(8px, env(safe-area-inset-bottom, 0px));
+            z-index: 20;
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: flex-end;
+            align-items: center;
+            gap: 8px;
+            max-width: min(70vw, calc(100vw - 16px));
+            color: white;
+            font: 13px system-ui, sans-serif;
+            text-shadow: 0 1px 3px #000;
+        }
+        #offline-download-tools[hidden] { display: none !important; }
+        #offline-download-tools button {
+            min-height: 44px;
+            padding: 8px 12px;
+            color: white;
+            background: var(--kotonoha-raised);
+            border: 1px solid var(--kotonoha-outline);
+            border-radius: 12px;
+            font: 600 14px system-ui, sans-serif;
+            cursor: pointer;
+        }
+        #offline-download-tools button:focus-visible {
+            outline: 2px solid var(--kotonoha-cyan);
+            outline-offset: 3px;
+        }
         #download-catalog {
             width: 16px;
             height: 16px;
@@ -418,6 +448,10 @@
         <span id="progress-result" role="status"></span>
         <span id="export-result" role="status"></span>
     </div>
+    <div id="offline-download-tools" hidden>
+        <button id="offline-download" type="button" data-i18n="downloadCatalog">Download full game</button>
+        <span id="offline-download-status" role="status" aria-live="polite"></span>
+    </div>
     <!-- Per-game launch schema. Empty ("null") keeps the source-only flow. -->
     <meta id="kotonoha-launch-schema" name="kotonoha-launch-schema" content='@KOTONOHA_LAUNCH_SCHEMA@'>
     <div id="loading-overlay">
@@ -461,6 +495,9 @@
                 en: {
                     language: "Language",
                     downloadCatalog: "Download full game",
+                    offlineDownloadProgress: "Offline download: {done}% ({cached} MiB cached)",
+                    offlineDownloadComplete: "Full game is ready offline.",
+                    offlineDownloadIncomplete: "Download paused or incomplete. Retry when connected.",
                     exportProgress: "Export saves",
                     importProgress: "Import saves",
                     savedBackup: "Backup prepared.",
@@ -518,6 +555,9 @@
                 pt: {
                     language: "Idioma",
                     downloadCatalog: "Baixar o jogo completo",
+                    offlineDownloadProgress: "Download offline: {done}% ({cached} MiB em cache)",
+                    offlineDownloadComplete: "Jogo completo disponível offline.",
+                    offlineDownloadIncomplete: "Download pausado ou incompleto. Tente novamente quando estiver conectado.",
                     exportProgress: "Exportar saves",
                     importProgress: "Importar saves",
                     savedBackup: "Backup preparado.",
@@ -2324,6 +2364,7 @@
                                         error));
                             }
                             window.KotonohaRemoteManifestIndexed = true;
+                            window.dispatchEvent(new Event("kotonoha-remote-catalog-ready"));
                             window.KotonohaFetchAsset = function(path) {
                                 return Module.ccall("KotonohaRequestRemoteAsset",
                                     "number", ["string"], [path],
@@ -2659,6 +2700,48 @@
         }
     </script>
     <script src="KotonohaPreloadCache.js"></script>
+    <script>
+        (function() {
+            const tools = document.getElementById("offline-download-tools");
+            const button = document.getElementById("offline-download");
+            const status = document.getElementById("offline-download-status");
+            if (!tools || !button || !status) return;
+            const show = () => {
+                tools.hidden = false;
+                button.disabled = !window.KotonohaAssetCache;
+            };
+            window.addEventListener("kotonoha-remote-catalog-ready", show);
+            button.addEventListener("click", async function() {
+                const cache = window.KotonohaAssetCache;
+                if (!cache || button.disabled) return;
+                button.disabled = true;
+                status.textContent = "";
+                try {
+                    await cache.requestOfflineDownload(
+                        (done, total, cached, complete) => {
+                            const percent = total
+                                ? Math.floor(done / total * 100) : 100;
+                            status.textContent = complete
+                                ? window.KotonohaText("offlineDownloadComplete")
+                                : window.KotonohaText("offlineDownloadProgress", {
+                                    done: percent,
+                                    cached: (cached / 1048576).toFixed(1)
+                                });
+                        });
+                    if (!status.textContent)
+                        status.textContent =
+                            window.KotonohaText("offlineDownloadIncomplete");
+                } catch (error) {
+                    console.warn("[Kotonoha] Offline catalog download failed:",
+                        error);
+                    status.textContent =
+                        window.KotonohaText("offlineDownloadIncomplete");
+                } finally {
+                    button.disabled = false;
+                }
+            });
+        })();
+    </script>
     <script src="@TARGET_NAME@.js"></script>
 </body>
 </html>

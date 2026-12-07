@@ -1,0 +1,22 @@
+diff --git a/libavformat/udp.c b/libavformat/udp.c
+--- a/libavformat/udp.c
++++ b/libavformat/udp.c
+@@ -1116,9 +1116,17 @@
+ #ifdef _WIN32
+             /* recvfrom() is not a cancellation point for win32, so we shutdown
+              * the socket and abort pending IO, subsequent recvfrom() calls
+              * will fail with WSAESHUTDOWN causing the thread to exit. */
+             shutdown(s->udp_fd, SD_RECEIVE);
+-            CancelIoEx((HANDLE)(SOCKET)s->udp_fd, NULL);
++            {
++                typedef BOOL (WINAPI *CancelIoExProc)(HANDLE, LPOVERLAPPED);
++                HMODULE kernel32 = GetModuleHandleW(L"kernel32.dll");
++                CancelIoExProc cancel_io_ex = kernel32
++                    ? (CancelIoExProc)GetProcAddress(kernel32, "CancelIoEx")
++                    : NULL;
++                if (cancel_io_ex)
++                    cancel_io_ex((HANDLE)(SOCKET)s->udp_fd, NULL);
++            }
+ #else
+             pthread_cancel(s->circular_buffer_thread);
+ #endif

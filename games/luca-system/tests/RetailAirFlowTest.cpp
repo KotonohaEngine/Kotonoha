@@ -85,6 +85,7 @@ void checkGallery(
     options.assets = assets;
     options.launcher = false;
     options.rendererOverride = "software";
+    options.skipEngineSplash = true;
     Kotonoha::Engine engine(runtime, options);
     const auto key = [&](SDL_Keycode value) {
       SDL_Event event{};
@@ -126,6 +127,65 @@ void checkGallery(
     key(SDLK_ESCAPE);
     require(!runtime.isGalleryOpen() && !runtime.isStoryPaused(),
             "back returns to the AIR title and releases modal input");
+    key(SDLK_RETURN);
+    require(runtime.isGalleryOpen(),
+            "keyboard can reopen the gallery before pointer testing");
+    runtime.renderOverlay(engine.GetRenderer(), 1);
+    SDL_Event click{};
+    click.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+    click.button.button = SDL_BUTTON_LEFT;
+    click.button.down = true;
+    click.button.x = 100;
+    click.button.y = 686;
+    require(runtime.onEvent(click), "gallery consumes the back-button click");
+    require(!runtime.isGalleryOpen() && !runtime.isStoryPaused(),
+            "shared UI routes the gallery back button through mouse input");
+    key(SDLK_RETURN);
+    require(runtime.isGalleryOpen(),
+            "keyboard can reopen the gallery for canceled-touch testing");
+    runtime.renderOverlay(engine.GetRenderer(), 1);
+    SDL_Event touchDown{};
+    touchDown.type = SDL_EVENT_FINGER_DOWN;
+    touchDown.tfinger.touchID = 7;
+    touchDown.tfinger.fingerID = 1;
+    touchDown.tfinger.x = 100.0f / 1280.0f;
+    touchDown.tfinger.y = 686.0f / 720.0f;
+    runtime.onEvent(touchDown);
+    SDL_Event touchMouse{};
+    touchMouse.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+    touchMouse.button.which = SDL_TOUCH_MOUSEID;
+    touchMouse.button.button = SDL_BUTTON_LEFT;
+    touchMouse.button.down = true;
+    touchMouse.button.x = 100;
+    touchMouse.button.y = 686;
+    runtime.onEvent(touchMouse);
+    auto drag = touchDown;
+    drag.type = SDL_EVENT_FINGER_MOTION;
+    drag.tfinger.x = 0.5f;
+    drag.tfinger.y = 0.5f;
+    runtime.onEvent(drag);
+    touchMouse.type = SDL_EVENT_MOUSE_MOTION;
+    touchMouse.motion.which = SDL_TOUCH_MOUSEID;
+    touchMouse.motion.x = 640;
+    touchMouse.motion.y = 360;
+    runtime.onEvent(touchMouse);
+    auto touchUp = drag;
+    touchUp.type = SDL_EVENT_FINGER_UP;
+    runtime.onEvent(touchUp);
+    touchMouse.type = SDL_EVENT_MOUSE_BUTTON_UP;
+    touchMouse.button.down = false;
+    touchMouse.button.x = 640;
+    touchMouse.button.y = 360;
+    runtime.onEvent(touchMouse);
+    SDL_Event strayRelease{};
+    strayRelease.type = SDL_EVENT_MOUSE_BUTTON_UP;
+    strayRelease.button.button = SDL_BUTTON_LEFT;
+    strayRelease.button.x = 100;
+    strayRelease.button.y = 686;
+    runtime.onEvent(strayRelease);
+    require(runtime.isGalleryOpen(),
+            "canceled touch releases UI capture without activating the back button");
+    key(SDLK_ESCAPE);
     runtime.shutdown();
   };
   visitGallery(false);

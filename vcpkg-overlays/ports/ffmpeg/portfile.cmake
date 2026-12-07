@@ -19,6 +19,8 @@ vcpkg_from_github(
         0050-fix-test-ld-absolute-lib-paths.patch
         0051-fix-msvc-undef-flags.patch
         0052-fix-disable-unstable-swscale-link.patch
+        0053-load-cancelioex-dynamically.patch
+        0054-xp-cryptoapi-random.patch
 )
 
 if(VCPKG_TARGET_TRIPLET STREQUAL "wasm32-emscripten")
@@ -500,7 +502,15 @@ if("openssl" IN_LIST FEATURES)
     set(WITH_OPENSSL ON)
 else()
     set(OPTIONS "${OPTIONS} --disable-openssl")
-    if(VCPKG_TARGET_IS_WINDOWS AND NOT VCPKG_TARGET_IS_UWP)
+    if(VCPKG_TARGET_TRIPLET STREQUAL "x86-mingw-xp-dynamic")
+        # XP has neither Schannel's CNG key storage APIs nor bcrypt.dll.
+        # The XP-specific random_seed patch uses CryptoAPI instead.
+        string(APPEND OPTIONS
+            " --disable-schannel --disable-bcrypt"
+            " --extra-cflags=-D_WIN32_WINNT=0x0501"
+            " --extra-cflags=-DWINVER=0x0501"
+            " --extra-libs=-ladvapi32")
+    elseif(VCPKG_TARGET_IS_WINDOWS AND NOT VCPKG_TARGET_IS_UWP)
         string(APPEND OPTIONS " --enable-schannel")
         set(WITH_SCHANNEL ON)
     endif()

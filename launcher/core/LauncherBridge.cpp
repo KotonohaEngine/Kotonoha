@@ -328,6 +328,13 @@ extern "C" {
 char *KotonohaLauncherScanRootsJson(const char *const *roots, int rootCount,
                                     int splitSavesByGame,
                                     const char *customSaveRoot) {
+  return KotonohaLauncherScanRootsJsonWithDepth(
+      roots, rootCount, splitSavesByGame, customSaveRoot, 0);
+}
+
+char *KotonohaLauncherScanRootsJsonWithDepth(
+    const char *const *roots, int rootCount, int splitSavesByGame,
+    const char *customSaveRoot, int maxDepth) {
   try {
     std::vector<std::string> rootList;
     if (roots && rootCount > 0) {
@@ -337,7 +344,8 @@ char *KotonohaLauncherScanRootsJson(const char *const *roots, int rootCount,
           rootList.emplace_back(roots[i]);
       }
     }
-    const auto entries = KotonohaLauncher::scanGameLibraryRoots(rootList);
+    const auto entries =
+        KotonohaLauncher::scanGameLibraryRoots(rootList, maxDepth);
     const std::string saveRootStr = safeString(customSaveRoot);
     std::ostringstream out;
     out << '[';

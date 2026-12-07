@@ -51,6 +51,16 @@ SDL_Event motion(float x, float y) {
   return event;
 }
 
+SDL_Event finger(Uint32 type, SDL_FingerID id, float x, float y) {
+  SDL_Event event{};
+  event.type = type;
+  event.tfinger.touchID = 7;
+  event.tfinger.fingerID = id;
+  event.tfinger.x = x;
+  event.tfinger.y = y;
+  return event;
+}
+
 SDL_Event pad(SDL_GamepadButton button) {
   SDL_Event event{};
   event.type = SDL_EVENT_GAMEPAD_BUTTON_DOWN;
@@ -168,6 +178,80 @@ void testPointerAndTouch() {
       pointer(SDL_EVENT_MOUSE_BUTTON_UP, 30, 70, SDL_TOUCH_MOUSEID));
   require(declareItem(ui, "second", {20, 60, 200, 40}).activated,
           "touch activates on release");
+
+  declareMenu(ui);
+  require(ui.routeEvent(finger(SDL_EVENT_FINGER_DOWN, 1, 0.075f, 0.233f),
+                        0, {400, 300}),
+          "normalized finger-down hits the second menu item");
+  const bool fingerUpHandled =
+      ui.routeEvent(finger(SDL_EVENT_FINGER_UP, 1, 0.075f, 0.233f), 0,
+                    {400, 300});
+  require(fingerUpHandled &&
+              ui.consumeActivation(
+                  Kotonoha::UI::elementId("/menu/panel/second")),
+          "direct finger tap activates on release");
+
+  declareMenu(ui);
+  ui.routeEvent(finger(SDL_EVENT_FINGER_DOWN, 2, 0.075f, 0.233f), 0,
+                {400, 300});
+  ui.routeEvent(finger(SDL_EVENT_FINGER_DOWN, 3, 0.1f, 0.25f), 0,
+                {400, 300});
+  ui.routeEvent(finger(SDL_EVENT_FINGER_UP, 2, 0.075f, 0.233f), 0,
+                {400, 300});
+  require(!ui.consumeActivation(
+              Kotonoha::UI::elementId("/menu/panel/second")),
+          "a second finger cancels button activation");
+  ui.routeEvent(finger(SDL_EVENT_FINGER_UP, 3, 0.1f, 0.25f), 0,
+                {400, 300});
+
+  declareMenu(ui);
+  ui.routeEvent(finger(SDL_EVENT_FINGER_DOWN, 6, 0.075f, 0.233f), 0,
+                {400, 300});
+  ui.routeEvent(finger(SDL_EVENT_FINGER_DOWN, 7, 0.1f, 0.25f), 0,
+                {400, 300});
+  ui.routeEvent(finger(SDL_EVENT_FINGER_UP, 6, 0.075f, 0.233f), 0,
+                {400, 300});
+  ui.routeEvent(finger(SDL_EVENT_FINGER_DOWN, 8, 0.075f, 0.1f), 0,
+                {400, 300});
+  ui.routeEvent(finger(SDL_EVENT_FINGER_UP, 8, 0.075f, 0.1f), 0,
+                {400, 300});
+  require(!ui.consumeActivation(
+              Kotonoha::UI::elementId("/menu/panel/first")),
+          "a third finger cannot activate while a canceled gesture remains active");
+  ui.routeEvent(finger(SDL_EVENT_FINGER_UP, 7, 0.1f, 0.25f), 0,
+                {400, 300});
+  ui.routeEvent(finger(SDL_EVENT_FINGER_DOWN, 9, 0.075f, 0.233f), 0,
+                {400, 300});
+  ui.routeEvent(finger(SDL_EVENT_FINGER_UP, 9, 0.075f, 0.233f), 0,
+                {400, 300});
+  require(ui.consumeActivation(
+              Kotonoha::UI::elementId("/menu/panel/second")),
+          "single-finger taps resume after all canceled contacts end");
+
+  declareMenu(ui);
+  ui.routeEvent(finger(SDL_EVENT_FINGER_DOWN, 4, 0.075f, 0.233f), 0,
+                {400, 300});
+  ui.routeEvent(finger(SDL_EVENT_FINGER_MOTION, 4, 0.075f, 0.4f), 0,
+                {400, 300});
+  ui.routeEvent(finger(SDL_EVENT_FINGER_UP, 4, 0.075f, 0.4f), 0,
+                {400, 300});
+  require(!ui.consumeActivation(
+              Kotonoha::UI::elementId("/menu/panel/second")),
+          "dragging a touch outside a button cancels the tap");
+
+  declareMenu(ui);
+  ui.routeEvent(finger(SDL_EVENT_FINGER_DOWN, 10, 0.075f, 0.233f), 0,
+                {400, 300});
+  SDL_Event focusLost{};
+  focusLost.type = SDL_EVENT_WINDOW_FOCUS_LOST;
+  ui.routeEvent(focusLost);
+  ui.routeEvent(finger(SDL_EVENT_FINGER_DOWN, 11, 0.075f, 0.233f), 0,
+                {400, 300});
+  ui.routeEvent(finger(SDL_EVENT_FINGER_UP, 11, 0.075f, 0.233f), 0,
+                {400, 300});
+  require(ui.consumeActivation(
+              Kotonoha::UI::elementId("/menu/panel/second")),
+          "focus loss clears stale contacts so later taps work");
 }
 
 void testGamepadMapping() {

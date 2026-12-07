@@ -8,6 +8,7 @@ namespace Kotonoha.Manager.Services;
 public sealed class ManagerSettings
 {
     public List<string> LibraryRoots { get; set; } = new();
+    public int MaxSearchDepth { get; set; } = 0;
     public bool SplitSavesByGame { get; set; } = true;
     public string? CustomSaveRoot { get; set; }
     public string? RendererBackend { get; set; }

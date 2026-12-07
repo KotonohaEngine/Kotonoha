@@ -46,7 +46,8 @@ public:
     return windowIconFor("pmail.ico");
   }
   SDL_Point viewport() const override { return {800, 600}; }
-  bool continuousTouch() const override { return true; }
+  // PmailSession consumes pointer clicks, not raw finger events. Let the
+  // Engine synthesize safe tap clicks and suppress canceled/dragged contacts.
   void render(Kotonoha::RendererRef renderer, float scale) override;
   void renderOverlay(Kotonoha::RendererRef renderer, float scale) override;
   void update() override;

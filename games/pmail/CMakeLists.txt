@@ -62,6 +62,12 @@ if(BUILD_TESTING)
     add_executable(PmailComputerUiCheck tests/ComputerUi.cpp)
     target_link_libraries(PmailComputerUiCheck PRIVATE PmailPort)
     add_test(NAME Pmail.ComputerUi COMMAND PmailComputerUiCheck)
+    add_executable(PmailTouchChoiceCheck tests/TouchChoice.cpp)
+    target_link_libraries(PmailTouchChoiceCheck PRIVATE PmailPort)
+    add_test(NAME Pmail.TouchChoice COMMAND PmailTouchChoiceCheck)
+    set_tests_properties(Pmail.TouchChoice PROPERTIES
+        ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy"
+        LABELS "synthetic;fast")
     add_executable(PmailComputerSaveCheck tests/ComputerSave.cpp)
     target_link_libraries(PmailComputerSaveCheck PRIVATE PmailPort)
     add_test(NAME Pmail.ComputerSave COMMAND PmailComputerSaveCheck)

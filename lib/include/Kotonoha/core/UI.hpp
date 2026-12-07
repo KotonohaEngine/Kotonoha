@@ -4,8 +4,10 @@
 #include <SDL3_ttf/SDL_ttf.h>
 #include <cstdint>
 #include <deque>
+#include <set>
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace Kotonoha {
@@ -182,7 +184,10 @@ public:
                             ElementOptions options);
   // space selects the coordinate space of the event; only elements declared
   // with the same token are hovered, navigated or activated.
-  bool routeEvent(EventRef event, int space = 0);
+  // `viewport` is the coordinate size used by the declared elements. When
+  // omitted, touch coordinates are mapped through the event's SDL window.
+  bool routeEvent(EventRef event, int space = 0,
+                  SDL_Point viewport = {});
   // Takes a one-shot activation queued by routeEvent for this element.
   bool consumeActivation(ElementId id);
   ElementId focusedElement() const { return focusedElement_; }
@@ -226,6 +231,11 @@ private:
   ElementId focusedElement_ = 0;
   ElementId hoveredElement_ = 0;
   ElementId pressedElement_ = 0;
+  SDL_TouchID activeTouch_ = 0;
+  SDL_FingerID activeFinger_ = 0;
+  std::set<std::pair<SDL_TouchID, SDL_FingerID>> touchContacts_;
+  bool touchActive_ = false;
+  bool touchCanceled_ = false;
   std::vector<ElementId> pendingActivations_;
   bool elementsBegan_ = false;
 };

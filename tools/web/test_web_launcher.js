@@ -146,7 +146,72 @@ async function testPrepare() {
     'a Module without arguments is left untouched');
 }
 
-testMounts().then(testPrepare).then(() => {
+async function testFormIntegration() {
+  class Element {
+    constructor(tag) {
+      this.tagName = tag;
+      this.children = [];
+      this.listeners = {};
+      this.files = [];
+    }
+    appendChild(child) { this.children.push(child); return child; }
+    addEventListener(type, callback) { this.listeners[type] = callback; }
+    dispatch(type) { this.listeners[type]?.(); }
+  }
+  const document = {createElement: tag => new Element(tag)};
+  const container = new Element('section');
+  const stored = new Map();
+  const storage = {
+    getItem: key => stored.get(key) ?? null,
+    setItem: (key, value) => stored.set(key, value)
+  };
+  const state = launcher.createForm(container, schema, document, storage);
+  assert.equal(container.children.length, 1, 'form renders into the boot card');
+  const fieldset = container.children[0];
+  assert.equal(fieldset.children[0].textContent, 'Launch options');
+  const controls = new Map(fieldset.children.slice(1).map(label =>
+    [label.children[0].tagName === 'input' &&
+      label.children[0].type === 'file' ? label.textContent :
+      label.textContent, label.children[0]]));
+
+  controls.get('lxh').value = 'off';
+  controls.get('lxh').dispatch('change');
+  controls.get('renderer').value = 'software';
+  controls.get('renderer').dispatch('change');
+  controls.get('width').value = '1600';
+  controls.get('width').dispatch('change');
+  controls.get('vsync').checked = false;
+  controls.get('vsync').dispatch('change');
+  controls.get('route').files = [{name: 'route.ktnroute',
+    arrayBuffer: async () => Uint8Array.from([7, 8]).buffer}];
+  controls.get('route').dispatch('change');
+
+  assert.equal(state.values.lxh, 'off');
+  assert.equal(state.values.renderer, 'software');
+  assert.equal(state.values.width, 1600);
+  assert.equal(state.values.vsync, false);
+  assert.equal(state.files.route.name, 'route.ktnroute');
+  const reloaded = launcher.createForm(new Element('section'), schema,
+    document, storage);
+  assert.equal(reloaded.values.width, 1600,
+    'interactive edits persist and reload before next boot');
+  assert.equal(reloaded.values.vsync, false);
+  assert.equal(reloaded.values.lxh, 'off');
+  const writes = new Map();
+  const module = {arguments: [], FS: {
+    mkdirTree() {},
+    writeFile(path, bytes) { writes.set(path, bytes); }
+  }};
+  await launcher.prepare(module, schema, state);
+  assert(module.arguments.includes('--no-lxh'));
+  assert(module.arguments.includes('/launch/synthetic/route.ktnroute'));
+  assert.deepEqual(JSON.parse(new TextDecoder().decode(
+    writes.get(schema.settingsPath))),
+    {renderer: 'software', width: 1600, vsync: false},
+    'interactive settings and picked files reach the launch preparation path');
+}
+
+testMounts().then(testPrepare).then(testFormIntegration).then(() => {
   assert.deepEqual(launcher.mergeSettings({renderer: 'webgl', volume: 3},
     {renderer: 'opengles2'}), {renderer: 'opengles2', volume: 3},
   'settings merge keeps unknown existing keys');

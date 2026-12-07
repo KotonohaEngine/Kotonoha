@@ -43,6 +43,13 @@ if(BUILD_TESTING)
     target_link_libraries(KirikiriXp3Tests PRIVATE kirikiri_formats)
     add_test(NAME KirikiriXp3 COMMAND KirikiriXp3Tests)
 
+    add_executable(KirikiriTouchAdvanceTest tests/TouchAdvanceTest.cpp)
+    target_link_libraries(KirikiriTouchAdvanceTest PRIVATE kirikiri_formats)
+    add_test(NAME Kirikiri.TouchAdvance COMMAND KirikiriTouchAdvanceTest)
+    set_tests_properties(Kirikiri.TouchAdvance PROPERTIES
+        ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy"
+        LABELS "synthetic;fast")
+
     # Retail evidence: the original XP3 stack is protected, while the loose
     # VNX+ translation scripts are readable. Both report 77 when no data is
     # supplied; a protected XP3 is a SKIP with the exact parser error, never
