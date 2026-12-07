@@ -93,6 +93,10 @@ void TextInputDialog::update() {
   if (!editing || !SDL_TextInputActive(&engine.GetWindow())) {
     if (!SDL_StartTextInput(&engine.GetWindow()))
       throw std::runtime_error(SDL_GetError());
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+    if (!SDL_SetTextInputArea(&engine.GetWindow(), nullptr, 0))
+      throw std::runtime_error(SDL_GetError());
+#endif
     editing = true;
   }
 #if !defined(__APPLE__) || !TARGET_OS_IPHONE

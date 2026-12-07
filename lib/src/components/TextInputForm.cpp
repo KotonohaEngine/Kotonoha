@@ -4,6 +4,9 @@
 #include <Kotonoha/events/BackAction.hpp>
 #include <Kotonoha/events/ControllerEvent.hpp>
 #include <stdexcept>
+#if defined(__APPLE__)
+#include <TargetConditionals.h>
+#endif
 namespace Kotonoha {
 TextInputForm::~TextInputForm() {
   if (active)
@@ -90,8 +93,13 @@ bool TextInputForm::onEvent(EventRef rawEvent) {
   return false;
 }
 void TextInputForm::update() {
-  if (active && !SDL_TextInputActive(&engine.GetWindow()))
+  if (active && !SDL_TextInputActive(&engine.GetWindow())) {
     SDL_StartTextInput(&engine.GetWindow());
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+    if (!SDL_SetTextInputArea(&engine.GetWindow(), nullptr, 0))
+      throw std::runtime_error(SDL_GetError());
+#endif
+  }
 }
 void TextInputForm::render(RendererRef renderer, float) {
   if (!active)
