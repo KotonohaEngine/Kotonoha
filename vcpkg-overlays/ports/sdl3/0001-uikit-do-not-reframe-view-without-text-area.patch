@@ -1,0 +1,14 @@
+diff --git a/src/video/uikit/SDL_uikitviewcontroller.m b/src/video/uikit/SDL_uikitviewcontroller.m
+index 45a8e6c..23be37f 100644
+--- a/src/video/uikit/SDL_uikitviewcontroller.m
++++ b/src/video/uikit/SDL_uikitviewcontroller.m
+@@ -611,2 +611,9 @@
+ {
+     SDL_UIKitWindowData *data = (__bridge SDL_UIKitWindowData *) window->internal;
++    /* Recomputing the view frame while presenting the software keyboard can
++     * apply UIKit's transient keyboard layout bounds to the SDL surface.
++     * Without an input area there is no view offset to correct, so leave the
++     * fullscreen frame untouched. */
++    if (!self.textInputRect.h) {
++        return;
++    }
