@@ -159,6 +159,17 @@ if(NOT EMSCRIPTEN)
     add_executable(KotonohaGameHost host/GameHost.cpp)
     target_link_libraries(KotonohaGameHost PRIVATE KotonohaLauncherCore)
     set_target_properties(KotonohaGameHost PROPERTIES CXX_EXTENSIONS OFF)
+    if(WIN32)
+        if(MSVC)
+            target_link_options(KotonohaGameHost PRIVATE /SUBSYSTEM:WINDOWS)
+        elseif(MINGW AND CMAKE_SYSTEM_VERSION VERSION_EQUAL "5.1")
+            target_link_options(KotonohaGameHost PRIVATE
+                "-Wl,--subsystem,windows:5.1")
+        elseif(MINGW)
+            target_link_options(KotonohaGameHost PRIVATE
+                "-Wl,--subsystem,windows")
+        endif()
+    endif()
     if(APPLE)
         # The helper is bundled in Contents/MacOS of the Launcher app; resolve
         # Python3.framework and the other app dylibs relative to the bundle.

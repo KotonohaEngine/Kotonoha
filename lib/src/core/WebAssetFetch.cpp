@@ -56,18 +56,25 @@ EMSCRIPTEN_KEEPALIVE void KotonohaSyncSaveStorage() {
       Module["KotonohaSaveSyncInFlight"] = true;
       Module["KotonohaSaveSyncPending"] = false;
       return new Promise(function(resolve) {
-        FS.syncfs(
-            false, function(error) {
-              if (error)
-                console.error("[Kotonoha] Cannot persist saves:", error);
-              Module["KotonohaSaveSyncInFlight"] = false;
-              if (Module["KotonohaSaveSyncPending"]) {
-                runSync().then(resolve);
-                return;
-              }
-              window.dispatchEvent(new Event("kotonoha-save-synced"));
-              resolve(error || null);
-            });
+        const finish = function(error) {
+          if (error)
+            console.error("[Kotonoha] Cannot persist saves:", error);
+          Module["KotonohaSaveSyncError"] = error || null;
+          Module["KotonohaSaveSyncInFlight"] = false;
+          if (Module["KotonohaSaveSyncPending"]) {
+            runSync().then(resolve);
+            return;
+          }
+          window.dispatchEvent(new CustomEvent("kotonoha-save-synced", {
+            detail: {error: error ? String(error.message || error) : ""}
+          }));
+          resolve(error || null);
+        };
+        try {
+          FS.syncfs(false, finish);
+        } catch (error) {
+          finish(error);
+        }
       });
     };
     const tail = Module["KotonohaSaveSyncPromise"] || Promise.resolve(null);

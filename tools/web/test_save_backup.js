@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Browser round-trip for the startup save backup/restore controls.
+// Browser round-trip for the settings-menu save backup/restore controls.
 // Usage: NODE_PATH=<playwright node_modules> node tools/web/test_save_backup.js <output-dir> [port]
 'use strict';
 
@@ -9,6 +9,7 @@ const path = require('node:path');
 const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { gzipSync, gunzipSync } = require('node:zlib');
+const backup = require('../../lib/web/KotonohaWebBackup.js');
 
 function playwright() {
   try { return require('playwright'); } catch (_) {
@@ -111,6 +112,9 @@ async function checkAssetCacheClear(page, base) {
 async function run() {
   const output = path.resolve(process.argv[2] ||
     'out/build/wasm-vcpkg/outputs/KotonohaWebSelfTest');
+  const title = readFileSync(path.join(output, 'index.html'), 'utf8')
+    .match(/<title>(.*?) - Kotonoha Engine<\/title>/)?.[1];
+  assert(title, 'generated web page must declare its game title');
   const port = Number(process.argv[3] || 8775);
   const base = `http://127.0.0.1:${port}`;
   const server = spawn('python3', [
@@ -128,45 +132,69 @@ async function run() {
     const source = await browser.newPage();
     await source.goto(base + '/index.html', { waitUntil: 'domcontentloaded' });
     await source.waitForFunction(() => window.Module?.KotonohaSaveReady === true);
+    await source.locator('#open-web-settings').click();
     assert(await source.locator('#export-progress').isDisabled());
     const exportBox = await source.locator('#export-progress').boundingBox();
     const importBox = await source.locator('#import-progress').boundingBox();
-    const catalog = await source.locator('#catalog-option').boundingBox();
-    assert(exportBox.x < 16 && exportBox.y < 16 &&
-      importBox.y === exportBox.y && importBox.x >= exportBox.x + exportBox.width);
-    assert(catalog.x < 16 && catalog.y + catalog.height >= source.viewportSize().height - 16);
+    assert(exportBox && importBox &&
+      exportBox.x >= 0 && exportBox.y >= 0 &&
+      importBox.y === exportBox.y &&
+      importBox.x >= exportBox.x + exportBox.width,
+    JSON.stringify(await source.evaluate(() => ({
+      dialogOpen: document.getElementById('web-settings-menu').open,
+      dialogDisplay: getComputedStyle(
+        document.getElementById('web-settings-menu')).display,
+      sectionHidden: document.getElementById('save-export-tools').hidden,
+      sectionDisplay: getComputedStyle(
+        document.getElementById('save-export-tools')).display,
+      buttons: ['export-progress', 'import-progress'].map(id => {
+        const element = document.getElementById(id);
+        return {id, rect: element.getBoundingClientRect().toJSON(),
+          display: getComputedStyle(element).display,
+          visibility: getComputedStyle(element).visibility,
+          disabled: element.disabled};
+      }),
+      runtimeStarted: window.KotonohaRuntimeStarted
+    }))));
     await source.evaluate(async () => {
       Module.FS.writeFile('/save/kotonoha-backup-probe.txt', new Uint8Array([7, 8, 9]));
       await window.KotonohaSyncSave();
     });
     await checkAssetCacheClear(source, base);
+    await source.locator('#open-web-settings').click();
     assert(await source.locator('#export-progress').isEnabled(),
       'export button enables once /save contains persisted data');
     const [download] = await Promise.all([
       source.waitForEvent('download'),
       source.locator('#export-progress').click()
     ]);
-    assert(download.suggestedFilename().endsWith('-saves.json.gz'),
-      'backup must download as a compressed file');
-    const backupJSON = gunzipSync(readFileSync(await download.path()));
+    assert(download.suggestedFilename().endsWith('-saves.tar.gz'),
+      'backup must download as a compressed tar archive');
+    const backupTar = new Uint8Array(gunzipSync(readFileSync(await download.path())));
+    const archiveEntries = backup.parseTar(
+      backupTar, title, 64 * 1024 * 1024);
+    assert.deepEqual(archiveEntries.map(entry => entry.path),
+      ['kotonoha-backup-probe.txt']);
+    assert.deepEqual([...archiveEntries[0].bytes], [7, 8, 9]);
 
     const clean = await browser.newContext();
     try {
       const restore = await clean.newPage();
       await restore.goto(base + '/index.html', { waitUntil: 'domcontentloaded' });
       await restore.waitForFunction(() => window.Module?.KotonohaSaveReady === true);
+      await restore.locator('#open-web-settings').click();
       await restore.locator('#progress-file').setInputFiles({
-        name: 'broken.json', mimeType: 'application/json',
-        buffer: Buffer.from('{not-json')
+        name: 'broken.tar.gz', mimeType: 'application/gzip',
+        buffer: gzipSync(Buffer.from('not a tar archive'))
       });
       await restore.waitForFunction(() =>
         document.querySelector('#progress-result').textContent ===
           window.KotonohaText('invalidBackup'));
-      const damaged = JSON.parse(backupJSON);
-      damaged.files[0].sha256 = '0'.repeat(64);
+      const damagedTar = backupTar.slice();
+      damagedTar[0] ^= 1;
       await restore.locator('#progress-file').setInputFiles({
-        name: 'tampered.json.gz', mimeType: 'application/gzip',
-        buffer: gzipSync(JSON.stringify(damaged))
+        name: 'tampered.tar.gz', mimeType: 'application/gzip',
+        buffer: gzipSync(damagedTar)
       });
       await restore.waitForFunction(() =>
         document.querySelector('#progress-result').textContent ===

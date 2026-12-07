@@ -97,6 +97,29 @@ cmake -S . -B build-mingw -G Ninja -DCMAKE_BUILD_TYPE=Release \
 cmake --build build-mingw --target Kotonoha
 ```
 
+## Windows XP x86 (MinGW legado)
+
+Use o preset dedicado `windows-x86-legacy-mingw` no PowerShell ou em um shell
+MSYS2 MinGW32. Ele gera PE32/i386 com versão de subsistema Windows 5.1, usa o
+triplet vcpkg `x86-mingw-xp-dynamic` e aplica ajustes de compatibilidade com XP
+durante a implantação das DLLs de runtime:
+
+```powershell
+cmake --preset windows-x86-legacy-mingw
+cmake --build out/build/windows-x86-legacy-mingw --parallel 14
+```
+
+A implantação ajusta `libstdc++-6.dll` do GCC para usar a API XP
+`GetTimeZoneInformation`, em vez da API de fuso horário dinâmico indisponível.
+Ela também omite a DLL opcional `avdevice` do FFmpeg, que não é importada por
+nenhum executável Kotonoha e cuja dependência de MSVCRT não está disponível no
+XP. O launcher usa a função `_wputenv`, compatível com XP, para atualizar o
+ambiente nativo.
+
+Uma auditoria PE aprovada ou uma execução no XP SP3 não comprova execução no XP
+RTM. Registre separadamente as verificações estáticas, os testes no XP SP3 e os
+testes no XP RTM.
+
 ## Cross MinGW (host macOS / Linux)
 
 **vcpkg é obrigatório aqui.** Os pacotes apt/Homebrew descrevem o host, não o
@@ -125,8 +148,6 @@ cmake -S . -B build-mingw-cross -G Ninja -DCMAKE_BUILD_TYPE=Release \
   -DCMAKE_TOOLCHAIN_FILE="$VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" \
   -DVCPKG_CHAINLOAD_TOOLCHAIN_FILE="$VCPKG_ROOT/scripts/toolchains/mingw.cmake" \
   -DVCPKG_TARGET_TRIPLET=x64-mingw-dynamic \
-  -DVCPKG_OVERLAY_PORTS=vcpkg-overlays/ports \
-  -DVCPKG_OVERLAY_TRIPLETS=vcpkg-overlays/triplets \
   '-DVCPKG_MANIFEST_FEATURES=sdl-vcpkg;imgui-vcpkg' \
   -DKOTONOHA_DEPS_PROVIDER=VCPKG \
   -DKOTONOHA_BUILD_EXAMPLE=ON

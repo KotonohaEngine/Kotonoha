@@ -291,6 +291,9 @@ private:
 
   bool deferredScanPending_ = false;
   std::string deferredScanPath_;
+  int deferredScanDepth_ = 0;
+  std::mutex scanUpdatesMutex_;
+  std::vector<DiscoveredGameEntry> scanUpdates_;
 #if !defined(__EMSCRIPTEN__)
   std::future<std::vector<DiscoveredGameEntry>> deferredScan_;
 #endif

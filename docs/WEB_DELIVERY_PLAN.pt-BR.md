@@ -30,6 +30,51 @@ Aplicar o contrato no motor uma vez. Executar o mesmo roteiro **para cada slug**
 | `reallive`, `kirikiri`, `artemis`, `meo`, `n2system`, `ponscripter` | Mapear a posição do script a nó estável; salto dinâmico sem pista precisa continuar por demanda. |
 | `doki-doki-literature-club`, `katawa-shoujo` | Exercitar contrato e restaurar saves no backend nativo; `KotonohaOptions.cmake` exclui ambos do build Web em lote. Homologação Web depende de portar e empacotar o runtime Ren'Py/CPython e executar o mesmo roteiro no navegador. |
 
+### Inventário estático por port (auditoria de código)
+
+Este inventário registra integração e evidência de fixtures, não homologação
+de gameplay. O `main.cpp` de cada jogo encaminha eventos ao `Engine::Event`
+compartilhado (N2System usa `activeEngine().Event`); o motor é responsável pela
+tradução compartilhada de toque, ações de navegação e despacho de eventos. A
+última coluna lista famílias de eventos SDL encontradas nos testes C++ daquele
+port. Ausência significa apenas que a busca por tokens não encontrou fixture,
+não que a entrada esteja quebrada.
+
+| `games/` | Sobrescreve `predictiveAssets()` no runtime | Famílias de eventos nos testes do port |
+|---|---|---|
+| `example` | Sim | mouse, teclado |
+| `amagami` | Sim | toque, mouse, teclado, controle |
+| `zero-no-tsukaima` | Sim | toque, mouse, teclado, controle |
+| `snow-radish-vacation` | Sim | toque, mouse, teclado, controle |
+| `summer-radish-vacation` | Sim | mouse, teclado, controle |
+| `meo` | Sim; reutiliza `SummerRuntime` | toque, mouse, teclado |
+| `doki-doki-literature-club` | Não; possui hooks de identidade do nó | toque, mouse, teclado |
+| `katawa-shoujo` | Nenhuma sobrescrita encontrada | nenhuma fixture de eventos SDL encontrada |
+| `school-days` | Sim | toque, mouse, teclado, controle |
+| `reallive` | Sim | toque, mouse, teclado, controle |
+| `kirikiri` | Sim | toque |
+| `luca-system` | Sim | toque, mouse, teclado, controle |
+| `pmail` | Sim | toque, mouse, teclado |
+| `ponscripter` | Sim | toque, teclado |
+| `n2system` | Sim | mouse, teclado, controle |
+| `artemis` | Sim | toque, mouse |
+
+MEO é uma exceção importante à busca limitada à pasta do próprio port: seu
+`main.cpp` instancia `SummerRadish::SummerRuntime`, portanto a implementação
+de predição de assets é compartilhada de
+`games/summer-radish-vacation/src/SummerRuntime.cpp`.
+
+A classe base do runtime pode publicar um nó usando `nodeClockKey()` ou
+`debugNode()`, mas uma sobrescrita não prova que todos os ramos tenham um grafo
+completo de dependências. Da mesma forma, não encontrar uma sobrescrita de
+`predictiveAssets()` não prova que não existam pistas autoradas em outro lugar;
+o carregamento por demanda e o grafo compartilhado continuam disponíveis. O
+inventário é uma lista de lacunas para fixtures direcionadas. O smoke test
+global no Chromium e `check_port_contracts.py` não substituem testes por rota
+de mouse/toque/teclado/controle em cada port. Katawa Shoujo e DDLC não fazem
+parte do conjunto Web em lote; portanto, entrada e entrega preditiva no
+navegador não se aplicam até que seus runtimes Web sejam empacotados.
+
 ## Estado da implementação
 
 Implementado no motor compartilhado e em todos os alvos Web: prefetch por
@@ -100,6 +145,15 @@ cancelamento especulativo, com o mesmo GET atendendo à leitura sob demanda do
 jogo. O RealLive usa bytecode SEEN e imagens G00 avulsas, mantendo o ID `0`.
 O N2System usa NSS em texto com caminhos de imagem literais, mantendo
 `n2 | chapter main`.
+A matriz sintética completa de prefetch de histórias foi repetida no Chromium
+com os outputs Emscripten atuais do Windows: passaram os 13 ports com fixture
+(`ArtemisGame`, `PonscripterGame`, `Kirikiri`, `RealLive`, `N2SystemGame`,
+`Amagami`, `ZeroNoTsukaima`, `SnowRadish`, `Pmail`, `SummerRadish`, `MEO`,
+`LucaSystem` e `SchoolDays`). Nas fixtures indexadas, a entrada solicitada foi
+buscada uma vez e os bytes de entradas vizinhas foram zero; as fixtures com
+ramificações também não buscaram a rota não escolhida. Isso é cobertura
+sintética no Chromium, não certificação dos 16 aplicativos, de conteúdo retail
+real ou de outros navegadores.
 Com um DAT sintético, o teste do cache no Chromium solicitou apenas
 `Range: bytes=5-10`. A leitura sob demanda sobreviveu ao cancelamento da
 pré-carga e as entradas vizinhas não foram gravadas no IndexedDB. A fixture
@@ -141,10 +195,36 @@ bloqueado; a barra mostra 50%) e `DEMAND_RETRY` (overlay, quadro suspenso,
 tentativa e leitura retomada). Com `KOTONOHA_WEB_SMOKE_WEBGL=1`, o Example
 recupera o texto e avança com um clique após perda e restauração forçadas do
 contexto.
+O autoteste Chromium aceita `KOTONOHA_WEB_SELFTEST_QUOTA_BYTES` para aplicar
+uma quota por origem via CDP. Com 1 MiB, passam o bloqueio do preload, a
+retentativa sob demanda, a sincronização/recarga do save e o download offline;
+o cache restrito expulsa ranges e os recupera com quatro GETs adicionais. Com
+512 KiB, o teste registra `QuotaExceededError` ao sincronizar saves via IDBFS;
+esse perfil é documentado como falha de capacidade de armazenamento, não como
+garantia de saves permanentes. Reproduza e verifique que a falha fica visível
+(sem tratar o save não sincronizado como durável) com
+`KOTONOHA_WEB_SELFTEST_QUOTA_BYTES=524288` e
+`KOTONOHA_WEB_SELFTEST_SAVE_QUOTA_ONLY=1`; o Chromium informa
+`SAVE_QUOTA_FAILURE confirmed; persistence not claimed`.
+O autoteste imprime `RESOURCE_SNAPSHOT` com o tamanho atual da memória linear
+Wasm, contadores do heap JS do Chromium (quando expostos),
+`navigator.deviceMemory`, uso/quota de `navigator.storage.estimate()` e
+dimensões do canvas com uma estimativa de superfície RGBA. São observáveis
+separados: a estimativa do canvas não é o uso total de GPU, e estimativas de
+heap/armazenamento do navegador não representam a memória total do aparelho.
+São diagnósticos pontuais, não limites para dispositivos-alvo.
+O override de quota do CDP aparece separadamente em
+`CHROMIUM_STORAGE_QUOTA`; `estimate().quota` do Chromium ainda pode mostrar
+uma estimativa de origem muito maior e não deve ser interpretada como o limite
+efetivo do teste.
 
 O build Emscripten sucede para os 14 alvos Web, com verificações Asyncify. O
 `node tools/web/web_selftest.js` padrão passa nos testes de Range, recarga de
-saves, PWA, toque, teclado e redimensionamento móvel.
+saves, PWA, toque, teclado e redimensionamento móvel. A página móvel emulada
+agora toca o centro e os dois cantos próximos às bordas do canvas, verifica que
+as coordenadas de dedo SDL ficam nos limites normalizados half-open `[0, 1)` e
+depois exercita teclado e redimensionamento para paisagem. Isso continua sendo
+emulação do navegador, não validação em aparelho físico.
 `KOTONOHA_WEB_SELFTEST_MEDIA_ONLY=1` com
 `KOTONOHA_WEB_SELFTEST_MEDIA_INIT_FAIL=1` e a matriz opcional
 `KOTONOHA_WEB_SELFTEST_MEDIA_FALLBACK=1` passam no Chromium headless.

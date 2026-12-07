@@ -56,8 +56,15 @@ void testTouchCoordinateMapping() {
   check(std::abs(pt.x - 640.0f) < 0.01f && std::abs(pt.y - 180.0f) < 0.01f,
         "Normalized touch maps to logical coordinates");
   const auto clamped = InputMapper::touchToLogical(-0.2f, 1.5f, 800, 600);
-  check(clamped.x == 0.0f && clamped.y == 600.0f,
-        "Out-of-range touch coordinates clamp cleanly");
+  check(clamped.x == 0.0f && clamped.y < 600.0f && clamped.y > 599.9f,
+        "Out-of-range touch coordinates clamp inside the final pixel");
+  const auto corner = InputMapper::touchToLogical(1.0f, 1.0f, 800, 600);
+  check(corner.x < 800.0f && corner.x > 799.9f &&
+            corner.y < 600.0f && corner.y > 599.9f,
+        "Right/bottom-edge touch remains inside the half-open viewport");
+  const auto empty = InputMapper::touchToLogical(1.0f, 1.0f, 0, 0);
+  check(empty.x == 0.0f && empty.y == 0.0f,
+        "Empty viewport maps touches to the origin");
   SDL_TouchFingerEvent tf{};
   tf.x = 0.75f;
   tf.y = 0.5f;

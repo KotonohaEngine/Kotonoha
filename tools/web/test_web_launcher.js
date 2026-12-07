@@ -21,21 +21,26 @@ const schema = {
   ],
   settings: [
     {id: 'renderer', type: 'select', json: 'renderer',
-     values: ['', 'software', 'opengles2'], default: ''},
+      values: ['', 'software', 'opengles2'], default: ''},
     {id: 'width', type: 'number', json: 'width', min: 320, max: 7680,
-     default: 1280},
-    {id: 'vsync', type: 'boolean', json: 'vsync', default: true}
+      default: 1280},
+    {id: 'vsync', type: 'boolean', json: 'vsync', default: true},
+    {id: 'swapControllerAB', type: 'boolean', json: 'swapControllerAB',
+      default: false},
+    {id: 'font', type: 'color', json: 'vnTextColor', default: '#ffffff'}
   ]
 };
 
 assert.deepEqual(launcher.defaults(schema),
-  {lxh: 'auto', aspect: 'auto', renderer: '', width: 1280, vsync: true},
+  {lxh: 'auto', aspect: 'auto', renderer: '', width: 1280, vsync: true,
+    swapControllerAB: false, font: '#ffffff'},
   'defaults come from the schema');
 
 assert.deepEqual(
   launcher.sanitize(schema, {lxh: 'off', width: 99999, vsync: 'yes',
-    renderer: 'metal', injected: '--evil'}),
-  {lxh: 'off', aspect: 'auto', renderer: '', width: 1280, vsync: true},
+    renderer: 'metal', swapControllerAB: true, injected: '--evil'}),
+  {lxh: 'off', aspect: 'auto', renderer: '', width: 1280, vsync: true,
+    swapControllerAB: true, font: '#ffffff'},
   'out-of-range, wrong-typed and unknown values fall back to defaults');
 assert.deepEqual(launcher.sanitize(schema, null), launcher.defaults(schema),
   'missing storage keeps the defaults');
@@ -56,8 +61,9 @@ assert.deepEqual(launcher.argumentsFor(schema, {}, {}),
 
 assert.deepEqual(
   launcher.settingsPatch(schema, {renderer: 'opengles2', width: 1920,
-    vsync: false, lxh: 'off'}),
-  {renderer: 'opengles2', width: 1920, vsync: false},
+    vsync: false, swapControllerAB: true, font: '#42a6e8', lxh: 'off'}),
+  {renderer: 'opengles2', width: 1920, vsync: false,
+    swapControllerAB: true, vnTextColor: [66, 166, 232, 255]},
   'only schema-declared settings keys are exported');
 assert.deepEqual(
   launcher.settingsPatch(schema, {width: 100000, renderer: 'metal'}),
@@ -182,6 +188,10 @@ async function testFormIntegration() {
   controls.get('width').dispatch('change');
   controls.get('vsync').checked = false;
   controls.get('vsync').dispatch('change');
+  controls.get('swapControllerAB').checked = true;
+  controls.get('swapControllerAB').dispatch('change');
+  controls.get('font').value = '#42a6e8';
+  controls.get('font').dispatch('change');
   controls.get('route').files = [{name: 'route.ktnroute',
     arrayBuffer: async () => Uint8Array.from([7, 8]).buffer}];
   controls.get('route').dispatch('change');
@@ -190,12 +200,16 @@ async function testFormIntegration() {
   assert.equal(state.values.renderer, 'software');
   assert.equal(state.values.width, 1600);
   assert.equal(state.values.vsync, false);
+  assert.equal(state.values.swapControllerAB, true);
+  assert.equal(state.values.font, '#42a6e8');
   assert.equal(state.files.route.name, 'route.ktnroute');
   const reloaded = launcher.createForm(new Element('section'), schema,
     document, storage);
   assert.equal(reloaded.values.width, 1600,
     'interactive edits persist and reload before next boot');
   assert.equal(reloaded.values.vsync, false);
+  assert.equal(reloaded.values.swapControllerAB, true);
+  assert.equal(reloaded.values.font, '#42a6e8');
   assert.equal(reloaded.values.lxh, 'off');
   const writes = new Map();
   const module = {arguments: [], FS: {
@@ -207,7 +221,8 @@ async function testFormIntegration() {
   assert(module.arguments.includes('/launch/synthetic/route.ktnroute'));
   assert.deepEqual(JSON.parse(new TextDecoder().decode(
     writes.get(schema.settingsPath))),
-    {renderer: 'software', width: 1600, vsync: false},
+    {renderer: 'software', width: 1600, vsync: false,
+      swapControllerAB: true, vnTextColor: [66, 166, 232, 255]},
     'interactive settings and picked files reach the launch preparation path');
 }
 
@@ -223,7 +238,8 @@ testMounts().then(testPrepare).then(testFormIntegration).then(() => {
   };
   launcher.saveStored(storage, schema, {lxh: 'off', width: 99999});
   assert.deepEqual(launcher.loadStored(storage, schema),
-    {lxh: 'off', aspect: 'auto', renderer: '', width: 1280, vsync: true},
+  {lxh: 'off', aspect: 'auto', renderer: '', width: 1280, vsync: true,
+      swapControllerAB: false, font: '#ffffff'},
     'stored values round-trip through sanitize');
   memory.set(launcher.storageKey(schema), '{broken');
   assert.deepEqual(launcher.loadStored(storage, schema),

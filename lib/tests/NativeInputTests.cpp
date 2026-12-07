@@ -61,11 +61,13 @@ SDL_Event press(float x, float y) {
 }
 class TestRuntime : public Runtime {
 public:
+  bool nativeTouch = false;
   TestRuntime() : Runtime("Native input", "1", "native-input-test") {}
+  bool continuousTouch() const override { return nativeTouch; }
 };
 class RecordingScene : public Scene {
 public:
-  int clicks = 0;
+  int clicks = 0, fingerDowns = 0, fingerUps = 0;
   float lastX = -1, lastY = -1;
   float wheelY = 0;
   float fingerX = -1, fingerY = -1, fingerDx = 0, fingerDy = 0;
@@ -75,6 +77,10 @@ public:
       ++clicks;
       lastX = event.button.x;
       lastY = event.button.y;
+    } else if (event.type == SDL_EVENT_FINGER_DOWN) {
+      ++fingerDowns;
+    } else if (event.type == SDL_EVENT_FINGER_UP) {
+      ++fingerUps;
     } else if (event.type == SDL_EVENT_MOUSE_WHEEL) {
       wheelY += event.wheel.y;
     } else if (event.type == SDL_EVENT_FINGER_MOTION) {
@@ -212,6 +218,49 @@ void touchTapForMouseOnlyRuntime(Engine &engine, TestRuntime &runtime) {
   require(scene.clicks == 1,
           "Engine synthesizes one mouse activation for an unconsumed touch tap");
   runtime.RemoveScene(&scene);
+}
+void canceledTouchThroughEngine(Engine &engine, TestRuntime &runtime) {
+  MouseOnlyScene scene(engine);
+  runtime.nativeTouch = false;
+  runtime.SetState(GameState::Gameplay);
+  runtime.AddScene(&scene);
+
+  auto down = finger(SDL_EVENT_FINGER_DOWN, .5f, .5f, 27);
+  auto canceled = finger(SDL_EVENT_FINGER_CANCELED, .5f, .5f, 27);
+  require(engine.Event(&down) == SDL_APP_CONTINUE &&
+              engine.Event(&canceled) == SDL_APP_CONTINUE,
+          "Engine accepts canceled touch through mouse-only runtime");
+  require(scene.clicks == 0,
+          "Canceled touch never synthesizes a mouse activation");
+
+  auto interrupted = finger(SDL_EVENT_FINGER_DOWN, .5f, .5f, 28);
+  require(engine.Event(&interrupted) == SDL_APP_CONTINUE,
+          "Engine accepts touch before focus loss");
+  SDL_Event focusLost{};
+  focusLost.type = SDL_EVENT_WINDOW_FOCUS_LOST;
+  require(engine.Event(&focusLost) == SDL_APP_CONTINUE,
+          "Engine handles focus loss during a touch press");
+  require(scene.clicks == 0,
+          "Focus loss releases touch without synthesizing a click");
+
+  runtime.RemoveScene(&scene);
+}
+void continuousTouchThroughEngine(Engine &engine, TestRuntime &runtime) {
+  RecordingScene scene(engine);
+  runtime.nativeTouch = true;
+  runtime.SetState(GameState::Gameplay);
+  runtime.AddScene(&scene);
+  auto down = finger(SDL_EVENT_FINGER_DOWN, .5f, .5f, 18);
+  auto up = finger(SDL_EVENT_FINGER_UP, .5f, .5f, 18);
+  require(engine.Event(&down) == SDL_APP_CONTINUE &&
+              engine.Event(&up) == SDL_APP_CONTINUE,
+          "Engine keeps a continuous-touch runtime active during a tap");
+  require(scene.fingerDowns == 1 && scene.fingerUps == 1,
+          "Continuous-touch runtimes receive the raw finger lifecycle");
+  require(scene.clicks == 1,
+          "A continuous-touch tap synthesizes exactly one mouse activation");
+  runtime.RemoveScene(&scene);
+  runtime.nativeTouch = false;
 }
 void settings(Engine &engine) {
   auto &menu = engine.GetSettingsMenu();
@@ -384,6 +433,14 @@ void mouseThroughEngine(Engine &engine, TestRuntime &runtime) {
               synthetic.type == SDL_EVENT_MOUSE_BUTTON_UP &&
               synthetic.button.x < 0 && synthetic.button.y < 0,
           "Focus loss cancels a delivered pointer even after mode changes");
+  int pointerWidth = 0, pointerHeight = 0;
+  SDL_GetWindowSize(&engine.GetWindow(), &pointerWidth, &pointerHeight);
+  const auto edgePress = finger(SDL_EVENT_FINGER_DOWN, 1.0f, 1.0f, 29);
+  require(pointer.translate(edgePress, engine.GetWindow(), synthetic, true) &&
+              synthetic.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
+              synthetic.button.x < pointerWidth &&
+              synthetic.button.y < pointerHeight,
+          "TouchPointer keeps right/bottom edge presses inside the window");
   runtime.RemoveScene(&scene);
 }
 } // namespace
@@ -398,6 +455,8 @@ int main() {
     choices(engine);
     touchChoiceThroughEngine(engine, runtime);
     touchTapForMouseOnlyRuntime(engine, runtime);
+    canceledTouchThroughEngine(engine, runtime);
+    continuousTouchThroughEngine(engine, runtime);
     settings(engine);
     dialogs(engine);
     story(engine);

@@ -267,7 +267,8 @@ struct LibraryScanState {
 
 void collectGamesInLibraryFolder(const fs::path &folder, int depth,
                                  LibraryScanState &state, int maxDepth,
-                                 bool bypassCache = false) {
+                                 bool bypassCache = false,
+                                 const GameFoundCallback &callback = {}) {
   if (state.visited >= kLibraryScanMaxCandidates)
     return;
 
@@ -338,11 +339,13 @@ void collectGamesInLibraryFolder(const fs::path &folder, int depth,
     } else if (result.probe.engine.kind != EngineKind::Unknown) {
       state.results.push_back(
           buildDiscoveredGameEntry(result.path, result.probe.engine));
+      if (callback)
+        callback(state.results.back());
     } else if (depth < maxDepth) {
       std::error_code statusError;
       if (fs::is_directory(candidates[i], statusError))
         collectGamesInLibraryFolder(candidates[i], depth + 1, state, maxDepth,
-                                    bypassCache);
+                                    bypassCache, callback);
     }
   }
 }
@@ -920,7 +923,8 @@ scanGameLibrary(const std::string &libraryOrGamePath, int maxDepth,
   }
 
   LibraryScanState state;
-  collectGamesInLibraryFolder(rootPath, 0, state, maxDepth, bypassCache);
+  collectGamesInLibraryFolder(rootPath, 0, state, maxDepth, bypassCache,
+                              callback);
   results = std::move(state.results);
   const std::string &vnxPatchPath = state.vnxPatchPath;
 
@@ -938,7 +942,9 @@ scanGameLibrary(const std::string &libraryOrGamePath, int maxDepth,
   // Persist once per directory scan, not after every candidate. On libraries
   // with many titles, repeated atomic full-cache rewrites dominated IO.
   flushScanCache();
-  finalizeCatalog(results, callback);
+  // Discovery callbacks are emitted as entries are found, rather than after
+  // sorting, so asynchronous frontends can show incremental results.
+  finalizeCatalog(results, {});
   return results;
 }
 
@@ -1173,6 +1179,7 @@ UnifiedLauncher::UnifiedLauncher(std::string settingsPath,
   if (deferInitialScan) {
     currentLibraryPath = std::move(startPath);
     deferredScanPath_ = currentLibraryPath;
+    deferredScanDepth_ = searchMaxDepth;
     deferredScanPending_ = true;
   } else {
     setLibraryPath(std::move(startPath));
@@ -1205,8 +1212,14 @@ void UnifiedLauncher::startDeferredScan() {
   if (deferredScan_.valid())
     return;
   const int depth = searchMaxDepth;
-  deferredScan_ = std::async(std::launch::async, [this, depth] {
-    return scanGameLibrary(deferredScanPath_, depth, {}, true);
+  const std::string path = deferredScanPath_;
+  deferredScan_ = std::async(std::launch::async, [this, depth, path] {
+    return scanGameLibrary(path, depth,
+                           [this](const DiscoveredGameEntry &entry) {
+                             std::lock_guard<std::mutex> lock(scanUpdatesMutex_);
+                             scanUpdates_.push_back(entry);
+                           },
+                           true);
   });
 #endif
 }
@@ -1232,12 +1245,43 @@ void UnifiedLauncher::pollDeferredScan() {
   applyScannedCatalog(
       scanGameLibrary(deferredScanPath_, searchMaxDepth, {}, true));
 #else
+  std::vector<DiscoveredGameEntry> updates;
+  {
+    std::lock_guard<std::mutex> lock(scanUpdatesMutex_);
+    updates.swap(scanUpdates_);
+  }
+  for (auto &entry : updates) {
+    auto it = savedGameParams.find(entry.saveProfileId);
+    if (it != savedGameParams.end())
+      entry.params = it->second;
+    const auto existing = std::find_if(
+        catalog.begin(), catalog.end(), [&entry](const auto &candidate) {
+          return candidate.path == entry.path;
+        });
+    if (existing == catalog.end())
+      catalog.push_back(std::move(entry));
+  }
+  if (deferredScan_.valid() &&
+      deferredScan_.wait_for(std::chrono::milliseconds(0)) !=
+          std::future_status::ready)
+    return;
   if (!deferredScan_.valid())
     return;
-  if (deferredScan_.wait_for(std::chrono::milliseconds(0)) !=
-      std::future_status::ready)
+  auto scanned = deferredScan_.get();
+  if (deferredScanPath_ != currentLibraryPath ||
+      deferredScanDepth_ != searchMaxDepth) {
+    deferredScanPath_ = currentLibraryPath;
+    deferredScanDepth_ = searchMaxDepth;
+    catalog.clear();
+    {
+      std::lock_guard<std::mutex> lock(scanUpdatesMutex_);
+      scanUpdates_.clear();
+    }
+    deferredScanPending_ = true;
+    startDeferredScan();
     return;
-  applyScannedCatalog(deferredScan_.get());
+  }
+  applyScannedCatalog(std::move(scanned));
 #endif
 }
 
@@ -1265,6 +1309,17 @@ void UnifiedLauncher::setMaxSearchDepth(int depth) {
 }
 
 void UnifiedLauncher::rescan() {
+#if !defined(__EMSCRIPTEN__)
+  if (deferredScan_.valid()) {
+    if (deferredScan_.wait_for(std::chrono::milliseconds(0)) ==
+        std::future_status::ready) {
+      (void)deferredScan_.get();
+    } else {
+      setStatus("Library scan is already in progress...", false);
+      return;
+    }
+  }
+#endif
   for (const auto &entry : catalog) {
     if (!entry.saveProfileId.empty())
       savedGameParams[entry.saveProfileId] = entry.params;
@@ -1272,14 +1327,22 @@ void UnifiedLauncher::rescan() {
   // An explicit Rescan (and the initial catalog build) must re-probe even
   // when the root/hour fingerprint is unchanged: newly added files inside an
   // existing game folder would otherwise keep a stale negative result.
-  catalog = scanGameLibrary(currentLibraryPath, searchMaxDepth, {}, true);
-  for (auto &entry : catalog) {
-    auto it = savedGameParams.find(entry.saveProfileId);
-    if (it != savedGameParams.end())
-      entry.params = it->second;
+  deferredScanPath_ = currentLibraryPath;
+  deferredScanDepth_ = searchMaxDepth;
+  deferredScanPending_ = true;
+  {
+    std::lock_guard<std::mutex> lock(scanUpdatesMutex_);
+    scanUpdates_.clear();
   }
-  if (selected < 0 || selected >= static_cast<int>(catalog.size()))
-    selected = 0;
+  catalog.clear();
+  selected = 0;
+  setStatus("Scanning library...", false);
+#if defined(__EMSCRIPTEN__)
+  applyScannedCatalog(scanGameLibrary(deferredScanPath_, searchMaxDepth, {},
+                                      true));
+#else
+  startDeferredScan();
+#endif
 }
 
 void UnifiedLauncher::loadSavedGameParams() {
@@ -1370,7 +1433,9 @@ void UnifiedLauncher::drawGameOptions() {
                [this](const std::string &chosen) { setLibraryPath(chosen); });
   }
 #endif
-  ImGui::SameLine();
+  // Keep the rescan action visible even in narrow windows; the path field and
+  // picker buttons can consume the entire first row on small displays.
+  ImGui::NewLine();
   if (ImGui::Button("Rescan")) {
     rescan();
   }
@@ -1384,10 +1449,14 @@ void UnifiedLauncher::drawGameOptions() {
   ImGui::SameLine();
   ImGui::TextDisabled("0 = root + direct folders");
 
-  ImGui::PushStyleColor(ImGuiCol_Text, !catalog.empty()
-                                           ? Kotonoha::ImGuiTheme::success()
-                                           : Kotonoha::ImGuiTheme::warning());
-  if (!catalog.empty()) {
+  ImGui::PushStyleColor(ImGuiCol_Text, deferredScanPending_
+                                           ? Kotonoha::ImGuiTheme::accent()
+                                           : (!catalog.empty()
+                                                  ? Kotonoha::ImGuiTheme::success()
+                                                  : Kotonoha::ImGuiTheme::warning()));
+  if (deferredScanPending_) {
+    ImGui::Text("Scanning... %zu game(s) found so far.", catalog.size());
+  } else if (!catalog.empty()) {
     ImGui::Text("Detected %zu game(s) across Kotonoha engine libraries.",
                 catalog.size());
   } else if (currentLibraryPath.empty()) {

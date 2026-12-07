@@ -13,6 +13,7 @@
 #include <fstream>
 #include <iostream>
 #include <stdexcept>
+#include <system_error>
 
 namespace {
 void require(bool condition, const char *message) {
@@ -225,19 +226,29 @@ void testSaveManagement(KotonohaExample::DemoGame &game,
   const auto linked = directory / "linked.vn";
   std::error_code linkError;
   std::filesystem::create_symlink(original, linked, linkError);
+  const bool symlinkUnavailable =
+      linkError == std::errc::function_not_supported ||
+      linkError == std::errc::operation_not_supported ||
+      linkError == std::errc::permission_denied;
 #ifdef _WIN32
   if (linkError.value() == 1314) { // ERROR_PRIVILEGE_NOT_HELD
     std::cout << "SKIP: symlink fixture requires Windows Developer Mode\n";
+  } else if (symlinkUnavailable) {
+    std::cout << "SKIP: symlink fixture is unsupported by this filesystem\n";
   } else
 #endif
   {
-    if (linkError)
+    if (symlinkUnavailable) {
+      std::cout << "SKIP: symlink fixture is unsupported by this filesystem\n";
+    } else if (linkError) {
       throw std::system_error(linkError);
-    rejects([&] { storage.remove("linked.vn"); });
-    rejects([&] { storage.rename("linked.vn", "moved"); });
-    require(std::filesystem::exists(original),
-            "File management never follows symbolic links");
-    std::filesystem::remove(linked);
+    } else {
+      rejects([&] { storage.remove("linked.vn"); });
+      rejects([&] { storage.rename("linked.vn", "moved"); });
+      require(std::filesystem::exists(original),
+              "File management never follows symbolic links");
+      std::filesystem::remove(linked);
+    }
   }
   require(storage.list().size() == 2 &&
               VNSave::read(original).gameData == saved.gameData,
@@ -447,5 +458,3 @@ int main() {
     return 1;
   }
 }
-
-

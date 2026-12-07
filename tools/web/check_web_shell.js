@@ -109,8 +109,10 @@ assert(html.includes('id="loading-build"') &&
        html.includes('@KOTONOHA_VERSION_FULL@'),
   'Every browser game must display its CMake/Git version on the asset picker');
 assert(html.includes('touch-action: none'), 'Touch gesture handling must stay active');
-assert(html.includes('id="browser-folder-tools" data-i18n-aria-label="gameFolders"'),
-  'Pre-game toolbar must be an ordinary fixed element, not a Safari popover');
+assert(html.includes('id="browser-folder-tools"') &&
+       html.includes('id="open-web-settings"') &&
+       html.includes('id="web-settings-menu"'),
+  'Configuration actions must be grouped in the settings dialog');
 assert(!html.includes('popover="manual"') && !html.includes('showPopover('),
   'Pre-game controls must not enter the browser popover top layer');
 assert(!html.includes('inset: auto;'),
@@ -120,12 +122,15 @@ assert(html.includes('top: max(8px, env(safe-area-inset-top, 0px));') &&
   'Pre-game toolbar must stay anchored to the safe-area top-right corner');
 assert(!html.includes('showPersistentTools'),
   'Fullscreen must not reopen the folder toolbar after gameplay starts');
-assert(html.includes('window.KotonohaCloseStartupFolderTools'),
-  'The startup selector must have an explicit close operation');
-assert(html.includes('#browser-folder-tools[hidden] { display: none !important; }'),
-  'The hidden folder toolbar must not be displayed over gameplay');
-assert(html.includes('toolbar.hidden = true'),
-  'Folder toolbar must be hidden when the source is chosen');
+assert(html.includes('window.KotonohaCloseStartupFolderTools') &&
+       html.includes('if (dialog?.open) dialog.close()'),
+  'The startup selector must close settings before SDL_AppInit');
+assert(html.includes('id="offline-download-tools" hidden') &&
+       html.includes('<dialog id="web-settings-menu"'),
+  'Full-catalog download is nested in settings, not a floating gameplay tool');
+assert(html.includes('window.KotonohaWebBackup.createTar') &&
+       html.includes('accept=".tar.gz,.tgz,.gz,application/gzip"'),
+  'Save backups must be exported and directly restored as tar.gz archives');
 assert(!html.includes('KotonohaAutoServerAssets'),
   'Browser startup must not automatically select remote assets');
 assert(html.includes('new URL("manifest.json", document.baseURI)'),
@@ -181,8 +186,8 @@ assert(persistentCache.includes('await readRange(path, start, length)') &&
        persistentCache.includes('startBackgroundPreload'),
    'Background warming must reuse IndexedDB and fetch missing ranges off the boot path');
  assert(html.includes('id="offline-download-tools" hidden') &&
-        html.includes('id="offline-download"') &&
-        html.includes('cache.requestOfflineDownload(') &&
+         html.includes('id="offline-download"') &&
+         html.includes('cache.requestOfflineDownload(') &&
         html.includes('offlineDownloadComplete') &&
         html.includes('offlineDownloadIncomplete'),
    'HTTP catalog download must be user-triggered, visible, localized, and retryable');
@@ -197,14 +202,15 @@ assert(html.includes('setStatus("chooseSource");') &&
        html.includes('requestOfflineDownload()') &&
        html.includes('id="export-progress"') &&
        html.includes('id="import-progress"') &&
-       html.includes('const syncError = await window.KotonohaSyncSave()') &&
-       html.includes('await hash(bytes) !== item.sha256'),
-   'Boot needs explicit source, opt-in catalog download, and save backup controls');
+        html.includes('const syncError = await window.KotonohaSyncSave()') &&
+        html.includes('download = "@APP_TITLE@-saves.tar.gz"') &&
+        html.includes('KotonohaWebBackup.parseTar'),
+    'Boot and settings need explicit source, offline download, and tar save backups');
 assert(defaultLaunchSchema.game === 'synthetic' &&
        defaultLaunchSchema.settingsPath ===
          '/save/synthetic/settings.json' &&
-       defaultLaunchSchema.settings.map(setting => setting.json).join(',') ===
-         'vsync,masterVolume,masterMuted,vnTextSpeed,vnTextInstant' &&
+        defaultLaunchSchema.settings.map(setting => setting.json).join(',') ===
+         'vsync,masterVolume,masterMuted,swapControllerAB,vnTextSpeed,vnTextInstant,vnTextColorOverride,vnTextColor,vnSpeakerColor' &&
        defaultLaunchSchema.settings.find(setting =>
          setting.json === 'vnTextSpeed').max === 300 &&
        wasmBuild.includes('default-launch-schema.json.in'),
@@ -213,7 +219,9 @@ assert(gamePorts.length === 16 &&
        wasmBuild.includes('if(EXISTS "${_launch_schema}")') &&
        wasmBuild.includes('else()') &&
        wasmBuild.includes('string(REPLACE "@APP_GAME@" "${APP_GAME}"'),
-  'All 16 game ports must receive either a custom or shared web launch schema');
+   'All 16 game ports must receive either a custom or shared web launch schema');
+assert(wasmBuild.includes('KotonohaWebBackup.js'),
+  'All WASM outputs must bundle the safe save archive codec');
 assert(html.includes('setStatus("localReady");') &&
        persistentCache.includes('!indexedSizes.has(canonical(path))'),
   'Local startup must stay independent and remote files must be allow-listed');

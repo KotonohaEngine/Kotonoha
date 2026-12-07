@@ -272,6 +272,8 @@ function(kotonoha_deploy_mingw_runtime target)
             "-DTARGET_DIR=$<TARGET_FILE_DIR:${target}>"
             "-DMINGW_RUNTIME_DLLS=${_runtime_dlls}"
             "-DVCPKG_BIN_DIR=${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/bin"
+            "-DKOTONOHA_MINGW_XP_COMPAT=${KOTONOHA_MINGW_XP_COMPAT}"
+            "-DXP_RUNTIME_PATCH_SCRIPT=${KOTONOHA_PROJECT_ROOT}/tools/windows/PatchXpMingwRuntime.ps1"
             -P "${KOTONOHA_PROJECT_ROOT}/buildsystems/cmake/packaging/DeployMinGWRuntime.cmake"
         COMMENT "Deploying MinGW and vcpkg runtime DLLs for ${target}"
         VERBATIM)

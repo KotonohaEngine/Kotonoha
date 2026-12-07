@@ -47,9 +47,8 @@
             user-select: none;
         }
 
-        /* The folder button is pre-game only: no popover/top layer needed.
-           Safari's popover default inset/margins used to center this element.
-           A normal fixed element anchors consistently in WebKit and Blink. */
+        /* Configuration stays behind one small entry point; actions live in
+           the dialog instead of floating over the game. */
         #browser-folder-tools {
             position: fixed;
             top: max(8px, env(safe-area-inset-top, 0px));
@@ -65,16 +64,29 @@
             font: 13px system-ui, sans-serif;
         }
         #browser-folder-tools[hidden] { display: none !important; }
-        #save-export-tools {
+        #save-persistence-warning[hidden] { display: none !important; }
+        #save-persistence-warning:not([hidden]) {
             position: fixed;
-            top: max(8px, env(safe-area-inset-top, 0px));
-            left: max(8px, env(safe-area-inset-left, 0px));
-            z-index: 30;
+            top: max(64px, calc(env(safe-area-inset-top, 0px) + 56px));
+            left: 50%;
+            z-index: 31;
+            box-sizing: border-box;
+            width: min(560px, calc(100vw - 24px));
+            padding: 10px 14px;
+            transform: translateX(-50%);
+            border: 1px solid #e79c4b;
+            border-radius: 10px;
+            background: #351b0b;
+            color: #ffe0b2;
+            box-shadow: 0 8px 28px rgba(0, 0, 0, .55);
+            font: 600 14px/1.4 system-ui, sans-serif;
+        }
+        #save-export-tools {
             display: flex;
             flex-wrap: wrap;
             align-items: center;
             gap: 8px;
-            max-width: min(65vw, calc(100vw - 160px));
+            max-width: 100%;
             font: 14px system-ui, sans-serif;
         }
         #save-export-tools[hidden] { display: none !important; }
@@ -102,10 +114,6 @@
             outline-offset: 3px;
         }
         #catalog-option {
-            position: fixed;
-            bottom: max(8px, env(safe-area-inset-bottom, 0px));
-            left: max(8px, env(safe-area-inset-left, 0px));
-            z-index: 20;
             display: flex;
             align-items: center;
             gap: 8px;
@@ -113,13 +121,9 @@
             user-select: none;
         }
         #offline-download-tools {
-            position: fixed;
-            right: max(8px, env(safe-area-inset-right, 0px));
-            bottom: max(8px, env(safe-area-inset-bottom, 0px));
-            z-index: 20;
             display: flex;
             flex-wrap: wrap;
-            justify-content: flex-end;
+            justify-content: flex-start;
             align-items: center;
             gap: 8px;
             max-width: min(70vw, calc(100vw - 16px));
@@ -149,8 +153,58 @@
             accent-color: var(--kotonoha-magenta);
             cursor: pointer;
         }
-        #progress-result:empty, #export-result:empty { display: none; }
-        #progress-result:not(:empty), #export-result:not(:empty) {
+        #web-settings-menu {
+            width: min(760px, calc(100vw - 24px));
+            max-width: none;
+            max-height: min(88dvh, 900px);
+            overflow: auto;
+            box-sizing: border-box;
+            padding: 18px;
+            border: 1px solid var(--kotonoha-outline);
+            border-radius: 18px;
+            background: #0d142e;
+            color: #fff;
+            box-shadow: 0 18px 60px rgba(0, 0, 0, .65);
+        }
+        #web-settings-menu::backdrop { background: rgba(0, 0, 0, .72); }
+        #web-settings-menu[open] { display: grid; gap: 14px; }
+        #web-settings-menu header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+        }
+        #web-settings-menu h2 { margin: 0; font: 700 20px system-ui, sans-serif; }
+        #web-settings-menu button {
+            min-height: 44px;
+            padding: 8px 12px;
+            border: 1px solid var(--kotonoha-outline);
+            border-radius: 10px;
+            background: var(--kotonoha-raised);
+            color: #fff;
+            font: 600 14px system-ui, sans-serif;
+            cursor: pointer;
+        }
+        #web-settings-content { display: grid; gap: 14px; }
+        #web-settings-content > section {
+            display: grid;
+            gap: 10px;
+            padding: 12px;
+            border: 1px solid var(--kotonoha-outline);
+            border-radius: 12px;
+        }
+        #web-settings-content > #save-export-tools { display: flex; }
+        #web-settings-menu input[type="color"] {
+            width: 48px;
+            min-height: 40px;
+            border: 1px solid var(--kotonoha-outline);
+            border-radius: 8px;
+            background: var(--kotonoha-raised);
+        }
+        #progress-result:empty, #export-result:empty,
+        #save-persistence-status:empty { display: none; }
+        #progress-result:not(:empty), #export-result:not(:empty),
+        #save-persistence-status:not(:empty) {
             flex-basis: 100%;
             max-width: min(360px, 80vw);
             background: var(--kotonoha-navy);
@@ -160,7 +214,11 @@
             padding: 6px 10px;
             font: 13px system-ui, sans-serif;
         }
-        #browser-folder-tools button {
+        #save-persistence-status[data-state="error"] {
+            border-color: #e79c4b;
+            color: #ffe0b2;
+        }
+        #browser-folder-tools button, #browser-folder-tools-panel button {
             color: #fff;
             background: #242424;
             border: 1px solid #777;
@@ -169,7 +227,8 @@
             min-height: 44px;
             cursor: pointer;
         }
-        #browser-folder-tools button:disabled { opacity: 0.6; }
+        #browser-folder-tools button:disabled,
+        #browser-folder-tools-panel button:disabled { opacity: 0.6; }
         #browser-folder-status {
             color: #fff;
             max-width: min(360px, 80vw);
@@ -267,12 +326,14 @@
         }
 
         #asset-source-actions button:hover:not(:disabled),
-        #browser-folder-tools button:hover:not(:disabled) {
+        #browser-folder-tools button:hover:not(:disabled),
+        #browser-folder-tools-panel button:hover:not(:disabled) {
             background: #3c2950;
             border-color: #C86BD9;
         }
         #asset-source-actions button:focus-visible,
-        #browser-folder-tools button:focus-visible {
+        #browser-folder-tools button:focus-visible,
+        #browser-folder-tools-panel button:focus-visible {
             outline: 2px solid #00D6FF;
             outline-offset: 3px;
         }
@@ -387,7 +448,8 @@
         #loading-overlay { background: #000; }
         #loading-title { color: #fff; letter-spacing: .01em; text-align: center; }
         #loading-build, #loading-status { color: var(--kotonoha-muted); }
-        #asset-source-actions button, #browser-folder-tools button {
+        #asset-source-actions button, #browser-folder-tools button,
+        #browser-folder-tools-panel button {
             border-radius: 12px;
             border: 1px solid var(--kotonoha-outline);
             background: var(--kotonoha-raised);
@@ -402,7 +464,8 @@
             border-color: var(--kotonoha-magenta);
         }
         #asset-source-actions button:not(:disabled):hover,
-        #browser-folder-tools button:not(:disabled):hover {
+        #browser-folder-tools button:not(:disabled):hover,
+        #browser-folder-tools-panel button:not(:disabled):hover {
             background: var(--kotonoha-indigo);
             border-color: var(--kotonoha-cyan);
         }
@@ -423,10 +486,12 @@
         #browser-folder-status { color: var(--kotonoha-muted); }
         #asset-source-actions button:focus-visible,
         #browser-folder-tools button:focus-visible,
+        #browser-folder-tools-panel button:focus-visible,
         #kotonoha-language button:focus-visible { outline: 2px solid var(--kotonoha-cyan);
             outline-offset: 3px; }
         @media (prefers-reduced-motion: reduce) {
             #asset-source-actions button, #browser-folder-tools button,
+            #browser-folder-tools-panel button,
             #loading-bar, #loading-overlay { transition: none; }
         }
 
@@ -441,17 +506,6 @@
 </head>
 
 <body>
-    <div id="save-export-tools">
-        <button id="export-progress" type="button" data-i18n="exportProgress" disabled>Export saves</button>
-        <button id="import-progress" type="button" data-i18n="importProgress" disabled>Import saves</button>
-        <input id="progress-file" type="file" accept=".gz,.json,application/gzip" hidden>
-        <span id="progress-result" role="status"></span>
-        <span id="export-result" role="status"></span>
-    </div>
-    <div id="offline-download-tools" hidden>
-        <button id="offline-download" type="button" data-i18n="downloadCatalog">Download full game</button>
-        <span id="offline-download-status" role="status" aria-live="polite"></span>
-    </div>
     <!-- Per-game launch schema. Empty ("null") keeps the source-only flow. -->
     <meta id="kotonoha-launch-schema" name="kotonoha-launch-schema" content='@KOTONOHA_LAUNCH_SCHEMA@'>
     <div id="loading-overlay">
@@ -465,21 +519,58 @@
             <button id="select-local-assets" type="button" data-i18n="localFolder" disabled>Use local folder</button>
             <button id="use-server-assets" type="button" data-i18n="useHttp" disabled>Use HTTP(S)</button>
         </div>
-        <div id="launch-options" hidden></div>
         <input id="local-assets-folder" type="file" webkitdirectory multiple hidden>
-        <label id="catalog-option"><input id="download-catalog" type="checkbox">
-            <span data-i18n="downloadCatalog">Download full game</span></label>
-        <div id="kotonoha-language" role="group" data-i18n-aria-label="language" aria-label="Language">
-            <button id="kotonoha-lang-en" type="button" aria-pressed="true">English</button>
-            <button id="kotonoha-lang-pt" type="button" aria-pressed="false">Português</button>
-        </div>
     </div>
 
-    <div id="browser-folder-tools" data-i18n-aria-label="gameFolders" aria-label="Game folders">
-        <button id="add-browser-folder" type="button" data-i18n="addFolder" data-i18n-title="mountFolder" title="Mount a local folder in the filesystem">+ Add folder</button>
-        <input id="add-browser-folder-input" type="file" webkitdirectory multiple hidden>
-        <div id="browser-folder-status" role="status" aria-live="polite"></div>
+    <div id="browser-folder-tools">
+        <button id="open-web-settings" type="button" data-i18n="settingsMenu"
+                aria-haspopup="dialog" aria-controls="web-settings-menu">
+            ⚙ <span data-i18n="settingsMenu">Settings</span>
+        </button>
     </div>
+    <div id="save-persistence-warning" role="alert" aria-live="assertive" hidden></div>
+    <dialog id="web-settings-menu" aria-labelledby="web-settings-title">
+        <header>
+            <h2 id="web-settings-title" data-i18n="settingsMenu">Settings</h2>
+            <button id="close-web-settings" type="button" data-i18n="closeSettings"
+                    aria-label="Close settings">×</button>
+        </header>
+        <div id="web-settings-content">
+            <div id="launch-options" hidden></div>
+            <section id="browser-folder-tools-panel" data-i18n-aria-label="gameFolders"
+                     aria-label="Game folders">
+                <button id="add-browser-folder" type="button" data-i18n="addFolder"
+                        data-i18n-title="mountFolder"
+                        title="Mount a local folder in the filesystem">Add folder</button>
+                <input id="add-browser-folder-input" type="file" webkitdirectory multiple hidden>
+                <div id="browser-folder-status" role="status" aria-live="polite"></div>
+            </section>
+            <section>
+                <div id="offline-download-tools" hidden>
+                    <button id="offline-download" type="button" data-i18n="downloadCatalog">
+                        Download full game
+                    </button>
+                    <span id="offline-download-status" role="status" aria-live="polite"></span>
+                </div>
+                <label id="catalog-option"><input id="download-catalog" type="checkbox">
+                    <span data-i18n="downloadCatalogBeforeStart">Download full game after startup</span>
+                </label>
+            </section>
+            <section id="save-export-tools">
+                <button id="export-progress" type="button" data-i18n="exportProgress" disabled>Export saves</button>
+                <button id="import-progress" type="button" data-i18n="importProgress" disabled>Import saves</button>
+                <input id="progress-file" type="file" accept=".tar.gz,.tgz,.gz,application/gzip" hidden>
+                <span id="progress-result" role="status"></span>
+                <span id="export-result" role="status"></span>
+                <span id="save-persistence-status" role="status" aria-live="polite"></span>
+            </section>
+            <div id="kotonoha-language" role="group" data-i18n-aria-label="language"
+                 aria-label="Language">
+                <button id="kotonoha-lang-en" type="button" aria-pressed="true">English</button>
+                <button id="kotonoha-lang-pt" type="button" aria-pressed="false">Português</button>
+            </div>
+        </div>
+    </dialog>
     <canvas id="canvas" tabindex="0" data-i18n-aria-label="gameCanvas" aria-label="@APP_TITLE@ - game canvas" oncontextmenu="event.preventDefault()"></canvas>
     <video id="kotonoha-video-player" playsinline preload="auto"></video>
     <dialog id="asset-wait" aria-labelledby="asset-wait-message">
@@ -494,12 +585,17 @@
             const messages = {
                 en: {
                     language: "Language",
+                    settingsMenu: "⚙ Settings",
+                    closeSettings: "Close",
+                    downloadCatalogBeforeStart: "Download full game after startup",
                     downloadCatalog: "Download full game",
                     offlineDownloadProgress: "Offline download: {done}% ({cached} MiB cached)",
                     offlineDownloadComplete: "Full game is ready offline.",
                     offlineDownloadIncomplete: "Download paused or incomplete. Retry when connected.",
                     exportProgress: "Export saves",
                     importProgress: "Import saves",
+                    savePersistent: "Save synced to this browser. Export a backup to protect it.",
+                    saveNotPersistent: "Save was not stored. Export a backup or free browser storage, then save again.",
                     savedBackup: "Backup prepared.",
                     restoredBackup: "Progress restored.",
                     invalidBackup: "Cannot process this backup.",
@@ -511,7 +607,7 @@
                     chooseSource: "Choose a local folder or HTTP(S) to start.",
                     localFolder: "Use local folder",
                     useHttp: "Use HTTP(S)",
-                    addFolder: "+ Add folder",
+                    addFolder: "Add folder",
                     mountFolder: "Mount a local folder in the filesystem",
                     searchingIndex: "Loading required HTTP(S) manifest...",
                     checkingPreload: "Checking for optional preload.json...",
@@ -554,12 +650,17 @@
                 },
                 pt: {
                     language: "Idioma",
+                    settingsMenu: "⚙ Configurações",
+                    closeSettings: "Fechar",
+                    downloadCatalogBeforeStart: "Baixar o jogo completo após iniciar",
                     downloadCatalog: "Baixar o jogo completo",
                     offlineDownloadProgress: "Download offline: {done}% ({cached} MiB em cache)",
                     offlineDownloadComplete: "Jogo completo disponível offline.",
                     offlineDownloadIncomplete: "Download pausado ou incompleto. Tente novamente quando estiver conectado.",
                     exportProgress: "Exportar saves",
                     importProgress: "Importar saves",
+                    savePersistent: "Save sincronizado neste navegador. Exporte um backup para protegê-lo.",
+                    saveNotPersistent: "O save não foi armazenado. Exporte um backup ou libere espaço e salve novamente.",
                     savedBackup: "Backup preparado.",
                     restoredBackup: "Progresso restaurado.",
                     invalidBackup: "Não foi possível processar o backup.",
@@ -571,7 +672,7 @@
                     chooseSource: "Escolha pasta local ou HTTP(S) para iniciar.",
                     localFolder: "Usar pasta local",
                     useHttp: "Usar HTTP(S)",
-                    addFolder: "+ Adicionar pasta",
+                    addFolder: "Adicionar pasta",
                     mountFolder: "Montar uma pasta local no filesystem",
                     searchingIndex: "Carregando manifesto HTTP(S) obrigatório...",
                     checkingPreload: "Verificando preload.json opcional...",
@@ -1929,6 +2030,20 @@
                         if (callback) promise.then(callback);
                         return promise;
                     };
+                    window.addEventListener("kotonoha-save-synced", function(event) {
+                        const status = document.getElementById("save-persistence-status");
+                        const warning = document.getElementById("save-persistence-warning");
+                        if (!status) return;
+                        const failed = !!event.detail?.error;
+                        const message = window.KotonohaText(
+                            failed ? "saveNotPersistent" : "savePersistent");
+                        status.textContent = message;
+                        status.dataset.state = failed ? "error" : "saved";
+                        if (warning) {
+                            warning.textContent = failed ? message : "";
+                            warning.hidden = !failed;
+                        }
+                    });
                     // Flush pending writes when the page is hidden or closed.
                     document.addEventListener("visibilitychange", function() {
                         if (document.visibilityState === "hidden")
@@ -1959,65 +2074,15 @@
                             return false;
                         }
                     };
-                    function sha256Fallback(bytes) {
-                        const K = [
-                            0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
-                            0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
-                            0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,
-                            0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
-                            0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,
-                            0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
-                            0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
-                            0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2
-                        ];
-                        const H = [0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];
-                        const l = bytes.length;
-                        const padded = new Uint8Array(((l + 9 + 63) >> 6) << 6);
-                        padded.set(bytes);
-                        padded[l] = 0x80;
-                        const view = new DataView(padded.buffer);
-                        view.setUint32(padded.length - 8, Math.floor((l * 8) / 0x100000000), false);
-                        view.setUint32(padded.length - 4, (l * 8) >>> 0, false);
-                        const W = new Uint32Array(64);
-                        const r = (x, n) => (x >>> n) | (x << (32 - n));
-                        for (let offset = 0; offset < padded.length; offset += 64) {
-                            for (let i = 0; i < 16; ++i) W[i] = view.getUint32(offset + i * 4, false);
-                            for (let i = 16; i < 64; ++i) {
-                                const s0 = r(W[i - 15], 7) ^ r(W[i - 15], 18) ^ (W[i - 15] >>> 3);
-                                const s1 = r(W[i - 2], 17) ^ r(W[i - 2], 19) ^ (W[i - 2] >>> 10);
-                                W[i] = (W[i - 16] + s0 + W[i - 7] + s1) >>> 0;
-                            }
-                            let [a,b,c,d,e,f,g,h] = H;
-                            for (let i = 0; i < 64; ++i) {
-                                const S1 = r(e, 6) ^ r(e, 11) ^ r(e, 25);
-                                const ch = (e & f) ^ (~e & g);
-                                const t1 = (h + S1 + ch + K[i] + W[i]) >>> 0;
-                                const S0 = r(a, 2) ^ r(a, 13) ^ r(a, 22);
-                                const maj = (a & b) ^ (a & c) ^ (b & c);
-                                const t2 = (S0 + maj) >>> 0;
-                                h = g; g = f; f = e; e = (d + t1) >>> 0;
-                                d = c; c = b; b = a; a = (t1 + t2) >>> 0;
-                            }
-                            H[0]=(H[0]+a)>>>0; H[1]=(H[1]+b)>>>0; H[2]=(H[2]+c)>>>0; H[3]=(H[3]+d)>>>0;
-                            H[4]=(H[4]+e)>>>0; H[5]=(H[5]+f)>>>0; H[6]=(H[6]+g)>>>0; H[7]=(H[7]+h)>>>0;
-                        }
-                        return H.map(v => v.toString(16).padStart(8, "0")).join("");
-                    }
-                     const hash = async bytes => globalThis.crypto?.subtle
-                        ? Array.from(new Uint8Array(
-                            await crypto.subtle.digest("SHA-256", bytes)),
-                            byte => byte.toString(16).padStart(2, "0")).join("")
-                        : sha256Fallback(bytes);
                      const fail = () => new Error(window.KotonohaText("invalidBackup"));
                      async function readBackup(file) {
-                         const maxBytes = limit * 1.5;
-                         if (file.size > maxBytes) throw fail();
+                         const maxArchiveBytes = limit + 4096 * 512;
+                         if (file.size > maxArchiveBytes) throw fail();
                          const magic = new Uint8Array(await file.slice(0, 2).arrayBuffer());
                          let stream = file.stream();
                          if (magic[0] === 0x1f && magic[1] === 0x8b)
                              stream = stream.pipeThrough(new DecompressionStream("gzip"));
                          const reader = stream.getReader();
-                         const decoder = new TextDecoder("utf-8", {fatal: true});
                          const chunks = [];
                          let length = 0;
                          try {
@@ -2025,11 +2090,17 @@
                                  const {done, value} = await reader.read();
                                  if (done) break;
                                  length += value.byteLength;
-                                 if (length > maxBytes) throw fail();
-                                 chunks.push(decoder.decode(value, {stream: true}));
+                                 if (length > maxArchiveBytes) throw fail();
+                                 chunks.push(value);
                              }
-                             chunks.push(decoder.decode());
-                             return JSON.parse(chunks.join(""));
+                             const tar = new Uint8Array(length);
+                             let offset = 0;
+                             for (const chunk of chunks) {
+                                 tar.set(chunk, offset);
+                                 offset += chunk.byteLength;
+                             }
+                             return window.KotonohaWebBackup.parseTar(
+                                 tar, "@APP_TITLE@", limit);
                          } catch (error) {
                              await reader.cancel().catch(() => {});
                              throw error;
@@ -2037,24 +2108,24 @@
                              reader.releaseLock();
                          }
                      }
-                    let busy = false;
-                    function updateExportAvailability() {
-                        const ready = Module.KotonohaSaveReady && !busy &&
-                            !window.KotonohaRuntimeStarted;
-                        exportButton.disabled = !ready || !containsFile("/save");
-                        importButton.disabled = !ready;
-                    }
-                    window.KotonohaCloseStartupSaveTools = function() {
-                        saveTools.hidden = true;
-                        exportButton.disabled = true;
-                        importButton.disabled = true;
-                        picker.disabled = true;
-                    };
+                     let busy = false;
+                     function updateExportAvailability() {
+                         const ready = Module.KotonohaSaveReady && !busy;
+                         exportButton.disabled = !ready || !containsFile("/save");
+                         importButton.disabled = !ready ||
+                             window.KotonohaRuntimeStarted;
+                     }
+                     window.KotonohaCloseStartupSaveTools = function() {
+                         importButton.disabled = true;
+                         picker.disabled = true;
+                     };
                     window.addEventListener("kotonoha-save-mounted", updateExportAvailability);
                     window.addEventListener("kotonoha-save-synced", updateExportAvailability);
                     updateExportAvailability();
-                    async function backupOperation(action, result = status) {
-                        if (busy || window.KotonohaRuntimeStarted) return;
+                     async function backupOperation(action, result = status,
+                                                    allowDuringRuntime = false) {
+                         if (busy || (window.KotonohaRuntimeStarted &&
+                                      !allowDuringRuntime)) return;
                         status.textContent = "";
                         exportResult.textContent = "";
                         if (!Module.KotonohaSaveReady) {
@@ -2073,11 +2144,11 @@
                             if (beforeStart) Module.removeRunDependency("kotonoha_backup");
                         }
                     }
-                    exportButton.onclick = () =>
-                        backupOperation(async () => {
+                     exportButton.onclick = () =>
+                         backupOperation(async () => {
                             const syncError = await window.KotonohaSyncSave();
                             if (syncError) throw syncError;
-                            const files = [];
+                             const files = [];
                             let size = 0;
                             async function visit(dir) {
                                 for (const name of list("/save" + dir)) {
@@ -2088,30 +2159,28 @@
                                     if (!fs.isFile(stat.mode)) continue;
                                     size += stat.size;
                                     if (size > limit || files.length >= 4096) throw fail();
-                                    const bytes = fs.readFile(path);
-                                    let data = "";
-                                    for (let i = 0; i < bytes.length; i += 24576)
-                                        data += btoa(String.fromCharCode(...bytes.subarray(i, i + 24576)));
-                                    files.push({path: relative.slice(1), data, sha256: await hash(bytes)});
-                                }
-                            }
-                            await visit("");
-                            if (!files.length) throw fail();
-                             const json = new Blob([JSON.stringify({version: 1, app: "@APP_TITLE@", files})],
-                                 {type: "application/json"});
-                             const gzip = json.stream().pipeThrough(new CompressionStream("gzip"));
+                                     files.push({path: relative.slice(1),
+                                         bytes: fs.readFile(path)});
+                                 }
+                             }
+                             await visit("");
+                             if (!files.length) throw fail();
+                             const tar = window.KotonohaWebBackup.createTar(
+                                 files, "@APP_TITLE@");
+                             const gzip = new Blob([tar]).stream()
+                                 .pipeThrough(new CompressionStream("gzip"));
                              const blob = await new Response(gzip, {
                                  headers: {"Content-Type": "application/gzip"}
                              }).blob();
-                            const link = document.createElement("a");
-                            link.href = URL.createObjectURL(blob);
-                             link.download = "@APP_TITLE@-saves.json.gz";
+                             const link = document.createElement("a");
+                             link.href = URL.createObjectURL(blob);
+                             link.download = "@APP_TITLE@-saves.tar.gz";
                             document.body.appendChild(link);
                             link.click();
                             link.remove();
                             setTimeout(() => URL.revokeObjectURL(link.href), 1000);
-                            exportResult.textContent = window.KotonohaText("savedBackup");
-                        }, exportResult);
+                             exportResult.textContent = window.KotonohaText("savedBackup");
+                         }, exportResult, true);
                     importButton.onclick = () => picker.click();
                     picker.onchange = () => backupOperation(async () => {
                         const file = picker.files[0];
@@ -2122,22 +2191,21 @@
                          let archive;
                          try { archive = await readBackup(file); }
                         catch (_) { throw fail(); }
-                        if (!archive || archive.version !== 1 || archive.app !== "@APP_TITLE@" ||
-                            !Array.isArray(archive.files) || archive.files.length > 4096) throw fail();
-                        const entries = new Map();
-                        let size = 0;
-                        for (const item of archive.files) {
-                            if (!item || typeof item.path !== "string" || item.path.length > 4096 ||
-                                /[\\:\x00-\x1f]/.test(item.path) || item.path.split("/").some(
-                                    part => !part || part === "." || part === "..") ||
-                                entries.has(item.path) || typeof item.data !== "string") throw fail();
-                            let bytes;
-                            try { bytes = Uint8Array.from(atob(item.data), c => c.charCodeAt(0)); }
-                            catch (_) { throw fail(); }
-                            size += bytes.length;
-                            if (size > limit || await hash(bytes) !== item.sha256) throw fail();
-                            entries.set(item.path, bytes);
-                        }
+                         if (!Array.isArray(archive) || !archive.length ||
+                             archive.length > 4096) throw fail();
+                         const entries = new Map();
+                         let size = 0;
+                         for (const item of archive) {
+                             if (!item || typeof item.path !== "string" || item.path.length > 4096 ||
+                                 /[\\:\x00-\x1f]/.test(item.path) || item.path.split("/").some(
+                                     part => !part || part === "." || part === "..") ||
+                                 entries.has(item.path) ||
+                                 !(item.bytes instanceof Uint8Array)) throw fail();
+                             const bytes = item.bytes;
+                             size += bytes.length;
+                             if (size > limit) throw fail();
+                             entries.set(item.path, bytes);
+                         }
                         const directories = new Set();
                         for (const path of entries.keys()) {
                             const parts = path.split("/");
@@ -2238,6 +2306,9 @@
                                 {error: String(error.message || error)});
                             return;
                         }
+                        if (launchContainer)
+                            launchContainer.querySelectorAll("input,select,button")
+                                .forEach(control => { control.disabled = true; });
                         Module.removeRunDependency(depId);
                     };
                     const setStatus = window.KotonohaStatus;
@@ -2547,23 +2618,29 @@
         };
     </script>
     <script src="KotonohaWebLauncher.js"></script>
+    <script src="KotonohaWebBackup.js"></script>
 
     <script>
         // Optional local overlays use the same Emscripten VFS as the engine.
         // The folder's selected name is only a default: the user may choose
         // game-assets, forced_subtitles, ovrlay, or another safe top-level name.
         (function() {
+            const dialog = document.getElementById("web-settings-menu");
+            const openButton = document.getElementById("open-web-settings");
+            const closeButton = document.getElementById("close-web-settings");
+            openButton?.addEventListener("click", () => dialog?.showModal());
+            closeButton?.addEventListener("click", () => dialog?.close());
+            dialog?.addEventListener("click", event => {
+                if (event.target === dialog) dialog.close();
+            });
             const button = document.getElementById("add-browser-folder");
             const input = document.getElementById("add-browser-folder-input");
             const status = document.getElementById("browser-folder-status");
             const roots = new Set();
-            const toolbar = button.parentElement;
-            // Once the game starts the toolbar stays hidden; there is no
-            // browser popover to center it or re-open it during fullscreen.
+            // Dismiss configuration before SDL_AppInit but keep its single
+            // gear entry reachable while the game is running.
             window.KotonohaCloseStartupFolderTools = function() {
-                toolbar.hidden = true;
-                button.disabled = true;
-                input.disabled = true;
+                if (dialog?.open) dialog.close();
             };
             let nextImportId = 0;
             const validComponent = name => typeof name === "string" &&
@@ -2657,12 +2734,10 @@
             };
 
             button.addEventListener("click", function() {
-                if (!toolbar.hidden && !window.KotonohaRuntimeStarted)
-                    input.click();
+                input.click();
             });
             input.addEventListener("change", async function() {
-                if (toolbar.hidden || window.KotonohaRuntimeStarted ||
-                    !input.files.length) return;
+                if (!input.files.length) return;
                 const suggested = input.files[0].webkitRelativePath.split("/")[0] ||
                     "game-assets";
                 const chosen = window.prompt(

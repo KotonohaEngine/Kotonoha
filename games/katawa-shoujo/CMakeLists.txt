@@ -16,6 +16,9 @@ kotonoha_configure_app(KatawaShoujo
 
 set(KATAWA_DATA_DIR "" CACHE PATH "Katawa Shoujo retail game directory")
 if(BUILD_TESTING AND NOT ANDROID)
+    add_executable(KatawaInputPolicyTest tests/KatawaInputPolicyTest.cpp)
+    target_link_libraries(KatawaInputPolicyTest PRIVATE doki_doki_literature_club)
+    add_test(NAME Katawa.InputPolicy COMMAND KatawaInputPolicyTest)
     add_executable(KatawaIdentityTest tests/KatawaIdentityTest.cpp)
     target_link_libraries(KatawaIdentityTest PRIVATE doki_doki_literature_club)
     add_executable(KatawaStoryTest tests/KatawaStoryTest.cpp)

@@ -502,11 +502,12 @@ if("openssl" IN_LIST FEATURES)
     set(WITH_OPENSSL ON)
 else()
     set(OPTIONS "${OPTIONS} --disable-openssl")
-    if(VCPKG_TARGET_TRIPLET STREQUAL "x86-mingw-xp-dynamic")
+    if(TARGET_TRIPLET STREQUAL "x86-mingw-xp-dynamic")
         # XP has neither Schannel's CNG key storage APIs nor bcrypt.dll.
-        # The XP-specific random_seed patch uses CryptoAPI instead.
+        # The XP-specific random_seed patch uses CryptoAPI; use the patched
+        # winpthreads runtime instead of FFmpeg's Vista-only SRW lock wrapper.
         string(APPEND OPTIONS
-            " --disable-schannel --disable-bcrypt"
+            " --disable-schannel --disable-bcrypt --disable-w32threads"
             " --extra-cflags=-D_WIN32_WINNT=0x0501"
             " --extra-cflags=-DWINVER=0x0501"
             " --extra-libs=-ladvapi32")
@@ -807,7 +808,13 @@ if(VCPKG_LIBRARY_LINKAGE STREQUAL "dynamic")
 endif()
 
 if(VCPKG_TARGET_IS_MINGW)
-    set(OPTIONS "${OPTIONS} --extra_cflags=-D_WIN32_WINNT=0x0601")
+    if(TARGET_TRIPLET STREQUAL "x86-mingw-xp-dynamic")
+        string(APPEND OPTIONS
+            " --extra_cflags=-D_WIN32_WINNT=0x0501"
+            " --extra_cflags=-DWINVER=0x0501")
+    else()
+        set(OPTIONS "${OPTIONS} --extra_cflags=-D_WIN32_WINNT=0x0601")
+    endif()
 elseif(VCPKG_TARGET_IS_WINDOWS)
     set(OPTIONS "${OPTIONS} --extra-cflags=-DHAVE_UNISTD_H=0")
 endif()

@@ -11,6 +11,8 @@ SDL_Window *window = nullptr;
 SDL_Renderer *renderer = nullptr;
 int touchDown = 0;
 int touchUp = 0;
+float lastTouchX = -1.0f;
+float lastTouchY = -1.0f;
 int keyDown = 0;
 int padDown = 0;
 int padUp = 0;
@@ -40,6 +42,8 @@ EMSCRIPTEN_KEEPALIVE int KotonohaWebSelfTestTouchDownCount() {
   return touchDown;
 }
 EMSCRIPTEN_KEEPALIVE int KotonohaWebSelfTestTouchUpCount() { return touchUp; }
+EMSCRIPTEN_KEEPALIVE float KotonohaWebSelfTestTouchX() { return lastTouchX; }
+EMSCRIPTEN_KEEPALIVE float KotonohaWebSelfTestTouchY() { return lastTouchY; }
 EMSCRIPTEN_KEEPALIVE int KotonohaWebSelfTestKeyDownCount() { return keyDown; }
 EMSCRIPTEN_KEEPALIVE int KotonohaWebSelfTestGamepadDownCount() {
   return padDown;
@@ -68,9 +72,11 @@ SDL_AppResult SDL_AppInit(void **, int, char **) {
 }
 
 SDL_AppResult SDL_AppEvent(void *, SDL_Event *event) {
-  if (event->type == SDL_EVENT_FINGER_DOWN)
+  if (event->type == SDL_EVENT_FINGER_DOWN) {
     ++touchDown;
-  else if (event->type == SDL_EVENT_FINGER_UP)
+    lastTouchX = event->tfinger.x;
+    lastTouchY = event->tfinger.y;
+  } else if (event->type == SDL_EVENT_FINGER_UP)
     ++touchUp;
   else if (event->type == SDL_EVENT_KEY_DOWN)
     ++keyDown;

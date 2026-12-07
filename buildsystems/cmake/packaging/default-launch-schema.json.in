@@ -28,6 +28,13 @@
       "default": false
     },
     {
+      "id": "swapControllerAB",
+      "label": "Swap controller A/B buttons",
+      "type": "boolean",
+      "json": "swapControllerAB",
+      "default": false
+    },
+    {
       "id": "vnTextSpeed",
       "label": "Text speed (0 = game default)",
       "type": "number",
@@ -42,6 +49,27 @@
       "type": "boolean",
       "json": "vnTextInstant",
       "default": false
+    },
+    {
+      "id": "vnTextColorOverride",
+      "label": "Override VN text color",
+      "type": "boolean",
+      "json": "vnTextColorOverride",
+      "default": false
+    },
+    {
+      "id": "vnTextColor",
+      "label": "VN font color",
+      "type": "color",
+      "json": "vnTextColor",
+      "default": "#ffffff"
+    },
+    {
+      "id": "vnSpeakerColor",
+      "label": "Speaker name color",
+      "type": "color",
+      "json": "vnSpeakerColor",
+      "default": "#ffd764"
     }
   ]
 }

@@ -259,7 +259,12 @@ async function main() {
   try {
     await waitForServer();
     browser = await chromium.launch({ headless: true });
+    const quotaBytes = Number(process.env.KOTONOHA_WEB_SELFTEST_QUOTA_BYTES || 0);
+    assert(Number.isSafeInteger(quotaBytes) && quotaBytes >= 0,
+      'KOTONOHA_WEB_SELFTEST_QUOTA_BYTES must be a non-negative safe integer');
     const page = await browser.newPage();
+    const quotaSession = quotaBytes > 0
+      ? await page.context().newCDPSession(page) : null;
     page.on('console', message =>
       logs.push(`${message.type()}: ${message.text()}`));
     page.on('pageerror', error =>
@@ -326,6 +331,14 @@ async function main() {
         sourceRequests.push(request.url());
     });
     await page.goto(baseUrl + '/index.html', { waitUntil: 'domcontentloaded' });
+    if (quotaSession) {
+      // CDP quota overrides require an origin with an attached page; apply
+      // the limit after the shell loads but before the player selects assets.
+      await quotaSession.send('Storage.overrideQuotaForOrigin', {
+        origin: baseUrl, quotaSize: quotaBytes,
+      });
+      console.log(`CHROMIUM_STORAGE_QUOTA override=${quotaBytes} bytes`);
+    }
     await page.locator('#select-local-assets').waitFor({ state: 'visible' });
     await page.waitForFunction(() =>
       !document.getElementById('select-local-assets').disabled &&
@@ -333,6 +346,7 @@ async function main() {
 
     // English/Portuguese can be switched before source selection without
     // starting the runtime or triggering a remote asset request.
+    await page.locator('#open-web-settings').click();
     await page.locator('#kotonoha-lang-en').click();
     assert(await page.locator('#select-local-assets').innerText() ===
       'Use local folder', 'English asset picker label must be localized');
@@ -350,6 +364,7 @@ async function main() {
       localStorage.getItem('kotonoha-language') === 'pt'),
       'Portuguese language selection must persist');
     await page.locator('#kotonoha-lang-en').click();
+    await page.locator('#close-web-settings').click();
     // The user may take as long as they want. No 500ms HTTP auto-start.
     await page.waitForTimeout(1150);
     const pendingChoice = await page.evaluate(() => ({
@@ -366,6 +381,7 @@ async function main() {
       'boot must wait for an explicit source choice without fetching HTTP');
     // Extra folders may be imported while the startup source is still
     // undecided; the button must disappear before SDL_AppInit.
+    await page.locator('#open-web-settings').click();
     page.once('dialog', dialog => dialog.accept('forced_subtitles'));
     const chooserPromise = page.waitForEvent('filechooser');
     await page.locator('#add-browser-folder').click();
@@ -373,6 +389,7 @@ async function main() {
     await page.waitForFunction(() =>
       /file\(s\) mounted|arquivo\(s\) montado\(s\)/.test(
         document.getElementById('browser-folder-status').textContent));
+    await page.locator('#close-web-settings').click();
     await page.locator('#local-assets-folder').setInputFiles(
       path.join(output, 'game-assets'));
     await ready();
@@ -409,15 +426,15 @@ async function main() {
       'choosing local game-assets must not silently fetch HTTP assets');
     const toolbarState = await page.evaluate(() => ({
       running: !!window.KotonohaRuntimeStarted,
-      hidden: document.getElementById('browser-folder-tools').hidden,
-      saveHidden: document.getElementById('save-export-tools').hidden,
-      display: getComputedStyle(
-        document.getElementById('browser-folder-tools')).display,
-      disabled: document.getElementById('add-browser-folder').disabled
+      settingsVisible: getComputedStyle(
+        document.getElementById('browser-folder-tools')).display !== 'none',
+      settingsClosed: !document.getElementById('web-settings-menu').open,
+      fullDownloadFloating:
+        !!document.getElementById('offline-download').getBoundingClientRect().width
     }));
-    assert(toolbarState.running && toolbarState.hidden && toolbarState.saveHidden &&
-      toolbarState.display === 'none' && toolbarState.disabled,
-      'custom folder and save backup buttons must disappear after SDL starts');
+    assert(toolbarState.running && toolbarState.settingsVisible &&
+      toolbarState.settingsClosed && !toolbarState.fullDownloadFloating,
+      'gameplay keeps only the settings entry; full download stays inside its menu');
 
 
     await page.evaluate(() => {
@@ -454,19 +471,19 @@ async function main() {
     assert(afterImport === Buffer.byteLength('Kotonoha hot import'),
       'already-mounted game-assets root detects new browser files');
 
-    // Fullscreen must NOT reopen the pre-game configuration control.
+    // Fullscreen remains canvas-only; settings never become an overlay.
     await page.locator('#canvas').evaluate(canvas =>
       canvas.addEventListener('click', () =>
         canvas.requestFullscreen().catch(() => {}), { once: true }));
     await page.locator('#canvas').click({ position: { x: 140, y: 140 } });
     await page.waitForTimeout(150);
     const fullscreenState = await page.evaluate(() => ({
-      hidden: document.getElementById('browser-folder-tools').hidden,
-      display: getComputedStyle(document.getElementById('browser-folder-tools')).display
+      canvasOwnsFullscreen:
+        document.fullscreenElement === document.getElementById('canvas'),
+      settingsOpen: document.getElementById('web-settings-menu').open
     }));
-    assert(fullscreenState.hidden &&
-      fullscreenState.display === 'none',
-      'fullscreen must not reopen the custom folder button');
+    assert(fullscreenState.canvasOwnsFullscreen && !fullscreenState.settingsOpen,
+      'fullscreen must not reopen or float the settings dialog');
     await page.evaluate(() =>
       document.fullscreenElement ? document.exitFullscreen() : null);
 
@@ -623,8 +640,14 @@ async function main() {
         return !!bytes && new TextDecoder().decode(bytes) === expected.body;
       }, {name: lateName, length: Buffer.byteLength(lateBody), body: lateBody},
          {timeout: 120000});
-      assert(gpkReloadRequests === 0,
-        'reload must reuse persisted GPK ranges without a second network fetch');
+      if (quotaBytes === 0) {
+        assert(gpkReloadRequests === 0,
+          'reload must reuse persisted GPK ranges without a second network fetch');
+      } else {
+        // A deliberately constrained browser quota may evict verified asset
+        // ranges; startup and the required read must recover through Range.
+        console.log(`QUOTA_RECOVERY evicted-range GETs=${gpkReloadRequests}`);
+      }
       console.log('REQUIRED_PRELOAD passed: blocked on failed and delayed ranges');
     } finally {
       unblockRange();
@@ -686,35 +709,79 @@ async function main() {
       const raw = Module.FS_readFile(savePath, { encoding: 'utf8' });
       // VNSave::read flushes too, so read before the barrier. The final
       // awaited sync then covers every operation queued by write/read.
-      const parsed =
-        Module.ccall('KotonohaWebSelfTestReadSave', 'string', [], []);
-      const syncError = await window.KotonohaSyncSave();
-      return {
-        savePath,
-        raw,
-        parsed,
-        syncError: syncError ? String(syncError) : null,
-      };
-    });
+        const parsed =
+          Module.ccall('KotonohaWebSelfTestReadSave', 'string', [], []);
+        const syncError = await window.KotonohaSyncSave();
+        const persistenceStatus =
+          document.getElementById('save-persistence-status');
+        return {
+          savePath,
+          raw,
+          parsed,
+          syncError: syncError ? String(syncError) : null,
+          syncStatus: persistenceStatus?.dataset.state || '',
+          syncStatusText: persistenceStatus?.textContent || '',
+        };
+      });
     console.log('BEFORE_RELOAD', JSON.stringify(beforeReload));
     assert(beforeReload.raw.includes('KOTONOHA_SAVE 1'),
       'save file exists in /save');
+    const saveQuotaOnly =
+      process.env.KOTONOHA_WEB_SELFTEST_SAVE_QUOTA_ONLY === '1';
+    if (saveQuotaOnly) {
+      assert(quotaBytes > 0,
+        'save-quota-only mode requires KOTONOHA_WEB_SELFTEST_QUOTA_BYTES');
+      assert(beforeReload.syncError !== null,
+        'constrained quota must cause the actual IDBFS save sync to fail');
+      assert(beforeReload.syncStatus === 'error' &&
+        beforeReload.syncStatusText.includes('Save was not stored') &&
+        beforeReload.syncStatusText.includes('backup'),
+        'actual IDBFS quota failure must display the save warning');
+      console.log('SAVE_QUOTA_FAILURE confirmed; persistence not claimed');
+      console.log('RESULT PASS (quota failure is visible; save is not durable)');
+      return;
+    }
     assert(beforeReload.syncError === null, 'IDBFS sync completed');
+    assert(beforeReload.syncStatus === 'saved' &&
+      beforeReload.syncStatusText ===
+        'Save synced to this browser. Export a backup to protect it.',
+      'successful IDBFS sync must be visible without promising permanent retention');
+    const quotaWarning = await page.evaluate(() => {
+      window.dispatchEvent(new CustomEvent('kotonoha-save-synced', {
+        detail: {error: 'QuotaExceededError'}
+      }));
+      const status = document.getElementById('save-persistence-status');
+      const warning = document.getElementById('save-persistence-warning');
+      return {
+        state: status.dataset.state,
+        text: status.textContent,
+        warningVisible: !warning.hidden,
+        warningText: warning.textContent,
+      };
+    });
+    assert(quotaWarning.state === 'error' &&
+      quotaWarning.text.includes('Save was not stored') &&
+      quotaWarning.text.includes('backup') && quotaWarning.warningVisible &&
+      quotaWarning.warningText === quotaWarning.text,
+      'save quota failure must show a global warning and recommend an external backup');
     assert(beforeReload.parsed ===
       'node=4242;mode=timed;position=12.5;choices=3;data=web-selftest',
       'VNSave::read returned the written state');
 
     await page.reload({ waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => window.Module?.KotonohaSaveReady);
+    await page.locator('#open-web-settings').click();
     const [backup] = await Promise.all([
       page.waitForEvent('download'),
       page.locator('#export-progress').click()
     ]);
+    await page.locator('#close-web-settings').click();
     const clean = await browser.newContext();
     try {
       const restore = await clean.newPage();
       await restore.goto(baseUrl + '/index.html');
       await restore.waitForFunction(() => window.Module?.KotonohaSaveReady);
+      await restore.locator('#open-web-settings').click();
       await restore.locator('#progress-file').setInputFiles(await backup.path());
       await restore.waitForFunction(() =>
         document.querySelector('#progress-result').textContent ===
@@ -1143,6 +1210,37 @@ async function main() {
           'number', [], []) > 0 &&
         Module.ccall('KotonohaWebSelfTestTouchUpCount',
           'number', [], []) > 0, null, { timeout: 5000 });
+      const centerTouchCount = await touchPage.evaluate(() =>
+        Module.ccall('KotonohaWebSelfTestTouchDownCount', 'number', [], []));
+      await touchPage.touchscreen.tap(touchBox.x + 1, touchBox.y + 1);
+      await touchPage.waitForFunction(count =>
+        Module.ccall('KotonohaWebSelfTestTouchDownCount', 'number', [], []) >
+          count, centerTouchCount, {timeout: 5000});
+      const upperLeftTouch = await touchPage.evaluate(() => ({
+        x: Module.ccall('KotonohaWebSelfTestTouchX', 'number', [], []),
+        y: Module.ccall('KotonohaWebSelfTestTouchY', 'number', [], []),
+      }));
+      assert(upperLeftTouch.x >= 0 && upperLeftTouch.x < 0.1 &&
+        upperLeftTouch.y >= 0 && upperLeftTouch.y < 0.1,
+        `top-left browser touch must map inside SDL viewport: ${
+          JSON.stringify(upperLeftTouch)}`);
+      const upperLeftTouchCount = await touchPage.evaluate(() =>
+        Module.ccall('KotonohaWebSelfTestTouchDownCount', 'number', [], []));
+      await touchPage.touchscreen.tap(touchBox.x + touchBox.width - 2,
+        touchBox.y + touchBox.height - 2);
+      await touchPage.waitForFunction(count =>
+        Module.ccall('KotonohaWebSelfTestTouchDownCount', 'number', [], []) >
+          count, upperLeftTouchCount, {timeout: 5000});
+      const lowerRightTouch = await touchPage.evaluate(() => ({
+        x: Module.ccall('KotonohaWebSelfTestTouchX', 'number', [], []),
+        y: Module.ccall('KotonohaWebSelfTestTouchY', 'number', [], []),
+      }));
+      assert(lowerRightTouch.x > 0.9 && lowerRightTouch.x < 1 &&
+        lowerRightTouch.y > 0.9 && lowerRightTouch.y < 1,
+        `bottom-right browser touch must stay within half-open SDL bounds: ${
+          JSON.stringify(lowerRightTouch)}`);
+      console.log('MOBILE_TOUCH_EDGES',
+        JSON.stringify({upperLeftTouch, lowerRightTouch}));
       await touchPage.locator('#canvas').focus();
       await touchPage.keyboard.press('Enter');
       await touchPage.waitForFunction(() =>
@@ -1163,6 +1261,95 @@ async function main() {
     } finally {
       await touchContext.close();
     }
+
+    // Exercise the explicit full-catalog download control without fetching the
+    // large archive fixtures used by the range/preload tests. A fresh page
+    // after the download proves the bytes came from persistent storage, not the
+    // bounded in-memory recent-range window.
+    const offlineName = 'offline-download-fixture.txt';
+    const offlineBody = 'explicit offline catalog download';
+    const offlinePath = path.join(output, 'game-assets', offlineName);
+    fs.writeFileSync(offlinePath, offlineBody);
+    try {
+      fs.writeFileSync(manifestPath, JSON.stringify({
+        entries: [{path: offlineName, size: Buffer.byteLength(offlineBody)}]
+      }));
+      await page.goto(baseUrl + '/index.html', {waitUntil: 'domcontentloaded'});
+      await page.locator('#use-server-assets').click();
+      await ready();
+      await page.locator('#open-web-settings').click();
+      const offlineButton = page.locator('#offline-download');
+      await offlineButton.waitFor({state: 'visible'});
+      // The synthetic self-test runtime may not enter its first rendered
+      // frame while the shell waits at this test boundary.
+      await page.evaluate(() => window.KotonohaAssetCache.onFirstFrame());
+      await offlineButton.click();
+      await page.waitForFunction(() => {
+        const status = document.getElementById('offline-download-status')
+          ?.textContent || '';
+        return !document.getElementById('offline-download')?.disabled &&
+          status.length > 0;
+      });
+      const downloadStatus = await page.locator('#offline-download-status')
+        .textContent();
+      assert(downloadStatus.includes('ready offline') ||
+        downloadStatus.includes('disponível offline'),
+        'explicit catalog download must report complete persistent coverage');
+
+      await page.reload({waitUntil: 'domcontentloaded'});
+      await page.locator('#use-server-assets').click();
+      await ready();
+      await page.context().setOffline(true);
+      const persistentOfflineRead = await page.evaluate(async ({name, length}) => {
+        await window.KotonohaAssetCache.whenWritesSettled();
+        const bytes = await window.KotonohaAssetCache.readRange(name, 0, length);
+        return bytes ? new TextDecoder().decode(bytes) : null;
+      }, {name: offlineName, length: Buffer.byteLength(offlineBody)});
+      assert(persistentOfflineRead === offlineBody,
+        'downloaded catalog bytes must survive reload and be readable offline');
+      await page.context().setOffline(false);
+      console.log('OFFLINE_DOWNLOAD passed: explicit catalog download persisted '
+        + 'across reload and was readable offline');
+    } finally {
+      await page.context().setOffline(false);
+      fs.writeFileSync(manifestPath, validManifest);
+      fs.rmSync(offlinePath, {force: true});
+    }
+
+    const resourceSnapshot = await page.evaluate(async () => {
+      const canvas = document.getElementById('canvas');
+      let storage = null;
+      try {
+        const estimate = await navigator.storage?.estimate?.();
+        if (estimate) {
+          storage = {
+            usageBytes: estimate.usage ?? null,
+            quotaBytes: estimate.quota ?? null,
+          };
+        }
+      } catch (error) {
+        storage = {error: String(error)};
+      }
+      const jsMemory = performance.memory
+        ? {
+            usedBytes: performance.memory.usedJSHeapSize,
+            totalBytes: performance.memory.totalJSHeapSize,
+            limitBytes: performance.memory.jsHeapSizeLimit,
+          }
+        : null;
+      return {
+        wasmHeapBytes: Module.HEAPU8?.buffer?.byteLength ?? null,
+        jsMemory,
+        deviceMemoryGiB: navigator.deviceMemory ?? null,
+        storage,
+        canvas: {
+          width: canvas.width,
+          height: canvas.height,
+          rgbaSurfaceEstimateBytes: canvas.width * canvas.height * 4,
+        },
+      };
+    });
+    console.log('RESOURCE_SNAPSHOT', JSON.stringify(resourceSnapshot));
 
     console.log('RESULT PASS');
     const knownTeardownError = logs.some(line =>

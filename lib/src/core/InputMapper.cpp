@@ -1,5 +1,6 @@
 #include <Kotonoha/core/InputMapper.hpp>
 #include <algorithm>
+#include <cmath>
 
 namespace Kotonoha {
 
@@ -104,10 +105,17 @@ void NavRepeater::reset() { held_.clear(); }
 
 SDL_FPoint InputMapper::touchToLogical(float normX, float normY, int logicalW,
                                        int logicalH) noexcept {
-  const float x = Clamp(normX, 0.0f, 1.0f);
-  const float y = Clamp(normY, 0.0f, 1.0f);
-  return {x * static_cast<float>(std::max(0, logicalW)),
-          y * static_cast<float>(std::max(0, logicalH))};
+  const auto coordinate = [](float normalized, int extent) {
+    if (extent <= 0)
+      return 0.0f;
+    const float size = static_cast<float>(extent);
+    // SDL pixel coordinates are half-open [0, extent). A normalized touch at
+    // exactly 1.0 (the right/bottom edge) must remain in the last pixel.
+    const float maxCoordinate = std::nextafter(size, 0.0f);
+    return Clamp(Clamp(normalized, 0.0f, 1.0f) * size, 0.0f,
+                 maxCoordinate);
+  };
+  return {coordinate(normX, logicalW), coordinate(normY, logicalH)};
 }
 
 SDL_FPoint InputMapper::touchToLogical(const SDL_TouchFingerEvent &finger,

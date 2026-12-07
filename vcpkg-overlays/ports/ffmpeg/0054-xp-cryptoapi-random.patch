@@ -40,3 +40,50 @@ index 0000000..0000000 100644
  #if HAVE_ARC4RANDOM_BUF
      arc4random_buf(buf, len);
      return 0;
+diff --git a/configure b/configure
+index 3333333..4444444 100755
+--- a/configure
++++ b/configure
+@@ -2860,6 +2860,7 @@ CMDLINE_SELECT="
+     $ARCH_EXT_LIST
+     $CONFIG_LIST
+     $HAVE_LIST_CMDLINE
++    bcrypt
+     $THREADS_LIST
+     asm
+     cross_compile
+@@ -7100,4 +7100,6 @@
+ check_lib advapi32 "windows.h"            RegCloseKey          -ladvapi32
+-check_lib bcrypt   "windows.h bcrypt.h"   BCryptGenRandom      -lbcrypt &&
+-    check_cpp_condition bcrypt bcrypt.h "defined BCRYPT_RNG_ALGORITHM"
++if ! disabled bcrypt; then
++    check_lib bcrypt "windows.h bcrypt.h" BCryptGenRandom -lbcrypt &&
++        check_cpp_condition bcrypt bcrypt.h "defined BCRYPT_RNG_ALGORITHM"
++fi
+ check_lib ole32    "windows.h objbase.h"  CoTaskMemFree        -lole32
+diff --git a/configure b/configure
+index 5555555..6666666 100755
+--- a/configure
++++ b/configure
+@@ -6437,2 +6437,2 @@
+-        test_${pfx}cpp_condition windows.h "!defined(_WIN32_WINNT) || _WIN32_WINNT < 0x0600" &&
++        test_${pfx}cpp_condition windows.h "!defined(_WIN32_WINNT)" &&
+             add_${pfx}cppflags -D_WIN32_WINNT=0x0600
+@@ -6452,2 +6452,2 @@
+-        test_${pfx}cpp_condition windows.h "!defined(_WIN32_WINNT) || _WIN32_WINNT < 0x0600" &&
++        test_${pfx}cpp_condition windows.h "!defined(_WIN32_WINNT)" &&
+             add_${pfx}cppflags -D_WIN32_WINNT=0x0600
+diff --git a/libavutil/wchar_filename.h b/libavutil/wchar_filename.h
+index 7777777..8888888 100644
+--- a/libavutil/wchar_filename.h
++++ b/libavutil/wchar_filename.h
+@@ -50,5 +50,9 @@ static inline int wchartocp(unsigned int code_page, const wchar_t *filename_w,
+                             char **filename)
+ {
++#if !defined(_WIN32_WINNT) || _WIN32_WINNT >= 0x0600
+     DWORD flags = code_page == CP_UTF8 ? WC_ERR_INVALID_CHARS : 0;
++#else
++    DWORD flags = 0;
++#endif
+     int num_chars = WideCharToMultiByte(code_page, flags, filename_w, -1,
+                                         NULL, 0, NULL, NULL);

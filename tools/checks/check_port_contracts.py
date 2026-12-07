@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Check shared startup, bundle-ID, asset and CMake contracts of every game port.
+"""Check shared startup, input/frame-loop, bundle-ID, asset and CMake contracts
+of every game port.
 
 This deliberately does not assert story/route parity or require commercial data.
 Run with: python3 tools/checks/check_port_contracts.py
@@ -41,6 +42,13 @@ def errors():
             issues.append(f"{slug}: CMake target or GAME slug differs from manifest")
         if "KOTONOHA_SDL_CALLBACK_APP(" not in source:
             issues.append(f"{slug}: missing shared SDL callback integration")
+        # Ports may wrap startup/launcher ownership, but gameplay events and
+        # frames must enter the shared Engine so common input, timing, and
+        # renderer policies cannot silently be bypassed by a port.
+        if not re.search(r"\.Event\(event\)", source):
+            issues.append(f"{slug}: SDL gameplay events bypass Kotonoha::Engine")
+        if not re.search(r"\.Iterate\(\)", source):
+            issues.append(f"{slug}: SDL gameplay frames bypass Kotonoha::Engine")
         if not tests.is_dir() or not any(tests.glob("*.cpp")):
             issues.append(f"{slug}: no C++ compatibility regression fixtures")
 

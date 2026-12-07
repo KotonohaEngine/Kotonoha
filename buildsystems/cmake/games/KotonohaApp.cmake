@@ -370,6 +370,11 @@ function(kotonoha_configure_app target)
                 "${KOTONOHA_OUTPUT_CONFIG_DIR}/${target}/KotonohaWebLauncher.js"
                 COPYONLY
             )
+            configure_file(
+                "${KOTONOHA_PROJECT_ROOT}/lib/web/KotonohaWebBackup.js"
+                "${KOTONOHA_OUTPUT_CONFIG_DIR}/${target}/KotonohaWebBackup.js"
+                COPYONLY
+            )
 
             # Detect a mismatched/broken JS + WASM Asyncify pair at build
             # time, before browsers can abort with _asyncify_start_unwind.

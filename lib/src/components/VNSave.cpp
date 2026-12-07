@@ -25,14 +25,10 @@ namespace {
 void persistSaveStorage() {
 #ifdef __EMSCRIPTEN__
   EM_ASM({
-    if (typeof FS != 'undefined' && FS.syncfs) {
-      FS.syncfs(
-          false, function(error) {
-            if (error) {
-              console.error('[Kotonoha] Cannot persist save storage:', error);
-            }
-          });
-    }
+    if (typeof window.KotonohaSyncSave == "function")
+      window.KotonohaSyncSave();
+    else
+      console.error('[Kotonoha] Save persistence service is unavailable');
   });
 #endif
 }

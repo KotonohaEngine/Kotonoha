@@ -1,6 +1,7 @@
 #include <Kotonoha/components/InGameMenu.hpp>
 #include <Kotonoha/components/VNBacklog.hpp>
 #include <Kotonoha/core/Engine.hpp>
+#include <Kotonoha/core/InputMapper.hpp>
 #include <Kotonoha/events/InputActions.hpp>
 #include <algorithm>
 #include <cmath>
@@ -54,13 +55,15 @@ bool TouchPointer::translate(EventRef event, WindowRef window,
   if (!SDL_GetWindowSize(&window, &width, &height) ||
       width <= 0 || height <= 0)
     return cancel(window, pointer);
+  const auto point =
+      InputMapper::touchToLogical(event.tfinger, {width, height});
   pointer = {};
   if (event.type == SDL_EVENT_FINGER_MOTION) {
     pointer.type = SDL_EVENT_MOUSE_MOTION;
     pointer.motion.windowID = SDL_GetWindowID(&window);
     pointer.motion.which = SDL_TOUCH_MOUSEID;
-    pointer.motion.x = event.tfinger.x * width;
-    pointer.motion.y = event.tfinger.y * height;
+    pointer.motion.x = point.x;
+    pointer.motion.y = point.y;
     pointer.motion.state = SDL_BUTTON_LMASK;
     pointer.motion.timestamp = event.tfinger.timestamp;
     pointer.motion.xrel = event.tfinger.dx * width;
@@ -75,8 +78,8 @@ bool TouchPointer::translate(EventRef event, WindowRef window,
     pointer.button.down = event.type == SDL_EVENT_FINGER_DOWN;
     pointer.button.timestamp = event.tfinger.timestamp;
     pointer.button.clicks = 1;
-    pointer.button.x = event.tfinger.x * width;
-    pointer.button.y = event.tfinger.y * height;
+    pointer.button.x = point.x;
+    pointer.button.y = point.y;
     if (!pointer.button.down) {
       active.reset();
       if (event.type == SDL_EVENT_FINGER_CANCELED)
@@ -125,8 +128,9 @@ std::vector<SDL_Event> MobileTouchAdapter::translate(EventRef raw,
     mouse.type = SDL_EVENT_MOUSE_MOTION;
     mouse.motion.windowID = id;
     mouse.motion.which = SDL_TOUCH_MOUSEID;
-    mouse.motion.x = x * width;
-    mouse.motion.y = y * height;
+    const auto point = InputMapper::touchToLogical(x, y, width, height);
+    mouse.motion.x = point.x;
+    mouse.motion.y = point.y;
     mouse.motion.timestamp = raw.tfinger.timestamp;
     mouse.motion.state = dragControls_ && primary_ && !blocked_
                              ? SDL_BUTTON_LMASK : 0;
@@ -141,8 +145,9 @@ std::vector<SDL_Event> MobileTouchAdapter::translate(EventRef raw,
     mouse.button.down = type == SDL_EVENT_MOUSE_BUTTON_DOWN;
     mouse.button.timestamp = raw.tfinger.timestamp;
     mouse.button.clicks = 1;
-    mouse.button.x = x * width;
-    mouse.button.y = y * height;
+    const auto point = InputMapper::touchToLogical(x, y, width, height);
+    mouse.button.x = point.x;
+    mouse.button.y = point.y;
     return mouse;
   };
   const auto escape = [&] {

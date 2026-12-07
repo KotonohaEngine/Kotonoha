@@ -30,6 +30,48 @@ Implement the contract once in the engine. Run the same scenario **for each slug
 | `reallive`, `kirikiri`, `artemis`, `meo`, `n2system`, `ponscripter` | Map script position to a stable node; a dynamic jump without a hint must continue on demand. |
 | `doki-doki-literature-club`, `katawa-shoujo` | Exercise the contract and restore saves on the native backend; `KotonohaOptions.cmake` excludes both from the bulk Web build. Web acceptance requires porting and packaging the Ren'Py/CPython runtime and running the same scenario in-browser. |
 
+### Static port inventory (source audit)
+
+This inventory records wiring and test-fixture evidence, not gameplay
+certification. Every listed `main.cpp` forwards game events to the shared
+`Engine::Event` (N2System uses `activeEngine().Event`); the engine owns shared
+touch translation, navigation actions, and event dispatch. The final column
+lists SDL event families found in that port's own C++ tests. Absence means only
+that this token search found no such fixture, not that the input is broken.
+
+| `games/` | Runtime `predictiveAssets()` override | Port test event families |
+|---|---|---|
+| `example` | Yes | mouse, keyboard |
+| `amagami` | Yes | touch, mouse, keyboard, gamepad |
+| `zero-no-tsukaima` | Yes | touch, mouse, keyboard, gamepad |
+| `snow-radish-vacation` | Yes | touch, mouse, keyboard, gamepad |
+| `summer-radish-vacation` | Yes | mouse, keyboard, gamepad |
+| `meo` | Yes; reuses `SummerRuntime` | touch, mouse, keyboard |
+| `doki-doki-literature-club` | No; has node identity hooks | touch, mouse, keyboard |
+| `katawa-shoujo` | No override found | no SDL event-family fixture found |
+| `school-days` | Yes | touch, mouse, keyboard, gamepad |
+| `reallive` | Yes | touch, mouse, keyboard, gamepad |
+| `kirikiri` | Yes | touch |
+| `luca-system` | Yes | touch, mouse, keyboard, gamepad |
+| `pmail` | Yes | touch, mouse, keyboard |
+| `ponscripter` | Yes | touch, keyboard |
+| `n2system` | Yes | mouse, keyboard, gamepad |
+| `artemis` | Yes | touch, mouse |
+
+MEO is a useful exception to a per-folder source search: its `main.cpp` creates
+`SummerRadish::SummerRuntime`, so its predictive-asset implementation is shared
+from `games/summer-radish-vacation/src/SummerRuntime.cpp`.
+
+The runtime base can publish a node using `nodeClockKey()` or `debugNode()`,
+but an override is not proof that every branch has a complete dependency graph.
+Conversely, no `predictiveAssets()` override means the browser still has
+demand-loading and shared graph behavior; it does not prove that no
+port-authored hints exist elsewhere. The inventory is a gap list for targeted
+fixtures. Global Chromium smoke coverage and `check_port_contracts.py` do not
+replace per-port mouse/touch/keyboard/gamepad route tests. Katawa Shoujo and
+DDLC are not in the bulk Web target set, so their browser input and predictive
+delivery remain inapplicable until their Web runtimes are packaged.
+
 ## Implementation status
 
 Implemented in the shared engine and every Web target: branch-aware prefetch
@@ -94,6 +136,14 @@ zero bytes for the other. The shared image renders after speculative
 cancellation while the same GET serves the game's demand read. RealLive uses
 SEEN bytecode and loose G00 images, keeping graph ID `0`. N2System uses a
 source NSS script with literal image paths, keeping `n2 | chapter main`.
+The complete synthetic Chromium story-prefetch matrix was rerun against the
+current Windows Emscripten outputs: all 13 fixture-supported ports passed
+(`ArtemisGame`, `PonscripterGame`, `Kirikiri`, `RealLive`, `N2SystemGame`,
+`Amagami`, `ZeroNoTsukaima`, `SnowRadish`, `Pmail`, `SummerRadish`, `MEO`,
+`LucaSystem`, and `SchoolDays`). Across indexed fixtures the requested entry
+was fetched once and adjacent entry bytes were zero; branching fixtures also
+left the unchosen route unfetched. This is synthetic Chromium coverage, not
+certification of all 16 applications, real retail content, or other browsers.
 With a synthetic DAT file, the Chromium cache test issued only
 `Range: bytes=5-10`. The demand read survived speculative cancellation and
 the adjacent entries were absent from IndexedDB. The `SnowRadish` Wasm fixture
@@ -134,10 +184,33 @@ The browser self-test adds `REQUIRED_PRELOAD`
 `DEMAND_RETRY` (overlay, suspended frame, retry, resumed read). With
 `KOTONOHA_WEB_SMOKE_WEBGL=1`, the Example regains text and advances through
 a mouse click after forced context loss and restoration.
+The Chromium self-test accepts `KOTONOHA_WEB_SELFTEST_QUOTA_BYTES` to apply a
+per-origin quota through CDP. At 1 MiB it passes preload gating, demand retry,
+save sync/reload, and offline download; the constrained cache evicts ranges and
+recovers them with four additional GETs. At 512 KiB the test reports
+`QuotaExceededError` syncing IDBFS saves, so that profile is recorded as a
+storage-capacity failure, not as a guarantee of permanent saves. Reproduce and
+verify the failure is visible (without treating the unsynced save as durable)
+with `KOTONOHA_WEB_SELFTEST_QUOTA_BYTES=524288` and
+`KOTONOHA_WEB_SELFTEST_SAVE_QUOTA_ONLY=1`; Chromium reports
+`SAVE_QUOTA_FAILURE confirmed; persistence not claimed`.
+The self-test prints `RESOURCE_SNAPSHOT` with the current Wasm linear-memory
+size, Chromium JS-heap counters (when exposed), `navigator.deviceMemory`,
+`navigator.storage.estimate()` usage/quota, and canvas dimensions plus an RGBA
+surface estimate. These are separate observables: the canvas estimate is not
+total GPU usage, and browser heap/storage estimates do not represent native
+device-wide memory. They are diagnostic snapshots, not target-device budgets.
+The CDP quota override is reported separately as `CHROMIUM_STORAGE_QUOTA`;
+Chromium's `estimate().quota` may still show a much larger origin estimate and
+must not be read as the effective test limit.
 
 The Emscripten build succeeds for all 14 configured Web targets with Asyncify
 checks. Default `node tools/web/web_selftest.js` passes Range, save reload,
-PWA, touch, keyboard, and mobile-resize checks.
+PWA, touch, keyboard, and mobile-resize checks. Its emulated mobile touch page
+now taps the canvas center and both near-edge corners, checks the SDL finger
+coordinates remain in normalized half-open `[0, 1)` bounds, and then exercises
+keyboard input and landscape resize. This remains browser emulation, not
+physical-device validation.
 `KOTONOHA_WEB_SELFTEST_MEDIA_ONLY=1` with
 `KOTONOHA_WEB_SELFTEST_MEDIA_INIT_FAIL=1` and the optional
 `KOTONOHA_WEB_SELFTEST_MEDIA_FALLBACK=1` matrix pass in headless Chromium.

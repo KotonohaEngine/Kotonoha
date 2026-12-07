@@ -86,11 +86,6 @@ if(CMAKE_TOOLCHAIN_FILE MATCHES "[\\/]vcpkg\\.cmake$" AND
         set(VCPKG_INSTALLED_DIR "${_kotonoha_vs_vcpkg_installed}" CACHE PATH
             "Shared MSVC vcpkg install root (matches MSBuild Kotonoha.sln)")
     endif()
-    if(NOT DEFINED VCPKG_OVERLAY_PORTS)
-        set(VCPKG_OVERLAY_PORTS
-            "${CMAKE_CURRENT_SOURCE_DIR}/vcpkg-overlays/ports" CACHE PATH
-            "Kotonoha vcpkg port overlays")
-    endif()
     unset(_kotonoha_vs_vcpkg_arch)
     unset(_kotonoha_vs_vcpkg_base)
     unset(_kotonoha_vs_vcpkg_installed)

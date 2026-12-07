@@ -27,6 +27,10 @@ const indexes = new Map();
 // cursor iteration, atomic delete/put, and completion ordering are exercised.
 let installedVersion = 0;
 let quotaCap = Infinity;
+let estimatedQuota = Infinity;
+let estimatedUsage = 0;
+let storageEstimateCalls = 0;
+let storageEstimateUnavailable = false;
 let persistenceGranted = false;
 let persistenceCalls = 0;
 function copyTables() {
@@ -236,6 +240,7 @@ let truncateRange = false;
 let transientFailures = 0;
 let withhold = null;
 const archiveRequests = [];
+const requestedPaths = [];
 let onArchiveRequest;
 const base = "https://example.invalid/RealLive/game-assets/";
 const files = new Map([
@@ -261,6 +266,7 @@ const files = new Map([
 async function fetchNetwork(url, options = {}) {
     if (!online) throw new TypeError("Offline");
     const relative = new URL(url).href.slice(base.length);
+    requestedPaths.push(relative);
     if (relative === "preload.json") {
         if (!guide) return new Response("", {status: 404});
         return new Response(guide, {status: 200});
@@ -326,7 +332,14 @@ vm.runInNewContext(source, {
     window: browserWindow, indexedDB, IDBKeyRange: idbRange,
     URL, TextEncoder, TextDecoder, Uint8Array, Blob, Response, AbortController,
     console,
-    navigator: {onLine: true}, fetch: fetchNetwork,
+    navigator: {onLine: true, storage: {
+        async estimate() {
+            storageEstimateCalls++;
+            if (storageEstimateUnavailable)
+                throw new Error("storage estimate unavailable");
+            return {quota: estimatedQuota, usage: estimatedUsage};
+        }
+    }}, fetch: fetchNetwork,
     setTimeout, clearTimeout, Date, Math
 }, {filename: "KotonohaPreloadCache.js"});
 const manager = browserWindow.KotonohaAssetCache;
@@ -444,13 +457,17 @@ const manager = browserWindow.KotonohaAssetCache;
     browserWindow.navigator.connection.saveData = false;
     let releasePrediction;
     withhold = new Promise(resolve => {releasePrediction = resolve;});
-    const prediction = manager.sceneEntered("node-B");
+    const requestOrderStart = requestedPaths.length;
+    const prediction = manager.sceneEntered("node-B", ["n4.bin"]);
     await new Promise(resolve => setTimeout(resolve, 10));
     assert(activeNetworkFetches >= 2,
         "predictive prefetch should fetch independent next-node assets concurrently");
     releasePrediction();
     await prediction;
     withhold = null;
+    assert.deepEqual(requestedPaths.slice(requestOrderStart, requestOrderStart + 3),
+        ["n4.bin", "background.bin", "future.bin"],
+        "runtime oracle and branch-safe successor assets precede current-scene assets");
     assert.equal(Buffer.from(await manager.readRange(
         "future.bin", 0, 18)).toString(), "Future scene asset");
     assert.equal(Buffer.from(await manager.readRange(
@@ -464,7 +481,7 @@ const manager = browserWindow.KotonohaAssetCache;
     manager.configure(base, manifest);
     assert.equal(await manager.preloadIfPresent(), true,
         "offline boot must reuse the cached guide and all chunks");
-    assert.equal(networkFetches, 5,
+    assert.equal(networkFetches, 6,
         "offline restore must not fetch any asset again");
     browserWindow.navigator.onLine = false;
     await assert.rejects(manager.fetchJob({
@@ -843,6 +860,67 @@ const manager = browserWindow.KotonohaAssetCache;
     const refetched = await manager.fetchJob(job);
     assert.deepEqual(Buffer.from(refetched.bytes), Buffer.from(file),
         "reads after clear must refill from the network");
+
+    // A storage estimate is only advisory, but available space should cap
+    // persistent writes while the demand response still reaches the engine.
+    await manager.clear();
+    estimatedQuota = 100;
+    estimatedUsage = 90;
+    manager.configure(base, JSON.stringify({
+        entries: [{path: "opening.bin", size: file.length}]
+    }));
+    const estimatedJob = {...job, fileSize: file.length};
+    const demandUnderPressure = await manager.fetchJob(estimatedJob);
+    assert.deepEqual(Buffer.from(demandUnderPressure.bytes), Buffer.from(file),
+        "low estimated storage must not interrupt the active demand read");
+    await manager.whenWritesSettled();
+    assert(storageEstimateCalls > 0,
+        "default cache policy consults navigator.storage.estimate");
+    assert.equal((await manager.getCacheStats()).usageBytes, 0,
+        "estimated headroom prevents exceeding browser storage availability");
+
+    // Once storage becomes available again, reconfiguration refreshes the
+    // estimate and the missing range is fetched/persisted normally.
+    estimatedQuota = 1024 * 1024;
+    estimatedUsage = 0;
+    manager.configure(base, JSON.stringify({
+        entries: [{path: "opening.bin", size: file.length}]
+    }));
+    await manager.fetchJob(estimatedJob);
+    await manager.whenWritesSettled();
+    assert.deepEqual(Buffer.from(await manager.readRange(
+        "opening.bin", 0, file.length)), Buffer.from(file),
+        "a later read recovers and persists after quota availability returns");
+
+    // Browsers may reject estimate() entirely. A later real quota error must
+    // still evict an old asset and retry without interrupting demand reads.
+    const noEstimateData = files.get("later.bin");
+    storageEstimateUnavailable = true;
+    quotaCap = file.length;
+    manager.configure(base, JSON.stringify({
+        entries: [{path: "later.bin", size: noEstimateData.length}]
+    }));
+    const noEstimateJob = {
+        ...job, url: base + "later.bin", path: "later.bin",
+        remotePath: "later.bin", fileSize: noEstimateData.length,
+        length: noEstimateData.length
+    };
+    const demandWithoutEstimate = await manager.fetchJob(noEstimateJob);
+    assert.deepEqual(Buffer.from(demandWithoutEstimate.bytes),
+        Buffer.from(noEstimateData),
+        "estimate rejection must not interrupt a demand response");
+    await manager.whenWritesSettled();
+    assert.deepEqual(Buffer.from(await manager.readRange(
+        "later.bin", 0, noEstimateData.length)), Buffer.from(noEstimateData),
+        "actual quota pressure after estimate rejection evicts and retries");
+    const committedRows = [...tables.get("chunks").values()];
+    assert(committedRows.some(row => row.path === "later.bin") &&
+        !committedRows.some(row => row.path === "opening.bin"),
+        "quota retry must evict the old block and commit the new one");
+    assert((await manager.getCacheStats()).usageBytes <= file.length,
+        "fallback after estimate rejection still respects actual quota");
+    storageEstimateUnavailable = false;
+    quotaCap = Infinity;
 
     console.log("Kotonoha persistent IndexedDB/preload/LRU runtime tests passed.");
 })().catch(error => {

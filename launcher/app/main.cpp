@@ -34,6 +34,17 @@
 
 namespace {
 
+#if defined(_WIN32)
+int setWindowsEnvironmentVariable(const wchar_t *name,
+                                  const wchar_t *value) {
+  std::wstring assignment(name);
+  assignment.push_back(L'=');
+  if (value)
+    assignment.append(value);
+  return _wputenv(assignment.c_str());
+}
+#endif
+
 // A game uses its own save root for its entire in-process lifetime. Restore
 // the hub's environment before opening the next game or exiting.
 struct ScopedGameUserData {
@@ -67,8 +78,9 @@ struct ScopedGameUserData {
         SDL_UnsetEnvironmentVariable(env, "KOTONOHA_USER_DATA_DIR");
     }
 #if defined(_WIN32)
-    _wputenv_s(L"KOTONOHA_USER_DATA_DIR",
-               previousNative ? previousNative->c_str() : L"");
+    setWindowsEnvironmentVariable(
+        L"KOTONOHA_USER_DATA_DIR",
+        previousNative ? previousNative->c_str() : L"");
 #else
     if (previousNative)
       setenv("KOTONOHA_USER_DATA_DIR", previousNative->c_str(), 1);
@@ -286,7 +298,8 @@ struct Application {
       if (wideLength > 0)
         MultiByteToWideChar(CP_UTF8, 0, utf8Root.c_str(), -1,
                             nativeRoot.data(), wideLength);
-      if (_wputenv_s(L"KOTONOHA_USER_DATA_DIR", nativeRoot.c_str()) != 0)
+      if (setWindowsEnvironmentVariable(L"KOTONOHA_USER_DATA_DIR",
+                                        nativeRoot.c_str()) != 0)
         throw std::runtime_error("Unable to set the game save environment");
 #endif
 

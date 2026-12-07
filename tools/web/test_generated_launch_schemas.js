@@ -30,7 +30,8 @@ const ports = [
   ['n2system', 'N2SystemGame'], ['artemis', 'ArtemisGame']
 ];
 const shared = ['vsync', 'masterVolume', 'masterMuted',
-  'vnTextSpeed', 'vnTextInstant'];
+  'swapControllerAB', 'vnTextSpeed', 'vnTextInstant',
+  'vnTextColorOverride', 'vnTextColor', 'vnSpeakerColor'];
 
 const enabledPorts = [];
 for (const [slug, target] of ports) {
@@ -84,6 +85,7 @@ let browser;
     const page = await browser.newPage();
     await page.goto(`http://127.0.0.1:${port}/Kotonoha/`,
       {waitUntil: 'domcontentloaded'});
+    await page.locator('#open-web-settings').click();
     const options = page.locator('#launch-options');
     await options.waitFor({state: 'visible', timeout: 15000});
     const volume = options.locator('fieldset input[type="range"]');
@@ -92,16 +94,35 @@ let browser;
       element.value = '0.4';
       element.dispatchEvent(new Event('change', {bubbles: true}));
     });
+    const swapButtons = options.locator(
+      'fieldset input[type="checkbox"]').nth(2);
+    await swapButtons.check();
+    const fontColor = options.locator('fieldset input[type="color"]').first();
+    await fontColor.evaluate(element => {
+      element.value = '#42a6e8';
+      element.dispatchEvent(new Event('change', {bubbles: true}));
+    });
     const stored = await page.evaluate(() =>
       JSON.parse(localStorage.getItem('kotonoha-launch:example') || '{}'));
     assert.equal(stored.masterVolume, 0.4,
       'interactive volume change is written to browser storage');
+    assert.equal(stored.swapControllerAB, true,
+      'controller A/B preference is written to browser storage');
+    assert.equal(stored.vnTextColor, '#42a6e8',
+      'font color preference is written to browser storage');
     await page.reload({waitUntil: 'domcontentloaded'});
+    await page.locator('#open-web-settings').click();
     await page.locator('#launch-options').waitFor({state: 'visible'});
     const restored = await page.locator(
       '#launch-options fieldset input[type="range"]').inputValue();
     assert.equal(restored, '0.4',
       'launch settings survive a browser reload');
+    assert.equal(await page.locator(
+      '#launch-options fieldset input[type="checkbox"]').nth(2).isChecked(),
+      true, 'controller preference survives a browser reload');
+    assert.equal(await page.locator(
+      '#launch-options fieldset input[type="color"]').first().inputValue(),
+      '#42a6e8', 'font color survives a browser reload');
     console.log('WASM browser options: rendered and persisted across reload');
   } finally {
     if (browser) await browser.close();
