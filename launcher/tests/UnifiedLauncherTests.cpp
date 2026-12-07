@@ -416,7 +416,13 @@ int main(int, char **argv) {
       defaults.forceAttachedLaunch = false;
       UnifiedLauncher hub("", rootStr, defaults);
       using Action = Kotonoha::Launcher::PrimaryAction;
-      require(hub.entries().size() >= 2, "Expected two synthetic catalog entries");
+      for (int attempt = 0;
+           attempt < 100 && hub.entries().size() < 2; ++attempt) {
+        hub.pollDeferredScan();
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+      }
+      require(hub.entries().size() >= 2,
+              "Expected two synthetic catalog entries");
       hub.setSelectedIndex(0);
       require(hub.primaryAction() == Action::Play, "Closed game shows Play");
       const auto selected = hub.selectedEntry();

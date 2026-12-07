@@ -7,22 +7,6 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		A11CE0000000000000000003 /* NitroPakAssets.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A11CE0000000000000000001 /* NitroPakAssets.cpp */; };
-		A11CE0000000000000000004 /* PakArchive.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A11CE0000000000000000002 /* PakArchive.cpp */; };
-		A11CE0000000000000000005 /* NitroPakAssets.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A11CE0000000000000000001 /* NitroPakAssets.cpp */; };
-		A11CE0000000000000000006 /* PakArchive.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A11CE0000000000000000002 /* PakArchive.cpp */; };
-		A11CE0000000000000000007 /* NitroPakAssets.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A11CE0000000000000000001 /* NitroPakAssets.cpp */; };
-		A11CE0000000000000000008 /* PakArchive.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A11CE0000000000000000002 /* PakArchive.cpp */; };
-		A11CE0000000000000000009 /* NitroPakAssets.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A11CE0000000000000000001 /* NitroPakAssets.cpp */; };
-		A11CE000000000000000000A /* PakArchive.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A11CE0000000000000000002 /* PakArchive.cpp */; };
-		A11CE000000000000000000C /* NpsScript.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A11CE000000000000000000B /* NpsScript.cpp */; };
-		A11CE000000000000000000D /* NpsScript.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A11CE000000000000000000B /* NpsScript.cpp */; };
-		A11CE000000000000000000E /* NpsScript.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A11CE000000000000000000B /* NpsScript.cpp */; };
-		A11CE000000000000000000F /* NpsScript.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A11CE000000000000000000B /* NpsScript.cpp */; };
-		A11CE0000000000000000011 /* NpsRuntime.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A11CE0000000000000000010 /* NpsRuntime.cpp */; };
-		A11CE0000000000000000012 /* NpsRuntime.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A11CE0000000000000000010 /* NpsRuntime.cpp */; };
-		A11CE0000000000000000013 /* NpsRuntime.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A11CE0000000000000000010 /* NpsRuntime.cpp */; };
-		A11CE0000000000000000014 /* NpsRuntime.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A11CE0000000000000000010 /* NpsRuntime.cpp */; };
 		001D06FD0DBB1EFC6A22EB48 /* LucaSystemScript.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 6CEE45A84649AE37A49032B7 /* LucaSystemScript.cpp */; };
 		003F4534DA3A1B2D0F0B3F0F /* main.cpp in Sources */ = {isa = PBXBuildFile; fileRef = D9932D19AEFC21BCAB4F7360 /* main.cpp */; };
 		006067031992234D2BCCB4A0 /* GameMenu.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 01543A93C8494078A7ED03BB /* GameMenu.cpp */; };
@@ -216,7 +200,7 @@
 		2DE7E95A23B85A67AADA8BDA /* expression.cc in Sources */ = {isa = PBXBuildFile; fileRef = 2AFCC1CC8CDFB620840B2A49 /* expression.cc */; };
 		2E4CA11973A08C07F823F4E7 /* KtrfRouter.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 309615A4698503873574DEF6 /* KtrfRouter.cpp */; };
 		2E78AEA718FEE903C7819EC0 /* KotonohaEngine.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 4A9582677B40D6ECCD2770E2 /* KotonohaEngine.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
-		2ED4AEAA7E857B69B5CBDE26 /* KotonohaLauncherCore.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 3BAEAB838DE491EFDC616B11 /* KotonohaLauncherCore.framework */; };
+		2ED4AEAA7E857B69B5CBDE26 /* KotonohaLauncherCore.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 3BAEAB838DE491EFDC616B11 /* KotonohaLauncherCore.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
 		2EDFC139EA3EB27CB25EF850 /* Archive.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 841482B61A864B4EB85E0977 /* Archive.cpp */; };
 		2EE2077A22140052D0F5CB8F /* PmailTextBox.cpp in Sources */ = {isa = PBXBuildFile; fileRef = BA1A2231F5DE9908D1FFD3EB /* PmailTextBox.cpp */; };
 		2EF4D38D4D882EE48D688EFA /* TextFormatter.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 2546EE42B786DD73AB620B7E /* TextFormatter.cpp */; };
@@ -733,6 +717,22 @@
 		9FFC65CE4838B5BF209AF52A /* SaveState.cpp in Sources */ = {isa = PBXBuildFile; fileRef = C8048E50DB6AEBB3E39E5A74 /* SaveState.cpp */; };
 		A0A2A0276F435BD067005381 /* Vm.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A22002F273400D20C622C670 /* Vm.cpp */; };
 		A0F5C644421E9C055F519BCD /* Source.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 940698E23CA94DA1B92F0074 /* Source.cpp */; };
+		A11CE0000000000000000003 /* NitroPakAssets.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A11CE0000000000000000001 /* NitroPakAssets.cpp */; };
+		A11CE0000000000000000004 /* PakArchive.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A11CE0000000000000000002 /* PakArchive.cpp */; };
+		A11CE0000000000000000005 /* NitroPakAssets.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A11CE0000000000000000001 /* NitroPakAssets.cpp */; };
+		A11CE0000000000000000006 /* PakArchive.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A11CE0000000000000000002 /* PakArchive.cpp */; };
+		A11CE0000000000000000007 /* NitroPakAssets.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A11CE0000000000000000001 /* NitroPakAssets.cpp */; };
+		A11CE0000000000000000008 /* PakArchive.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A11CE0000000000000000002 /* PakArchive.cpp */; };
+		A11CE0000000000000000009 /* NitroPakAssets.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A11CE0000000000000000001 /* NitroPakAssets.cpp */; };
+		A11CE000000000000000000A /* PakArchive.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A11CE0000000000000000002 /* PakArchive.cpp */; };
+		A11CE000000000000000000C /* NpsScript.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A11CE000000000000000000B /* NpsScript.cpp */; };
+		A11CE000000000000000000D /* NpsScript.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A11CE000000000000000000B /* NpsScript.cpp */; };
+		A11CE000000000000000000E /* NpsScript.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A11CE000000000000000000B /* NpsScript.cpp */; };
+		A11CE000000000000000000F /* NpsScript.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A11CE000000000000000000B /* NpsScript.cpp */; };
+		A11CE0000000000000000011 /* NpsRuntime.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A11CE0000000000000000010 /* NpsRuntime.cpp */; };
+		A11CE0000000000000000012 /* NpsRuntime.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A11CE0000000000000000010 /* NpsRuntime.cpp */; };
+		A11CE0000000000000000013 /* NpsRuntime.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A11CE0000000000000000010 /* NpsRuntime.cpp */; };
+		A11CE0000000000000000014 /* NpsRuntime.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A11CE0000000000000000010 /* NpsRuntime.cpp */; };
 		A184214BD500FE4E449D05A2 /* KotonohaEngine.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 4A9582677B40D6ECCD2770E2 /* KotonohaEngine.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		A18C9F9E485F11EBC34D0871 /* Pss.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 1955C99F04872E5EDFA4A3FB /* Pss.cpp */; };
 		A1A100000000000000000011 /* AtomicFile.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A1A100000000000000000001 /* AtomicFile.cpp */; };
@@ -831,6 +831,8 @@
 		AA5500000000000000000057 /* Images.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F30000000000000000000002 /* Images.cpp */; };
 		AA5500000000000000000060 /* MeoAudio.cpp in Sources */ = {isa = PBXBuildFile; fileRef = CE0187A630B160B400A74244 /* MeoAudio.cpp */; };
 		AA5500000000000000000061 /* MeoAudio.cpp in Sources */ = {isa = PBXBuildFile; fileRef = CE0187A630B160B400A74244 /* MeoAudio.cpp */; };
+		AA5500000000000000000201 /* Container.cpp in Sources */ = {isa = PBXBuildFile; fileRef = AA5500000000000000000101 /* Container.cpp */; };
+		AA5500000000000000000202 /* Container.cpp in Sources */ = {isa = PBXBuildFile; fileRef = AA5500000000000000000101 /* Container.cpp */; };
 		AAF936C74FF5F9DAD7F4CDC1 /* Session.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E9FC32439DA5680D8113B0C /* Session.cpp */; };
 		AB122518E5DFFAF297A435C4 /* SchoolDaysSaveFeelModel.cpp in Sources */ = {isa = PBXBuildFile; fileRef = C87403999D2B9C01A08AF7EF /* SchoolDaysSaveFeelModel.cpp */; };
 		AB1A5284A042F4F8EDE5A1ED /* LucaSystemAssets.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 36AB3541375B3CA51CECE3A9 /* LucaSystemAssets.cpp */; };
@@ -1179,9 +1181,9 @@
 		CE8E832E30B618EA00322FE6 /* SubtitleWorker.cpp in Sources */ = {isa = PBXBuildFile; fileRef = E8A000000000000000000043 /* SubtitleWorker.cpp */; };
 		CE8E832F30B618EA00322FE6 /* WasmBackend.cpp in Sources */ = {isa = PBXBuildFile; fileRef = E8A000000000000000000041 /* WasmBackend.cpp */; };
 		CE8E833030B618EA00322FE6 /* Scheduler.cpp in Sources */ = {isa = PBXBuildFile; fileRef = E8A000000000000000000040 /* Scheduler.cpp */; };
-		E8A000000000000000000055 /* NativeBackend.cpp in Sources */ = {isa = PBXBuildFile; fileRef = E8A000000000000000000044 /* NativeBackend.cpp */; };
 		CE8E833130B618EA00322FE6 /* CzImage.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 196840683DC0B0DF058B04D6 /* CzImage.cpp */; };
 		CE8E833230B618EA00322FE6 /* LucaSystemAssets.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 36AB3541375B3CA51CECE3A9 /* LucaSystemAssets.cpp */; };
+		CE8E833430B618EA00322FE6 /* NativeBackend.cpp in Sources */ = {isa = PBXBuildFile; fileRef = E8A000000000000000000044 /* NativeBackend.cpp */; };
 		CECBF67530B340B1007CF3B9 /* NsbSnapshot.cpp in Sources */ = {isa = PBXBuildFile; fileRef = CECBF67430B340B1007CF3B9 /* NsbSnapshot.cpp */; };
 		CECBF67830B340B1007CF3B9 /* NsbSnapshot.cpp in Sources */ = {isa = PBXBuildFile; fileRef = CECBF67430B340B1007CF3B9 /* NsbSnapshot.cpp */; };
 		CECE0912714DA73FFC8E3A3E /* SchoolDaysSaveFeelModel.cpp in Sources */ = {isa = PBXBuildFile; fileRef = C87403999D2B9C01A08AF7EF /* SchoolDaysSaveFeelModel.cpp */; };
@@ -1443,12 +1445,10 @@
 		E8A000000000000000000025 /* KotonohaIOSLauncherHost.mm in Sources */ = {isa = PBXBuildFile; fileRef = E8A000000000000000000024 /* KotonohaIOSLauncherHost.mm */; };
 		E8A000000000000000000030 /* CzImage.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 196840683DC0B0DF058B04D6 /* CzImage.cpp */; };
 		E8A000000000000000000031 /* LucaSystemAssets.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 36AB3541375B3CA51CECE3A9 /* LucaSystemAssets.cpp */; };
-		AA5500000000000000000201 /* Container.cpp in Sources */ = {isa = PBXBuildFile; fileRef = AA5500000000000000000101 /* Container.cpp */; };
-		AA5500000000000000000202 /* Container.cpp in Sources */ = {isa = PBXBuildFile; fileRef = AA5500000000000000000101 /* Container.cpp */; };
 		E8A000000000000000000050 /* Scheduler.cpp in Sources */ = {isa = PBXBuildFile; fileRef = E8A000000000000000000040 /* Scheduler.cpp */; };
-		CE8E833430B618EA00322FE6 /* NativeBackend.cpp in Sources */ = {isa = PBXBuildFile; fileRef = E8A000000000000000000044 /* NativeBackend.cpp */; };
 		E8A000000000000000000051 /* WasmBackend.cpp in Sources */ = {isa = PBXBuildFile; fileRef = E8A000000000000000000041 /* WasmBackend.cpp */; };
 		E8A000000000000000000053 /* SubtitleWorker.cpp in Sources */ = {isa = PBXBuildFile; fileRef = E8A000000000000000000043 /* SubtitleWorker.cpp */; };
+		E8A000000000000000000055 /* NativeBackend.cpp in Sources */ = {isa = PBXBuildFile; fileRef = E8A000000000000000000044 /* NativeBackend.cpp */; };
 		E8A000000000000000000070 /* SubtitleFontRegistry.cpp in Sources */ = {isa = PBXBuildFile; fileRef = E8A000000000000000000060 /* SubtitleFontRegistry.cpp */; };
 		E8A000000000000000000071 /* EmbeddedSubtitleExtractor.cpp in Sources */ = {isa = PBXBuildFile; fileRef = E8A000000000000000000061 /* EmbeddedSubtitleExtractor.cpp */; };
 		E8A000000000000000000072 /* SubtitleSourceDirector.cpp in Sources */ = {isa = PBXBuildFile; fileRef = E8A000000000000000000062 /* SubtitleSourceDirector.cpp */; };
@@ -2350,10 +2350,6 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
-		A11CE0000000000000000001 /* NitroPakAssets.cpp */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.cpp; name = NitroPakAssets.cpp; path = ../../modules/providers/nitropak/src/NitroPakAssets.cpp; sourceTree = SOURCE_ROOT; };
-		A11CE0000000000000000002 /* PakArchive.cpp */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.cpp; name = PakArchive.cpp; path = ../../modules/providers/nitropak/src/PakArchive.cpp; sourceTree = SOURCE_ROOT; };
-		A11CE000000000000000000B /* NpsScript.cpp */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.cpp; name = NpsScript.cpp; path = ../../modules/formats/data/nps/src/NpsScript.cpp; sourceTree = SOURCE_ROOT; };
-		A11CE0000000000000000010 /* NpsRuntime.cpp */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.cpp; name = NpsRuntime.cpp; path = ../../modules/formats/data/nps/src/NpsRuntime.cpp; sourceTree = SOURCE_ROOT; };
 		0066FBB8946FB87584BBC8EB /* Pmail.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Pmail.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		01543A93C8494078A7ED03BB /* GameMenu.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = GameMenu.cpp; path = ../../lib/src/components/GameMenu.cpp; sourceTree = SOURCE_ROOT; };
 		02244B9FBB75E4DC31E5ECB0 /* PonscripterAssets.cpp */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.cpp; name = PonscripterAssets.cpp; path = ../../modules/providers/ponscripter/src/PonscripterAssets.cpp; sourceTree = SOURCE_ROOT; };
@@ -2578,6 +2574,10 @@
 		9E33FF983C907A114A8A8EA1 /* ImGui.macOS.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = ImGui.macOS.xcconfig; path = Config/ImGui.macOS.xcconfig; sourceTree = SOURCE_ROOT; };
 		A039740292658EB792C886C9 /* ScriptVm.cpp */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.cpp; name = ScriptVm.cpp; path = ../../modules/vms/n2system/src/ScriptVm.cpp; sourceTree = SOURCE_ROOT; };
 		A0BB04C014A9271AFB3B4364 /* SchoolDaysKtrfProfile.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = SchoolDaysKtrfProfile.cpp; path = "../../games/school-days/src/SchoolDaysKtrfProfile.cpp"; sourceTree = SOURCE_ROOT; };
+		A11CE0000000000000000001 /* NitroPakAssets.cpp */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.cpp; name = NitroPakAssets.cpp; path = ../../modules/providers/nitropak/src/NitroPakAssets.cpp; sourceTree = SOURCE_ROOT; };
+		A11CE0000000000000000002 /* PakArchive.cpp */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.cpp; name = PakArchive.cpp; path = ../../modules/providers/nitropak/src/PakArchive.cpp; sourceTree = SOURCE_ROOT; };
+		A11CE000000000000000000B /* NpsScript.cpp */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.cpp; name = NpsScript.cpp; path = ../../modules/formats/data/nps/src/NpsScript.cpp; sourceTree = SOURCE_ROOT; };
+		A11CE0000000000000000010 /* NpsRuntime.cpp */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.cpp; name = NpsRuntime.cpp; path = ../../modules/formats/data/nps/src/NpsRuntime.cpp; sourceTree = SOURCE_ROOT; };
 		A1A100000000000000000001 /* AtomicFile.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = AtomicFile.cpp; path = ../../lib/src/filesystem/AtomicFile.cpp; sourceTree = SOURCE_ROOT; };
 		A1A100000000000000000002 /* SurfaceTexture.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = SurfaceTexture.cpp; path = ../../lib/src/media/SurfaceTexture.cpp; sourceTree = SOURCE_ROOT; };
 		A1A100000000000000000003 /* WebAssetFetch.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = WebAssetFetch.cpp; path = ../../lib/src/core/WebAssetFetch.cpp; sourceTree = SOURCE_ROOT; };
@@ -2612,6 +2612,7 @@
 		AA5500000000000000000001 /* Pack.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = Pack.cpp; path = ../../modules/providers/cmp/src/Pack.cpp; sourceTree = SOURCE_ROOT; };
 		AA5500000000000000000002 /* Smfd.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = Smfd.cpp; path = ../../modules/formats/audio/smfd/src/Smfd.cpp; sourceTree = SOURCE_ROOT; };
 		AA5500000000000000000003 /* Adpcm.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = Adpcm.cpp; path = ../../modules/formats/audio/adpcm/src/Adpcm.cpp; sourceTree = SOURCE_ROOT; };
+		AA5500000000000000000101 /* Container.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = Container.cpp; path = ../../modules/formats/video/mpegps/src/Container.cpp; sourceTree = SOURCE_ROOT; };
 		AA64C0CEE2E21C91DEF07E99 /* DdlcSession.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = DdlcSession.cpp; path = "../../games/doki-doki-literature-club/src/DdlcSession.cpp"; sourceTree = SOURCE_ROOT; };
 		ABB4CA81D50B8F5EDE127C05 /* GcPack.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = GcPack.cpp; path = ../../modules/providers/pmail/src/GcPack.cpp; sourceTree = SOURCE_ROOT; };
 		ABEC67FE33BE7B58E862CCDE /* main.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = main.cpp; path = "../../games/school-days/src/main.cpp"; sourceTree = SOURCE_ROOT; };
@@ -2648,7 +2649,6 @@
 		BECA37F407A19BDF0265EBC3 /* PresentedFrame.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = PresentedFrame.cpp; path = ../../lib/src/core/PresentedFrame.cpp; sourceTree = SOURCE_ROOT; };
 		BED36997A7B983928570DB86 /* SnowRadish.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SnowRadish.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		BEE8A43B97669A7DAA56299B /* Images.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = Images.cpp; path = ../../modules/formats/image/g00/src/Images.cpp; sourceTree = SOURCE_ROOT; };
-		AA5500000000000000000101 /* Container.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = Container.cpp; path = ../../modules/formats/video/mpegps/src/Container.cpp; sourceTree = SOURCE_ROOT; };
 		BF521FED1C2856191DCAAAAD /* scenario.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = scenario.h; path = ../../games/reallive/vendor/libreallive/scenario.h; sourceTree = SOURCE_ROOT; };
 		BF76092AA05281FD2588DF35 /* ImoutoScript.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = ImoutoScript.cpp; path = "../../modules/vms/summer-radish/src/ImoutoScript.cpp"; sourceTree = SOURCE_ROOT; };
 		C0C000000000000000000001 /* SchoolDaysAtomicFile.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = SchoolDaysAtomicFile.cpp; path = "../../games/school-days/src/SchoolDaysAtomicFile.cpp"; sourceTree = SOURCE_ROOT; };
@@ -2743,9 +2743,9 @@
 		E8A000000000000000000024 /* KotonohaIOSLauncherHost.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; name = KotonohaIOSLauncherHost.mm; path = ../../launcher/app/ios/KotonohaIOSLauncherHost.mm; sourceTree = SOURCE_ROOT; };
 		E8A000000000000000000026 /* KotonohaLauncher-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = "KotonohaLauncher-Bridging-Header.h"; path = "../../launcher/app/ios/KotonohaLauncher-Bridging-Header.h"; sourceTree = SOURCE_ROOT; };
 		E8A000000000000000000040 /* Scheduler.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = Scheduler.cpp; path = ../../lib/src/prefetch/Scheduler.cpp; sourceTree = SOURCE_ROOT; };
-		E8A000000000000000000044 /* NativeBackend.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = NativeBackend.cpp; path = ../../lib/src/prefetch/NativeBackend.cpp; sourceTree = SOURCE_ROOT; };
 		E8A000000000000000000041 /* WasmBackend.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = WasmBackend.cpp; path = ../../lib/src/prefetch/WasmBackend.cpp; sourceTree = SOURCE_ROOT; };
 		E8A000000000000000000043 /* SubtitleWorker.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = SubtitleWorker.cpp; path = ../../lib/src/workers/SubtitleWorker.cpp; sourceTree = SOURCE_ROOT; };
+		E8A000000000000000000044 /* NativeBackend.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = NativeBackend.cpp; path = ../../lib/src/prefetch/NativeBackend.cpp; sourceTree = SOURCE_ROOT; };
 		E8A000000000000000000060 /* SubtitleFontRegistry.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = SubtitleFontRegistry.cpp; path = ../../lib/src/workers/SubtitleFontRegistry.cpp; sourceTree = SOURCE_ROOT; };
 		E8A000000000000000000061 /* EmbeddedSubtitleExtractor.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = EmbeddedSubtitleExtractor.cpp; path = ../../lib/src/workers/EmbeddedSubtitleExtractor.cpp; sourceTree = SOURCE_ROOT; };
 		E8A000000000000000000062 /* SubtitleSourceDirector.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = SubtitleSourceDirector.cpp; path = ../../lib/src/workers/SubtitleSourceDirector.cpp; sourceTree = SOURCE_ROOT; };
@@ -2821,7 +2821,7 @@
 		F30000000000000000000001 /* Codec.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = Codec.cpp; path = ../../modules/formats/image/tex/src/Codec.cpp; sourceTree = SOURCE_ROOT; };
 		F30000000000000000000002 /* Images.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = Images.cpp; path = ../../modules/formats/image/tex/src/Images.cpp; sourceTree = SOURCE_ROOT; };
 		F3D97835A95238791202E8E9 /* PcmPlayer.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = PcmPlayer.cpp; path = ../../lib/src/media/PcmPlayer.cpp; sourceTree = SOURCE_ROOT; };
-		F3E089F29CF0373043C48D52 /* SchoolDaysPersistenceCodec.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = SchoolDaysPersistenceCodec.cpp; path = "../../modules/formats/data/schooldayssave/src/SchoolDaysPersistenceCodec.cpp"; sourceTree = SOURCE_ROOT; };
+		F3E089F29CF0373043C48D52 /* SchoolDaysPersistenceCodec.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = SchoolDaysPersistenceCodec.cpp; path = ../../modules/formats/data/schooldayssave/src/SchoolDaysPersistenceCodec.cpp; sourceTree = SOURCE_ROOT; };
 		F5D0B1722C71D9F02EDB7E45 /* KotonohaExample.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = KotonohaExample.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		F7684BA2CC0FEC25FB9CE283 /* ScriptIndex.cpp */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.cpp; name = ScriptIndex.cpp; path = ../../modules/vms/n2system/src/ScriptIndex.cpp; sourceTree = SOURCE_ROOT; };
 		F7A7B3492CE48639D7D84CBD /* VariableStore.cpp */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.cpp; name = VariableStore.cpp; path = ../../modules/vms/ponscripter/src/VariableStore.cpp; sourceTree = SOURCE_ROOT; };
@@ -3242,6 +3242,30 @@
 				C0EAE8D2031665EF1F6BB570 /* module.modulemap */,
 			);
 			name = swift;
+			sourceTree = "<group>";
+		};
+		AA5500000000000000000111 /* video */ = {
+			isa = PBXGroup;
+			children = (
+				AA5500000000000000000112 /* mpegps */,
+			);
+			name = video;
+			sourceTree = "<group>";
+		};
+		AA5500000000000000000112 /* mpegps */ = {
+			isa = PBXGroup;
+			children = (
+				AA5500000000000000000113 /* src */,
+			);
+			name = mpegps;
+			sourceTree = "<group>";
+		};
+		AA5500000000000000000113 /* src */ = {
+			isa = PBXGroup;
+			children = (
+				AA5500000000000000000101 /* Container.cpp */,
+			);
+			name = src;
 			sourceTree = "<group>";
 		};
 		C0FFEE000000000000000000 /* assets */ = {
@@ -4264,30 +4288,6 @@
 				AA5500000000000000000111 /* video */,
 			);
 			name = formats;
-			sourceTree = "<group>";
-		};
-		AA5500000000000000000111 /* video */ = {
-			isa = PBXGroup;
-			children = (
-				AA5500000000000000000112 /* mpegps */,
-			);
-			name = video;
-			sourceTree = "<group>";
-		};
-		AA5500000000000000000112 /* mpegps */ = {
-			isa = PBXGroup;
-			children = (
-				AA5500000000000000000113 /* src */,
-			);
-			name = mpegps;
-			sourceTree = "<group>";
-		};
-		AA5500000000000000000113 /* src */ = {
-			isa = PBXGroup;
-			children = (
-				AA5500000000000000000101 /* Container.cpp */,
-			);
-			name = src;
 			sourceTree = "<group>";
 		};
 		C0FFEE000000000000000054 /* providers */ = {

@@ -1,7 +1,0 @@
-diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 9e19336..ff6424b 100644
---- a/CMakeLists.txt
-+++ b/CMakeLists.txt
-@@ -4040 +4040 @@
--if(FREEBSD)
-+if(0)

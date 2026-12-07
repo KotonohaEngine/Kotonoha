@@ -1,12 +1,18 @@
+set(SDL_PATCHES)
+if (NOT VCPKG_TARGET_IS_EMSCRIPTEN)
+    # The UIKit keyboard-frame patch only applies to Apple mobile sources.
+    list(APPEND SDL_PATCHES
+        0001-uikit-do-not-reframe-view-without-text-area.patch
+    )
+endif()
+
 vcpkg_from_github(
     OUT_SOURCE_PATH SOURCE_PATH
     REPO libsdl-org/SDL
     REF "release-${VERSION}"
     SHA512 d815b28f72d60e4d83e31d878bcf2dd52089353637a4ffd0fd094deaafaaa5b5ee797caad9eeb952f6c28a2bbe26253092c294ce1aefbeb92d85469f35229ed1
     HEAD_REF main
-    PATCHES
-        fix-freebsd.patch
-        0001-uikit-do-not-reframe-view-without-text-area.patch
+    PATCHES ${SDL_PATCHES}
 )
 
 string(COMPARE EQUAL "${VCPKG_LIBRARY_LINKAGE}" "static" SDL_STATIC)
