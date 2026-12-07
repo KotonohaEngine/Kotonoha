@@ -94,11 +94,11 @@ bool TextInputForm::onEvent(EventRef rawEvent) {
 }
 void TextInputForm::update() {
   if (active && !SDL_TextInputActive(&engine.GetWindow())) {
-    SDL_StartTextInput(&engine.GetWindow());
 #if defined(__APPLE__) && TARGET_OS_IPHONE
     if (!SDL_SetTextInputArea(&engine.GetWindow(), nullptr, 0))
       throw std::runtime_error(SDL_GetError());
 #endif
+    SDL_StartTextInput(&engine.GetWindow());
   }
 }
 void TextInputForm::render(RendererRef renderer, float) {
