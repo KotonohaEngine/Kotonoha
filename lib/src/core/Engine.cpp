@@ -41,6 +41,9 @@
 #ifdef __EMSCRIPTEN__
 #include <emscripten/emscripten.h>
 #endif
+#if defined(__APPLE__)
+#include <TargetConditionals.h>
+#endif
 
 namespace Kotonoha {
 namespace {
@@ -979,10 +982,14 @@ Engine::Engine(Runtime &run, EngineOptions options)
   } else if (settings.renderer == "opengl") {
     graphicsFlags = SDL_WINDOW_OPENGL;
   }
-  window.reset(SDL_CreateWindow(
-      activeWindowTitle.c_str(), settings.width, settings.height,
+  SDL_WindowFlags windowFlags =
       (settings.resizable ? SDL_WINDOW_RESIZABLE : 0) |
-          SDL_WINDOW_HIGH_PIXEL_DENSITY | graphicsFlags));
+      SDL_WINDOW_HIGH_PIXEL_DENSITY | graphicsFlags;
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+  windowFlags |= SDL_WINDOW_FULLSCREEN;
+#endif
+  window.reset(SDL_CreateWindow(activeWindowTitle.c_str(), settings.width,
+                                settings.height, windowFlags));
   if (!window)
     throw std::runtime_error(SDL_GetError());
   {
