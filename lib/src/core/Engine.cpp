@@ -1288,6 +1288,7 @@ void Engine::applyWindowSettings(const EngineSettings &value, bool geometry) {
       throw std::runtime_error(std::string(operation) + ": " + SDL_GetError());
   };
   if (geometry) {
+#if !defined(__APPLE__) || !TARGET_OS_IPHONE
     int count = 0;
     SDLArrayPtr<SDL_DisplayID> displays(SDL_GetDisplays(&count));
     if (!displays || count <= 0)
@@ -1356,6 +1357,7 @@ void Engine::applyWindowSettings(const EngineSettings &value, bool geometry) {
       check(SDL_SetWindowFullscreen(window.get(), true), "Enter fullscreen");
       check(SDL_SyncWindow(window.get()), "Wait for fullscreen mode");
     }
+#endif
   }
   int vsync = 0;
   check(SDL_GetRenderVSync(renderer.get(), &vsync), "Get VSync");

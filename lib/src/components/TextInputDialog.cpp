@@ -4,6 +4,9 @@
 #include <Kotonoha/events/ControllerEvent.hpp>
 #include <cmath>
 #include <stdexcept>
+#if defined(__APPLE__)
+#include <TargetConditionals.h>
+#endif
 
 namespace Kotonoha {
 
@@ -92,6 +95,7 @@ void TextInputDialog::update() {
       throw std::runtime_error(SDL_GetError());
     editing = true;
   }
+#if !defined(__APPLE__) || !TARGET_OS_IPHONE
   float left = 0, top = 0, right = 0, bottom = 0;
   if (!SDL_RenderCoordinatesToWindow(&engine.GetRenderer(), 400, 330, &left,
                                      &top) ||
@@ -104,6 +108,7 @@ void TextInputDialog::update() {
                       static_cast<int>(std::ceil(bottom - top))};
   if (!SDL_SetTextInputArea(&engine.GetWindow(), &area, 0))
     throw std::runtime_error(SDL_GetError());
+#endif
 }
 
 void TextInputDialog::render(RendererRef renderer, float) {

@@ -10,6 +10,9 @@
 #include <SDL3/SDL.h>
 #include <Kotonoha/core/BuildVersion.hpp>
 #include <SDL3/SDL_main.h>
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
 
 // Port requirements:
 //   static SDL_AppResult init(void **state, int argc, char **argv);
@@ -31,7 +34,30 @@
   }                                                                         \
   void SDL_AppQuit(void *state, SDL_AppResult result) {                      \
     Port::quit(state, result);                                               \
+    /* Reset the web shell after any game exit, after flushing IDBFS. */    \
+    KOTONOHA_SDL_CALLBACK_APP_WEB_EXIT(result);                              \
   }
+
+#ifdef __EMSCRIPTEN__
+#define KOTONOHA_SDL_CALLBACK_APP_WEB_EXIT(result)                           \
+  do {                                                                       \
+    (void)(result);                                                          \
+    EM_ASM({                                                                 \
+      const reload = () => window.location.reload();                        \
+      const sync = window.KotonohaSyncSave;                                  \
+      if (typeof sync !== "function") {                                      \
+        reload();                                                            \
+      } else {                                                               \
+        Promise.resolve(sync()).catch(error => {                             \
+          console.warn("[Kotonoha] Save sync before reload failed:",        \
+                       error);                                               \
+        }).then(reload);                                                     \
+      }                                                                      \
+    });                                                                      \
+  } while (false)
+#else
+#define KOTONOHA_SDL_CALLBACK_APP_WEB_EXIT(result) ((void)(result))
+#endif
 
 // SDL metadata's OS-facing version should stay numeric. The full Git-aware
 // identity is available through --version, launcher and debug UI.
