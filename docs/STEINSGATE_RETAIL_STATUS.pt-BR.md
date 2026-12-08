@@ -1,0 +1,108 @@
+# Status da investigação retail de Steins;Gate
+
+[English (US)](STEINSGATE_RETAIL_STATUS.md) | **Português (Brasil)**
+
+Data do status: 2026-12-08. Este é um relatório delimitado da investigação,
+não uma declaração de compatibilidade nem uma especificação completa do port.
+Os archives retail e o executável original permanecem locais e não são
+incluídos no Git.
+
+## Escopo e descobertas
+
+A investigação atual está focada no port N2System de Steins;Gate. O leitor de
+NPA identificou a amostra local `nss.npa` como SG-NPA com 414 entradas. O
+parser de scripts retail encontrou 207 entradas `.nsb`. O opcode `0xFB`
+aparece duas vezes: em `nss/sg01_03.nsb` e `nss/sg01_12.nsb`, ambas sob
+`chapter.main`. Os dois pontos têm a mesma sequência próxima:
+
+```text
+Wait [16]
+0xFB (sem argumentos)
+Variable [$SF_Phone_End]
+Integer [0]
+Equal
+If [label...]
+```
+
+Portanto, o bytecode mostra uma verificação da flag de encerramento do
+telefone logo após `0xFB`. Isso **não** estabelece o significado do opcode
+nem o comportamento completo do desvio em execução. Em
+`modules/vms/n2system/src/NsbVm.cpp`, `0xFB` não possui um caso dedicado;
+atualmente cai no caminho genérico de opcode não suportado, que registra o
+opcode e continua permissivamente. Nenhum comportamento foi adicionado para
+`0xFB`, pois sua semântica retail ainda não foi confirmada.
+
+A análise estática REA do executável retail local encontrou cinco referências
+a `$SF_Phone_End`. As rotinas nativas examinadas mostram que:
+
+- `FUN_004a6760` limpa `$SF_Phone_End` ao abrir o telefone.
+- `FUN_004a6860` consulta a flag durante uma atualização do estado do telefone.
+- `FUN_004b71a0` e `FUN_004b7c00` definem a flag em caminhos de operação do
+  telefone.
+- `FUN_004c9590` reinicializa o estado do telefone e define a flag.
+
+Essas referências explicam várias transições nativas da flag, mas não
+identificam qual operação do bytecode retail as aciona nos dois pontos
+`0xFB`. A tentativa delimitada anterior de progressão retail parou antes da
+primeira escolha narrativa, aguardando o estado do telefone; ela ainda não
+foi repetida com o contexto de script decodificado.
+
+## Verificações realizadas
+
+No Windows x64 com MSVC Release, o executável de testes do archive foi
+compilado e executado. As suítes sintéticas AFS/NPA e SG-NPA passaram. O teste
+opcional do archive local de Steins;Gate também passou:
+
+```text
+N2System AFS/NPA archive tests passed
+N2System SG-NPA archive tests passed
+N2System optional archive sample: format=SG-NPA entries=414 cipher=
+N2System optional archive sample passed: format=SG-NPA, 414 entries, 0 PNG headers, cipher=
+```
+
+`KotonohaN2SystemNsbVmTests.exe` foi compilado e passou:
+
+```text
+N2System NsbVm tests passed
+```
+
+A varredura de scripts decodificou o archive retail e informou:
+
+```text
+HIT script=nss/sg01_03.nsb pc=1050 line=1051 owner=chapter.main
+  1048 line=1049 0x039[16]
+  1049 line=1050 0x08e
+  1050 line=1051 0x0fb
+  1051 line=1052 0x08e
+  1052 line=1053 0x0d1[$SF_Phone_End]
+  1053 line=1054 0x0d0[INT][0]
+  1054 line=1055 0x0c0
+  1055 line=1056 0x098[label.if.1011]
+HIT script=nss/sg01_12.nsb pc=1036 line=1037 owner=chapter.main
+  ... mesma sequência de opcode/verificação da flag ...
+TOTAL scripts=207 opcode_fb=2 entries=414 format=SG-NPA
+```
+
+Essas são verificações de archive/parser e da VM sintética, não uma partida
+retail bem-sucedida nem uma comparação visual. O executável retail não foi
+alterado. Nenhum asset comercial ou script retail decodificado foi adicionado
+ao repositório.
+
+## Trabalho restante e status de paridade
+
+1. Determinar a semântica de `0xFB` e o comportamento exato do desvio com mais
+   evidência retail; não inferir o comportamento pelo número do opcode.
+2. Relacionar a operação de bytecode confirmada às transições nativas de
+   `$SF_Phone_End`.
+3. Implementar somente o comportamento confirmado, adicionar uma regressão
+   sintética e repetir a progressão retail delimitada até uma escolha narrativa
+   real.
+4. Continuar as comparações de jogabilidade, salvar/retomar, entrada,
+   renderização, áudio/vídeo e caminhos até os finais contra a referência
+   retail.
+
+Ainda **não foi demonstrado que Steins;Gate seja totalmente jogável ou tenha
+paridade 1:1**. Esta investigação também não demonstrou jogabilidade completa
+nem paridade 1:1 para Nukitashi, outros títulos Nitroplus ou os demais jogos.
+As declarações de compatibilidade devem permanecer limitadas às verificações
+específicas acima.
