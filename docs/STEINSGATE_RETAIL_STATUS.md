@@ -34,15 +34,21 @@ Static REA analysis of the local retail executable found five references to
 `$SF_Phone_End`. The examined native routines show that:
 
 - `FUN_004a6760` clears `$SF_Phone_End` while opening the phone.
-- `FUN_004a6860` checks the flag during a phone-state update.
+- `FUN_004a6860` first requires a phone state other than `-1` and an active
+  state byte, then reads `$SF_Phone_End`. When the flag is set, it proceeds
+  only if the phone UI state is `1` and the phone state is neither `0x17` nor
+  `0x1c`; that path calls `FUN_004c3a00` and reports success.
 - `FUN_004b71a0` and `FUN_004b7c00` set the flag on phone-operation paths.
 - `FUN_004c9590` resets phone state and sets the flag.
 
-These references explain several native flag transitions, but do not identify
-which retail bytecode operation invokes them at the two `0xFB` sites. The
-earlier bounded retail progression probe stalled before its first story
-choice while waiting on phone state; that probe has not yet been rerun with
-the decoded script context.
+In `FUN_004b71a0`, one observed path sets `$SF_Phone_End` to `1` after the
+phone-operation queue count exceeds `3`, alongside updates to other phone
+state. This establishes a native producer and a gated consumer for the flag;
+it does not establish that either is called by opcode `0xFB`. The native
+evidence is decompiler output and its control-flow recovery may be incomplete.
+The earlier bounded retail progression probe stalled before its first story
+choice while waiting on phone state; it has not yet been rerun with the
+decoded script context.
 
 ## Verification performed
 

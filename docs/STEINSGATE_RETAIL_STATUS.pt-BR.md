@@ -36,16 +36,24 @@ A análise estática REA do executável retail local encontrou cinco referência
 a `$SF_Phone_End`. As rotinas nativas examinadas mostram que:
 
 - `FUN_004a6760` limpa `$SF_Phone_End` ao abrir o telefone.
-- `FUN_004a6860` consulta a flag durante uma atualização do estado do telefone.
+- `FUN_004a6860` primeiro exige um estado do telefone diferente de `-1` e um
+  byte de estado ativo; em seguida, lê `$SF_Phone_End`. Quando a flag está
+  definida, só prossegue se o estado da interface do telefone for `1` e o
+  estado do telefone não for `0x17` nem `0x1c`; esse caminho chama
+  `FUN_004c3a00` e retorna sucesso.
 - `FUN_004b71a0` e `FUN_004b7c00` definem a flag em caminhos de operação do
   telefone.
 - `FUN_004c9590` reinicializa o estado do telefone e define a flag.
 
-Essas referências explicam várias transições nativas da flag, mas não
-identificam qual operação do bytecode retail as aciona nos dois pontos
-`0xFB`. A tentativa delimitada anterior de progressão retail parou antes da
-primeira escolha narrativa, aguardando o estado do telefone; ela ainda não
-foi repetida com o contexto de script decodificado.
+Em `FUN_004b71a0`, um caminho observado define `$SF_Phone_End` como `1` depois
+que a contagem da fila de operações do telefone passa de `3`, junto com
+atualizações de outros estados do telefone. Isso identifica um produtor nativo
+e um consumidor com condições para a flag; não demonstra que algum deles seja
+chamado pelo opcode `0xFB`. A evidência nativa é saída de decompilação, e a
+recuperação do fluxo de controle pode estar incompleta. A tentativa delimitada
+anterior de progressão retail parou antes da primeira escolha narrativa,
+aguardando o estado do telefone; ela ainda não foi repetida com o contexto de
+script decodificado.
 
 ## Verificações realizadas
 
