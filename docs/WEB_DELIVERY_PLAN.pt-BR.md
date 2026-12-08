@@ -471,6 +471,12 @@ bloqueado; a barra mostra 50%) e `DEMAND_RETRY` (overlay, quadro suspenso,
 tentativa e leitura retomada). Com `KOTONOHA_WEB_SMOKE_WEBGL=1`, o Example
 recupera o texto e avança com um clique após perda e restauração forçadas do
 contexto.
+`node tools/web/test_preload_cache.js` agora também isola um HTTP 503 transitório
+durante uma faixa obrigatória de inicialização: a promise de preload falha, os
+bytes incompletos permanecem ilegíveis e uma segunda tentativa do preload
+conclui usando o mesmo manifest. É uma fixture determinística de cache/HTTP; o
+Chromium testa separadamente o bloqueio real de inicialização WASM, e nenhum dos
+testes implica disponibilidade offline permanente.
 O autoteste Chromium aceita `KOTONOHA_WEB_SELFTEST_QUOTA_BYTES` para aplicar
 uma quota por origem via CDP. Com 1 MiB, passam o bloqueio do preload, a
 retentativa sob demanda, a sincronização/recarga do save e o download offline;

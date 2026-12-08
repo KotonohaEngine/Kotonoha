@@ -484,6 +484,39 @@ const manager = browserWindow.KotonohaAssetCache;
         "offline boot must reuse the cached guide and all chunks");
     assert.equal(networkFetches, 6,
         "offline restore must not fetch any asset again");
+
+    // A required boot range that fails must stay a hard startup gate, while a
+    // later explicit preload attempt can recover the same manifest and scope.
+    online = true;
+    browserWindow.navigator.onLine = true;
+    const savedGuide = guide;
+    const transientBytes = files.get("transient.bin");
+    const transientManifest = JSON.stringify({entries: [
+        {path: "transient.bin", size: transientBytes.length}
+    ]});
+    manager.configure(base, transientManifest);
+    const transientManifestHash = (await manager.buildPreload()).manifestHash;
+    guide = JSON.stringify({
+        schemaVersion: 1,
+        manifestHash: transientManifestHash,
+        entries: [{path: "transient.bin", ranges: [[0, transientBytes.length]]}],
+        nodes: {}
+    });
+    transientFailures = 1;
+    await assert.rejects(manager.preloadIfPresent(),
+        "failed required preload must reject rather than release startup");
+    assert.equal(await manager.readRange(
+        "transient.bin", 0, transientBytes.length), null,
+        "failed required bytes must not appear cached");
+    assert.equal(await manager.preloadIfPresent(), true,
+        "retrying the required preload should recover after a transient error");
+    assert.equal(Buffer.from(await manager.readRange(
+        "transient.bin", 0, transientBytes.length)).toString(),
+    "retry succeeded");
+    guide = savedGuide;
+    manager.configure(base, manifest);
+
+    online = false;
     browserWindow.navigator.onLine = false;
     await assert.rejects(manager.fetchJob({
         url: base + "retry.bin", path: "retry.bin", remotePath: "retry.bin",

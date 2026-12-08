@@ -436,6 +436,11 @@ The browser self-test adds `REQUIRED_PRELOAD`
 `DEMAND_RETRY` (overlay, suspended frame, retry, resumed read). With
 `KOTONOHA_WEB_SMOKE_WEBGL=1`, the Example regains text and advances through
 a mouse click after forced context loss and restoration.
+`node tools/web/test_preload_cache.js` now also isolates a transient HTTP 503
+during a required boot range: the preload promise rejects, failed bytes remain
+unreadable, and a second preload attempt succeeds from the same manifest. This
+is a deterministic cache/HTTP fixture; Chromium separately covers the actual
+WASM startup gate, and neither test implies permanent offline availability.
 The Chromium self-test accepts `KOTONOHA_WEB_SELFTEST_QUOTA_BYTES` to apply a
 per-origin quota through CDP. At 1 MiB it passes preload gating, demand retry,
 save sync/reload, and offline download; the constrained cache evicts ranges and
