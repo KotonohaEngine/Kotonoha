@@ -50,6 +50,15 @@ The earlier bounded retail progression probe stalled before its first story
 choice while waiting on phone state; it has not yet been rerun with the
 decoded script context.
 
+Follow-up analysis traced the generic native dispatch to
+`FUN_004497c0`, which indexes the executor's handler vector at `[ESI+0x26c]`.
+The executor constructor `FUN_00447870` initializes that vector, and
+`FUN_0044af50` registers handlers through `FUN_0041eeb0`. The registration
+helper has 271 references across multiple routines; that reference set does
+not identify which handler, if any, is assigned to index `0xFB`. The exact
+retail handler and its behavior therefore remain unresolved, and no VM
+implementation was changed.
+
 ## Verification performed
 
 On Windows x64 with MSVC Release, the archive test executable was built and
@@ -92,8 +101,9 @@ commercial asset or decoded retail script was added to the repository.
 
 ## Remaining work and parity status
 
-1. Determine the semantics of `0xFB` and the exact branch behavior using
-   further retail evidence; do not infer behavior from the opcode number.
+1. Identify the exact retail handler registered at index `0xFB` and determine
+   its semantics and branch behavior; do not infer behavior from the opcode
+   number or nearby flag checks.
 2. Connect the confirmed bytecode operation to the native
    `$SF_Phone_End` transitions.
 3. Implement only confirmed behavior, add a synthetic regression, and rerun

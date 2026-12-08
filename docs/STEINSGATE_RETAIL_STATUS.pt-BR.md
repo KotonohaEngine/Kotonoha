@@ -55,6 +55,15 @@ anterior de progressão retail parou antes da primeira escolha narrativa,
 aguardando o estado do telefone; ela ainda não foi repetida com o contexto de
 script decodificado.
 
+A análise complementar rastreou o dispatch nativo genérico até
+`FUN_004497c0`, que indexa o vetor de handlers do executor em `[ESI+0x26c]`.
+O construtor do executor, `FUN_00447870`, inicializa esse vetor, e
+`FUN_0044af50` registra handlers por meio de `FUN_0041eeb0`. O helper de
+registro tem 271 referências em várias rotinas; esse conjunto não identifica
+qual handler, se houver, está associado ao índice `0xFB`. Portanto, o handler
+retail exato e seu comportamento continuam sem resolução, e a implementação
+da VM não foi alterada.
+
 ## Verificações realizadas
 
 No Windows x64 com MSVC Release, o executável de testes do archive foi
@@ -98,8 +107,9 @@ ao repositório.
 
 ## Trabalho restante e status de paridade
 
-1. Determinar a semântica de `0xFB` e o comportamento exato do desvio com mais
-   evidência retail; não inferir o comportamento pelo número do opcode.
+1. Identificar o handler retail exato registrado no índice `0xFB` e determinar
+   sua semântica e o comportamento do desvio; não inferir o comportamento pelo
+   número do opcode ou pelas verificações de flag próximas.
 2. Relacionar a operação de bytecode confirmada às transições nativas de
    `$SF_Phone_End`.
 3. Implementar somente o comportamento confirmado, adicionar uma regressão
