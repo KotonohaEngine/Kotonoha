@@ -46,6 +46,13 @@ struct App {
 
   void start(const std::string &directory) {
     std::shared_ptr<Kotonoha::Providers::DdlcAssets> assets;
+#if defined(__EMSCRIPTEN__)
+    auto mounted = Kotonoha::Filesystem::Filesystem::mount(directory);
+    if (!options.assetOverlayDirectory().empty())
+      mounted->addOverlay(options.assetOverlayDirectory());
+    assets = std::make_shared<Kotonoha::Providers::DdlcAssets>(
+        mounted, options.assetOverlayDirectory());
+#else
     if (std::filesystem::is_regular_file(directory)) {
       auto mounted = Kotonoha::Filesystem::Filesystem::mount(directory);
       if (!options.assetOverlayDirectory().empty())
@@ -56,6 +63,7 @@ struct App {
       assets = std::make_shared<Kotonoha::Providers::DdlcAssets>(
           std::filesystem::path(directory), options.assetOverlayDirectory());
     }
+#endif
     game = std::make_unique<Application>(assets, options);
     game->framesLeft = frames;
   }
@@ -128,6 +136,13 @@ SDL_AppResult KotonohaPortCallbacks::init(void **appstate, int argc,
     const auto katawa = SDL_getenv("KATAWA_DIR");
     std::string selectedDirectory =
         directory.empty() ? (katawa ? katawa : "") : directory;
+#if defined(__EMSCRIPTEN__)
+    // Browser assets are manifest-backed and are not necessarily present as
+    // regular files in Emscripten's local filesystem. Validate by mounting the
+    // VFS and loading the required script in DdlcAssets instead.
+    if (!selectedDirectory.empty())
+      directory = selectedDirectory;
+#else
     std::string validationInfo;
     if (!selectedDirectory.empty() &&
         validateKatawa(selectedDirectory, validationInfo)) {
@@ -142,6 +157,7 @@ SDL_AppResult KotonohaPortCallbacks::init(void **appstate, int argc,
            defaultDirectory()},
           validateKatawa, {"", "game"});
     }
+#endif
     // Honor the shared default and explicit --no-launcher. Automated
     // --frames and MCP runs bypass the launcher in CommandLine::parse().
     if (directory.empty() && !options.launcher)

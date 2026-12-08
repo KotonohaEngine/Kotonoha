@@ -67,7 +67,7 @@ int main() {
   {
     const std::string iniText =
         "[product]\r\nname=STEINS;GATE\r\nstart=nss/0_boot.nss\r\n"
-        "bgm_volume = 600\r\n";
+        "bgm_volume = 600\r\nwidth=800\r\nheight=600\r\n";
     Bytes raw = {0xFF, 0xFE};
     auto u = utf16(iniText);
     raw.insert(raw.end(), u.begin(), u.end());
@@ -75,6 +75,8 @@ int main() {
     require(cfg.productName == "STEINS;GATE", "productName mismatch");
     require(cfg.startScript == "nss/0_boot.nss", "startScript mismatch");
     require(cfg.bgmVolume == 600, "bgmVolume mismatch");
+    require(cfg.width == 800 && cfg.height == 600,
+            "system.ini viewport dimensions mismatch");
   }
 
   // 2. Test <PRE> XML block parsing
@@ -266,6 +268,184 @@ int main() {
             "unsupported opcode count and first location");
     require(vm.boot("nss/0_boot.nss") && vm.unsupportedOpcodes().empty(),
             "fresh boot clears diagnostics");
+  }
+
+  // Retail SELECT_PhID (opcode 0xFA) suspends until a registered phone
+  // contact is selected and returns that ID through SW_PHONE_ADRCURCNO.
+  {
+    Bytes nsb, map;
+    addMap(map, 0, "chapter.main");
+    std::uint32_t line = 0;
+    auto emit = [&](std::uint16_t op, std::vector<std::string> args) {
+      addInsn(nsb, ++line, op, args);
+    };
+    auto literal = [&](const std::string &value) {
+      emit(0x0d0, {"STRING", value});
+    };
+    emit(0x094, {"chapter.main"});
+    literal("contact_b");
+    emit(0x0f8, {"contact_b"});
+    emit(0x08e, {});
+    literal("contact_a");
+    emit(0x0f8, {"contact_a"});
+    emit(0x08e, {});
+    emit(0x0fa, {});
+    emit(0x08e, {});
+    emit(0x0d1, {"$SW_PHONE_ADRCURCNO"});
+    emit(0x0b0, {"$selectedContact"});
+    emit(0x08e, {});
+    emit(0x0d4, {"chapter.main"});
+
+    N2System::NsbVm vm;
+    vm.setLoader([&](std::string_view, Bytes &out, Bytes &symbols) {
+      out = nsb;
+      symbols = map;
+      return true;
+    });
+    require(vm.boot("nss/0_boot.nss"), "phone contact picker boot");
+    vm.step(1024);
+    require(vm.addressBookPickerActive() &&
+                vm.addressBookPickerEntries().size() == 2 &&
+                vm.addressBookPickerEntries().front() == "contact_a",
+            "0xFA opens a sorted picker for registered phone contacts");
+    const auto pendingSelection = vm.saveState();
+    N2System::NsbVm restored;
+    restored.setLoader([&](std::string_view, Bytes &out, Bytes &symbols) {
+      out = nsb;
+      symbols = map;
+      return true;
+    });
+    require(restored.loadState(pendingSelection),
+            "phone picker snapshot restores its pending interaction");
+    require(restored.addressBookPickerActive() &&
+                restored.addressBookPickerEntries().size() == 2,
+            "phone picker snapshot preserves contact list");
+    const auto executedWhileOpen = restored.totalExecuted();
+    restored.step(1024);
+    require(restored.totalExecuted() == executedWhileOpen,
+            "0xFA must suspend its script thread while awaiting selection");
+    require(restored.moveAddressBookSelection(1) &&
+                restored.addressBookPickerIndex() == 1,
+            "phone picker directional input moves the selected contact");
+    require(restored.confirmAddressBookSelection(),
+            "phone picker confirms the selected contact");
+    restored.step(1024);
+    require(!restored.addressBookPickerActive() && restored.finished() &&
+                restored.findVar("$selectedContact") &&
+                restored.findVar("$selectedContact")->asString() == "contact_b",
+            "0xFA returns the confirmed ID and resumes script execution");
+  }
+
+  // The retail phone-call help image accepts P when phone operations are
+  // unlocked; that action sets the script's call-execution flag.
+  {
+    Bytes nsb, map;
+    addMap(map, 0, "chapter.main");
+    std::uint32_t line = 0;
+    addInsn(nsb, ++line, 0x094, {"chapter.main"});
+    addInsn(nsb, ++line, 0x0e4, {});
+    addInsn(nsb, ++line, 0x0d4, {"chapter.main"});
+
+    N2System::NsbVm vm;
+    vm.setLoader([&](std::string_view, Bytes &out, Bytes &symbols) {
+      out = nsb;
+      symbols = map;
+      return true;
+    });
+    require(!vm.requestPhoneCall(),
+            "P must not request a call before PhoneInit");
+    require(vm.boot("nss/0_boot.nss"), "phone call input fixture boot");
+    vm.step(16);
+    require(vm.phoneState().initialized,
+            "phone call input fixture executes PhoneInit");
+    vm.setVar("$LF_Phone_Lock", N2System::NsbValue::makeInt(1));
+    require(!vm.requestPhoneCall(),
+            "P must not bypass the retail phone-operation lock");
+    vm.setVar("$LF_Phone_Lock", N2System::NsbValue::makeInt(0));
+    require(vm.requestPhoneCall() && vm.findVar("$SF_PhoneCallExec") &&
+                vm.findVar("$SF_PhoneCallExec")->asInt() == 1,
+            "unlocked phone input sets the retail call-execution flag");
+  }
+
+  // Retail PhoneSetMailViewInfo2 (opcode 0xE7) synchronizes the VM's
+  // second mail-view line count and tracks the completed-send-mail mode.
+  {
+    Bytes nsb, map;
+    addMap(map, 0, "chapter.main");
+    std::uint32_t line = 0;
+    auto emit = [&](std::uint16_t op, std::vector<std::string> args) {
+      addInsn(nsb, ++line, op, args);
+    };
+    emit(0x094, {"chapter.main"});
+    emit(0x0e7, {});
+    emit(0x0d4, {"chapter.main"});
+
+    N2System::NsbVm vm;
+    vm.setLoader([&](std::string_view, Bytes &out, Bytes &symbols) {
+      out = nsb;
+      symbols = map;
+      return true;
+    });
+    require(vm.boot("nss/0_boot.nss"), "0xE7 phone mail fixture boot");
+    vm.setVar("$SW_PHONE_SENDMAILNO", N2System::NsbValue::makeInt(0));
+    vm.setPhoneMailViewInfo2(4);
+    vm.setVar("$SW_PHONE_MODE",
+              N2System::NsbValue::makeString("PhoneMode_CompleteSendMail"));
+    vm.step(16);
+    require(vm.findVar("$SW_PHONE_MAILMAXLINE2") &&
+                vm.findVar("$SW_PHONE_MAILMAXLINE2")->asInt() == 4,
+            "0xE7 synchronizes mail view line count into the script variable");
+    require(vm.phoneState().mailEditComplete &&
+                vm.unsupportedOpcodes().count(0x0e7) == 0,
+            "0xE7 tracks completed send-mail mode as a supported opcode");
+
+    const auto snapshot = vm.saveState();
+    N2System::NsbVm restored;
+    restored.setLoader([&](std::string_view, Bytes &out, Bytes &symbols) {
+      out = nsb;
+      symbols = map;
+      return true;
+    });
+    require(restored.loadState(snapshot), "0xE7 state snapshot restore");
+    require(restored.phoneState().mailViewInfo2LineCount == 4 &&
+                restored.phoneState().mailEditComplete,
+            "0xE7 mail-view state survives snapshots");
+  }
+
+  // The retail SendMailEdit_NEXT bytecode advances its pending "<id>_0"
+  // sentinel to LR_TARGET_MAILNO before testing whether the mail edit is done.
+  {
+    Bytes nsb, map;
+    addMap(map, 0, "chapter.main");
+    std::uint32_t line = 0;
+    auto emit = [&](std::uint16_t op, std::vector<std::string> args) {
+      addInsn(nsb, ++line, op, args);
+    };
+    auto setString = [&](const std::string &name, const std::string &value) {
+      emit(0x0d0, {"STRING", value});
+      emit(0x0b0, {name});
+      emit(0x08e, {});
+    };
+    emit(0x094, {"chapter.main"});
+    setString("$SW_PHONE_SENDMAILNO", "FM_To_DAR0001_0");
+    setString("$LR_TARGET_MAILNO", "FM_To_DAR0001");
+    emit(0x0d1, {"$SW_PHONE_SENDMAILNO"});
+    emit(0x0be, {});
+    emit(0x08e, {});
+    emit(0x0d4, {"chapter.main"});
+
+    N2System::NsbVm vm;
+    vm.setLoader([&](std::string_view, Bytes &out, Bytes &symbols) {
+      out = nsb;
+      symbols = map;
+      return true;
+    });
+    require(vm.boot("nss/0_boot.nss"), "phone mail ID normalization boot");
+    vm.step(32);
+    const auto *sendMailNo = vm.findVar("$SW_PHONE_SENDMAILNO");
+    require(sendMailNo && sendMailNo->kind == N2System::NsbValue::Kind::String &&
+                sendMailNo->asString() == "FM_To_DAR0001",
+            "post-increment must normalize the retail _0 mail sentinel");
   }
 
   // Distinct animation wait conditions and deadlines survive snapshots.

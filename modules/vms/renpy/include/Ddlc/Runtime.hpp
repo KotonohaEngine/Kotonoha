@@ -343,6 +343,9 @@ public:
     return inter_.k == Interaction::K::End ||
            inter_.k == Interaction::K::Restart;
   }
+  // Static assets common to every known path before the next interaction.
+  // Dynamic control flow and non-literal displayables remain demand-only.
+  std::vector<std::string> predictiveAssets() const;
 
   // Stands for Ren'Py's config.basedir; set it before init(). Files the
   // script addresses outside game/ (characters/*.chr, the easter-egg notes)

@@ -17,12 +17,17 @@ set_tests_properties(Kotonoha.Demo PROPERTIES
 add_custom_command(TARGET KotonohaDemoTests POST_BUILD
     COMMAND "${CMAKE_COMMAND}" -E make_directory
         "$<TARGET_FILE_DIR:KotonohaDemoTests>/assets/fonts"
+    COMMAND "${CMAKE_COMMAND}" -E make_directory
+        "$<TARGET_FILE_DIR:KotonohaDemoTests>/game-assets/example"
     COMMAND "${CMAKE_COMMAND}" -E copy_if_different
         "${KOTONOHA_BRAND_OUTPUT}/splash/SPLASH.PNG"
         "$<TARGET_FILE_DIR:KotonohaDemoTests>/assets/SPLASH.PNG"
     COMMAND "${CMAKE_COMMAND}" -E copy_if_different
         "${KOTONOHA_PROJECT_ROOT}/assets/fonts/NotoSansJP-Regular.ttf"
         "$<TARGET_FILE_DIR:KotonohaDemoTests>/assets/fonts/NotoSansJP-Regular.ttf"
+    COMMAND "${CMAKE_COMMAND}" -E copy_directory
+        "${KOTONOHA_PROJECT_ROOT}/games/example/game-assets/example"
+        "$<TARGET_FILE_DIR:KotonohaDemoTests>/game-assets/example"
     VERBATIM)
 
 add_executable(KotonohaImGuiTests ImGuiTests.cpp)

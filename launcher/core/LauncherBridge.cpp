@@ -1375,8 +1375,14 @@ int KotonohaLauncherIsGameRunning(int pid) {
   if (pid <= 0)
     return 0;
 #if defined(_WIN32)
-  HANDLE process = ::OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE,
+  // QueryInformation is supported by Windows XP and newer; the limited right
+  // below was introduced in Vista. Prefer the XP-compatible right so live
+  // child PIDs are not misreported as exited on legacy systems.
+  HANDLE process = ::OpenProcess(PROCESS_QUERY_INFORMATION, FALSE,
                                  static_cast<DWORD>(pid));
+  if (!process)
+    process = ::OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE,
+                            static_cast<DWORD>(pid));
   if (!process)
     return 0;
   DWORD exitCode = 0;

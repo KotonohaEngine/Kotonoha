@@ -36,6 +36,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <vector>
 
 namespace N2System {
 namespace {
@@ -159,6 +160,99 @@ std::string loadNssWithIncludes(N2ArchiveAssets *assets,
 
 } // namespace
 
+namespace {
+class NssTextBox final : public Kotonoha::VNTextBox {
+public:
+  NssTextBox(Kotonoha::Engine &engine, int viewportWidth, int viewportHeight)
+      : VNTextBox(engine, "", "", 30.0), viewportWidth_(viewportWidth),
+        viewportHeight_(viewportHeight) {
+    speakerColor = {255, 225, 165, 255};
+    dialogueColor = {255, 255, 255, 255};
+    textOutlineColor = {0, 0, 0, 230};
+    textOutlineWidth = 1;
+    speakerFontSize = 25.0f;
+    dialogueFontSize = 25.0f;
+  }
+
+  bool designSpace() const override { return false; }
+
+  void setNativeDialogue(const std::string &speaker, const std::string &full,
+                         const std::string &visible) {
+    if (speakerName != speaker || fullDialogue != full) {
+      speakerName = speaker;
+      fullDialogue = full;
+      recordDialogue(speaker, full);
+    }
+    visibleDialogue = visible;
+    visibleChars = static_cast<double>(
+        Kotonoha::VNTextBoxUtility::CountUtf8Chars(visibleDialogue));
+    isComplete = visibleDialogue.size() >= fullDialogue.size();
+  }
+
+  void setNativeFrameVisible(bool visible) { nativeFrameVisible_ = visible; }
+  void update() override {}
+
+protected:
+  void renderFrame(Kotonoha::RendererRef renderer) override {
+    // NSS scenes normally provide their own authored box textures. Only draw
+    // this restrained fallback when the current script has no native frame.
+    if (nativeFrameVisible_)
+      return;
+    const float x = viewportWidth_ * (25.0f / 800.0f);
+    const float y = viewportHeight_ * (400.0f / 600.0f);
+    const float w = viewportWidth_ * (720.0f / 800.0f);
+    const float h = viewportHeight_ * (195.0f / 600.0f);
+    const SDL_FRect panel{x, y, w, h};
+    SDL_SetRenderDrawBlendMode(&renderer, SDL_BLENDMODE_BLEND);
+    SDL_SetRenderDrawColor(&renderer, 12, 15, 22, 220);
+    SDL_RenderFillRect(&renderer, &panel);
+    SDL_SetRenderDrawColor(&renderer, 148, 151, 160, 210);
+    SDL_RenderRect(&renderer, &panel);
+  }
+
+  void renderSpeaker(Kotonoha::RendererRef renderer) override {
+    if (speakerName.empty())
+      return;
+    const float x = viewportWidth_ * (48.0f / 800.0f);
+    const float y = viewportHeight_ * (374.0f / 600.0f);
+    drawStyledText(renderer, engine.GetVNUI(), speakerName, x, y,
+                   viewportWidth_ * 0.86f, speakerColor, speakerFontSize);
+  }
+
+  void renderDialogue(Kotonoha::RendererRef renderer) override {
+    if (visibleDialogue.empty())
+      return;
+    auto &ui = engine.GetVNUI();
+    const float x = viewportWidth_ * (50.0f / 800.0f);
+    const float y = viewportHeight_ * (406.0f / 600.0f);
+    const float wrap = viewportWidth_ * (676.0f / 800.0f);
+    const auto lines = Kotonoha::VNTextBoxUtility::WrapText(
+        visibleDialogue, [&ui](const std::string &text) { return ui.textWidth(text); },
+        wrap);
+    float lineY = y;
+    for (const auto &line : lines) {
+      drawStyledText(renderer, ui, line, x, lineY, wrap, dialogueColor,
+                     dialogueFontSize);
+      lineY += viewportHeight_ * (36.0f / 600.0f);
+    }
+  }
+
+  void renderIndicator(Kotonoha::RendererRef renderer) override {
+    if (!isComplete)
+      return;
+    const float x = viewportWidth_ - viewportWidth_ * (28.0f / 800.0f);
+    const float y = viewportHeight_ - viewportHeight_ * (28.0f / 600.0f);
+    engine.GetVNUI().textSized(renderer, "v", x, y, 20.0f, 18.0f,
+                               {255, 225, 165, 255});
+  }
+
+private:
+  int viewportWidth_ = 800;
+  int viewportHeight_ = 600;
+  bool nativeFrameVisible_ = false;
+};
+} // namespace
+
 struct N2Runtime::Impl {
   std::shared_ptr<Kotonoha::VNTextBox> textBox;
   std::shared_ptr<Kotonoha::VNBacklog> backlog;
@@ -194,6 +288,7 @@ struct N2Runtime::Impl {
   SDL_Point viewportSize{1280, 720};
   std::string discoveredTitle;
   std::unique_ptr<NsbVm> nsbVm;
+  ScriptVm *nssVm = nullptr;
   std::unique_ptr<Ponscripter::PonscripterRuntime> ponscripter;
 
   static bool startsWith(std::string_view text, std::string_view prefix) {
@@ -380,21 +475,32 @@ struct N2Runtime::Impl {
   }
 
   bool hasNativeChoices(N2ArchiveAssets *assets) {
-    if (!nsbMode || !nsbVm || !nsbVm->waitingForChoice())
+    const auto choices = activeChoiceNames();
+    if (choices.empty())
       return false;
-    const auto &graph = nsbVm->sceneGraph();
-    for (const auto &choice : nsbVm->activeChoices()) {
+    const auto &graph = nsbMode && nsbVm ? nsbVm->sceneGraph()
+                                         : nssVm->sceneGraph();
+    for (const auto &choice : choices) {
       if (choiceBounds(assets, graph, choice).has_value())
         return true;
     }
     return false;
   }
 
+  std::vector<std::string> activeChoiceNames() const {
+    if (nsbMode && nsbVm && nsbVm->waitingForChoice())
+      return nsbVm->activeChoices();
+    if (!nsbMode && nssVm && nssVm->waitingForChoice())
+      return nssVm->pendingChoiceOptions();
+    return {};
+  }
+
   int hitTestNativeChoice(N2ArchiveAssets *assets, float x, float y) {
-    if (!nsbMode || !nsbVm || !nsbVm->waitingForChoice())
+    const auto choices = activeChoiceNames();
+    if (choices.empty())
       return -1;
-    const auto &graph = nsbVm->sceneGraph();
-    const auto &choices = nsbVm->activeChoices();
+    const auto &graph = nsbMode && nsbVm ? nsbVm->sceneGraph()
+                                         : nssVm->sceneGraph();
     for (std::size_t i = 0; i < choices.size(); ++i) {
       const auto rect = choiceBounds(assets, graph, choices[i]);
       if (rect && x >= rect->x && x < rect->x + rect->w && y >= rect->y &&
@@ -418,16 +524,15 @@ struct N2Runtime::Impl {
   }
 
   bool moveNativeChoiceFocus(int dir) {
-    if (!nsbMode || !nsbVm || !nsbVm->waitingForChoice())
-      return false;
-    const auto &choices = nsbVm->activeChoices();
+    const auto choices = activeChoiceNames();
     if (choices.empty())
       return false;
     const int count = static_cast<int>(choices.size());
     if (focusedChoiceIndex < 0 || focusedChoiceIndex >= count)
       focusedChoiceIndex = 0;
 
-    const auto &graph = nsbVm->sceneGraph();
+    const auto &graph = nsbMode && nsbVm ? nsbVm->sceneGraph()
+                                         : nssVm->sceneGraph();
     const std::string &cur =
         choices[static_cast<std::size_t>(focusedChoiceIndex)];
     const Entity *focusEnt = findChoiceHitEntity(graph, cur);
@@ -465,9 +570,7 @@ struct N2Runtime::Impl {
   }
 
   int findCancelChoiceIndex() const {
-    if (!nsbMode || !nsbVm || !nsbVm->waitingForChoice())
-      return -1;
-    const auto &choices = nsbVm->activeChoices();
+    const auto choices = activeChoiceNames();
     for (std::size_t i = 0; i < choices.size(); ++i) {
       const std::string &c = choices[i];
       if (c.find("戻る") != std::string::npos ||
@@ -601,6 +704,7 @@ const Ponscripter::PonscripterVm *N2Runtime::ponscripterVm() const {
 
 void N2Runtime::init(Kotonoha::Engine &engine) {
   impl_->engine = &engine;
+  impl_->nssVm = &vm_;
 
   // Check if the mounted directory is a PONscripter title (e.g. 0.utf, 00.utf,
   // 01.utf, arc.nsa) such as SayaNoUta_PT-BR.
@@ -617,7 +721,8 @@ void N2Runtime::init(Kotonoha::Engine &engine) {
     }
   }
 
-  impl_->textBox = std::make_shared<Kotonoha::VNTextBox>(engine, "", "", 30.0);
+  impl_->textBox = std::make_shared<NssTextBox>(
+      engine, impl_->viewportSize.x, impl_->viewportSize.y);
   impl_->backlog = std::make_shared<Kotonoha::VNBacklog>(engine);
   impl_->pauseMenu = std::make_shared<Kotonoha::InGameMenu>(engine);
   impl_->pauseMenu->SetOnResume([this] {
@@ -778,23 +883,50 @@ void N2Runtime::init(Kotonoha::Engine &engine) {
             return false;
           }
         });
-    if (impl_->nsbVm->boot(cfg.startScript, "chapter.main")) {
+  if (impl_->nsbVm->boot(cfg.startScript, "chapter.main")) {
       impl_->nsbMode = true;
+      const auto activeScript = impl_->nsbVm->currentScriptPath();
+      SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
+                  "N2System: NSB booted start=%s active=%s",
+                  cfg.startScript.c_str(), activeScript.c_str());
       SetState(Kotonoha::GameState::Gameplay);
       return;
     }
     impl_->nsbVm.reset();
   }
 
-  impl_->viewportSize = SDL_Point{1280, 720};
+  SystemIniConfig legacyConfig;
+  bool hasLegacyConfig = false;
+  if (assets_) {
+    for (const char *iniPath : {"system/system.ini", "system.ini"}) {
+      if (!assets_->contains(iniPath))
+        continue;
+      try {
+        legacyConfig = SystemIniConfig::parseUtf16Le(assets_->read(iniPath));
+        hasLegacyConfig = true;
+      } catch (...) {
+      }
+      break;
+    }
+  }
+  impl_->viewportSize =
+      hasLegacyConfig ? SDL_Point{legacyConfig.width, legacyConfig.height}
+                      : SDL_Point{1280, 720};
 
   std::string scriptSource;
   std::string initialChapter = "main";
   impl_->nativeScriptId.clear();
   impl_->nativeScript.clear();
 
+  std::vector<std::string> startScripts;
+  if (hasLegacyConfig && !legacyConfig.startScript.empty() &&
+      assets_->contains(legacyConfig.startScript))
+    startScripts.push_back(legacyConfig.startScript);
   for (const char *path : {"scenario.nss", "n2system.nss", "start.nss",
-                           "nss/0_boot.nss", "nss/main.nss", "boot.nss"}) {
+                           "nss/0_boot.nss", "nss/main.nss", "boot.nss"})
+    startScripts.emplace_back(path);
+
+  for (const auto &path : startScripts) {
     if (assets_ && assets_->contains(path)) {
       scriptSource = loadNssWithIncludes(assets_.get(), path);
       impl_->nativeScriptId = path;
@@ -1122,33 +1254,44 @@ void N2Runtime::update() {
   if (autoSelect && vm_.dialogueSystem().isWaitingForKey())
     vm_.advance();
 
-  if (vm_.hasPendingChoice() && !impl_->choiceActive && impl_->choiceScene) {
+  if (vm_.waitingForChoice() && vm_.hasPendingChoice()) {
     auto options = vm_.pendingChoiceOptions();
-    if (!options.empty())
-      SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "N2System: choices=%zu first=%s",
-                  options.size(), options.front().c_str());
-    std::vector<Kotonoha::ChoiceOption> choiceItems;
-    for (size_t i = 0; i < options.size(); ++i) {
-      choiceItems.push_back({impl_->engine
-                                 ? impl_->engine->GetTranslation().text(
-                                       translationRoute(), options[i])
-                                 : options[i],
-                             static_cast<int>(i)});
+    if (impl_->hasNativeChoices(assets_.get())) {
+      impl_->choiceActive = false;
+      if (impl_->focusedChoiceIndex < 0 ||
+          impl_->focusedChoiceIndex >= static_cast<int>(options.size()))
+        impl_->focusedChoiceIndex = 0;
+      if (autoSelect && !options.empty()) {
+        vm_.selectChoice(0);
+        vm_.variables().set("$route", int64_t{0});
+      }
+    } else if (!impl_->choiceActive && impl_->choiceScene) {
+      if (!options.empty())
+        SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
+                    "N2System: choices=%zu first=%s", options.size(),
+                    options.front().c_str());
+      std::vector<Kotonoha::ChoiceOption> choiceItems;
+      for (size_t i = 0; i < options.size(); ++i) {
+        choiceItems.push_back(
+            {impl_->engine
+                 ? impl_->engine->GetTranslation().text(translationRoute(),
+                                                        options[i])
+                 : options[i],
+             static_cast<int>(i)});
+      }
+      if (autoSelect && !options.empty()) {
+        vm_.selectChoice(0);
+        vm_.variables().set("$route", int64_t{0});
+      }
+      impl_->choiceActive = true;
+      impl_->choiceScene->setQuestion(
+          "", choiceItems, [this](int optionId, const std::string &label) {
+            (void)label;
+            impl_->choiceActive = false;
+            vm_.selectChoice(optionId);
+            vm_.variables().set("$route", static_cast<int64_t>(optionId));
+          });
     }
-    if (autoSelect && !options.empty()) {
-      SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "N2System: auto choice %s",
-                  options.front().c_str());
-      vm_.selectChoice(0);
-      vm_.variables().set("$route", int64_t{0});
-    }
-    impl_->choiceActive = true;
-    impl_->choiceScene->setQuestion(
-        "", choiceItems, [this](int optionId, const std::string &label) {
-          (void)label;
-          impl_->choiceActive = false;
-          vm_.selectChoice(optionId);
-          vm_.variables().set("$route", static_cast<int64_t>(optionId));
-        });
   }
 
   if (!vm_.finished() && !impl_->choiceActive) {
@@ -1172,9 +1315,24 @@ void N2Runtime::update() {
     // Preserve the native VM's reveal cadence for untranslated text.
     // Translations have a different glyph count and are displayed as a
     // complete line instead of slicing a multibyte UTF-8 character.
-    impl_->textBox->setDialogue(
-        speaker, line == rawText ? dialogue.visibleText() : line);
-    impl_->textBox->update();
+    const auto visibleLine = line == rawText ? dialogue.visibleText() : line;
+    if (auto *nssTextBox =
+            dynamic_cast<NssTextBox *>(impl_->textBox.get())) {
+      const auto &graph = isNsbActive() ? impl_->nsbVm->sceneGraph()
+                                        : vm_.sceneGraph();
+      bool nativeFrame = false;
+      for (const auto &name : graph.renderOrder()) {
+        const auto *entity = graph.findEntity(name);
+        if (entity && entity->type == EntityType::Sprite &&
+            Impl::startsWith(entity->name, "box") && entity->visible &&
+            entity->opacity > 0.01f) {
+          nativeFrame = true;
+          break;
+        }
+      }
+      nssTextBox->setNativeFrameVisible(nativeFrame);
+      nssTextBox->setNativeDialogue(speaker, line, visibleLine);
+    }
   }
 
   if (impl_->choiceActive && impl_->choiceScene) {
@@ -1208,7 +1366,7 @@ void N2Runtime::renderGameplay(Kotonoha::RendererRef renderer, float scale) {
   std::string focusedChoice;
   bool focusedHasOver = false;
   if (impl_->hasNativeChoices(assets_.get())) {
-    const auto &choices = impl_->nsbVm->activeChoices();
+    const auto choices = impl_->activeChoiceNames();
     if (impl_->focusedChoiceIndex >= 0 &&
         impl_->focusedChoiceIndex < static_cast<int>(choices.size())) {
       focusedChoice =
@@ -1280,31 +1438,37 @@ void N2Runtime::renderGameplay(Kotonoha::RendererRef renderer, float scale) {
                                                           : vpH};
         impl_->moviePlayer->render(renderer, area);
       }
-    } else if (entity->type == EntityType::ScrollBar) {
+    } else if (entity->type == EntityType::ScrollBar && !isNsbActive()) {
       const float w = entity->width > 0.0f ? entity->width : 180.0f;
       const float h = entity->height > 0.0f ? entity->height : 18.0f;
       const float frac = std::clamp(entity->scrollValue / 100.0f, 0.0f, 1.0f);
+      const float thickness = 4.0f;
+      const float knobSize = 12.0f;
       SDL_SetRenderDrawBlendMode(&renderer, SDL_BLENDMODE_BLEND);
-      // Track
+      // Scrollbar geometry can also be the script's large hit target. Draw
+      // only a narrow track inside it; filling the entire entity obscures
+      // neighboring configuration controls (notably the voice grid).
+      SDL_FRect track =
+          entity->scrollHorizontal
+              ? SDL_FRect{drawX, drawY + (h - thickness) * 0.5f, w, thickness}
+              : SDL_FRect{drawX + (w - thickness) * 0.5f, drawY, thickness, h};
       SDL_SetRenderDrawColor(&renderer, 28, 34, 44, alpha);
-      SDL_FRect track{drawX, drawY, w, h};
       SDL_RenderFillRect(&renderer, &track);
-      // Filled bar (Future Gadget Lab amber/gold accent)
       SDL_SetRenderDrawColor(&renderer, 212, 168, 75, alpha);
       SDL_FRect fill =
           entity->scrollHorizontal
-              ? SDL_FRect{drawX, drawY, w * frac, h}
-              : SDL_FRect{drawX, drawY + h * (1.0f - frac), w, h * frac};
+              ? SDL_FRect{track.x, track.y, w * frac, thickness}
+              : SDL_FRect{track.x, track.y + h * (1.0f - frac), thickness,
+                          h * frac};
       SDL_RenderFillRect(&renderer, &fill);
-      // Border & knob
-      SDL_SetRenderDrawColor(&renderer, 180, 196, 214, alpha);
-      SDL_RenderRect(&renderer, &track);
       SDL_FRect knob =
           entity->scrollHorizontal
-              ? SDL_FRect{drawX + w * frac - 5.0f, drawY - 2.0f, 10.0f,
-                          h + 4.0f}
-              : SDL_FRect{drawX - 2.0f, drawY + h * (1.0f - frac) - 5.0f,
-                          w + 4.0f, 10.0f};
+              ? SDL_FRect{drawX + (w - knobSize) * frac,
+                          track.y + (thickness - knobSize) * 0.5f, knobSize,
+                          knobSize}
+              : SDL_FRect{track.x + (thickness - knobSize) * 0.5f,
+                          drawY + (h - knobSize) * (1.0f - frac), knobSize,
+                          knobSize};
       SDL_SetRenderDrawColor(&renderer, 244, 240, 224, alpha);
       SDL_RenderFillRect(&renderer, &knob);
     } else if (entity->type == EntityType::Text) {
@@ -1325,7 +1489,9 @@ void N2Runtime::renderGameplay(Kotonoha::RendererRef renderer, float scale) {
       SDL_Texture *tex = nullptr;
       const std::string resolvedImg =
           impl_->resolveImagePath(graph, entity->imagePath);
-      if (assets_ && !resolvedImg.empty() && assets_->contains(resolvedImg)) {
+      const bool assetPresent =
+          assets_ && !resolvedImg.empty() && assets_->contains(resolvedImg);
+      if (assetPresent) {
         try {
           tex = impl_->effectTexture(renderer, *assets_, resolvedImg,
                                      entity->monochrome, entity->boxBlurPasses);
@@ -1401,8 +1567,45 @@ void N2Runtime::renderGameplay(Kotonoha::RendererRef renderer, float scale) {
     }
   }
 
-  const bool hasDialogue =
-      isNsbActive() ? !impl_->nsbVm->dialogueSystem().fullText().empty() : true;
+  if (isNsbActive() && impl_->nsbVm->addressBookPickerActive()) {
+    const SDL_FRect panel{vpW * 0.27f, vpH * 0.12f, vpW * 0.46f,
+                          vpH * 0.76f};
+    SDL_SetRenderDrawBlendMode(&renderer, SDL_BLENDMODE_BLEND);
+    SDL_SetRenderDrawColor(&renderer, 14, 24, 38, 238);
+    SDL_RenderFillRect(&renderer, &panel);
+    SDL_SetRenderDrawColor(&renderer, 86, 188, 202, 240);
+    SDL_RenderRect(&renderer, &panel);
+    impl_->drawSgText(renderer, "Address Book", panel.x + 20.0f,
+                      panel.y + 16.0f, panel.w - 40.0f, 24.0f,
+                      {228, 244, 248, 255});
+    const auto &entries = impl_->nsbVm->addressBookPickerEntries();
+    const auto selected = impl_->nsbVm->addressBookPickerIndex();
+    const float rowHeight = 34.0f;
+    const std::size_t visibleRows = std::min<std::size_t>(
+        entries.size(), static_cast<std::size_t>((panel.h - 86.0f) / rowHeight));
+    for (std::size_t row = 0; row < visibleRows; ++row) {
+      const std::size_t index = (selected / visibleRows) * visibleRows + row;
+      if (index >= entries.size())
+        break;
+      const SDL_FRect rowRect{panel.x + 12.0f,
+                              panel.y + 58.0f + row * rowHeight,
+                              panel.w - 24.0f, rowHeight - 2.0f};
+      if (index == selected) {
+        SDL_SetRenderDrawColor(&renderer, 50, 116, 132, 220);
+        SDL_RenderFillRect(&renderer, &rowRect);
+      }
+      impl_->drawSgText(renderer, entries[index], rowRect.x + 10.0f,
+                        rowRect.y + 5.0f, rowRect.w - 20.0f, 18.0f,
+                        {235, 241, 244, 255});
+    }
+    impl_->drawSgText(renderer, "Up/Down: select   Enter: confirm   Esc: cancel",
+                      panel.x + 16.0f, panel.y + panel.h - 32.0f,
+                      panel.w - 32.0f, 14.0f, {188, 205, 214, 255});
+  }
+
+  const auto &activeDialogue =
+      isNsbActive() ? impl_->nsbVm->dialogueSystem() : vm_.dialogueSystem();
+  const bool hasDialogue = !activeDialogue.fullText().empty();
   if (isNsbActive()) {
     if (hasDialogue && !impl_->choiceActive && !impl_->dialogueHidden) {
       const auto &dialogue = impl_->nsbVm->dialogueSystem();
@@ -1515,6 +1718,33 @@ bool N2Runtime::onEvent(Kotonoha::EventRef rawEvent) {
                               : Kotonoha::InputContext::Dialogue);
 
   if (isNsbActive()) {
+    if (impl_->nsbVm->addressBookPickerActive()) {
+      if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat) {
+        if (event.key.key == SDLK_UP || event.key.key == SDLK_LEFT) {
+          impl_->nsbVm->moveAddressBookSelection(-1);
+          return true;
+        }
+        if (event.key.key == SDLK_DOWN || event.key.key == SDLK_RIGHT) {
+          impl_->nsbVm->moveAddressBookSelection(1);
+          return true;
+        }
+        if (Kotonoha::InputMapper::isConfirmKey(event.key.key)) {
+          impl_->nsbVm->confirmAddressBookSelection();
+          return true;
+        }
+        if (Kotonoha::InputMapper::isBackKey(event.key.key)) {
+          impl_->nsbVm->cancelAddressBookSelection();
+          return true;
+        }
+      }
+      if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
+          event.button.button == SDL_BUTTON_RIGHT) {
+        impl_->nsbVm->cancelAddressBookSelection();
+        return true;
+      }
+      return true;
+    }
+
     auto updateScrollBarAt = [&](const std::string &sbName, float mx,
                                  float my) -> bool {
       auto *e = impl_->nsbVm->sceneGraph().findEntity(sbName);
@@ -1562,45 +1792,48 @@ bool N2Runtime::onEvent(Kotonoha::EventRef rawEvent) {
     }
   }
 
-  if (event.type == SDL_EVENT_MOUSE_MOTION && isNsbActive()) {
-    impl_->nsbVm->setMousePosition(
-        static_cast<int>(std::lround(event.motion.x)),
-        static_cast<int>(std::lround(event.motion.y)));
-    if (nativeChoices) {
-      const int hit = impl_->hitTestNativeChoice(assets_.get(), event.motion.x,
-                                                 event.motion.y);
-      if (hit >= 0) {
-        impl_->focusedChoiceIndex = hit;
-        return true;
-      }
+  if (nativeChoices && event.type == SDL_EVENT_MOUSE_MOTION) {
+    if (isNsbActive())
+      impl_->nsbVm->setMousePosition(
+          static_cast<int>(std::lround(event.motion.x)),
+          static_cast<int>(std::lround(event.motion.y)));
+    const int hit = impl_->hitTestNativeChoice(assets_.get(), event.motion.x,
+                                               event.motion.y);
+    if (hit >= 0) {
+      impl_->focusedChoiceIndex = hit;
+      return true;
     }
-    return false;
   }
 
   if (nativeChoices) {
+    const auto selectNativeChoice = [this](int index) {
+      impl_->choiceActive = false;
+      if (isNsbActive())
+        impl_->nsbVm->triggerChoiceIndex(index);
+      else
+        vm_.selectChoice(index);
+    };
     if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
-      impl_->nsbVm->setMousePosition(
-          static_cast<int>(std::lround(event.button.x)),
-          static_cast<int>(std::lround(event.button.y)));
+      if (isNsbActive())
+        impl_->nsbVm->setMousePosition(
+            static_cast<int>(std::lround(event.button.x)),
+            static_cast<int>(std::lround(event.button.y)));
       if (event.button.button == SDL_BUTTON_LEFT) {
         const int hit = impl_->hitTestNativeChoice(
             assets_.get(), event.button.x, event.button.y);
         if (hit >= 0) {
           impl_->focusedChoiceIndex = hit;
-          impl_->nsbVm->triggerChoiceIndex(hit);
+          selectNativeChoice(hit);
           return true;
         }
-        return false;
-      }
-      if (event.button.button == SDL_BUTTON_RIGHT) {
+      } else if (event.button.button == SDL_BUTTON_RIGHT) {
         const int cancelIdx = impl_->findCancelChoiceIndex();
-        if (cancelIdx >= 0) {
-          impl_->nsbVm->triggerChoiceIndex(cancelIdx);
-          return true;
-        }
-        return handleBackAction();
+        if (cancelIdx >= 0)
+          selectNativeChoice(cancelIdx);
+        else
+          return handleBackAction();
+        return true;
       }
-      return false;
     }
 
     if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat) {
@@ -1614,24 +1847,22 @@ bool N2Runtime::onEvent(Kotonoha::EventRef rawEvent) {
         return impl_->moveNativeChoiceFocus(3);
       if (Kotonoha::InputMapper::isConfirmKey(event.key.key)) {
         const int count =
-            static_cast<int>(impl_->nsbVm->activeChoices().size());
+            static_cast<int>(impl_->activeChoiceNames().size());
         if (count > 0) {
-          const int idx = std::clamp(impl_->focusedChoiceIndex, 0, count - 1);
-          impl_->nsbVm->triggerChoiceIndex(idx);
+          selectNativeChoice(
+              std::clamp(impl_->focusedChoiceIndex, 0, count - 1));
           return true;
         }
-        return false;
       }
       if (Kotonoha::InputMapper::isBackKey(event.key.key)) {
         const int cancelIdx = impl_->findCancelChoiceIndex();
-        if (cancelIdx >= 0) {
-          impl_->nsbVm->triggerChoiceIndex(cancelIdx);
-          return true;
-        }
-        return handleBackAction();
+        if (cancelIdx >= 0)
+          selectNativeChoice(cancelIdx);
+        else
+          return handleBackAction();
+        return true;
       }
     }
-    return false;
   }
 
   if (event.type == SDL_EVENT_MOUSE_WHEEL && impl_->backlog) {
@@ -1653,6 +1884,9 @@ bool N2Runtime::onEvent(Kotonoha::EventRef rawEvent) {
   }
 
   if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat) {
+    if (isNsbActive() && event.key.key == SDLK_P &&
+        impl_->nsbVm->requestPhoneCall())
+      return true;
     if (event.key.key == SDLK_H && isNsbActive()) {
       impl_->dialogueHidden = !impl_->dialogueHidden;
       return true;
@@ -1747,13 +1981,16 @@ void N2Runtime::loadGame(const std::string &path) {
                   path.c_str());
       return;
     }
+    std::string restoreError;
     const bool restored =
-        isNsbActive() ? impl_->nsbVm->loadState(loaded) : vm_.loadState(loaded);
+        isNsbActive() ? impl_->nsbVm->loadState(loaded, &restoreError)
+                      : vm_.loadState(loaded);
     if (!restored)
       SDL_LogWarn(
           SDL_LOG_CATEGORY_APPLICATION,
-          "N2System: save %s references missing or invalid script state",
-          path.c_str());
+          "N2System: save %s references missing or invalid script state%s%s",
+          path.c_str(), restoreError.empty() ? "" : ": ",
+          restoreError.c_str());
   } catch (const std::exception &error) {
     SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
                 "N2System: cannot load save %s: %s", path.c_str(),

@@ -71,6 +71,43 @@ int main() {
         step.text.find("begins") == std::string::npos)
       throw std::runtime_error("NPS runtime: story jump");
 
+    NitroPak::NpsRuntime predictor;
+    predictor.load(NitroPak::parseNps(
+        "<BACKGROUND SRC=\"opening\">\n"
+        "<WAIT TIME=\"30\">\n"
+        "<BACKGROUND SRC=\"common\">\n"
+        "<CHOICE HREF=\"#left\" TEXT=\"Left\"></A>\n"
+        "<CHOICE HREF=\"#right\" TEXT=\"Right\"></A>\n"
+        "<MARKER NAME=\"#left\">\n"
+        "<BACKGROUND SRC=\"left\">\n"
+        "  Left text.\n"
+        "<MARKER NAME=\"#right\">\n"
+        "<BACKGROUND SRC=\"right\">\n"
+        "  Right text.\n"));
+    if (predictor.advance().kind !=
+        NitroPak::NpsRuntime::StepKind::Background)
+      throw std::runtime_error("NPS predictor: opening background");
+    if (predictor.nextPredictableBackground() != "common")
+      throw std::runtime_error("NPS predictor: linear common background");
+    if (predictor.advance().kind != NitroPak::NpsRuntime::StepKind::Wait ||
+        predictor.nextPredictableBackground() != "common")
+      throw std::runtime_error("NPS predictor: wait boundary");
+    if (predictor.advance().kind !=
+            NitroPak::NpsRuntime::StepKind::Background ||
+        predictor.nextPredictableBackground())
+      throw std::runtime_error("NPS predictor: choice must stop speculation");
+    if (predictor.advance().kind != NitroPak::NpsRuntime::StepKind::Choice)
+      throw std::runtime_error("NPS predictor: expected choice boundary");
+    if (predictor.nextPredictableBackground())
+      throw std::runtime_error("NPS predictor: pending choice must be opaque");
+    if (predictor.select(0) != "#left" ||
+        predictor.nextPredictableBackground() != "left")
+      throw std::runtime_error("NPS predictor: selected branch background");
+    if (predictor.advance().kind !=
+            NitroPak::NpsRuntime::StepKind::Background ||
+        predictor.nextPredictableBackground())
+      throw std::runtime_error("NPS predictor: marker must stop other branch");
+
     NitroPak::NpsRuntime externalRuntime;
     externalRuntime.load(NitroPak::parseNps(
         "<A HREF=\"map_screen.nps\"></A>\n"));
@@ -86,6 +123,8 @@ int main() {
     if (upperStep.kind != NitroPak::NpsRuntime::StepKind::External ||
         upperStep.parameter != "MAP_SCREEN.NPS")
       throw std::runtime_error("NPS runtime: uppercase external script");
+    if (upperRuntime.nextPredictableBackground())
+      throw std::runtime_error("NPS predictor: external script boundary");
 
     std::cout << "NPS parser regressions passed\n";
     return 0;

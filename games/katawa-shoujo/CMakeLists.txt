@@ -14,6 +14,16 @@ kotonoha_configure_app(KatawaShoujo
     PYTHON_STDLIB "${KOTONOHA_RENPY_PYTHON_STDLIB}"
     PYTHON_VERSION "${KOTONOHA_RENPY_PYTHON_VERSION}")
 
+if(NOT KOTONOHA_USE_PYTHON_STUBS)
+    kotonoha_add_web_selftest_app(KatawaRenpyWasmStorySelfTest
+        "${CMAKE_CURRENT_SOURCE_DIR}/../doki-doki-literature-club/tests/DdlcRenpyWasmStorySelfTest.cpp"
+        doki_doki_literature_club)
+    if(TARGET KatawaRenpyWasmStorySelfTest)
+        target_compile_definitions(KatawaRenpyWasmStorySelfTest PRIVATE
+            KOTONOHA_KATAWA_WASM_STORY_TEST)
+    endif()
+endif()
+
 set(KATAWA_DATA_DIR "" CACHE PATH "Katawa Shoujo retail game directory")
 if(BUILD_TESTING AND NOT ANDROID)
     add_executable(KatawaInputPolicyTest tests/KatawaInputPolicyTest.cpp)

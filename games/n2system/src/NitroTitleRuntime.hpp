@@ -8,7 +8,9 @@
 #include <Kotonoha/media/MediaPlayer.hpp>
 #include <NitroPak/NpsRuntime.hpp>
 #include <NitroPak/NpsScript.hpp>
+#include <NitroPak/NitroPakAssets.hpp>
 #include <N2System/NitroTitleScript.hpp>
+#include <N2System/NitroTitleInput.hpp>
 
 #include <algorithm>
 #include <cstdint>
@@ -28,6 +30,41 @@ public:
 
   SDL_Point viewport() const override { return {800, 600}; }
 
+  std::string predictiveNode() const override {
+    return scriptPath_.empty()
+               ? std::string{}
+               : scriptPath_ + " | cursor " + std::to_string(script_.cursor());
+  }
+  std::size_t predictivePosition() const override { return script_.cursor(); }
+  std::optional<std::vector<std::string>> predictiveAssets() const override {
+    if (!engine_)
+      return std::vector<std::string>{};
+    const auto nextBackground = script_.nextPredictableBackground();
+    if (!nextBackground)
+      return std::vector<std::string>{};
+    const auto *assets =
+        dynamic_cast<const NitroPak::NitroPakAssets *>(&engine_->GetAssets());
+    if (!assets)
+      return std::vector<std::string>{};
+
+    const std::vector<std::string> candidates = {
+        "cg/" + *nextBackground + ".jpg",
+        "cg/" + *nextBackground + ".png",
+        "cg/title/" + *nextBackground + ".jpg",
+        "cg/title/" + *nextBackground + ".png",
+        "cg/title/" + *nextBackground,
+        "cg/" + *nextBackground};
+    for (const auto &candidate : candidates) {
+      if (!engine_->GetAssets().contains(candidate))
+        continue;
+      const auto range = assets->rangeForAsset(candidate);
+      if (range)
+        return std::vector<std::string>{Kotonoha::Runtime::predictiveRange(
+            range->archivePath, range->offset, range->length)};
+    }
+    return std::vector<std::string>{};
+  }
+
   void init(Kotonoha::Engine &engine) override {
     Kotonoha::Runtime::init(engine);
     initGameplay(engine);
@@ -38,16 +75,20 @@ public:
     engine_ = &engine;
     texture_ = {};
     currentBgm_.clear();
+    scriptPath_.clear();
     externalLoads_ = 0;
     dialogue_.clear();
     choices_.clear();
     choosing_ = false;
     selected_ = 0;
+    testSelectionCount_ = 0;
+    testBackgroundLookupCount_ = 0;
     waitUntilNs_ = SDL_GetTicksNS();
     try {
       const std::string start = N2System::nitroTitleStartScript(
           engine.GetAssets());
       if (!start.empty()) {
+        scriptPath_ = start;
         const auto bytes = engine.GetAssets().read(start);
         script_.load(NitroPak::parseNps(
             std::string(bytes.begin(), bytes.end())));
@@ -99,7 +140,15 @@ public:
   }
 
   bool onEvent(Kotonoha::EventRef event) override {
-    if (!choosing_ || event.type != SDL_EVENT_KEY_DOWN || event.key.repeat)
+    if (!choosing_)
+      return false;
+    if (const auto choice =
+            N2System::nitroTitleChoiceAt(event, choices_.size())) {
+      selected_ = *choice;
+      selectChoice();
+      return true;
+    }
+    if (event.type != SDL_EVENT_KEY_DOWN || event.key.repeat)
       return false;
     const auto key = event.key.key;
     if (key == SDLK_DOWN || key == SDLK_UP) {
@@ -125,6 +174,7 @@ public:
                     ? ""
                     : label->second.c_str());
     const auto destination = script_.select(selected_);
+    ++testSelectionCount_;
     choosing_ = false;
     choices_.clear();
     if (!destination.empty())
@@ -132,6 +182,14 @@ public:
                   destination.c_str());
     waitUntilNs_ = SDL_GetTicksNS();
   }
+
+#if defined(__EMSCRIPTEN__) && defined(KOTONOHA_WEB_SELFTEST)
+  bool testChoosing() const noexcept { return choosing_; }
+  unsigned testSelectionCount() const noexcept { return testSelectionCount_; }
+  unsigned testBackgroundLookupCount() const noexcept {
+    return testBackgroundLookupCount_;
+  }
+#endif
 
   void renderGameplay(Kotonoha::RendererRef renderer, float) override {
     if (bgm_.isOpen())
@@ -227,6 +285,7 @@ private:
           const auto bytes = engine_->GetAssets().read(path);
           script_.load(NitroPak::parseNps(
               std::string(bytes.begin(), bytes.end())));
+          scriptPath_ = path;
           ++externalLoads_;
           SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "NPS external: %s",
                       path.c_str());
@@ -266,6 +325,9 @@ private:
 
   Kotonoha::AssetProvider::TextureLease
   findBackground(const std::string &name) const {
+#if defined(__EMSCRIPTEN__) && defined(KOTONOHA_WEB_SELFTEST)
+    ++testBackgroundLookupCount_;
+#endif
     for (const auto &candidate :
          {"cg/" + name + ".jpg", "cg/" + name + ".png",
           "cg/title/" + name + ".jpg", "cg/title/" + name + ".png",
@@ -300,7 +362,10 @@ private:
   std::vector<NitroPak::NpsCommand> choices_;
   std::size_t selected_ = 0;
   std::size_t choiceCounter_ = 0;
+  unsigned testSelectionCount_ = 0;
+  mutable unsigned testBackgroundLookupCount_ = 0;
   std::size_t externalLoads_ = 0;
+  std::string scriptPath_;
   bool choosing_ = false;
   std::uint64_t waitUntilNs_ = 0;
   std::uint64_t choiceUntilNs_ = 0;

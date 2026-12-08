@@ -19,10 +19,16 @@
 #include <memory>
 #include <stdexcept>
 #include <string>
+#if defined(__EMSCRIPTEN__) && defined(KOTONOHA_WEB_SELFTEST)
+#include <emscripten/emscripten.h>
+#endif
 
 #include <SnowRadish/SnowAssets.hpp>
 
 namespace {
+
+struct App;
+App *activePmailApp = nullptr;
 
 struct Application {
   std::unique_ptr<Kotonoha::Runtime> game;
@@ -107,6 +113,7 @@ struct App {
       game = std::make_unique<Application>(std::move(runtime), options);
     }
     game->framesRemaining = frames;
+    activePmailApp = this;
   }
 };
 
@@ -239,7 +246,23 @@ SDL_AppResult KotonohaPortCallbacks::iterate(void *appstate) {
 }
 
 void KotonohaPortCallbacks::quit(void *appstate, SDL_AppResult) {
+  activePmailApp = nullptr;
   delete static_cast<App *>(appstate);
 }
+
+#if defined(__EMSCRIPTEN__) && defined(KOTONOHA_WEB_SELFTEST)
+extern "C" {
+EMSCRIPTEN_KEEPALIVE float KotonohaWebTestPmailAppliedMasterVolume() {
+  return activePmailApp && activePmailApp->game
+             ? activePmailApp->game->engine.GetAudio().getMasterVolume()
+             : -1.0f;
+}
+EMSCRIPTEN_KEEPALIVE float KotonohaWebTestPmailLoadedMasterVolume() {
+  return activePmailApp && activePmailApp->game
+             ? activePmailApp->game->engine.GetSettings().masterVolume
+             : -1.0f;
+}
+}
+#endif
 
 KOTONOHA_SDL_CALLBACK_APP(KotonohaPortCallbacks)

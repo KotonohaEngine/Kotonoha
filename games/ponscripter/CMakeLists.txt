@@ -11,6 +11,9 @@ include("${CMAKE_CURRENT_LIST_DIR}/PonscripterLibrary.cmake")
 kotonoha_add_app(PonscripterGame src/main.cpp)
 target_link_libraries(PonscripterGame PRIVATE ponscripter_port)
 set_target_properties(PonscripterGame PROPERTIES CXX_EXTENSIONS OFF)
+if(EMSCRIPTEN AND KOTONOHA_WEB_SELFTEST)
+  target_compile_definitions(PonscripterGame PRIVATE KOTONOHA_WEB_SELFTEST)
+endif()
 kotonoha_configure_app(PonscripterGame
     BUNDLE_ID me.hirameki.kotonoha.ponscripter GAME ponscripter)
 

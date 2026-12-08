@@ -38,7 +38,7 @@ Kotonoha::UI::ElementId titleButtonElementId(int item) {
 }
 
 Kotonoha::UI::ElementId choiceElementId(int item) {
-  return Kotonoha::UI::elementId("/artemis-choice/choice-" +
+  return Kotonoha::UI::elementId("/artemis-gameplay/artemis-choice/choice-" +
                                  std::to_string(item));
 }
 

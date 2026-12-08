@@ -261,6 +261,7 @@ const files = new Map([
     ["truncated.bin", new TextEncoder().encode("truncated response")],
     ["cancel.bin", new TextEncoder().encode("shared speculative request")],
     ["orphan.bin", new TextEncoder().encode("cancel this request")],
+    ["version.bin", new TextEncoder().encode("version-one-data")],
     ["story.dat", new TextEncoder().encode("LEFT|SHARED|RIGHT")]
 ]);
 async function fetchNetwork(url, options = {}) {
@@ -498,6 +499,38 @@ const manager = browserWindow.KotonohaAssetCache;
     });
     assert.equal(Buffer.from(recovered.bytes).toString(), "retry succeeded",
         "a missing offline asset recovers on demand after reconnect");
+
+    // A content update can preserve path and byte length. The manifest's
+    // strong hash must still create a new cache scope and prevent stale reuse.
+    const versionOne = files.get("version.bin");
+    const versionOneHash = require("node:crypto").createHash("sha256")
+        .update(versionOne).digest("hex");
+    const revisionOne = JSON.stringify({entries: [{
+        path: "version.bin", size: versionOne.length, sha256: versionOneHash
+    }]});
+    manager.configure(base, revisionOne);
+    const firstRevision = await manager.fetchJob({
+        url: base + "version.bin", path: "version.bin",
+        remotePath: "version.bin", fileSize: versionOne.length,
+        start: 0, length: versionOne.length, full: false, discovery: false
+    });
+    assert.equal(Buffer.from(firstRevision.bytes).toString(), "version-one-data");
+    const versionTwo = new TextEncoder().encode("version-two-data");
+    assert.equal(versionTwo.length, versionOne.length,
+        "revision fixture intentionally keeps the same size");
+    files.set("version.bin", versionTwo);
+    const versionTwoHash = require("node:crypto").createHash("sha256")
+        .update(versionTwo).digest("hex");
+    manager.configure(base, JSON.stringify({entries: [{
+        path: "version.bin", size: versionTwo.length, sha256: versionTwoHash
+    }]}));
+    const secondRevision = await manager.fetchJob({
+        url: base + "version.bin", path: "version.bin",
+        remotePath: "version.bin", fileSize: versionTwo.length,
+        start: 0, length: versionTwo.length, full: false, discovery: false
+    });
+    assert.equal(Buffer.from(secondRevision.bytes).toString(), "version-two-data",
+        "same-size asset updates must not reuse bytes from an older manifest");
 
     // If the cache has no guide/manifest and there is no network,
     // startup cannot falsely report successful mandatory preload.

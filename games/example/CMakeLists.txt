@@ -18,6 +18,9 @@ set_target_properties(kotonoha_demo PROPERTIES CXX_EXTENSIONS OFF)
 kotonoha_add_app(Kotonoha src/main.cpp)
 target_link_libraries(Kotonoha PRIVATE kotonoha_demo)
 set_target_properties(Kotonoha PROPERTIES CXX_EXTENSIONS OFF)
+if(EMSCRIPTEN AND KOTONOHA_WEB_SELFTEST)
+    target_compile_definitions(Kotonoha PRIVATE KOTONOHA_WEB_SELFTEST)
+endif()
 kotonoha_configure_app(Kotonoha
     BUNDLE_ID org.kotonoha.example GAME example)
 

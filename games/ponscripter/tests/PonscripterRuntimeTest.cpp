@@ -331,7 +331,13 @@ void runEngineMenuIntegrationTest() {
 
   // Native right-click `rmenu` must open PONscripter's InGameMenu and keep the
   // VM blocked at WaitSystemCall until the engine menu closes.
-  check(runtime.vm().rightClick(), "Right click must open native rmenu");
+  SDL_Event rightClick{};
+  rightClick.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+  rightClick.button.button = SDL_BUTTON_RIGHT;
+  rightClick.button.x = 400;
+  rightClick.button.y = 300;
+  check(runtime.onEvent(rightClick),
+        "Right-click SDL event must be handled by PonscripterRuntime");
   check(runtime.vm().waitState() == Ponscripter::WaitState::WaitSystemCall,
         "Native rmenu must block the VM");
   Kotonoha::InGameMenu *menu =
@@ -353,7 +359,8 @@ void runEngineMenuIntegrationTest() {
 
   // The third native entry is History: Down, Down, Enter must route to the
   // PONscripter VNBacklog override.
-  check(runtime.vm().rightClick(), "Right click must reopen native rmenu");
+  check(runtime.onEvent(rightClick),
+        "Right-click SDL event must reopen native rmenu");
   SDL_Event down{};
   down.type = SDL_EVENT_KEY_DOWN;
   down.key.key = SDLK_DOWN;

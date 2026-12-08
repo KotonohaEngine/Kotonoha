@@ -114,11 +114,17 @@ class TestSchoolDaysStyles(unittest.TestCase):
             if inside and line.startswith('Style: '):
                 cls.rows.append(line[len('Style: '):].split(','))
 
-    def test_utf8_no_bom_lf_only(self):
-        # Repository text files use LF (see AGENTS.md); mixed endings are not
-        # acceptable, and ASS decoders accept LF line endings.
+    def test_utf8_no_bom_consistent_line_endings(self):
+        # styles.ass is explicitly checked out as CRLF in .gitattributes.
+        # Accept either supported convention, but reject mixed or bare CR.
         self.assertFalse(self.content.startswith(b'\xef\xbb\xbf'))
-        self.assertNotIn(b'\r', self.content)
+        normalized = self.content.replace(b'\r\n', b'')
+        self.assertNotIn(b'\r', normalized)
+        self.assertTrue(
+            normalized.count(b'\n') == 0 or
+            self.content.count(b'\r\n') == 0,
+            'Mixed LF and CRLF endings are not allowed',
+        )
         self.assertTrue(self.content.endswith(b'\n'))
 
     def test_layout_and_uniqueness(self):

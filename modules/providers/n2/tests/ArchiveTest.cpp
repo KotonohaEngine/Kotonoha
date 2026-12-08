@@ -361,6 +361,25 @@ int main() {
             "Demonbane table decrypted compressed entry incorrectly");
   }
 
+  // Uncompressed images carry a stronger table-identification signal than
+  // printable first bytes: use their format magic to disambiguate ciphers.
+  {
+    const auto *demonTable = N2System::npaCipherTable("demonbane");
+    require(demonTable != nullptr, "Demonbane cipher table missing");
+    Bytes png(64, 0);
+    const std::uint8_t signature[8] = {0x89, 'P', 'N', 'G',
+                                       0x0D, 0x0A, 0x1A, 0x0A};
+    std::memcpy(png.data(), signature, sizeof(signature));
+    const auto fixture = makeNpa(7, 13, false, true,
+                                 {{"CG\\title.png", png, false}}, {},
+                                 demonTable);
+    N2System::Archive imageArchive(fixture);
+    require(imageArchive.npaCipher() == "demonbane",
+            "PNG signature must select the Demonbane table");
+    require(imageArchive.read("cg/title.png") == png,
+            "Demonbane table must decrypt uncompressed PNG data");
+  }
+
   // A corrupt zlib stream is reported at read time, not at open time.
   {
     Bytes plain(512, 'A');
@@ -433,32 +452,47 @@ int main() {
   std::cout << "N2System SG-NPA archive tests passed\n";
 
   // Optional real-sample smoke test. Never required and never shipped with
-  // the repository: set N2_NPA_SAMPLE to a local Hanachirasu NPA path.
+  // the repository: set N2_NPA_SAMPLE to a local NPA or SG-NPA path.
   if (const char *samplePath = std::getenv("N2_NPA_SAMPLE")) {
-    std::ifstream stream(samplePath, std::ios::binary);
-    require(stream.good(), "N2_NPA_SAMPLE could not be opened");
-    stream.seekg(0, std::ios::end);
-    const auto length = stream.tellg();
-    require(length > 41, "N2_NPA_SAMPLE is too short");
-    stream.seekg(0, std::ios::beg);
-    Bytes bytes(static_cast<std::size_t>(length));
-    stream.read(reinterpret_cast<char *>(bytes.data()), length);
-    N2System::Archive sample(bytes);
-    require(sample.format() == N2System::ArchiveFormat::NPA);
-    std::size_t pngCount = 0;
-    for (const auto &entry : sample.entries()) {
-      const auto data = sample.read(entry);
-      require(data.size() == entry.size, "sample entry size mismatch");
-      const auto name = N2System::Archive::normalize(entry.name);
-      if (name.size() >= 4 && name.compare(name.size() - 4, 4, ".png") == 0) {
-        require(data.size() >= 8 && data[0] == 0x89 && data[1] == 'P' &&
-                    data[2] == 'N' && data[3] == 'G',
-                "sample PNG header did not decode");
-        ++pngCount;
+    try {
+      std::ifstream stream(samplePath, std::ios::binary);
+      require(stream.good(), "N2_NPA_SAMPLE could not be opened");
+      stream.seekg(0, std::ios::end);
+      const auto length = stream.tellg();
+      require(length > 41, "N2_NPA_SAMPLE is too short");
+      stream.seekg(0, std::ios::beg);
+      Bytes bytes(static_cast<std::size_t>(length));
+      stream.read(reinterpret_cast<char *>(bytes.data()), length);
+      N2System::Archive sample(bytes);
+      if (sample.format() == N2System::ArchiveFormat::AFS)
+        throw std::runtime_error("sample format is AFS, expected NPA or SG-NPA");
+      const char *format =
+          sample.format() == N2System::ArchiveFormat::SG_NPA ? "SG-NPA" : "NPA";
+      std::cerr << "N2System optional archive sample: format=" << format
+                << " entries=" << sample.entries().size()
+                << " cipher=" << sample.npaCipher() << "\n";
+      std::size_t pngCount = 0;
+      for (const auto &entry : sample.entries()) {
+        const auto data = sample.read(entry);
+        if (data.size() != entry.size)
+          throw std::runtime_error("sample entry size mismatch: " + entry.name);
+        const auto name = N2System::Archive::normalize(entry.name);
+        if (name.size() >= 4 &&
+            name.compare(name.size() - 4, 4, ".png") == 0) {
+          if (data.size() < 8 || data[0] != 0x89 || data[1] != 'P' ||
+              data[2] != 'N' || data[3] != 'G')
+            throw std::runtime_error("sample PNG header did not decode: " +
+                                     entry.name);
+          ++pngCount;
+        }
       }
+      std::cout << "N2System optional archive sample passed: format=" << format
+                << ", " << sample.entries().size() << " entries, " << pngCount
+                << " PNG headers, cipher=" << sample.npaCipher() << "\n";
+    } catch (const std::exception &error) {
+      std::cerr << "N2System optional archive sample failed: " << error.what()
+                << "\n";
+      return 1;
     }
-    std::cout << "N2System optional NPA sample passed: "
-              << sample.entries().size() << " entries, " << pngCount
-              << " PNG headers, cipher=" << sample.npaCipher() << "\n";
   }
 }

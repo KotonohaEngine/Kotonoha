@@ -59,8 +59,11 @@ arte privada, GPKs comerciais, saves ou traduções.
 
 ### Registros de entrega
 
-- [Staging local limpo L4](delivery/L4_CLEAN_LOCAL_STAGING_2026-11-07.md)
-- [Handoff comunitário com duas DLLs](delivery/L4_TWO_DLL_COMMUNITY_HANDOFF_2026-11-07.md)
+`delivery/L4_CLEAN_LOCAL_STAGING_2026-11-07.md` e
+`delivery/L4_TWO_DLL_COMMUNITY_HANDOFF_2026-11-07.md` são nomes históricos
+referenciados, mas os arquivos não estão presentes neste checkout. Não deduza
+instruções atuais de empacotamento desses registros; use os fluxos atuais
+indicados acima.
 
 ## Não mover caminhos sem atualizar dependências
 

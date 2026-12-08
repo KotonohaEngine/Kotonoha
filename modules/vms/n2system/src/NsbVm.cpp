@@ -733,6 +733,90 @@ bool NsbVm::waitingForKey() const {
   return main.waitingKey || main.waitingText || dialogueSystem_.isTyping();
 }
 
+std::string NsbVm::debugWaitState() const {
+  std::string state;
+  for (std::size_t i = 0; i < threads_.size(); ++i) {
+    const auto &thread = threads_[i];
+    if (i != 0)
+      state += ";";
+    state += "thread" + std::to_string(i) + "=";
+    state += thread.script ? thread.script->path() : "<no-script>";
+    state += ",pc" + std::to_string(thread.pc);
+    if (thread.script && thread.pc < thread.script->instructions().size()) {
+      const auto &instruction = thread.script->instructions()[thread.pc];
+      state += ",op" + std::to_string(instruction.opcode);
+      state += ",line" + std::to_string(instruction.line);
+    }
+    state += ",stack" + std::to_string(thread.stack.size());
+    state += ",calls" + std::to_string(thread.callStack.size());
+    const auto firstFrame =
+        thread.callStack.size() > 3 ? thread.callStack.size() - 3 : 0;
+    for (std::size_t frameIndex = firstFrame;
+         frameIndex < thread.callStack.size(); ++frameIndex) {
+      const auto &frame = thread.callStack[frameIndex];
+      state += ",caller=";
+      state += frame.script ? frame.script->path() : "<no-script>";
+      state += ":";
+      if (frame.script && frame.pc < frame.script->instructions().size())
+        state += std::to_string(frame.script->instructions()[frame.pc].line);
+      else
+        state += "<end>";
+      if (frame.script && frame.pc > 0 &&
+          frame.pc - 1 < frame.script->instructions().size()) {
+        const auto &call = frame.script->instructions()[frame.pc - 1];
+        state += ",call-op" + std::to_string(call.opcode);
+        if (!call.args.empty())
+          state += ":" + call.args.front();
+      }
+    }
+    state += ",";
+    const bool blocked = thread.waitingKey || thread.waitingText ||
+                         thread.waitingChoice || thread.waitingMovie ||
+                         thread.waitEntityAnim || thread.waitingPhoneSelection ||
+                         thread.waitTimer > 0.0f;
+    state += thread.waitingKey ? "key," : "";
+    state += thread.waitingText ? "text," : "";
+    state += thread.waitingChoice ? "choice," : "";
+    state += thread.waitingMovie ? "movie," : "";
+    state += thread.waitEntityAnim ? "entity-animation," : "";
+    state += thread.waitTimer > 0.0f ? "timer," : "";
+    state += thread.waitingPhoneSelection ? "phone-selection," : "";
+    if (!blocked)
+      state += "runnable";
+    else if (state.back() == ',')
+      state.pop_back();
+  }
+  return state;
+}
+
+std::string NsbVm::debugRecentInstructions(std::size_t threadIndex,
+                                           std::size_t limit) const {
+  if (threadIndex >= threads_.size() || limit == 0)
+    return {};
+  const auto &thread = threads_[threadIndex];
+  const auto count = std::min(
+      {thread.recentInstructionCount, limit, thread.recentInstructions.size()});
+  const auto first =
+      (thread.recentInstructionNext + thread.recentInstructions.size() - count) %
+      thread.recentInstructions.size();
+  std::string trace;
+  for (std::size_t i = 0; i < count; ++i) {
+    const auto &entry =
+        thread.recentInstructions[(first + i) % thread.recentInstructions.size()];
+    if (!entry.script || entry.pc >= entry.script->instructions().size())
+      continue;
+    const auto &instruction = entry.script->instructions()[entry.pc];
+    if (!trace.empty())
+      trace += "\n";
+    trace += entry.script->path() + ":" + std::to_string(instruction.line);
+    trace += " pc=" + std::to_string(entry.pc);
+    trace += " op=" + std::to_string(instruction.opcode);
+    for (const auto &arg : instruction.args)
+      trace += " [" + arg + "]";
+  }
+  return trace;
+}
+
 bool NsbVm::advance() {
   if (dialogueSystem_.isTyping()) {
     dialogueSystem_.finishTyping();
@@ -797,6 +881,59 @@ void NsbVm::notifyMovieFinished(std::string_view entityName) {
   }
 }
 
+bool NsbVm::moveAddressBookSelection(int direction) {
+  if (!phone_.addressBookPickerOpen ||
+      phone_.addressBookPickerEntries.empty() || direction == 0)
+    return false;
+  const auto count = phone_.addressBookPickerEntries.size();
+  const auto current = phone_.addressBookPickerIndex % count;
+  phone_.addressBookPickerIndex =
+      direction > 0 ? (current + 1) % count : (current + count - 1) % count;
+  return true;
+}
+
+bool NsbVm::confirmAddressBookSelection() {
+  if (!phone_.addressBookPickerOpen ||
+      phone_.addressBookPickerEntries.empty())
+    return false;
+  const auto index =
+      phone_.addressBookPickerIndex % phone_.addressBookPickerEntries.size();
+  const auto &selected = phone_.addressBookPickerEntries[index];
+  NsbValue value = NsbValue::makeString(selected);
+  vars_["$SW_PHONE_ADRCURCNO"] = value;
+  legacyVars_.setString("$SW_PHONE_ADRCURCNO", selected);
+  vars_["$SW_PHONE_ADRMENUCUR"] =
+      NsbValue::makeInt(static_cast<std::int64_t>(index));
+  legacyVars_.setInt("$SW_PHONE_ADRMENUCUR",
+                     static_cast<std::int64_t>(index));
+  phone_.addressBookPickerOpen = false;
+  phone_.addressBookPickerEntries.clear();
+  phone_.addressBookPickerIndex = 0;
+  for (auto &thread : threads_)
+    thread.waitingPhoneSelection = false;
+  return true;
+}
+
+bool NsbVm::cancelAddressBookSelection() {
+  if (!phone_.addressBookPickerOpen)
+    return false;
+  vars_["$SW_PHONE_ADRCURCNO"] = NsbValue::makeString("");
+  legacyVars_.setString("$SW_PHONE_ADRCURCNO", "");
+  phone_.addressBookPickerOpen = false;
+  phone_.addressBookPickerEntries.clear();
+  phone_.addressBookPickerIndex = 0;
+  for (auto &thread : threads_)
+    thread.waitingPhoneSelection = false;
+  return true;
+}
+
+bool NsbVm::requestPhoneCall() {
+  if (!phone_.initialized || readVar("$LF_Phone_Lock").isTruthy())
+    return false;
+  setVar("$SF_PhoneCallExec", NsbValue::makeInt(1));
+  return true;
+}
+
 std::string NsbVm::currentScriptPath() const {
   if (threads_.empty() || !threads_.front().script)
     return {};
@@ -851,7 +988,8 @@ std::size_t NsbVm::stepThread(Thread &t, std::size_t budget) {
   std::size_t executed = 0;
   while (executed < budget && t.running && !t.deleted && t.script) {
     if (t.waitTimer > 0.0f || t.waitingKey || t.waitingText ||
-        t.waitingChoice || t.waitEntityAnim || t.waitingMovie) {
+        t.waitingChoice || t.waitEntityAnim || t.waitingMovie ||
+        t.waitingPhoneSelection) {
       break;
     }
     const auto &insns = t.script->instructions();
@@ -872,6 +1010,11 @@ std::size_t NsbVm::stepThread(Thread &t, std::size_t budget) {
     }
 
     const NsbInstruction &ins = insns[t.pc];
+    t.recentInstructions[t.recentInstructionNext] = {t.script.get(), t.pc};
+    t.recentInstructionNext =
+        (t.recentInstructionNext + 1) % t.recentInstructions.size();
+    t.recentInstructionCount =
+        std::min(t.recentInstructionCount + 1, t.recentInstructions.size());
     ++t.pc;
     ++executed;
     ++totalExecuted_;
@@ -889,6 +1032,7 @@ void NsbVm::recordUnsupported(const Thread &t, const NsbInstruction &ins) {
   if (entry.hits == 0) {
     entry.module = t.script ? t.script->path() : std::string{};
     entry.line = ins.line;
+    entry.argumentCount = ins.args.size();
   }
   if (entry.hits != std::numeric_limits<std::uint64_t>::max())
     ++entry.hits;
@@ -1130,7 +1274,19 @@ void NsbVm::execInstruction(Thread &t, const NsbInstruction &ins,
     if (!key.empty()) {
       const auto oldVal = readVar(key);
       const auto delta = (op == 0x0bc || op == 0x0be) ? 1 : -1;
-      const auto newVal = numericBinary(oldVal, NsbValue::makeInt(delta), '+');
+      auto newVal = numericBinary(oldVal, NsbValue::makeInt(delta), '+');
+      // SendMailEdit_NEXT represents the pending message as "<mail-id>_0",
+      // then post-increments it before comparing it with LR_TARGET_MAILNO.
+      // For this one-based retail phone sentinel, advancing the initial _0
+      // suffix normalizes the identifier to the requested message ID instead
+      // of treating string addition as concatenation ("_01").
+      if (op == 0x0be && key == "$SW_PHONE_SENDMAILNO" &&
+          oldVal.kind == NsbValue::Kind::String) {
+        const auto target = readVar("$LR_TARGET_MAILNO");
+        if (target.kind == NsbValue::Kind::String &&
+            oldVal.asString() == target.asString() + "_0")
+          newVal = target;
+      }
       assignVar(t, key, newVal);
       t.stack.push_back((op == 0x0bc || op == 0x0bd) ? newVal : oldVal);
     }
@@ -2383,6 +2539,16 @@ void NsbVm::execInstruction(Thread &t, const NsbInstruction &ins,
     phone_.initialized = true;
     break;
   }
+  case 0x0e7: { // PhoneSetMailViewInfo2Strategy.
+    (void)popArgs(t, args.size());
+    if (!findVar("$SW_PHONE_SENDMAILNO"))
+      break;
+    const auto mode = readVar("$SW_PHONE_MODE").asString();
+    phone_.mailEditComplete = mode == "PhoneMode_CompleteSendMail";
+    assignVar(t, "$SW_PHONE_MAILMAXLINE2",
+              NsbValue::makeInt(phone_.mailViewInfo2LineCount));
+    break;
+  }
   case 0x0f7: { // AddressBookResetAll
     (void)popArgs(t, args.size());
     phone_.addressBook.clear();
@@ -2398,6 +2564,26 @@ void NsbVm::execInstruction(Thread &t, const NsbInstruction &ins,
     auto a = popArgs(t, args.size());
     if (!a.empty())
       phone_.addressBook.erase(a[0].asString());
+    break;
+  }
+  case 0x0fa: { // Select registered phone contact (retail SELECT_PhID).
+    (void)popArgs(t, args.size());
+    phone_.addressBookPickerEntries.assign(phone_.addressBook.begin(),
+                                           phone_.addressBook.end());
+    if (phone_.addressBookPickerEntries.empty()) {
+      phone_.addressBookPickerOpen = false;
+      vars_["$SW_PHONE_ADRCURCNO"] = NsbValue::makeString("");
+      legacyVars_.setString("$SW_PHONE_ADRCURCNO", "");
+      break;
+    }
+    const auto requested = readVar("$SW_PHONE_ADRMENUCUR").asInt();
+    const auto last = static_cast<std::int64_t>(
+        phone_.addressBookPickerEntries.size() - 1);
+    phone_.addressBookPickerIndex = static_cast<std::size_t>(
+        std::clamp<std::int64_t>(requested, 0, last));
+    phone_.addressBookPickerOpen = true;
+    t.waitingPhoneSelection = true;
+    yielded = true;
     break;
   }
   case 0x10f: { // CheckRegistAddressId [id]
@@ -2626,9 +2812,9 @@ SaveData NsbVm::saveState() const {
   return data;
 }
 
-bool NsbVm::loadState(const SaveData &data) {
+bool NsbVm::loadState(const SaveData &data, std::string *error) {
   if (!data.runtimeBlob.empty())
-    return restoreRuntimeSnapshot(data.runtimeBlob);
+    return restoreRuntimeSnapshot(data.runtimeBlob, error);
   vars_.clear();
   for (const auto &[k, v] : data.integers)
     vars_[k] = NsbValue::makeInt(v);

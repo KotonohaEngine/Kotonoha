@@ -408,6 +408,62 @@ void CheckMeterCompositingPixels(Application &app,
   Check(releasedUnderPointer[0] == 220 && releasedUnderPointer[1] == 10 &&
             releasedUnderPointer[2] == 10,
         "retail A03: frozen physical hover did not reveal chrome on unlock");
+
+  SDL_Window *window = SDL_GetRenderWindow(&renderer);
+  Check(window != nullptr, "MenuBar renderer has no window");
+  int windowWidth = 0, windowHeight = 0;
+  Check(SDL_GetWindowSize(window, &windowWidth, &windowHeight) &&
+            windowWidth > 1 && windowHeight > 1,
+        "could not query MenuBar window size");
+  int previousWidth = 0, previousHeight = 0;
+  SDL_RendererLogicalPresentation previousPresentation{};
+  Check(SDL_GetRenderLogicalPresentation(
+            &renderer, &previousWidth, &previousHeight,
+            &previousPresentation),
+        "could not save MenuBar logical presentation");
+
+  // Engine::Iterate leaves the renderer in Novel space after presenting the
+  // frame. MenuBar input arrives in Screen/window coordinates, so it must be
+  // converted back into the renderer's active logical coordinates before
+  // hit-testing. Use a half-size Novel canvas to reproduce that separation.
+  const int logicalWidth = windowWidth / 2;
+  const int logicalHeight = windowHeight / 2;
+  Check(SDL_SetRenderLogicalPresentation(
+            &renderer, logicalWidth, logicalHeight,
+            SDL_LOGICAL_PRESENTATION_STRETCH),
+        "could not configure reduced Novel presentation");
+  const auto reducedViewport = Presenter::FitViewport(
+      logicalWidth, logicalHeight,
+      Presenter::LayoutForVariant(Presenter::Variant::Standard));
+  const SDL_FRect options = Presenter::ControlRect(
+      13, Presenter::Variant::Standard);
+  const float screenX =
+      (reducedViewport.x +
+       (options.x + options.w * 0.5f) * reducedViewport.scale) *
+      static_cast<float>(windowWidth) / logicalWidth;
+  const float screenY =
+      (reducedViewport.y +
+       (options.y + options.h * 0.5f) * reducedViewport.scale) *
+      static_cast<float>(windowHeight) / logicalHeight;
+  menu.SetRuntimeState(false, false, 0, false, true, false, false, false);
+  SDL_Event reducedHover{};
+  reducedHover.type = SDL_EVENT_MOUSE_MOTION;
+  reducedHover.motion.windowID = SDL_GetWindowID(window);
+  reducedHover.motion.x = screenX;
+  reducedHover.motion.y = screenY;
+  (void)menu.HandleEvent(&renderer, &reducedHover, &action);
+  SDL_Event reducedClick{};
+  reducedClick.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+  reducedClick.button.windowID = SDL_GetWindowID(window);
+  reducedClick.button.button = SDL_BUTTON_LEFT;
+  reducedClick.button.x = screenX;
+  reducedClick.button.y = screenY;
+  (void)menu.HandleEvent(&renderer, &reducedClick, &action);
+  Check(action.kind == Presenter::ActionKind::OpenConfig,
+        "right-side options click drifted when Novel and Screen sizes differed");
+  Check(SDL_SetRenderLogicalPresentation(
+            &renderer, previousWidth, previousHeight, previousPresentation),
+        "could not restore MenuBar logical presentation");
   menu.Close();
 }
 

@@ -203,12 +203,14 @@ void testTranslations(Kotonoha::Engine &engine) {
     require(translation.text(200, " padded ") == " kept ",
             "Failed load preserves the previous dictionary");
   }
-  malformed.write(u8R"({"200":{"Épilogue":"你好 🌸","escaped":"\\u00e9","literal":"\u00e9"}})");
+  malformed.write(
+      u8R"({"200":{"Épilogue":"你好 🌸","escaped":"\\u00e9","literal":"\u00e9"}})");
   translation.load(malformed.path.string());
-  require(translation.text(200, u8"Épilogue") == u8"你好 🌸" &&
-              translation.text(200, "escaped") == "\\u00e9" &&
-              translation.text(200, "literal") == u8"é",
-          "Strict JSON preserves literal UTF-8, supplementary scalars and escapes");
+  require(
+      translation.text(200, u8"Épilogue") == u8"你好 🌸" &&
+          translation.text(200, "escaped") == "\\u00e9" &&
+          translation.text(200, "literal") == u8"é",
+      "Strict JSON preserves literal UTF-8, supplementary scalars and escapes");
   malformed.write(R"({"200":{"x":"first","x":"last"}})");
   translation.load(malformed.path.string());
   require(translation.text(200, "x") == "last",
@@ -266,6 +268,21 @@ void testMasterModesAndSave(Kotonoha::Engine &engine) {
   require(vn.getCurrentNodeId() == 300 &&
               saved.gameData == "inventory\n\"quoted\"",
           "Save restores current standard node and arbitrary game data");
+  KotonohaExample::DemoState demoState;
+  vn.loadScript(KotonohaExample::buildDemoStory(demoState, [] {}),
+                ScriptMode::Standard);
+  vn.jumpToNode(10);
+  require(vn.predictiveAssets() ==
+              std::vector<std::string>{"example/route-shared.bmp"},
+          "Example choice predicts the shared route asset, not either "
+          "route-exclusive character");
+  vn.jumpToNode(11);
+  require(vn.predictiveAssets() ==
+              std::vector<std::string>(
+                  {"example/route-shared.bmp", "example/cave-only.bmp"}),
+          "Example selected route predicts its own character asset");
+  vn.loadScript(graph, ScriptMode::Standard);
+  vn.jumpToNode(300);
   vn.save(file.path.string(), "new payload");
   require(VNSave::read(file.path.string()).gameData == "new payload",
           "Atomic save replaces existing slot");

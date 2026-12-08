@@ -426,22 +426,51 @@ int Archive::detectNpaTable() const {
       if (!entry.encryptedPrefix || entry.offset > totalSize_ ||
           totalSize_ - entry.offset < 2)
         continue;
-      const auto head = readSource(entry.offset, 2);
+      const auto head =
+          readSource(entry.offset, static_cast<std::size_t>(
+                                       std::min<std::uint64_t>(8, totalSize_ -
+                                                                      entry.offset)));
       if (head.size() < 2)
         continue;
-      const auto first = static_cast<std::uint8_t>(
-          table[head[0]] - entry.fileKey);
-      const auto second = static_cast<std::uint8_t>(
-          table[head[1]] - entry.fileKey - 1u);
+      std::array<std::uint8_t, 8> decoded{};
+      for (std::size_t i = 0; i < head.size(); ++i)
+        decoded[i] = static_cast<std::uint8_t>(
+            table[head[i]] - entry.fileKey - static_cast<std::uint8_t>(i));
       if (entry.packedSize && entry.packedSize != entry.size) {
-        const bool zlibHeader = first == 0x78 &&
-                                (second == 0x01 || second == 0x5e ||
-                                 second == 0x9c || second == 0xda);
+        const bool zlibHeader = decoded[0] == 0x78 &&
+                                (decoded[1] == 0x01 || decoded[1] == 0x5e ||
+                                 decoded[1] == 0x9c || decoded[1] == 0xda);
         score += zlibHeader ? 3 : -3;
       } else {
-        const bool textLike = (first >= 0x20 && first <= 0x7e) ||
-                              first == '\r' || first == '\n' || first == 0x89;
-        score += textLike ? 1 : -1;
+        const auto endsWith = [&](std::string_view suffix) {
+          return entry.name.size() >= suffix.size() &&
+                 entry.name.compare(entry.name.size() - suffix.size(),
+                                    suffix.size(), suffix) == 0;
+        };
+        const bool png = endsWith(".png");
+        const bool jpeg = endsWith(".jpg") || endsWith(".jpeg");
+        const bool gif = endsWith(".gif");
+        const bool bmp = endsWith(".bmp");
+        const bool image = png || jpeg || gif || bmp;
+        const bool imageHeader =
+            (png && decoded[0] == 0x89 && decoded[1] == 'P' &&
+             decoded[2] == 'N' && decoded[3] == 'G' && decoded[4] == 0x0d &&
+             decoded[5] == 0x0a && decoded[6] == 0x1a && decoded[7] == 0x0a) ||
+            (jpeg && decoded[0] == 0xff && decoded[1] == 0xd8 &&
+             decoded[2] == 0xff) ||
+            (gif && decoded[0] == 'G' && decoded[1] == 'I' &&
+             decoded[2] == 'F' &&
+             ((decoded[3] == '8' && decoded[4] == '7' && decoded[5] == 'a') ||
+              (decoded[3] == '8' && decoded[4] == '9' && decoded[5] == 'a'))) ||
+            (bmp && decoded[0] == 'B' && decoded[1] == 'M');
+        if (image) {
+          score += imageHeader ? 12 : -12;
+        } else {
+          const bool textLike = (decoded[0] >= 0x20 && decoded[0] <= 0x7e) ||
+                                decoded[0] == '\r' || decoded[0] == '\n' ||
+                                decoded[0] == 0x89;
+          score += textLike ? 1 : -1;
+        }
       }
       ++tested;
     }

@@ -87,12 +87,22 @@ bool inflateStream(const std::uint8_t *src, std::size_t srcSize,
 } // namespace
 
 PakArchive::PakArchive(std::vector<std::uint8_t> bytes)
-    : bytes_(std::move(bytes)) {
+    : bytes_(std::move(bytes)), archiveSize_(bytes_.size()) {
+  parse();
+}
+
+PakArchive::PakArchive(std::vector<std::uint8_t> headerAndToc,
+                       std::uint64_t archiveSize, RangeReader readRange)
+    : bytes_(std::move(headerAndToc)), archiveSize_(archiveSize),
+      readRange_(std::move(readRange)) {
+  if (!readRange_)
+    throw std::invalid_argument("NitroPak: missing range reader");
   parse();
 }
 
 PakArchive::PakArchive(const std::uint8_t *data, std::size_t size)
-    : bytes_(data ? data : nullptr, data ? data + size : nullptr) {
+    : bytes_(data ? data : nullptr, data ? data + size : nullptr),
+      archiveSize_(size) {
   if (!data && size != 0)
     throw std::invalid_argument("NitroPak: null archive data");
   parse();
@@ -148,7 +158,9 @@ void PakArchive::parse() {
                      kMaxTocBytes, 0, toc, tocConsumed))
     throw std::runtime_error("NitroPak: failed to inflate TOC stream");
   dataOffset_ = kHeaderSize + tocConsumed;
-  dataSize_ = bytes_.size() - dataOffset_;
+  if (archiveSize_ < dataOffset_)
+    throw std::runtime_error("NitroPak: TOC exceeds archive size");
+  dataSize_ = static_cast<std::size_t>(archiveSize_ - dataOffset_);
 
   std::size_t pos = 0;
   std::uint64_t previousEnd = 0;
@@ -217,7 +229,21 @@ std::vector<std::uint8_t> PakArchive::readEntry(const PakEntry &entry) const {
   const auto stored = entry.compressed ? entry.packedSize : entry.size;
   if (entry.offset > dataSize_ || stored > dataSize_ - entry.offset)
     throw std::runtime_error("NitroPak: entry exceeds archive bounds");
-  const auto *src = bytes_.data() + dataOffset_ + entry.offset;
+  std::vector<std::uint8_t> fetched;
+  const std::uint8_t *src = nullptr;
+  if (readRange_) {
+    const auto absoluteOffset = dataOffset_ + entry.offset;
+    const auto bytes = static_cast<std::size_t>(stored);
+    fetched = readRange_(absoluteOffset, bytes);
+    if (fetched.size() != bytes)
+      throw std::runtime_error("NitroPak: short range read for " + entry.name);
+    src = fetched.data();
+  } else {
+    if (dataOffset_ + entry.offset > bytes_.size() ||
+        stored > bytes_.size() - (dataOffset_ + entry.offset))
+      throw std::runtime_error("NitroPak: entry data is not resident");
+    src = bytes_.data() + dataOffset_ + entry.offset;
+  }
   std::vector<std::uint8_t> out;
   if (entry.compressed) {
     std::size_t consumed = 0;
@@ -245,6 +271,16 @@ std::vector<std::uint8_t> PakArchive::read(std::string_view name) const {
   if (!entry)
     throw std::out_of_range("NitroPak: missing entry " + std::string(name));
   return readEntry(*entry);
+}
+
+std::optional<std::pair<std::uint64_t, std::uint64_t>>
+PakArchive::storedRange(std::string_view name) const {
+  const auto *entry = find(name);
+  if (!entry)
+    return std::nullopt;
+  const auto length =
+      entry->compressed ? entry->packedSize : entry->size;
+  return std::make_pair(dataOffset_ + entry->offset, length);
 }
 
 std::vector<std::uint8_t> PakArchive::read(const PakEntry &entry) const {

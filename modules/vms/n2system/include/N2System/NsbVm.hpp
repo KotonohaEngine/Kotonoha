@@ -8,6 +8,7 @@
 #include <N2System/SceneGraph.hpp>
 #include <N2System/VariableStore.hpp>
 
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -78,8 +79,13 @@ struct PhoneState {
   bool phoneOpen = false;
   bool waitIconVisible = false;
   int mailBoxCursor = 0;
+  int mailViewInfo2LineCount = 1;
+  bool mailEditComplete = false;
   std::string attachedCg;
   std::set<std::string> addressBook;
+  bool addressBookPickerOpen = false;
+  std::vector<std::string> addressBookPickerEntries;
+  std::size_t addressBookPickerIndex = 0;
   std::set<std::string> mailReceiveFlags;
   std::set<std::string> mailViewFlags;
   std::set<std::string> mailReplyFlags;
@@ -120,6 +126,7 @@ using SaveExistsFn = std::function<bool(std::uint32_t)>;
 struct UnsupportedOpcode {
   std::string module;
   std::uint32_t line = 0;
+  std::size_t argumentCount = 0;
   std::uint64_t hits = 0;
 };
 
@@ -160,6 +167,13 @@ public:
   void triggerChoice(std::string_view choiceEntityName);
   void triggerChoiceIndex(int index);
   void notifyMovieFinished(std::string_view entityName = "");
+  bool moveAddressBookSelection(int direction);
+  bool confirmAddressBookSelection();
+  bool cancelAddressBookSelection();
+  bool requestPhoneCall();
+  void setPhoneMailViewInfo2(int lineCount) {
+    phone_.mailViewInfo2LineCount = lineCount > 0 ? lineCount : 1;
+  }
   void setMousePosition(int x, int y) {
     mouseX_ = x;
     mouseY_ = y;
@@ -167,12 +181,24 @@ public:
 
   bool finished() const { return finished_; }
   bool waitingForKey() const;
+  std::string debugWaitState() const;
+  std::string debugRecentInstructions(std::size_t threadIndex,
+                                      std::size_t limit = 32) const;
   bool waitingForChoice() const { return !activeChoices_.empty(); }
   const std::vector<std::string> &activeChoices() const {
     return activeChoices_;
   }
   const ActiveMovieRequest &activeMovie() const { return activeMovie_; }
   const PhoneState &phoneState() const { return phone_; }
+  bool addressBookPickerActive() const {
+    return phone_.addressBookPickerOpen;
+  }
+  const std::vector<std::string> &addressBookPickerEntries() const {
+    return phone_.addressBookPickerEntries;
+  }
+  std::size_t addressBookPickerIndex() const {
+    return phone_.addressBookPickerIndex;
+  }
 
   std::string currentScriptPath() const;
   std::uint32_t currentLine() const;
@@ -195,7 +221,7 @@ public:
   void setVar(std::string_view name, const NsbValue &val);
 
   SaveData saveState() const;
-  bool loadState(const SaveData &data);
+  bool loadState(const SaveData &data, std::string *error = nullptr);
 
   static PreDialogueBlock parsePreBlock(std::string_view id,
                                         std::string_view boxName,
@@ -215,6 +241,10 @@ private:
   };
 
   struct Thread {
+    struct InstructionTrace {
+      const NsbScript *script = nullptr;
+      std::size_t pc = 0;
+    };
     std::string name;
     std::shared_ptr<NsbScript> script;
     std::size_t pc = 0;
@@ -229,12 +259,16 @@ private:
     bool waitingText = false;
     bool waitingChoice = false;
     bool waitingMovie = false;
+    bool waitingPhoneSelection = false;
     float waitTimer = 0.0f;
     float waitKeyTimeout = -1.0f;
     std::string waitEntity;
     bool waitEntityAnim = false;
     AnimationWaitKind animationWaitKind = AnimationWaitKind::Any;
     float animationWaitTimeout = -1.0f;
+    std::array<InstructionTrace, 32> recentInstructions{};
+    std::size_t recentInstructionNext = 0;
+    std::size_t recentInstructionCount = 0;
   };
 
   std::shared_ptr<NsbScript> loadScript(std::string_view path);
@@ -258,7 +292,8 @@ private:
                           AnimationWaitKind kind, float timeoutSeconds);
   void recordUnsupported(const Thread &t, const NsbInstruction &ins);
   std::vector<uint8_t> writeRuntimeSnapshot() const;
-  bool restoreRuntimeSnapshot(const std::vector<uint8_t> &snapshot);
+  bool restoreRuntimeSnapshot(const std::vector<uint8_t> &snapshot,
+                              std::string *error);
   static std::uint32_t parseColorName(std::string_view colorStr);
 
   // N2 scripts address sound entities either by creation name ("BGM04") or by

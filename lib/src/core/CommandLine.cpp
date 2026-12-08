@@ -134,6 +134,10 @@ CommandLine::CommandLine(std::string program, EngineOptions &engine)
   flag("--no-launcher", "Start the game directly",
        [&engine] { engine.launcher = false; });
 #if !defined(KOTONOHA_DISTRIBUTION_BUILD)
+  flag("--skip-engine-splash", "Skip the shared Kotonoha startup splash",
+       [&engine] { engine.skipEngineSplash = true; });
+#endif
+#if !defined(KOTONOHA_DISTRIBUTION_BUILD)
   option("--dump-translation", "FILE", "Export original texts and exit",
          engine.dumpTranslationPath);
 #endif

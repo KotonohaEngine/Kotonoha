@@ -924,7 +924,23 @@ int main(int argc, char **argv) {
     if (argc > 1)
       options.rendererOverride = argv[1];
     options.skipEngineSplash = true;
+    writeTextFileAtomically(options.settingsPath,
+                            "{\"masterVolume\":0.4,\"swapControllerAB\":true,"
+                            "\"vnTextColorOverride\":true,"
+                            "\"vnTextColor\":[66,166,232,255]}");
     Engine engine(runtime, options);
+    require(std::abs(engine.GetSettings().masterVolume - 0.4f) < 0.001f &&
+                std::abs(engine.GetAudio().getMasterVolume() - 0.4f) < 0.001f &&
+                engine.GetSettings().swapControllerAB &&
+                engine.GetSettings().vnTextColorOverride &&
+                engine.GetSettings().vnTextColor.r == 66 &&
+                engine.GetSettings().vnTextColor.g == 166 &&
+                engine.GetSettings().vnTextColor.b == 232,
+            "Web launcher settings file is consumed by Engine and audio at "
+            "startup");
+    auto testSettings = engine.GetSettings();
+    testSettings.swapControllerAB = false;
+    engine.applySettings(testSettings, false);
     require(engineAssetDirectory() == resourceDirectory() / "assets" &&
                 gameAssetDirectory("example") ==
                     resourceDirectory() / "game-assets",

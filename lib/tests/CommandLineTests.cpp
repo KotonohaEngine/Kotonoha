@@ -64,7 +64,7 @@ void expectUnknownOption(std::vector<std::string> arguments,
         "Disabled developer option must not appear in help");
   check(!options.enableMCP && options.mcpPort == 0 &&
             options.mcpFileRoot == "." && options.logPath.empty() &&
-            options.launcher,
+            options.launcher && !options.skipEngineSplash,
         "Rejected developer option must not modify engine state");
 }
 
@@ -94,6 +94,19 @@ void expectDeveloperLog() {
             cli.help().find("--log FILE") != std::string::npos,
         "DEV must retain the engine log command-line option");
 }
+
+void expectSkipEngineSplash() {
+  Kotonoha::EngineOptions options;
+  Kotonoha::CommandLine cli("PortSmoke", options);
+  std::vector<std::string> args{"PortSmoke", "--skip-engine-splash"};
+  std::vector<char *> argv;
+  for (auto &arg : args)
+    argv.push_back(arg.data());
+  cli.parse(static_cast<int>(argv.size()), argv.data());
+  check(options.skipEngineSplash &&
+            cli.help().find("--skip-engine-splash") != std::string::npos,
+        "DEV must expose the shared splash bypass for automated smoke runs");
+}
 #endif
 } // namespace
 
@@ -119,12 +132,15 @@ int main() {
     expectUnknownOption({"PortSmoke", "--dump-translation", "synthetic.json"},
                         "--dump-translation");
     expectUnknownOption({"PortSmoke", "--log", "synthetic.log"}, "--log");
+    expectUnknownOption({"PortSmoke", "--skip-engine-splash"},
+                        "--skip-engine-splash");
     expectUnknownOption({"PortSmoke", "--mcp"}, "--mcp");
     expectUnknownOption({"PortSmoke", "--mcp-root", "synthetic-root"},
                         "--mcp-root");
     expectUnknownOption({"PortSmoke", "--mcp-port=49831"}, "--mcp-port");
 #else
     expectDeveloperLog();
+    expectSkipEngineSplash();
 #if KOTONOHA_ENABLE_MCP
     caseLauncher({"PortSmoke", "--mcp"}, false);
     caseLauncher({"PortSmoke", "--mcp", "--launcher"}, false);

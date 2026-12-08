@@ -33,6 +33,9 @@ target_link_libraries(kirikiri_formats PUBLIC
 kotonoha_add_app(Kirikiri src/main.cpp)
 target_link_libraries(Kirikiri PRIVATE kirikiri_formats)
 set_target_properties(Kirikiri PROPERTIES CXX_EXTENSIONS OFF)
+if(EMSCRIPTEN AND KOTONOHA_WEB_SELFTEST)
+    target_compile_definitions(Kirikiri PRIVATE KOTONOHA_WEB_SELFTEST)
+endif()
 kotonoha_configure_app(Kirikiri
     BUNDLE_ID me.hirameki.kotonoha.kirikiri GAME kirikiri)
 

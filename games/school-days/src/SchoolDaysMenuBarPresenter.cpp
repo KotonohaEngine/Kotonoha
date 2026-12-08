@@ -197,12 +197,25 @@ bool SchoolDaysMenuBarPresenter::HandleEvent(SDL_Renderer* renderer,
         return false;
     }
 
-    const float wx = event->type == SDL_EVENT_MOUSE_MOTION ? event->motion.x
-                   : event->type == SDL_EVENT_MOUSE_WHEEL ? event->wheel.mouse_x
-                                                          : event->button.x;
-    const float wy = event->type == SDL_EVENT_MOUSE_MOTION ? event->motion.y
-                   : event->type == SDL_EVENT_MOUSE_WHEEL ? event->wheel.mouse_y
-                                                          : event->button.y;
+    // Engine::Event supplies Screen/window coordinates, while the renderer is
+    // left in Novel logical presentation after each frame. Convert explicitly
+    // into the renderer's current coordinate space before fitting the authored
+    // MenuBar canvas. Treating window pixels as Novel coordinates made pointer
+    // error grow across the bar whenever those two sizes differed.
+    SDL_Event renderEvent = *event;
+    if (!SDL_ConvertEventToRenderCoordinates(renderer, &renderEvent)) {
+        return false;
+    }
+    const float wx = renderEvent.type == SDL_EVENT_MOUSE_MOTION
+                         ? renderEvent.motion.x
+                     : renderEvent.type == SDL_EVENT_MOUSE_WHEEL
+                         ? renderEvent.wheel.mouse_x
+                         : renderEvent.button.x;
+    const float wy = renderEvent.type == SDL_EVENT_MOUSE_MOTION
+                         ? renderEvent.motion.y
+                     : renderEvent.type == SDL_EVENT_MOUSE_WHEEL
+                         ? renderEvent.wheel.mouse_y
+                         : renderEvent.button.y;
     int outputWidth = 0, outputHeight = 0;
     SDL_RendererLogicalPresentation presentation{};
     if (!SDL_GetRenderLogicalPresentation(renderer, &outputWidth, &outputHeight,

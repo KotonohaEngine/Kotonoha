@@ -9,6 +9,9 @@ endif()
 kotonoha_add_app(MEO src/main.cpp)
 target_link_libraries(MEO PRIVATE summer_radish_vacation)
 set_target_properties(MEO PROPERTIES CXX_EXTENSIONS OFF)
+if(EMSCRIPTEN AND KOTONOHA_WEB_SELFTEST)
+    target_compile_definitions(MEO PRIVATE KOTONOHA_WEB_SELFTEST)
+endif()
 kotonoha_configure_app(MEO
     BUNDLE_ID me.hirameki.kotonoha.meo GAME meo)
 

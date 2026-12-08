@@ -1,5 +1,7 @@
 #include <Ddlc/DdlcAssets.hpp>
 #include <DdlcRuntime.hpp>
+#include <Kotonoha/components/TouchActivation.hpp>
+#include <Kotonoha/events/ControllerEvent.hpp>
 
 #include <zlib.h>
 
@@ -17,6 +19,74 @@ using Bytes = std::vector<std::uint8_t>;
 void require(bool value, const char *message) {
   if (!value)
     throw std::runtime_error(message);
+}
+
+SDL_Event fingerEvent(Uint32 type, SDL_FingerID id, float x, float y) {
+  SDL_Event event{};
+  event.type = type;
+  event.tfinger.touchID = 1;
+  event.tfinger.fingerID = id;
+  event.tfinger.x = x;
+  event.tfinger.y = y;
+  return event;
+}
+
+SDL_Event touchMouseEvent(Uint32 type, float x, float y) {
+  SDL_Event event{};
+  event.type = type;
+  event.button.which = SDL_TOUCH_MOUSEID;
+  event.button.x = x;
+  event.button.y = y;
+  return event;
+}
+
+void testSharedInputPolicies() {
+  {
+    Kotonoha::TouchActivation activation;
+    auto down = fingerEvent(SDL_EVENT_FINGER_DOWN, 1, 0.01f, 0.99f);
+    auto up = fingerEvent(SDL_EVENT_FINGER_UP, 1, 0.01f, 0.99f);
+    auto mouseUp = touchMouseEvent(SDL_EVENT_MOUSE_BUTTON_UP, 8, 712);
+    require(activation.accept(down) && activation.accept(up) &&
+                activation.accept(mouseUp),
+            "A discrete tap at the lower-left edge must activate once");
+  }
+  {
+    Kotonoha::TouchActivation activation;
+    auto down = fingerEvent(SDL_EVENT_FINGER_DOWN, 1, 0.5f, 0.5f);
+    auto drag = fingerEvent(SDL_EVENT_FINGER_MOTION, 1, 0.54f, 0.5f);
+    auto up = fingerEvent(SDL_EVENT_FINGER_UP, 1, 0.54f, 0.5f);
+    auto mouseUp = touchMouseEvent(SDL_EVENT_MOUSE_BUTTON_UP, 400, 360);
+    activation.accept(down);
+    activation.accept(drag);
+    activation.accept(up);
+    require(!activation.accept(mouseUp),
+            "A scrolling touch must not activate its synthetic mouse click");
+  }
+  {
+    Kotonoha::TouchActivation activation;
+    auto first = fingerEvent(SDL_EVENT_FINGER_DOWN, 1, 0.4f, 0.5f);
+    auto second = fingerEvent(SDL_EVENT_FINGER_DOWN, 2, 0.6f, 0.5f);
+    auto firstUp = fingerEvent(SDL_EVENT_FINGER_UP, 1, 0.4f, 0.5f);
+    auto secondUp = fingerEvent(SDL_EVENT_FINGER_UP, 2, 0.6f, 0.5f);
+    auto mouseUp = touchMouseEvent(SDL_EVENT_MOUSE_BUTTON_UP, 640, 360);
+    activation.accept(first);
+    activation.accept(second);
+    activation.accept(firstUp);
+    activation.accept(secondUp);
+    require(!activation.accept(mouseUp),
+            "A two-finger gesture must not advance the story");
+  }
+  {
+    const SDL_Event gamepadConfirm = [] {
+      SDL_Event event{};
+      event.type = SDL_EVENT_GAMEPAD_BUTTON_DOWN;
+      event.gbutton.button = SDL_GAMEPAD_BUTTON_EAST;
+      return event;
+    }();
+    const auto mapped = Kotonoha::MapControllerEvent(gamepadConfirm);
+    require(mapped.type == SDL_EVENT_KEY_DOWN && mapped.key.key == SDLK_RETURN,
+            "Shared gamepad confirm must map to story advance");
+  }
 }
 
 struct Pickle {
@@ -87,6 +157,7 @@ struct TempDirectory {
 
 int main() {
   try {
+    testSharedInputPolicies();
     TempDirectory temp;
     const auto script = syntheticScript();
     {

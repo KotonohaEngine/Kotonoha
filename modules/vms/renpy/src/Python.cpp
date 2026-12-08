@@ -5,6 +5,10 @@
 #include <Python.h>
 #include <SDL3/SDL_filesystem.h>
 #include <SDL3/SDL_log.h>
+#ifdef __EMSCRIPTEN__
+#include <fcntl.h>
+#include <unistd.h>
+#endif
 #ifdef __ANDROID__
 #include <Kotonoha/Filesystem/StoragePaths.hpp>
 #include <SDL3/SDL_system.h>
@@ -52,11 +56,37 @@ private:
   PyObject *value_;
 };
 
+#ifdef __EMSCRIPTEN__
+PyObject *openEmscriptenCode(PyObject *path, void *) {
+  const char *utf8Path = PyUnicode_AsUTF8(path);
+  if (!utf8Path)
+    return nullptr;
+
+  const int fd = open(utf8Path, O_RDONLY);
+  if (fd < 0) {
+    PyErr_SetFromErrnoWithFilename(PyExc_OSError, utf8Path);
+    return nullptr;
+  }
+
+  PyObject *file =
+      PyFile_FromFd(fd, nullptr, "rb", -1, nullptr, nullptr, nullptr, 1);
+  if (!file)
+    close(fd);
+  return file;
+}
+#endif
+
 void checkPythonStatus(PyStatus status) {
-  if (PyStatus_Exception(status))
-    throw std::runtime_error(
-        std::string("Cannot initialize CPython: ") +
-        (status.err_msg ? status.err_msg : "unknown error"));
+  if (PyStatus_Exception(status)) {
+    std::string message = "Cannot initialize CPython";
+    if (status.func) {
+      message += " in ";
+      message += status.func;
+    }
+    message += ": ";
+    message += status.err_msg ? status.err_msg : "unknown error";
+    throw std::runtime_error(message);
+  }
 }
 
 #ifdef __ANDROID__
@@ -182,7 +212,32 @@ _sys.meta_path.insert(_insert_at, _finder)
 #endif
 
 void configureBundledPython(PyConfig &config) {
-#if defined(__APPLE__) || defined(__ANDROID__) || defined(_WIN32)
+#if defined(__EMSCRIPTEN__)
+  const auto zipName =
+      "python" + std::to_string(PY_MAJOR_VERSION) +
+      std::to_string(PY_MINOR_VERSION) + ".zip";
+  const auto stdlib = std::filesystem::path("/lib") / zipName;
+  const std::filesystem::path pythonHome("/");
+  checkPythonStatus(PyConfig_SetBytesString(
+      &config, &config.home, pythonHome.string().c_str()));
+  checkPythonStatus(PyConfig_SetBytesString(
+      &config, &config.prefix, pythonHome.string().c_str()));
+  checkPythonStatus(PyConfig_SetBytesString(
+      &config, &config.exec_prefix, pythonHome.string().c_str()));
+  wchar_t *wide = Py_DecodeLocale(stdlib.c_str(), nullptr);
+  if (!wide)
+    throw std::runtime_error("Cannot decode Emscripten Python path: " +
+                             stdlib.string());
+  const PyStatus status =
+      PyWideStringList_Append(&config.module_search_paths, wide);
+  PyMem_RawFree(wide);
+  checkPythonStatus(status);
+  config.module_search_paths_set = 1;
+  config.use_environment = 0;
+  config.user_site_directory = 0;
+  config.write_bytecode = 0;
+  config.buffered_stdio = 0;
+#elif defined(__APPLE__) || defined(__ANDROID__) || defined(_WIN32)
 #ifdef __ANDROID__
   const auto resources = Kotonoha::resourceDirectory();
 #else
@@ -329,6 +384,10 @@ void initializePython() {
   std::call_once(once, [] {
     if (Py_IsInitialized())
       return;
+#if defined(__EMSCRIPTEN__)
+    if (PyFile_SetOpenCodeHook(openEmscriptenCode, nullptr) != 0)
+      throw std::runtime_error("Cannot install Emscripten Python open-code hook");
+#endif
     PyPreConfig preconfig;
     PyPreConfig_InitPythonConfig(&preconfig);
     preconfig.utf8_mode = 1;
@@ -1106,6 +1165,15 @@ Interp::Interp() {
     builtins[name] = value;
     registerModule(name, value);
     set(name, value);
+  }
+  Ref zlibModule(PyImport_ImportModule("zlib"));
+  if (zlibModule) {
+    Value value = state_->fromPython(zlibModule.get());
+    builtins["zlib"] = value;
+    registerModule("zlib", value);
+    set("zlib", value);
+  } else {
+    PyErr_Clear();
   }
   for (const char *name : {"os", "subprocess", "sys"}) {
     Value value = nameSpace(name);

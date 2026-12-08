@@ -114,12 +114,15 @@ void addStorm(Story &story) {
 }
 
 void addRoutes(Story &story, DemoState &state) {
-  story.push_back(
+  auto caveEntry =
       timeline(11, "Cave / timed", 5,
                {{0, 2, CueType::Subtitle, "[Gotas ecoam no tunel]", ""},
                 {1, 4, CueType::Dialogue,
                  "Voces entram no tunel subterraneo gelado.", "Narrador"}},
-               13));
+               13);
+  caveEntry.backgroundAsset = "example/route-shared.bmp";
+  caveEntry.characterAsset = "example/cave-only.bmp";
+  story.push_back(std::move(caveEntry));
   ScriptNode cave{13, NodeType::Conditional,
                   [&state] { return state.hasTorch ? 14 : 15; }};
   cave.name = "Cave / equipment check";
@@ -131,12 +134,15 @@ void addRoutes(Story &story, DemoState &state) {
   story.push_back(dialogue(
       15, "Cave / darkness", "Companheiro",
       "Nao temos luz. Segure minha mao: ainda podemos atravessar juntos.", 40));
-  story.push_back(timeline(
+  auto mountainEntry = timeline(
       12, "Mountain / timed", 5,
       {{0, 2, CueType::Subtitle, "[Trovoes sobre a serra]", ""},
        {1, 4, CueType::Dialogue,
         "O vento corta a encosta. A ponte esta adiante!", "Companheiro"}},
-      16));
+      16);
+  mountainEntry.backgroundAsset = "example/route-shared.bmp";
+  mountainEntry.characterAsset = "example/mountain-only.bmp";
+  story.push_back(std::move(mountainEntry));
   ScriptNode mountain{16, NodeType::Conditional,
                       [&state] { return state.hasMap ? 17 : 18; }};
   mountain.name = "Mountain / equipment check";

@@ -15,6 +15,9 @@
 #include <memory>
 #include <stdexcept>
 #include <string>
+#if defined(__EMSCRIPTEN__) && defined(KOTONOHA_WEB_SELFTEST)
+#include <emscripten/emscripten.h>
+#endif
 
 namespace {
 
@@ -39,6 +42,9 @@ struct Application {
   ~Application() { game.Shutdown(); }
 };
 
+struct App;
+App *activeZeroApp = nullptr;
+
 // With --launcher the launcher picks the disc and the engine settings first.
 struct App {
   std::unique_ptr<ZeroNoTsukaima::ZeroLauncher> launcher;
@@ -51,6 +57,7 @@ struct App {
     provider->setOverlay(options.assetOverlayDirectory());
     game = std::make_unique<Application>(std::move(provider), options);
     game->framesLeft = frames;
+    activeZeroApp = this;
   }
 };
 
@@ -179,7 +186,23 @@ SDL_AppResult KotonohaPortCallbacks::iterate(void *appstate) {
 }
 
 void KotonohaPortCallbacks::quit(void *appstate, SDL_AppResult) {
+  activeZeroApp = nullptr;
   delete static_cast<App *>(appstate);
 }
+
+#if defined(__EMSCRIPTEN__) && defined(KOTONOHA_WEB_SELFTEST)
+extern "C" {
+EMSCRIPTEN_KEEPALIVE float KotonohaWebTestZeroAppliedMasterVolume() {
+  return activeZeroApp && activeZeroApp->game
+             ? activeZeroApp->game->engine.GetAudio().getMasterVolume()
+             : -1.0f;
+}
+EMSCRIPTEN_KEEPALIVE float KotonohaWebTestZeroLoadedMasterVolume() {
+  return activeZeroApp && activeZeroApp->game
+             ? activeZeroApp->game->engine.GetSettings().masterVolume
+             : -1.0f;
+}
+}
+#endif
 
 KOTONOHA_SDL_CALLBACK_APP(KotonohaPortCallbacks)

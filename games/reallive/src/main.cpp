@@ -14,7 +14,13 @@
 #include <memory>
 #include <set>
 #include <stdexcept>
+#if defined(__EMSCRIPTEN__) && defined(KOTONOHA_WEB_SELFTEST)
+#include <emscripten/emscripten.h>
+#endif
 namespace {
+struct App;
+App *activeRealLiveApp = nullptr;
+
 Kotonoha::EngineOptions
 withAssets(Kotonoha::EngineOptions options,
            std::shared_ptr<Kotonoha::Providers::RealLiveAssets> assets) {
@@ -41,6 +47,7 @@ struct App {
     auto assets = std::make_shared<Kotonoha::Providers::RealLiveAssets>(
         directory, options.assetOverlayDirectory());
     game = std::make_unique<Game>(assets, options);
+    activeRealLiveApp = this;
   }
 };
 bool validate(const std::string &path, std::string &info) {
@@ -165,7 +172,23 @@ SDL_AppResult KotonohaPortCallbacks::iterate(void *state) {
   }
 }
 void KotonohaPortCallbacks::quit(void *state, SDL_AppResult) {
+  activeRealLiveApp = nullptr;
   delete static_cast<App *>(state);
 }
+
+#if defined(__EMSCRIPTEN__) && defined(KOTONOHA_WEB_SELFTEST)
+extern "C" {
+EMSCRIPTEN_KEEPALIVE float KotonohaWebTestRealLiveAppliedMasterVolume() {
+  return activeRealLiveApp && activeRealLiveApp->game
+             ? activeRealLiveApp->game->engine.GetAudio().getMasterVolume()
+             : -1.0f;
+}
+EMSCRIPTEN_KEEPALIVE float KotonohaWebTestRealLiveLoadedMasterVolume() {
+  return activeRealLiveApp && activeRealLiveApp->game
+             ? activeRealLiveApp->game->engine.GetSettings().masterVolume
+             : -1.0f;
+}
+}
+#endif
 
 KOTONOHA_SDL_CALLBACK_APP(KotonohaPortCallbacks)

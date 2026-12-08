@@ -29,6 +29,9 @@ endif()
 kotonoha_add_app(LucaSystem src/main.cpp)
 target_link_libraries(LucaSystem PRIVATE luca_system_formats)
 set_target_properties(LucaSystem PROPERTIES CXX_EXTENSIONS OFF)
+if(EMSCRIPTEN AND KOTONOHA_WEB_SELFTEST)
+    target_compile_definitions(LucaSystem PRIVATE KOTONOHA_WEB_SELFTEST)
+endif()
 kotonoha_configure_app(LucaSystem
     BUNDLE_ID me.hirameki.kotonoha.lucasystem GAME luca-system)
 

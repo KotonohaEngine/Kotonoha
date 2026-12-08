@@ -42,6 +42,7 @@ public:
   std::string nodeClockKey() const override;
   std::vector<Kotonoha::DebugNode> debugNodes() const override;
   std::vector<Kotonoha::DebugAudioAsset> debugSceneAudio() override;
+  std::optional<std::vector<std::string>> predictiveAssets() const override;
   void debugOverlayAssetChanged(const std::string &id) override;
   void debugJumpToNode(const std::string &id) override;
 

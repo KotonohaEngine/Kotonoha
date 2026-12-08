@@ -17,10 +17,12 @@
 #include <cctype>
 #include <cstdio>
 #include <exception>
-#include <filesystem>
 #include <memory>
 #include <stdexcept>
 #include <string>
+#if defined(__EMSCRIPTEN__) && defined(KOTONOHA_WEB_SELFTEST)
+#include <emscripten/emscripten.h>
+#endif
 
 namespace {
 
@@ -63,6 +65,9 @@ bool validate(const std::string &path, std::string &info) {
   }
 }
 
+struct App;
+App *activeN2App = nullptr;
+
 struct App {
   Kotonoha::EngineOptions options;
   long frames = -1;
@@ -93,25 +98,37 @@ struct App {
     if (options.gameTitle.empty())
       options.gameTitle = Kotonoha::gameTitleFromPath(directory);
     bool nitro = false;
-    std::error_code ec;
+    auto source = Kotonoha::Filesystem::Filesystem::mount(directory);
     for (const auto &entry :
-         std::filesystem::directory_iterator(directory, ec)) {
-      if (!ec && entry.is_regular_file() &&
-          entry.path().extension() == ".pak") {
+         Kotonoha::Filesystem::listGameSourceFiles(*source)) {
+      if (entry.type != Kotonoha::Filesystem::FileType::Regular)
+        continue;
+      auto extension = entry.path.find_last_of('.');
+      if (extension != std::string::npos) {
+        std::string suffix = entry.path.substr(extension);
+        std::transform(suffix.begin(), suffix.end(), suffix.begin(),
+                       [](unsigned char c) {
+                         return static_cast<char>(std::tolower(c));
+                       });
+        if (suffix == ".pak") {
         nitro = true;
         break;
+        }
       }
     }
     if (nitro) {
       auto assets = std::make_shared<NitroPak::NitroPakAssets>(directory);
       nitroGame = std::make_unique<NitroGame>(std::move(assets), options);
+      activeN2App = this;
       return;
     }
     auto assets = std::make_shared<N2System::N2ArchiveAssets>(
         directory, options.assetOverlayDirectory());
     game = std::make_unique<Game>(std::move(assets), options);
+    activeN2App = this;
   }
 };
+// The probes are compiled only in the Web self-test configuration.
 
 } // namespace
 
@@ -215,7 +232,39 @@ SDL_AppResult KotonohaPortCallbacks::iterate(void *appstate) {
 }
 
 void KotonohaPortCallbacks::quit(void *appstate, SDL_AppResult) {
+  activeN2App = nullptr;
   delete static_cast<App *>(appstate);
 }
+
+#if defined(__EMSCRIPTEN__) && defined(KOTONOHA_WEB_SELFTEST)
+extern "C" {
+EMSCRIPTEN_KEEPALIVE float KotonohaWebTestN2SystemAppliedMasterVolume() {
+  return activeN2App
+             ? activeN2App->activeEngine().GetAudio().getMasterVolume()
+             : -1.0f;
+}
+EMSCRIPTEN_KEEPALIVE float KotonohaWebTestN2SystemLoadedMasterVolume() {
+  return activeN2App
+             ? activeN2App->activeEngine().GetSettings().masterVolume
+             : -1.0f;
+}
+EMSCRIPTEN_KEEPALIVE int KotonohaWebTestN2SystemNitroChoosing() {
+  return activeN2App && activeN2App->nitroGame &&
+         activeN2App->nitroGame->runtime.testChoosing();
+}
+EMSCRIPTEN_KEEPALIVE unsigned
+KotonohaWebTestN2SystemNitroSelectionCount() {
+  return activeN2App && activeN2App->nitroGame
+             ? activeN2App->nitroGame->runtime.testSelectionCount()
+             : 0;
+}
+EMSCRIPTEN_KEEPALIVE unsigned
+KotonohaWebTestN2SystemNitroBackgroundLookupCount() {
+  return activeN2App && activeN2App->nitroGame
+             ? activeN2App->nitroGame->runtime.testBackgroundLookupCount()
+             : 0;
+}
+}
+#endif
 
 KOTONOHA_SDL_CALLBACK_APP(KotonohaPortCallbacks)

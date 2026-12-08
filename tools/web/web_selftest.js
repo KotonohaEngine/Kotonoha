@@ -21,26 +21,34 @@ const { spawn, spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 const { createRequire } = require('node:module');
+const zlib = require('node:zlib');
+const saveBackup = require('../../lib/web/KotonohaWebBackup.js');
 
-function loadChromium() {
+function loadPlaywright() {
   try {
-    return require('playwright').chromium;
+    return require('playwright');
   } catch (error) {
     // Also accept a Playwright install in the current working directory when
     // the script lives in the source tree.
     try {
       const requireFromCwd = createRequire(path.join(process.cwd(), 'noop.js'));
-      return requireFromCwd('playwright').chromium;
+      return requireFromCwd('playwright');
     } catch (fallbackError) {
       console.error('Playwright is required. Run:\n' +
         '  npm install --no-save playwright\n' +
-        '  npx playwright install chromium');
+        '  npx playwright install chromium firefox webkit');
       process.exit(1);
     }
   }
 }
 
-const chromium = loadChromium();
+const playwright = loadPlaywright();
+const browserName = process.env.KOTONOHA_WEB_BROWSER || 'chromium';
+if (!['chromium', 'firefox', 'webkit'].includes(browserName) ||
+    !playwright[browserName]) {
+  throw new Error('KOTONOHA_WEB_BROWSER must be chromium, firefox, or webkit');
+}
+const browserType = playwright[browserName];
 
 const output = path.resolve(process.argv[2] || 'build-web/outputs/KotonohaWebSelfTest');
 const port = Number(process.argv[3] || process.env.KOTONOHA_WEB_PORT || 8765);
@@ -258,7 +266,7 @@ async function main() {
   const logs = [];
   try {
     await waitForServer();
-    browser = await chromium.launch({ headless: true });
+    browser = await browserType.launch({ headless: true });
     const quotaBytes = Number(process.env.KOTONOHA_WEB_SELFTEST_QUOTA_BYTES || 0);
     assert(Number.isSafeInteger(quotaBytes) && quotaBytes >= 0,
       'KOTONOHA_WEB_SELFTEST_QUOTA_BYTES must be a non-negative safe integer');
@@ -508,11 +516,25 @@ async function main() {
     const validManifest = fs.readFileSync(manifestPath, 'utf8');
     try {
       fs.writeFileSync(manifestPath, '{"entries":[]}');
-      await page.reload({waitUntil: 'domcontentloaded'});
-      await page.locator('#use-server-assets').click();
+      await page.goto(baseUrl + '/index.html?empty-manifest=' +
+        Date.now(), {waitUntil: 'domcontentloaded'});
       await page.waitForFunction(() =>
-        document.getElementById('loading-status').textContent
-          .includes('manifest.json'));
+        !document.getElementById('use-server-assets').disabled);
+      await page.locator('#use-server-assets').click();
+      try {
+        await page.waitForFunction(() =>
+          document.getElementById('loading-status').textContent
+            .includes('manifest.json'), null, {timeout: 10000});
+      } catch (error) {
+        const diagnostic = await page.evaluate(() => ({
+          status: document.getElementById('loading-status')?.textContent || '',
+          sourceDisabled:
+            document.getElementById('use-server-assets')?.disabled ?? null,
+          runtimeStarted: !!window.KotonohaRuntimeStarted,
+        }));
+        throw new Error(`Empty manifest rejection timed out: ${
+          JSON.stringify(diagnostic)}; ${error.message}`);
+      }
       assert(await page.evaluate(() => !window.KotonohaRuntimeStarted &&
           typeof window.KotonohaFetchAsset !== 'function'),
         'empty page manifest must block HTTP startup');
@@ -526,10 +548,31 @@ async function main() {
 
     // Every compiled WASM game is also an installable, scope-isolated PWA.
     // Its Service Worker never takes ownership of Range/game-assets caching.
+    try {
+      await page.waitForFunction(async () => {
+        const registration = await navigator.serviceWorker.getRegistration();
+        return registration?.active?.state === 'activated';
+      }, null, {timeout: 10000});
+    } catch (error) {
+      const state = await page.evaluate(async () => {
+        const registration = await navigator.serviceWorker.getRegistration();
+        return {
+          controller: !!navigator.serviceWorker.controller,
+          installing: registration?.installing?.state || null,
+          waiting: registration?.waiting?.state || null,
+          active: registration?.active?.state || null,
+        };
+      });
+      throw new Error(`PWA worker did not activate: ${JSON.stringify(state)}; ${
+        error.message}`);
+    }
     const pwa = await page.evaluate(async () => {
       const reply = await fetch('./manifest.webmanifest');
       const manifest = await reply.json();
-      const registration = await navigator.serviceWorker.ready;
+      // The activation wait above observes this scope directly. Firefox can
+      // expose a registration with no active worker after repeated fixture
+      // navigations even while the active worker still controls this page.
+      const registration = await navigator.serviceWorker.getRegistration();
       const icon = await fetch('./pwa-icon-192.png');
       const iconBytes = await icon.arrayBuffer();
       return {
@@ -537,15 +580,26 @@ async function main() {
         scope: manifest.scope,
         start: manifest.start_url,
         display: manifest.display,
-        registeredScope: registration.scope,
+        registeredScope: registration?.scope || null,
         expectedScope: new URL('./', document.baseURI).href,
-        active: !!registration.active,
+        active: !!registration?.active,
+        activeState: registration.active?.state || null,
+        controller: !!navigator.serviceWorker.controller,
+        registrations: (await navigator.serviceWorker.getRegistrations())
+          .map(item => ({
+            scope: item.scope,
+            active: item.active?.state || null,
+            installing: item.installing?.state || null,
+            waiting: item.waiting?.state || null
+          })),
         iconOk: icon.ok && iconBytes.byteLength > 1000
       };
     });
+    console.log('PWA', JSON.stringify(pwa));
     assert(pwa.name === 'KotonohaWebSelfTest' &&
       pwa.scope === './' && pwa.start === './index.html' &&
-      pwa.display === 'standalone' && pwa.active && pwa.iconOk &&
+      pwa.display === 'standalone' && (pwa.active || pwa.controller) &&
+      pwa.iconOk &&
       pwa.registeredScope === pwa.expectedScope,
       'WebAssembly test target must install as a scoped per-game PWA');
 
@@ -738,6 +792,21 @@ async function main() {
         beforeReload.syncStatusText.includes('backup'),
         'actual IDBFS quota failure must display the save warning');
       console.log('SAVE_QUOTA_FAILURE confirmed; persistence not claimed');
+      await page.locator('#open-web-settings').click();
+      const [backup] = await Promise.all([
+        page.waitForEvent('download'),
+        page.locator('#export-progress').click()
+      ]);
+      const backupBytes = zlib.gunzipSync(fs.readFileSync(await backup.path()));
+      const entries = saveBackup.parseTar(
+        backupBytes, 'KotonohaWebSelfTest');
+      const saveEntry = entries.find(entry =>
+        entry.path === 'save-selftest.vn');
+      assert(saveEntry &&
+        new TextDecoder().decode(saveEntry.bytes) === beforeReload.raw,
+        'backup export must preserve the unsynced in-memory save after quota failure');
+      console.log('SAVE_QUOTA_BACKUP exported unsynced save bytes=' +
+        saveEntry.bytes.length);
       console.log('RESULT PASS (quota failure is visible; save is not durable)');
       return;
     }
@@ -1180,7 +1249,8 @@ async function main() {
     // Real browser touch events, not an artificial SDL_PushEvent. A fresh
     // touch-enabled page reaches the SDL3 callback through the canvas.
     const touchContext = await browser.newContext({
-      hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 }
+      hasTouch: true, isMobile: true, deviceScaleFactor: 3,
+      viewport: { width: 390, height: 844 }
     });
     try {
       const touchPage = await touchContext.newPage();
@@ -1188,6 +1258,8 @@ async function main() {
         logs.push('touch-pageerror: ' + error.message));
       await touchPage.goto(baseUrl + '/index.html',
         { waitUntil: 'domcontentloaded' });
+      assert(await touchPage.evaluate(() => window.devicePixelRatio) === 3,
+        'mobile input fixture must run at a high-DPI device scale factor');
       const mobileChooser = await touchPage.locator('#use-server-assets').boundingBox();
       assert(mobileChooser && mobileChooser.width >= 44 &&
         mobileChooser.height >= 44 && mobileChooser.y >= 0 &&
@@ -1227,10 +1299,40 @@ async function main() {
       const upperLeftTouchCount = await touchPage.evaluate(() =>
         Module.ccall('KotonohaWebSelfTestTouchDownCount', 'number', [], []));
       await touchPage.touchscreen.tap(touchBox.x + touchBox.width - 2,
-        touchBox.y + touchBox.height - 2);
+        touchBox.y + 1);
       await touchPage.waitForFunction(count =>
         Module.ccall('KotonohaWebSelfTestTouchDownCount', 'number', [], []) >
           count, upperLeftTouchCount, {timeout: 5000});
+      const upperRightTouch = await touchPage.evaluate(() => ({
+        x: Module.ccall('KotonohaWebSelfTestTouchX', 'number', [], []),
+        y: Module.ccall('KotonohaWebSelfTestTouchY', 'number', [], []),
+      }));
+      assert(upperRightTouch.x > 0.9 && upperRightTouch.x < 1 &&
+        upperRightTouch.y >= 0 && upperRightTouch.y < 0.1,
+        `top-right browser touch must map inside SDL viewport: ${
+          JSON.stringify(upperRightTouch)}`);
+      const upperRightTouchCount = await touchPage.evaluate(() =>
+        Module.ccall('KotonohaWebSelfTestTouchDownCount', 'number', [], []));
+      await touchPage.touchscreen.tap(touchBox.x + 1,
+        touchBox.y + touchBox.height - 2);
+      await touchPage.waitForFunction(count =>
+        Module.ccall('KotonohaWebSelfTestTouchDownCount', 'number', [], []) >
+          count, upperRightTouchCount, {timeout: 5000});
+      const lowerLeftTouch = await touchPage.evaluate(() => ({
+        x: Module.ccall('KotonohaWebSelfTestTouchX', 'number', [], []),
+        y: Module.ccall('KotonohaWebSelfTestTouchY', 'number', [], []),
+      }));
+      assert(lowerLeftTouch.x >= 0 && lowerLeftTouch.x < 0.1 &&
+        lowerLeftTouch.y > 0.9 && lowerLeftTouch.y < 1,
+        `bottom-left browser touch must map inside SDL viewport: ${
+          JSON.stringify(lowerLeftTouch)}`);
+      const lowerLeftTouchCount = await touchPage.evaluate(() =>
+        Module.ccall('KotonohaWebSelfTestTouchDownCount', 'number', [], []));
+      await touchPage.touchscreen.tap(touchBox.x + touchBox.width - 2,
+        touchBox.y + touchBox.height - 2);
+      await touchPage.waitForFunction(count =>
+        Module.ccall('KotonohaWebSelfTestTouchDownCount', 'number', [], []) >
+          count, lowerLeftTouchCount, {timeout: 5000});
       const lowerRightTouch = await touchPage.evaluate(() => ({
         x: Module.ccall('KotonohaWebSelfTestTouchX', 'number', [], []),
         y: Module.ccall('KotonohaWebSelfTestTouchY', 'number', [], []),
@@ -1239,8 +1341,39 @@ async function main() {
         lowerRightTouch.y > 0.9 && lowerRightTouch.y < 1,
         `bottom-right browser touch must stay within half-open SDL bounds: ${
           JSON.stringify(lowerRightTouch)}`);
-      console.log('MOBILE_TOUCH_EDGES',
-        JSON.stringify({upperLeftTouch, lowerRightTouch}));
+      console.log('MOBILE_TOUCH_EDGES', JSON.stringify({
+        upperLeftTouch, upperRightTouch, lowerLeftTouch, lowerRightTouch
+      }));
+      for (const [label, x, y, right, bottom] of [
+        ['top-left', touchBox.x + 2, touchBox.y + 2, false, false],
+        ['top-right', touchBox.x + touchBox.width - 2, touchBox.y + 2,
+          true, false],
+        ['bottom-left', touchBox.x + 2, touchBox.y + touchBox.height - 2,
+          false, true],
+        ['bottom-right', touchBox.x + touchBox.width - 2,
+          touchBox.y + touchBox.height - 2, true, true],
+      ]) {
+        const before = await touchPage.evaluate(() =>
+          Module.ccall('KotonohaWebSelfTestMouseDownCount', 'number', [], []));
+        await touchPage.mouse.click(x, y);
+        await touchPage.waitForFunction(count =>
+          Module.ccall('KotonohaWebSelfTestMouseDownCount', 'number', [], []) >
+            count, before, {timeout: 5000});
+        const point = await touchPage.evaluate(() => ({
+          x: Module.ccall('KotonohaWebSelfTestMouseX', 'number', [], []),
+          y: Module.ccall('KotonohaWebSelfTestMouseY', 'number', [], []),
+        }));
+        assert(point.x >= 0 && point.x < 1 && point.y >= 0 && point.y < 1,
+          `${label} mouse click must map inside half-open SDL bounds: ${
+            JSON.stringify(point)}`);
+        assert(right ? point.x > 0.9 : point.x < 0.1,
+          `${label} mouse click must map to the expected horizontal edge: ${
+            JSON.stringify(point)}`);
+        assert(bottom ? point.y > 0.9 : point.y < 0.1,
+          `${label} mouse click must map to the expected vertical edge: ${
+            JSON.stringify(point)}`);
+      }
+      console.log('MOBILE_MOUSE_EDGES passed (all four half-open bounds)');
       await touchPage.locator('#canvas').focus();
       await touchPage.keyboard.press('Enter');
       await touchPage.waitForFunction(() =>
@@ -1268,12 +1401,44 @@ async function main() {
     // bounded in-memory recent-range window.
     const offlineName = 'offline-download-fixture.txt';
     const offlineBody = 'explicit offline catalog download';
+    const offlineRetryName = 'offline-download-retry.txt';
+    const offlineRetryBody = 'retry this interrupted catalog entry';
     const offlinePath = path.join(output, 'game-assets', offlineName);
+    const offlineRetryPath =
+      path.join(output, 'game-assets', offlineRetryName);
     fs.writeFileSync(offlinePath, offlineBody);
+    fs.writeFileSync(offlineRetryPath, offlineRetryBody);
+    let retryRequests = 0;
     try {
       fs.writeFileSync(manifestPath, JSON.stringify({
-        entries: [{path: offlineName, size: Buffer.byteLength(offlineBody)}]
+        entries: [
+          {path: offlineName, size: Buffer.byteLength(offlineBody)},
+          {path: offlineRetryName,
+            size: Buffer.byteLength(offlineRetryBody)}
+        ]
       }));
+      await page.route(`**/game-assets/${offlineRetryName}`, async route => {
+        ++retryRequests;
+        if (retryRequests === 1) {
+          await route.fulfill({status: 503, body: 'synthetic interruption'});
+          return;
+        }
+        await route.fulfill({
+          status: 206,
+          headers: {
+            'Accept-Ranges': 'bytes',
+            'Content-Length': String(Buffer.byteLength(offlineRetryBody)),
+            'Content-Range':
+              `bytes 0-${Buffer.byteLength(offlineRetryBody) - 1}/${Buffer.byteLength(offlineRetryBody)}`
+          },
+          body: offlineRetryBody
+        });
+      });
+      let fixtureRequests = 0;
+      page.on('request', request => {
+        if (request.url().endsWith('/game-assets/' + offlineName))
+          ++fixtureRequests;
+      });
       await page.goto(baseUrl + '/index.html', {waitUntil: 'domcontentloaded'});
       await page.locator('#use-server-assets').click();
       await ready();
@@ -1290,30 +1455,59 @@ async function main() {
         return !document.getElementById('offline-download')?.disabled &&
           status.length > 0;
       });
+      const interruptedStatus = await page.locator('#offline-download-status')
+        .textContent();
+      assert(!interruptedStatus.includes('ready offline') &&
+        !interruptedStatus.includes('disponível offline'),
+        'a failed catalog entry must not report offline completion');
+      assert(retryRequests === 1,
+        'the first attempt must encounter the synthetic interrupted entry');
+      assert(fixtureRequests === 1,
+        'the completed entry should be fetched once before retry');
+      await offlineButton.click();
+      await page.waitForFunction(() => {
+        const status = document.getElementById('offline-download-status')
+          ?.textContent || '';
+        return !document.getElementById('offline-download')?.disabled &&
+          status.length > 0;
+      });
       const downloadStatus = await page.locator('#offline-download-status')
         .textContent();
       assert(downloadStatus.includes('ready offline') ||
         downloadStatus.includes('disponível offline'),
         'explicit catalog download must report complete persistent coverage');
+      assert(retryRequests === 2,
+        'retry should fetch only the missing catalog entry');
+      assert(fixtureRequests === 1,
+        'retry must not redownload the already cached entry');
 
       await page.reload({waitUntil: 'domcontentloaded'});
       await page.locator('#use-server-assets').click();
       await ready();
       await page.context().setOffline(true);
-      const persistentOfflineRead = await page.evaluate(async ({name, length}) => {
+      const persistentOfflineRead = await page.evaluate(async entries => {
         await window.KotonohaAssetCache.whenWritesSettled();
-        const bytes = await window.KotonohaAssetCache.readRange(name, 0, length);
-        return bytes ? new TextDecoder().decode(bytes) : null;
-      }, {name: offlineName, length: Buffer.byteLength(offlineBody)});
-      assert(persistentOfflineRead === offlineBody,
-        'downloaded catalog bytes must survive reload and be readable offline');
+        const results = {};
+        for (const {name, body} of entries) {
+          const bytes = await window.KotonohaAssetCache.readRange(
+            name, 0, new TextEncoder().encode(body).length);
+          results[name] = bytes ? new TextDecoder().decode(bytes) : null;
+        }
+        return results;
+      }, [{name: offlineName, body: offlineBody},
+        {name: offlineRetryName, body: offlineRetryBody}]);
+      assert(persistentOfflineRead[offlineName] === offlineBody &&
+        persistentOfflineRead[offlineRetryName] === offlineRetryBody,
+      'all completed catalog entries must survive reload and be readable offline');
       await page.context().setOffline(false);
-      console.log('OFFLINE_DOWNLOAD passed: explicit catalog download persisted '
-        + 'across reload and was readable offline');
+      console.log('OFFLINE_DOWNLOAD passed: interrupted two-entry catalog '
+        + 'retried without refetch, then survived reload and was readable offline');
     } finally {
+      await page.unroute(`**/game-assets/${offlineRetryName}`);
       await page.context().setOffline(false);
       fs.writeFileSync(manifestPath, validManifest);
       fs.rmSync(offlinePath, {force: true});
+      fs.rmSync(offlineRetryPath, {force: true});
     }
 
     const resourceSnapshot = await page.evaluate(async () => {

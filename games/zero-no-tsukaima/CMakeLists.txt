@@ -45,6 +45,9 @@ set_target_properties(zero_no_tsukaima PROPERTIES CXX_EXTENSIONS OFF)
 kotonoha_add_app(ZeroNoTsukaima src/main.cpp)
 target_link_libraries(ZeroNoTsukaima PRIVATE zero_no_tsukaima)
 set_target_properties(ZeroNoTsukaima PROPERTIES CXX_EXTENSIONS OFF)
+if(EMSCRIPTEN AND KOTONOHA_WEB_SELFTEST)
+    target_compile_definitions(ZeroNoTsukaima PRIVATE KOTONOHA_WEB_SELFTEST)
+endif()
 kotonoha_configure_app(ZeroNoTsukaima
     BUNDLE_ID me.hirameki.kotonoha.zeronotsukaima GAME zero-no-tsukaima)
 

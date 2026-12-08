@@ -99,6 +99,9 @@ set_target_properties(school_days PROPERTIES CXX_EXTENSIONS OFF)
 
 kotonoha_add_app(SchoolDays src/main.cpp)
 target_link_libraries(SchoolDays PRIVATE school_days)
+if(EMSCRIPTEN AND KOTONOHA_WEB_SELFTEST)
+    target_compile_definitions(SchoolDays PRIVATE KOTONOHA_WEB_SELFTEST)
+endif()
 kotonoha_configure_app(SchoolDays
     BUNDLE_ID me.hirameki.kotonoha.schooldays GAME school-days)
 

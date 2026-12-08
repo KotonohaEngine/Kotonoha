@@ -171,6 +171,17 @@ SystemIniConfig SystemIniConfig::parseUtf8(std::string_view text) {
         cfg.voiceVolume = std::stoi(val);
       } catch (...) {
       }
+    } else if (key == "width" || key == "height") {
+      try {
+        const int dimension = std::stoi(val);
+        if (dimension > 0 && dimension <= 8192) {
+          if (key == "width")
+            cfg.width = dimension;
+          else
+            cfg.height = dimension;
+        }
+      } catch (...) {
+      }
     }
   }
   return cfg;

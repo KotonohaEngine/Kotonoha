@@ -28,6 +28,9 @@
 #include <memory>
 #include <optional>
 #include <stdexcept>
+#if defined(__EMSCRIPTEN__) && defined(KOTONOHA_WEB_SELFTEST)
+#include <emscripten/emscripten.h>
+#endif
 
 namespace {
 #if defined(__ANDROID__) || defined(ANDROID)
@@ -204,6 +207,7 @@ struct Application {
   }
   ~Application() { runtime.shutdown(); }
 };
+Application *activeSchoolDaysApplication = nullptr;
 
 struct App {
   std::unique_ptr<SchoolDays::Launcher> launcher;
@@ -406,6 +410,7 @@ struct App {
     application = std::make_unique<Application>(
         std::move(assets), route, options, documents, lxhJsonOverride,
         gpkLocale, documentPacks ? directory : std::string{});
+    activeSchoolDaysApplication = application.get();
     if (!resolvedShaderPaths.empty() &&
         application->engine.GetSettings().upscaling.shaderFiles != resolvedShaderPaths) {
       auto live = application->engine.GetSettings();
@@ -787,7 +792,23 @@ SDL_AppResult KotonohaPortCallbacks::iterate(void *appstate) {
 
 void KotonohaPortCallbacks::quit(void *appstate, SDL_AppResult result) {
   DevStartupLog("app-quit", std::to_string(result));
+  activeSchoolDaysApplication = nullptr;
   delete static_cast<App *>(appstate);
 }
+
+#if defined(__EMSCRIPTEN__) && defined(KOTONOHA_WEB_SELFTEST)
+extern "C" {
+EMSCRIPTEN_KEEPALIVE float KotonohaWebTestSchoolDaysAppliedMasterVolume() {
+  return activeSchoolDaysApplication
+             ? activeSchoolDaysApplication->engine.GetAudio().getMasterVolume()
+             : -1.0f;
+}
+EMSCRIPTEN_KEEPALIVE float KotonohaWebTestSchoolDaysLoadedMasterVolume() {
+  return activeSchoolDaysApplication
+             ? activeSchoolDaysApplication->engine.GetSettings().masterVolume
+             : -1.0f;
+}
+}
+#endif
 
 KOTONOHA_SDL_CALLBACK_APP(KotonohaPortCallbacks)

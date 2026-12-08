@@ -811,7 +811,8 @@ if(VCPKG_TARGET_IS_MINGW)
     if(TARGET_TRIPLET STREQUAL "x86-mingw-xp-dynamic")
         string(APPEND OPTIONS
             " --extra_cflags=-D_WIN32_WINNT=0x0501"
-            " --extra_cflags=-DWINVER=0x0501")
+            " --extra_cflags=-DWINVER=0x0501"
+            " --extra-cflags=-mstackrealign")
     else()
         set(OPTIONS "${OPTIONS} --extra_cflags=-D_WIN32_WINNT=0x0601")
     endif()

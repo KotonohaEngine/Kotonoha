@@ -325,6 +325,12 @@ std::vector<Kotonoha::DebugAudioAsset> GameRuntime::debugSceneAudio() {
   return result;
 }
 
+std::optional<std::vector<std::string>> GameRuntime::predictiveAssets() const {
+  if (!session_)
+    return std::nullopt;
+  return session_->predictiveAssets();
+}
+
 void GameRuntime::debugOverlayAssetChanged(const std::string &) {
   if (assets_)
     assets_->clearCache();

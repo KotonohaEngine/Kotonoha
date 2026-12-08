@@ -17,8 +17,14 @@
 #include <memory>
 #include <stdexcept>
 #include <string>
+#if defined(__EMSCRIPTEN__) && defined(KOTONOHA_WEB_SELFTEST)
+#include <emscripten/emscripten.h>
+#endif
 
 namespace {
+
+struct App;
+App *activeArtemisApp = nullptr;
 
 Kotonoha::EngineOptions
 withAssets(Kotonoha::EngineOptions options,
@@ -78,6 +84,7 @@ struct App {
     auto assets = std::make_shared<Artemis::ArtemisAssets>(
         directory, options.assetOverlayDirectory());
     game = std::make_unique<Game>(std::move(assets), options);
+    activeArtemisApp = this;
   }
 };
 
@@ -181,7 +188,23 @@ SDL_AppResult KotonohaPortCallbacks::iterate(void *appstate) {
 }
 
 void KotonohaPortCallbacks::quit(void *appstate, SDL_AppResult) {
+  activeArtemisApp = nullptr;
   delete static_cast<App *>(appstate);
 }
+
+#if defined(__EMSCRIPTEN__) && defined(KOTONOHA_WEB_SELFTEST)
+extern "C" {
+EMSCRIPTEN_KEEPALIVE float KotonohaWebTestArtemisAppliedMasterVolume() {
+  return activeArtemisApp && activeArtemisApp->game
+             ? activeArtemisApp->game->engine.GetAudio().getMasterVolume()
+             : -1.0f;
+}
+EMSCRIPTEN_KEEPALIVE float KotonohaWebTestArtemisLoadedMasterVolume() {
+  return activeArtemisApp && activeArtemisApp->game
+             ? activeArtemisApp->game->engine.GetSettings().masterVolume
+             : -1.0f;
+}
+}
+#endif
 
 KOTONOHA_SDL_CALLBACK_APP(KotonohaPortCallbacks)

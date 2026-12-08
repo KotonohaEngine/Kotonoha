@@ -88,7 +88,8 @@ Emit ast(std::string name,
   });
   return object(std::move(name), std::move(properties));
 }
-Emit mkLabel(std::string name, std::vector<Emit> block, Emit params = nothing()) {
+Emit mkLabel(std::string name, std::vector<Emit> block,
+             Emit params = nothing()) {
   return ast("Label", {{"name", text(std::move(name))},
                        {"block", list(std::move(block))},
                        {"parameters", std::move(params)}});
@@ -101,6 +102,21 @@ Emit say(std::string message) {
                      {"what", text(std::move(message))},
                      {"attributes", nothing()},
                      {"with_", nothing()}});
+}
+Emit imageDefinition(const std::string &tag, const std::string &name,
+                     const std::string &path) {
+  return ast(
+      "Image",
+      {{"imgname", list({text(tag), text(name)})},
+       {"atl", nothing()},
+       {"code", object("PyCode", {{"source", text("\"" + path + "\"")}})}});
+}
+Emit showImage(const std::string &tag, const std::string &name) {
+  return ast("Show", {
+                         {"imspec", tuple({list({text(tag), text(name)}),
+                                           nothing(), nothing(), list({})})},
+                         {"atl", nothing()},
+                     });
 }
 Emit dynamicJump(const std::string &expression) {
   return ast("Jump", {{"target", text(expression)},
@@ -137,6 +153,22 @@ struct Backend : Ddlc::Backend {
     h = style.size;
   }
 };
+void waitForInteraction(Ddlc::Vm &vm) {
+  for (int attempt = 0;
+       attempt < 10000 && vm.interaction().k == Ddlc::Interaction::K::None;
+       ++attempt)
+    SDL_Delay(1);
+}
+void skipTransientInteractions(Ddlc::Vm &vm) {
+  waitForInteraction(vm);
+  for (int attempt = 0;
+       attempt < 8 && (vm.interaction().k == Ddlc::Interaction::K::Transition ||
+                       vm.interaction().k == Ddlc::Interaction::K::Pause);
+       ++attempt) {
+    vm.resume();
+    waitForInteraction(vm);
+  }
+}
 struct Temp {
   std::filesystem::path directory =
       std::filesystem::temp_directory_path() /
@@ -161,7 +193,7 @@ int main() {
                                             tuple({text("b"), text("9")})})}});
     auto start = mkLabel("start", {dynamicJump("'.branch'")});
     auto branch = mkLabel("start.branch", {dynamicCall("'.helper'", args),
-                                         say("back from call"), ret()});
+                                           say("back from call"), ret()});
     auto helper = mkLabel("start.helper", {ret(text("a + b"))}, parameters);
     auto menu =
         ast("Menu", {{"items", list({tuple({text("Enabled"), nothing(),
@@ -173,12 +205,42 @@ int main() {
         ast("Menu", {{"items", list({tuple({text("Unavailable"), text("False"),
                                             list({ret(text("456"))})})})}});
     auto disabled = mkLabel("menu_empty", {emptyMenu, ret(text("789"))});
-    auto root =
-        tuple({nothing(), list({start, branch, helper, choices, disabled})});
+    auto predictionInit = ast(
+        "Init",
+        {
+            {"priority", nothing()},
+            {"block", list({
+                          imageDefinition("bg", "shared", "images/shared.png"),
+                          imageDefinition("bg", "left", "images/left.png"),
+                          imageDefinition("bg", "right", "images/right.png"),
+                      })},
+        });
+    auto predictionMenu = ast(
+        "Menu",
+        {
+            {"items",
+             list({
+                 tuple({text("Left"), nothing(),
+                        list({showImage("bg", "shared"),
+                              showImage("bg", "left"), say("left route")})}),
+                 tuple({text("Right"), nothing(),
+                        list({showImage("bg", "shared"),
+                              showImage("bg", "right"), say("right route")})}),
+             })},
+        });
+    auto prediction =
+        mkLabel("predict", {say("before choice"), predictionMenu});
+    auto root = tuple({nothing(), list({predictionInit, start, branch, helper,
+                                        choices, disabled, prediction})});
 
     Temp temp;
     const auto scriptPath = temp.directory / "script.rpyc";
     const auto modulePath = temp.directory / "compat.rpymc";
+    for (const char *image : {"shared.png", "left.png", "right.png"}) {
+      const auto path = temp.directory / "images" / image;
+      std::filesystem::create_directories(path.parent_path());
+      std::ofstream(path, std::ios::binary) << "fixture";
+    }
     {
       const auto bytes = compile(root);
       std::ofstream output(scriptPath, std::ios::binary);
@@ -214,6 +276,22 @@ int main() {
     Ddlc::Vm vm(assets, script, backend);
     vm.init("");
     require(vm.errors.empty(), "Initialize synthetic VM");
+
+    vm.start("predict");
+    skipTransientInteractions(vm);
+    require(vm.interaction().k == Ddlc::Interaction::K::Say,
+            "Prediction fixture pauses before its branch");
+    require(vm.predictiveAssets() ==
+                std::vector<std::string>{"images/shared.png"},
+            "Ren'Py prediction includes only the static asset common to both "
+            "choice branches");
+    vm.resume();
+    skipTransientInteractions(vm);
+    require(vm.interaction().k == Ddlc::Interaction::K::Menu,
+            "Prediction fixture reaches its visible choice");
+    require(vm.predictiveAssets() ==
+                std::vector<std::string>{"images/shared.png"},
+            "Visible-choice prediction excludes route-exclusive images");
 
     vm.start("start");
     // A fresh say window may begin with a dissolve, before dialogue itself.

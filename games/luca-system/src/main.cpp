@@ -19,6 +19,9 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
+#if defined(__EMSCRIPTEN__) && defined(KOTONOHA_WEB_SELFTEST)
+#include <emscripten/emscripten.h>
+#endif
 
 namespace {
 
@@ -28,6 +31,9 @@ withAssets(Kotonoha::EngineOptions options,
   options.assets = std::move(assets);
   return options;
 }
+
+struct App;
+App *activeLucaSystemApp = nullptr;
 
 struct App {
   Kotonoha::EngineOptions options;
@@ -50,6 +56,7 @@ struct App {
         new Kotonoha::Providers::LucaSystemAssets(
             directory, options.assetOverlayDirectory()));
     game = std::make_unique<Game>(std::move(assets), options);
+    activeLucaSystemApp = this;
   }
 };
 
@@ -174,7 +181,23 @@ SDL_AppResult KotonohaPortCallbacks::iterate(void *state) {
 }
 
 void KotonohaPortCallbacks::quit(void *state, SDL_AppResult) {
+  activeLucaSystemApp = nullptr;
   delete static_cast<App *>(state);
 }
+
+#if defined(__EMSCRIPTEN__) && defined(KOTONOHA_WEB_SELFTEST)
+extern "C" {
+EMSCRIPTEN_KEEPALIVE float KotonohaWebTestLucaAppliedMasterVolume() {
+  return activeLucaSystemApp && activeLucaSystemApp->game
+             ? activeLucaSystemApp->game->engine.GetAudio().getMasterVolume()
+             : -1.0f;
+}
+EMSCRIPTEN_KEEPALIVE float KotonohaWebTestLucaLoadedMasterVolume() {
+  return activeLucaSystemApp && activeLucaSystemApp->game
+             ? activeLucaSystemApp->game->engine.GetSettings().masterVolume
+             : -1.0f;
+}
+}
+#endif
 
 KOTONOHA_SDL_CALLBACK_APP(KotonohaPortCallbacks)

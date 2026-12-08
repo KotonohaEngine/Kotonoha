@@ -16,17 +16,35 @@ void require(bool condition, const char *message) {
     throw std::runtime_error(message);
 }
 
+void keyDown(Kotonoha::Engine &engine, SDL_Keycode key) {
+  SDL_Event event{};
+  event.type = SDL_EVENT_KEY_DOWN;
+  event.key.key = key;
+  require(engine.Event(&event) == SDL_APP_CONTINUE,
+          "Engine rejected synthetic key-down");
+}
+
+void mouseDown(Kotonoha::Engine &engine, float x, float y) {
+  SDL_Event event{};
+  event.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+  event.button.button = SDL_BUTTON_LEFT;
+  event.button.x = x;
+  event.button.y = y;
+  require(engine.Event(&event) == SDL_APP_CONTINUE,
+          "Engine rejected synthetic mouse-down");
+}
+
 } // namespace
 
 int main() {
-  const auto directory = std::filesystem::temp_directory_path() /
-                         ("kotonoha-kirikiri-touch-" +
-                          std::to_string(SDL_GetTicksNS()));
+  const auto directory =
+      std::filesystem::temp_directory_path() /
+      ("kotonoha-kirikiri-touch-" + std::to_string(SDL_GetTicksNS()));
   try {
     std::filesystem::create_directories(directory);
     {
       std::ofstream script(directory / "first.ks", std::ios::binary);
-      script << "First line\nSecond line\nThird line\n";
+      script << "First line\nSecond line\nThird line\nFourth line\n";
       require(static_cast<bool>(script), "cannot create KAG fixture");
     }
 
@@ -59,9 +77,18 @@ int main() {
 
       require(runtime.dialogueText().find("Second line") != std::string::npos,
               "one Engine touch must advance exactly one KAG dialogue line");
+
+      keyDown(engine, SDLK_RETURN);
+      require(runtime.dialogueText().find("Third line") != std::string::npos,
+              "keyboard confirm must advance exactly one KAG dialogue line");
+
+      mouseDown(engine, 640, 360);
+      require(runtime.dialogueText().find("Fourth line") != std::string::npos,
+              "left mouse click must advance exactly one KAG dialogue line");
     }
     std::filesystem::remove_all(directory);
-    std::cout << "[Kirikiri.TouchAdvance] one touch advances one line\n";
+    std::cout << "[Kirikiri.InputAdvance] touch, keyboard and mouse each "
+                 "advance one line\n";
     return 0;
   } catch (const std::exception &error) {
     std::filesystem::remove_all(directory);

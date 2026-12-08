@@ -311,7 +311,14 @@ void collectGamesInLibraryFolder(const fs::path &folder, int depth,
     }
   };
 #if !defined(__EMSCRIPTEN__)
-  const auto workers = std::min<std::size_t>(4, candidates.size());
+  // The whole scan already runs on a background task in the desktop launcher.
+  // Avoid spawning several additional probe workers on small VMs: saturating
+  // their vCPUs can make the ImGui thread look blocked even though it is not
+  // waiting on the scan.
+  const auto hardwareThreads = std::thread::hardware_concurrency();
+  const std::size_t maxProbeWorkers = hardwareThreads <= 2 ? 1 : 4;
+  const auto workers =
+      std::min<std::size_t>(maxProbeWorkers, candidates.size());
   if (workers > 1) {
     std::vector<std::future<void>> pending;
     pending.reserve(workers - 1);

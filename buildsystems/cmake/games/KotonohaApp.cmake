@@ -25,7 +25,11 @@ else()
 endif()
 set(KOTONOHA_HAS_PYTHON_DEVELOPMENT ${_kotonoha_python_development} CACHE INTERNAL
     "CPython Development components are available for native builds" FORCE)
+set(KOTONOHA_RENPY_EMSCRIPTEN_PYTHON_ROOT "" CACHE PATH
+    "Staged static CPython 3.14 Emscripten runtime for Ren'Py Web builds")
 if(_kotonoha_host_python_usable)
+    set(_kotonoha_web_python_stubs OFF)
+elseif(EMSCRIPTEN AND KOTONOHA_RENPY_EMSCRIPTEN_PYTHON_ROOT)
     set(_kotonoha_web_python_stubs OFF)
 else()
     set(_kotonoha_web_python_stubs ON)
@@ -113,6 +117,33 @@ function(kotonoha_add_app target)
 
     # Habilita implantação local do vcpkg globalmente para o target
     set_target_properties(${target} PROPERTIES VCPKG_APPLOCAL_DEPS ON)
+endfunction()
+
+# Add an opt-in browser test executable with the same final-link Web policies
+# as game ports. Platform-specific Emscripten flags stay encapsulated here;
+# callers provide ordinary C++ sources and linked targets.
+function(kotonoha_add_web_selftest_app target source)
+    if(NOT EMSCRIPTEN OR NOT KOTONOHA_WEB_SELFTEST)
+        return()
+    endif()
+
+    add_executable(${target} "${source}")
+    target_link_libraries(${target} PRIVATE ${ARGN})
+    target_compile_options(${target} PRIVATE -fexceptions)
+    target_link_options(${target} PRIVATE
+        -fexceptions
+        "SHELL:-sDISABLE_EXCEPTION_CATCHING=0"
+        "SHELL:-sSTACK_SIZE=1048576"
+        "SHELL:-sFORCE_FILESYSTEM=1"
+        "SHELL:-sALLOW_MEMORY_GROWTH=1"
+        "SHELL:-O2"
+        "SHELL:-sASYNCIFY=1"
+        "SHELL:-sFETCH=1"
+        "SHELL:-sASYNCIFY_STACK_SIZE=1048576")
+    set_target_properties(${target} PROPERTIES
+        SUFFIX ".html"
+        RUNTIME_OUTPUT_DIRECTORY
+            "${CMAKE_BINARY_DIR}/outputs/${target}")
 endfunction()
 
 # Configurações gerais do app por plataforma
@@ -285,6 +316,10 @@ function(kotonoha_configure_app target)
                 "SHELL:-sEXPORTED_RUNTIME_METHODS=['FS','ccall','FS_readFile','HEAPU8']"
                 "SHELL:-sFORCE_FILESYSTEM=1"
                 "SHELL:-sALLOW_MEMORY_GROWTH=1"
+                # CPython's startup imports recurse through importlib; Emscripten's
+                # 64 KiB default C stack is insufficient even though Asyncify has
+                # a separate 1 MiB unwind stack below.
+                "SHELL:-sSTACK_SIZE=1048576"
                 "SHELL:-sINITIAL_MEMORY=${KOTONOHA_WASM_INITIAL_MEMORY}"
                 "SHELL:-sMAXIMUM_MEMORY=${KOTONOHA_WASM_MAX_MEMORY}"
                 # Asyncify lets synchronous VFS callers yield while the browser

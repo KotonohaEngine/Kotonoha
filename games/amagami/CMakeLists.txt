@@ -41,6 +41,9 @@ set_target_properties(amagami_port PROPERTIES CXX_EXTENSIONS OFF)
 kotonoha_add_app(Amagami src/main.cpp)
 target_link_libraries(Amagami PRIVATE amagami_port)
 set_target_properties(Amagami PROPERTIES CXX_EXTENSIONS OFF)
+if(EMSCRIPTEN AND KOTONOHA_WEB_SELFTEST)
+    target_compile_definitions(Amagami PRIVATE KOTONOHA_WEB_SELFTEST)
+endif()
 kotonoha_configure_app(Amagami
     BUNDLE_ID me.hirameki.kotonoha.amagami GAME amagami)
 

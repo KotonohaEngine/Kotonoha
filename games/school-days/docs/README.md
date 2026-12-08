@@ -59,8 +59,11 @@ permission to publish private art, retail packs, saves or translations.
 
 ### Delivery records
 
-- [Clean L4 local staging](delivery/L4_CLEAN_LOCAL_STAGING_2026-11-07.md)
-- [Two-DLL community handoff](delivery/L4_TWO_DLL_COMMUNITY_HANDOFF_2026-11-07.md)
+`delivery/L4_CLEAN_LOCAL_STAGING_2026-11-07.md` and
+`delivery/L4_TWO_DLL_COMMUNITY_HANDOFF_2026-11-07.md` are referenced by their
+historical names but are not present in this checkout. Do not infer current
+packaging instructions from those records; use the current workflows linked
+above.
 
 ## Do not relocate without updating dependencies
 

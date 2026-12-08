@@ -19,8 +19,14 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
+#if defined(__EMSCRIPTEN__) && defined(KOTONOHA_WEB_SELFTEST)
+#include <emscripten/emscripten.h>
+#endif
 
 namespace {
+
+struct App;
+App *activeKirikiriApp = nullptr;
 
 Kotonoha::EngineOptions
 withAssets(Kotonoha::EngineOptions options,
@@ -51,6 +57,7 @@ struct App {
     // Archive precedence is indexed from the virtual mount before gameplay.
     assets->mountAllXp3();
     game = std::make_unique<Game>(std::move(assets), options);
+    activeKirikiriApp = this;
   }
 };
 
@@ -220,7 +227,23 @@ SDL_AppResult KotonohaPortCallbacks::iterate(void *state) {
 }
 
 void KotonohaPortCallbacks::quit(void *state, SDL_AppResult) {
+  activeKirikiriApp = nullptr;
   delete static_cast<App *>(state);
 }
+
+#if defined(__EMSCRIPTEN__) && defined(KOTONOHA_WEB_SELFTEST)
+extern "C" {
+EMSCRIPTEN_KEEPALIVE float KotonohaWebTestKirikiriAppliedMasterVolume() {
+  return activeKirikiriApp && activeKirikiriApp->game
+             ? activeKirikiriApp->game->engine.GetAudio().getMasterVolume()
+             : -1.0f;
+}
+EMSCRIPTEN_KEEPALIVE float KotonohaWebTestKirikiriLoadedMasterVolume() {
+  return activeKirikiriApp && activeKirikiriApp->game
+             ? activeKirikiriApp->game->engine.GetSettings().masterVolume
+             : -1.0f;
+}
+}
+#endif
 
 KOTONOHA_SDL_CALLBACK_APP(KotonohaPortCallbacks)

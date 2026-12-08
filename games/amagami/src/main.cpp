@@ -9,8 +9,14 @@
 #include <memory>
 #include <stdexcept>
 #include <string>
+#if defined(__EMSCRIPTEN__) && defined(KOTONOHA_WEB_SELFTEST)
+#include <emscripten/emscripten.h>
+#endif
 
 namespace {
+struct App;
+App *activeAmagamiApp = nullptr;
+
 struct Application {
   Amagami::AmagamiRuntime game;
   Kotonoha::Engine engine;
@@ -40,6 +46,7 @@ struct App {
     assets->setOverlay(options.assetOverlayDirectory());
     game = std::make_unique<Application>(assets, options, start);
     game->frames = frames;
+    activeAmagamiApp = this;
   }
 };
 
@@ -146,7 +153,23 @@ SDL_AppResult KotonohaPortCallbacks::iterate(void *state) {
 }
 
 void KotonohaPortCallbacks::quit(void *state, SDL_AppResult) {
+  activeAmagamiApp = nullptr;
   delete static_cast<App *>(state);
 }
+
+#if defined(__EMSCRIPTEN__) && defined(KOTONOHA_WEB_SELFTEST)
+extern "C" {
+EMSCRIPTEN_KEEPALIVE float KotonohaWebTestAmagamiAppliedMasterVolume() {
+  return activeAmagamiApp && activeAmagamiApp->game
+             ? activeAmagamiApp->game->engine.GetAudio().getMasterVolume()
+             : -1.0f;
+}
+EMSCRIPTEN_KEEPALIVE float KotonohaWebTestAmagamiLoadedMasterVolume() {
+  return activeAmagamiApp && activeAmagamiApp->game
+             ? activeAmagamiApp->game->engine.GetSettings().masterVolume
+             : -1.0f;
+}
+}
+#endif
 
 KOTONOHA_SDL_CALLBACK_APP(KotonohaPortCallbacks)

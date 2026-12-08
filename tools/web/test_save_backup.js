@@ -5,11 +5,84 @@
 
 const { spawn } = require('node:child_process');
 const { createRequire } = require('node:module');
+const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { gzipSync, gunzipSync } = require('node:zlib');
 const backup = require('../../lib/web/KotonohaWebBackup.js');
+
+async function checkBrowserRestartPersistence(playwright, base, output) {
+  const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'kotonoha-web-profile-'));
+  const assetName = 'browser-restart-probe.txt';
+  const assetBody = 'persistent asset bytes';
+  const assetPath = path.join(output, 'game-assets', assetName);
+  const manifest = JSON.stringify({
+    entries: [{path: assetName, size: Buffer.byteLength(assetBody)}]
+  });
+  fs.writeFileSync(assetPath, assetBody);
+  let context;
+  try {
+    const first = async () => {
+      context = await playwright.chromium.launchPersistentContext(profile, {
+        headless: true,
+        serviceWorkers: 'block'
+      });
+      const page = await context.newPage();
+      await page.goto(base + '/index.html', {waitUntil: 'domcontentloaded'});
+      await page.waitForFunction(() => window.Module?.KotonohaSaveReady === true);
+      const stored = await page.evaluate(async ({base, manifest, assetName,
+        assetBody}) => {
+        const cache = window.KotonohaAssetCache;
+        const assetBase = base + '/game-assets/';
+        const bytes = new TextEncoder().encode(assetBody);
+        const job = {path: assetName, url: assetBase + assetName,
+          fileSize: bytes.length, start: 0, length: bytes.length};
+        cache.configure(assetBase, manifest);
+        await cache.storeManifest(assetBase, manifest);
+        await cache.fetchJob(job);
+        Module.FS.writeFile('/save/browser-restart-save.txt',
+          new Uint8Array([31, 41, 59]));
+        const syncError = await window.KotonohaSyncSave();
+        await cache.whenWritesSettled();
+        return {syncError: syncError ? String(syncError) : null};
+      }, {base, manifest, assetName, assetBody});
+      assert.equal(stored.syncError, null,
+        'save must sync before browser process shutdown');
+      await context.close();
+      context = null;
+    };
+    await first();
+
+    context = await playwright.chromium.launchPersistentContext(profile, {
+      headless: true,
+      serviceWorkers: 'block'
+    });
+    const page = await context.newPage();
+    await page.goto(base + '/index.html', {waitUntil: 'domcontentloaded'});
+    await page.waitForFunction(() => window.Module?.KotonohaSaveReady === true);
+    const reopened = await page.evaluate(async ({base, manifest, assetName}) => {
+      const cache = window.KotonohaAssetCache;
+      cache.configure(base + '/game-assets/', manifest);
+      await cache.whenWritesSettled();
+      return {
+        asset: Array.from(await cache.readRange(assetName, 0, 22) || []),
+        save: Array.from(Module.FS_readFile('/save/browser-restart-save.txt'))
+      };
+    }, {base, manifest, assetName});
+    assert.deepEqual(reopened, {
+      asset: Array.from(new TextEncoder().encode(assetBody)),
+      save: [31, 41, 59]
+    }, 'IndexedDB asset and IDBFS save must survive browser process restart');
+    console.log('BROWSER_RESTART_PERSISTENCE passed: IndexedDB asset and IDBFS save ' +
+      'survived closing and reopening Chromium with the same profile');
+  } finally {
+    if (context) await context.close();
+    fs.rmSync(assetPath, {force: true});
+    fs.rmSync(profile, {recursive: true, force: true});
+  }
+}
 
 function playwright() {
   try { return require('playwright'); } catch (_) {
@@ -210,11 +283,12 @@ async function run() {
       await restore.waitForFunction(() => window.Module?.KotonohaSaveReady === true);
       const bytes = await restore.evaluate(() => Array.from(
         Module.FS_readFile('/save/kotonoha-backup-probe.txt')));
-      assert.deepEqual(bytes, [7, 8, 9],
-        'restored save must survive a fresh browser profile and reload');
+    assert.deepEqual(bytes, [7, 8, 9],
+      'restored save must survive a fresh browser profile and reload');
     } finally {
       await clean.close();
     }
+    await checkBrowserRestartPersistence(playwright(), base, output);
     console.log('save backup/restore browser round-trip passed');
   } finally {
     if (browser) await browser.close();

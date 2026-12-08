@@ -597,6 +597,7 @@
                     savePersistent: "Save synced to this browser. Export a backup to protect it.",
                     saveNotPersistent: "Save was not stored. Export a backup or free browser storage, then save again.",
                     savedBackup: "Backup prepared.",
+                    backupFromMemory: "Backup exported from current memory. Browser persistence is still failing; keep this file safe.",
                     restoredBackup: "Progress restored.",
                     invalidBackup: "Cannot process this backup.",
                     cleanProfile: "Restore requires an empty save folder.",
@@ -662,6 +663,7 @@
                     savePersistent: "Save sincronizado neste navegador. Exporte um backup para protegê-lo.",
                     saveNotPersistent: "O save não foi armazenado. Exporte um backup ou libere espaço e salve novamente.",
                     savedBackup: "Backup preparado.",
+                    backupFromMemory: "Backup exportado da memória atual. A persistência no navegador ainda falha; guarde este arquivo em segurança.",
                     restoredBackup: "Progresso restaurado.",
                     invalidBackup: "Não foi possível processar o backup.",
                     cleanProfile: "A restauração requer uma pasta de saves vazia.",
@@ -2146,9 +2148,8 @@
                     }
                      exportButton.onclick = () =>
                          backupOperation(async () => {
-                            const syncError = await window.KotonohaSyncSave();
-                            if (syncError) throw syncError;
-                             const files = [];
+                             const syncError = await window.KotonohaSyncSave();
+                              const files = [];
                             let size = 0;
                             async function visit(dir) {
                                 for (const name of list("/save" + dir)) {
@@ -2179,7 +2180,8 @@
                             link.click();
                             link.remove();
                             setTimeout(() => URL.revokeObjectURL(link.href), 1000);
-                             exportResult.textContent = window.KotonohaText("savedBackup");
+                              exportResult.textContent = window.KotonohaText(
+                                  syncError ? "backupFromMemory" : "savedBackup");
                          }, exportResult, true);
                     importButton.onclick = () => picker.click();
                     picker.onchange = () => backupOperation(async () => {
@@ -2566,13 +2568,21 @@
                 // This does not cache game-assets. The PWA worker stores only
                 // static runtime files, while IndexedDB owns asset chunks.
                 if ("serviceWorker" in navigator && window.isSecureContext) {
-                    navigator.serviceWorker.ready.then(registration => {
-                        if (registration.active)
-                            registration.active.postMessage({
+                    const cacheRuntime = worker => {
+                        if (worker && worker.state === "activated")
+                            worker.postMessage({
                                 type: "KOTONOHA_CACHE_RUNTIME"
                             });
-                    }).catch(error => console.warn(
-                        "[Kotonoha PWA] Offline runtime cache unavailable:", error));
+                    };
+                    if (navigator.serviceWorker.controller) {
+                        cacheRuntime(navigator.serviceWorker.controller);
+                    } else {
+                        navigator.serviceWorker.getRegistration().then(
+                            registration => cacheRuntime(registration?.active)
+                        ).catch(error => console.warn(
+                            "[Kotonoha PWA] Offline runtime cache unavailable:",
+                            error));
+                    }
                 }
                 if (window.KotonohaCloseStartupFolderTools)
                     window.KotonohaCloseStartupFolderTools();

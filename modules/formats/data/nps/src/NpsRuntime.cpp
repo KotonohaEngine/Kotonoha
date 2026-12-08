@@ -60,6 +60,28 @@ void NpsRuntime::load(std::vector<NpsCommand> commands) {
   }
 }
 
+std::optional<std::string> NpsRuntime::nextPredictableBackground() const {
+  if (!choices_.empty())
+    return std::nullopt;
+  for (std::size_t i = index_; i < commands_.size(); ++i) {
+    const auto &command = commands_[i];
+    if (command.tag == "marker" || command.tag == "choice")
+      return std::nullopt;
+    if (command.tag == "a") {
+      const auto href = command.attributes.find("href");
+      if (href != command.attributes.end() && isNpsHref(href->second))
+        return std::nullopt;
+    }
+    if (command.tag == "background" || command.tag == "bg") {
+      const auto source = command.attributes.find("src");
+      if (source != command.attributes.end() && !source->second.empty())
+        return source->second;
+      return std::nullopt;
+    }
+  }
+  return std::nullopt;
+}
+
 NpsRuntime::Step NpsRuntime::advance() {
   while (index_ < commands_.size()) {
     const auto &command = commands_[index_++];

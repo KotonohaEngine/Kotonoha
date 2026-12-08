@@ -15,9 +15,129 @@
 #include <algorithm>
 #include <cctype>
 #include <filesystem>
+#include <set>
 #include <sstream>
 
 namespace Ddlc {
+
+std::vector<std::string> Vm::predictiveAssets() const {
+  using AssetSet = std::set<std::string>;
+  const auto imageAsset = [&](const Node *node) -> std::string {
+    if (!node || (node->k != Node::K::Show && node->k != Node::K::Scene))
+      return {};
+    const Value imspec = node->ast.get("imspec");
+    if (!imspec.isObj() || imspec.items().empty())
+      return {};
+    std::string key;
+    for (const auto &part : imspec.items().front().items()) {
+      if (!part.isStr())
+        return {};
+      if (!key.empty())
+        key.push_back(' ');
+      key += part.text();
+    }
+    const auto definition = images.find(key);
+    if (definition == images.end() || !definition->second.isStr())
+      return {};
+    const std::string path = definition->second.text();
+    if (path.empty() || path.find(' ') != std::string::npos ||
+        path.find('.') == std::string::npos)
+      return {};
+    const std::string resolved = assets.resolveImage(path);
+    return !resolved.empty() && assets.has(resolved) ? resolved : std::string{};
+  };
+
+  std::function<AssetSet(const Node *, unsigned)> untilInteraction;
+  untilInteraction = [&](const Node *start, unsigned depth) -> AssetSet {
+    AssetSet result;
+    if (depth > 64)
+      return result;
+    for (const Node *node = start; node && depth++ <= 64; node = node->next) {
+      if (node->k == Node::K::Say || node->k == Node::K::Return)
+        return result;
+      if (node->k == Node::K::Menu || node->k == Node::K::If) {
+        AssetSet common;
+        bool first = true;
+        std::vector<const Node *> branches;
+        if (node->k == Node::K::Menu && node == currentNode_ &&
+            inter_.k == Interaction::K::Menu) {
+          for (const auto &item : inter_.items) {
+            const int index = int(item.value.integer());
+            if (index >= 0 && std::size_t(index) < node->blocks.size()) {
+              const auto &block = node->blocks[std::size_t(index)];
+              branches.push_back(block.empty() ? node->next : block.front());
+            }
+          }
+        } else {
+          for (const auto &block : node->blocks)
+            branches.push_back(block.empty() ? node->next : block.front());
+        }
+        for (const Node *branch : branches) {
+          const AssetSet candidate = untilInteraction(branch, depth);
+          if (first) {
+            common = candidate;
+            first = false;
+          } else {
+            for (auto it = common.begin(); it != common.end();) {
+              if (!candidate.count(*it))
+                it = common.erase(it);
+              else
+                ++it;
+            }
+          }
+        }
+        // A conditional may fall through when it has no unconditional branch.
+        if (node->k == Node::K::If) {
+          const AssetSet fallthrough = untilInteraction(node->next, depth);
+          if (first) {
+            common = fallthrough;
+            first = false;
+          } else {
+            for (auto it = common.begin(); it != common.end();) {
+              if (!fallthrough.count(*it))
+                it = common.erase(it);
+              else
+                ++it;
+            }
+          }
+        }
+        result.insert(common.begin(), common.end());
+        return result;
+      }
+      if (node->k == Node::K::Show || node->k == Node::K::Scene) {
+        const std::string asset = imageAsset(node);
+        if (!asset.empty())
+          result.insert(asset);
+        continue;
+      }
+      switch (node->k) {
+      case Node::K::Hide:
+      case Node::K::With:
+      case Node::K::Pass:
+      case Node::K::EndTranslate:
+      case Node::K::Label:
+        continue;
+      case Node::K::Translate:
+        if (!node->blocks.empty() && !node->blocks.front().empty())
+          return untilInteraction(node->blocks.front().front(), depth);
+        continue;
+      default:
+        // Jumps, calls, Python and unrecognized statements can change control
+        // flow or image definitions; keep them on demand.
+        return result;
+      }
+    }
+    return result;
+  };
+
+  const Node *start = currentNode_;
+  if (!start)
+    return {};
+  if (!(inter_.k == Interaction::K::Menu && start->k == Node::K::Menu))
+    start = start->next;
+  const AssetSet result = untilInteraction(start, 0);
+  return std::vector<std::string>(result.begin(), result.end());
+}
 
 struct Vm::ThreadHolder {
   SDL_Thread *thread = nullptr;

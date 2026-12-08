@@ -36,10 +36,22 @@ kotonoha_add_app(N2SystemGame src/main.cpp)
 target_link_libraries(N2SystemGame PRIVATE n2system_formats
     kotonoha_provider_nitropak kotonoha_format_nps)
 set_target_properties(N2SystemGame PROPERTIES CXX_EXTENSIONS OFF)
+if(EMSCRIPTEN AND KOTONOHA_WEB_SELFTEST)
+  target_compile_definitions(N2SystemGame PRIVATE KOTONOHA_WEB_SELFTEST)
+endif()
 kotonoha_configure_app(N2SystemGame
     BUNDLE_ID me.hirameki.kotonoha.n2system GAME n2system)
 
 if(BUILD_TESTING)
+  add_executable(N2SystemNitroTitleInputTests
+      tests/NitroTitleInputTest.cpp)
+  target_include_directories(N2SystemNitroTitleInputTests PRIVATE include)
+  target_link_libraries(N2SystemNitroTitleInputTests PRIVATE SDL3::SDL3)
+  add_test(NAME Kotonoha.N2System.NitroTitleInput
+      COMMAND N2SystemNitroTitleInputTests)
+  set_tests_properties(Kotonoha.N2System.NitroTitleInput PROPERTIES
+      LABELS synthetic)
+
   add_executable(KotonohaN2DialoguePresentationTests
       tests/DialoguePresentationTest.cpp)
   target_include_directories(KotonohaN2DialoguePresentationTests PRIVATE include)

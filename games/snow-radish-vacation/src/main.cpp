@@ -16,8 +16,13 @@
 #include <memory>
 #include <stdexcept>
 #include <string>
+#if defined(__EMSCRIPTEN__) && defined(KOTONOHA_WEB_SELFTEST)
+#include <emscripten/emscripten.h>
+#endif
 
 namespace {
+struct App;
+App *activeSnowApp = nullptr;
 
 // The DAT directory is the engine AssetProvider; the runtime keeps the typed
 // handle.
@@ -55,6 +60,7 @@ struct App {
     assets->setOverlay(options.assetOverlayDirectory());
     game = std::make_unique<Application>(std::move(assets), options);
     game->framesLeft = frames;
+    activeSnowApp = this;
   }
 };
 
@@ -177,7 +183,23 @@ SDL_AppResult KotonohaPortCallbacks::iterate(void *appstate) {
 }
 
 void KotonohaPortCallbacks::quit(void *appstate, SDL_AppResult) {
+  activeSnowApp = nullptr;
   delete static_cast<App *>(appstate);
 }
+
+#if defined(__EMSCRIPTEN__) && defined(KOTONOHA_WEB_SELFTEST)
+extern "C" {
+EMSCRIPTEN_KEEPALIVE float KotonohaWebTestSnowRadishAppliedMasterVolume() {
+  return activeSnowApp && activeSnowApp->game
+             ? activeSnowApp->game->engine.GetAudio().getMasterVolume()
+             : -1.0f;
+}
+EMSCRIPTEN_KEEPALIVE float KotonohaWebTestSnowRadishLoadedMasterVolume() {
+  return activeSnowApp && activeSnowApp->game
+             ? activeSnowApp->game->engine.GetSettings().masterVolume
+             : -1.0f;
+}
+}
+#endif
 
 KOTONOHA_SDL_CALLBACK_APP(KotonohaPortCallbacks)

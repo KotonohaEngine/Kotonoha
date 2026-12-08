@@ -17,8 +17,14 @@
 #include <memory>
 #include <stdexcept>
 #include <string>
+#if defined(__EMSCRIPTEN__) && defined(KOTONOHA_WEB_SELFTEST)
+#include <emscripten/emscripten.h>
+#endif
 
 namespace {
+
+struct App;
+App *activePonscripterApp = nullptr;
 
 Kotonoha::EngineOptions
 withAssets(Kotonoha::EngineOptions options,
@@ -86,6 +92,7 @@ struct App {
     auto assets = std::make_shared<Ponscripter::PonscripterAssets>(
         directory, options.assetOverlayDirectory());
     game = std::make_unique<Game>(std::move(assets), options);
+    activePonscripterApp = this;
   }
 };
 
@@ -189,7 +196,23 @@ SDL_AppResult KotonohaPortCallbacks::iterate(void *appstate) {
 }
 
 void KotonohaPortCallbacks::quit(void *appstate, SDL_AppResult) {
+  activePonscripterApp = nullptr;
   delete static_cast<App *>(appstate);
 }
+
+#if defined(__EMSCRIPTEN__) && defined(KOTONOHA_WEB_SELFTEST)
+extern "C" {
+EMSCRIPTEN_KEEPALIVE float KotonohaWebTestPonscripterAppliedMasterVolume() {
+  return activePonscripterApp && activePonscripterApp->game
+             ? activePonscripterApp->game->engine.GetAudio().getMasterVolume()
+             : -1.0f;
+}
+EMSCRIPTEN_KEEPALIVE float KotonohaWebTestPonscripterLoadedMasterVolume() {
+  return activePonscripterApp && activePonscripterApp->game
+             ? activePonscripterApp->game->engine.GetSettings().masterVolume
+             : -1.0f;
+}
+}
+#endif
 
 KOTONOHA_SDL_CALLBACK_APP(KotonohaPortCallbacks)

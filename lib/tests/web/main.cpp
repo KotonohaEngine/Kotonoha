@@ -13,6 +13,9 @@ int touchDown = 0;
 int touchUp = 0;
 float lastTouchX = -1.0f;
 float lastTouchY = -1.0f;
+int mouseDown = 0;
+float lastMouseX = -1.0f;
+float lastMouseY = -1.0f;
 int keyDown = 0;
 int padDown = 0;
 int padUp = 0;
@@ -44,6 +47,11 @@ EMSCRIPTEN_KEEPALIVE int KotonohaWebSelfTestTouchDownCount() {
 EMSCRIPTEN_KEEPALIVE int KotonohaWebSelfTestTouchUpCount() { return touchUp; }
 EMSCRIPTEN_KEEPALIVE float KotonohaWebSelfTestTouchX() { return lastTouchX; }
 EMSCRIPTEN_KEEPALIVE float KotonohaWebSelfTestTouchY() { return lastTouchY; }
+EMSCRIPTEN_KEEPALIVE int KotonohaWebSelfTestMouseDownCount() {
+  return mouseDown;
+}
+EMSCRIPTEN_KEEPALIVE float KotonohaWebSelfTestMouseX() { return lastMouseX; }
+EMSCRIPTEN_KEEPALIVE float KotonohaWebSelfTestMouseY() { return lastMouseY; }
 EMSCRIPTEN_KEEPALIVE int KotonohaWebSelfTestKeyDownCount() { return keyDown; }
 EMSCRIPTEN_KEEPALIVE int KotonohaWebSelfTestGamepadDownCount() {
   return padDown;
@@ -78,7 +86,14 @@ SDL_AppResult SDL_AppEvent(void *, SDL_Event *event) {
     lastTouchY = event->tfinger.y;
   } else if (event->type == SDL_EVENT_FINGER_UP)
     ++touchUp;
-  else if (event->type == SDL_EVENT_KEY_DOWN)
+  else if (event->type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
+    ++mouseDown;
+    int width = 0;
+    int height = 0;
+    SDL_GetWindowSize(window, &width, &height);
+    lastMouseX = width > 0 ? event->button.x / width : -1.0f;
+    lastMouseY = height > 0 ? event->button.y / height : -1.0f;
+  } else if (event->type == SDL_EVENT_KEY_DOWN)
     ++keyDown;
   else if (event->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN)
     ++padDown;

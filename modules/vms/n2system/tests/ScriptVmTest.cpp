@@ -219,6 +219,7 @@ int main() {
     const std::string selectSource =
         "chapter main {\n"
         "CreateChoice(\"start\");\n"
+        "CreateSprite(\"start/MouseUsual/img\", \"title-start.png\");\n"
         "select {\n"
         "case start:\n"
         "  SetDialogue(\"A\", \"Chosen\");\n"
@@ -231,10 +232,18 @@ int main() {
     selectVm.loadScript(selectSource, "main");
     selectVm.step(1);
     check(selectVm.hasPendingChoice(), "select: CreateChoice registers option");
+    check(!selectVm.waitingForChoice(),
+          "select: choice registration does not interrupt visual setup");
+    selectVm.step(10);
+    check(selectVm.waitingForChoice() &&
+              selectVm.sceneGraph().findEntity("start/MouseUsual/img"),
+          "select: VM yields after building choice visuals");
     const auto options = selectVm.pendingChoiceOptions();
     check(options.size() == 1 && options[0] == "start",
           "select: option label comes from the entity name");
     selectVm.selectChoice(0);
+    check(!selectVm.waitingForChoice(),
+          "select: selecting an option clears the pending-choice state");
     selectVm.step(10);
     const auto &backlog = selectVm.dialogueSystem().backlog();
     bool chosenSeen = false, skippedSeen = false, afterSeen = false;
@@ -245,6 +254,53 @@ int main() {
     }
     check(chosenSeen && afterSeen && !skippedSeen,
           "select: only the chosen case runs before continuing");
+
+    N2System::ScriptVm nativeMenuVm;
+    nativeMenuVm.loadScript(
+        "chapter main {\n"
+        "CreateChoice(\"start\");\n"
+        "CreateSprite(\"start/MouseUsual/img\", \"start.png\");\n"
+        "CreateChoice(\"load\");\n"
+        "CreateSprite(\"load/MouseUsual/img\", \"load.png\");\n"
+        "select {\n"
+        "case start:\n"
+        "  SetDialogue(\"Menu\", \"Start route\");\n"
+        "case load:\n"
+        "  SetDialogue(\"Menu\", \"Load route\");\n"
+        "}\n"
+        "}\n",
+        "main");
+    nativeMenuVm.step(20);
+    const auto nativeMenuOptions = nativeMenuVm.pendingChoiceOptions();
+    check(nativeMenuVm.waitingForChoice() &&
+              nativeMenuOptions == std::vector<std::string>{"start", "load"},
+          "select: exposes every authored choice entity in case order");
+    nativeMenuVm.selectChoice(1);
+    nativeMenuVm.step(10);
+    check(!nativeMenuVm.sceneGraph().findEntity("start") &&
+              !nativeMenuVm.sceneGraph().findEntity("load") &&
+              !nativeMenuVm.dialogueSystem().backlog().empty() &&
+              nativeMenuVm.dialogueSystem().backlog().back().text ==
+                  "Load route",
+          "select: native entity selection removes menu and jumps to case");
+
+    N2System::ScriptVm splitSelectVm;
+    splitSelectVm.loadScript(
+        "chapter main {\n"
+        "CreateChoice(\"start\");\n"
+        "CreateSprite(\"start/MouseUsual/img\", \"start.png\");\n"
+        "select\n"
+        "{\n"
+        "case start:\n"
+        "  SetDialogue(\"Menu\", \"Started\");\n"
+        "}\n"
+        "}\n",
+        "main");
+    splitSelectVm.step(20);
+    check(splitSelectVm.waitingForChoice(),
+          "select: separate opening brace registers selection wait");
+    check(splitSelectVm.sceneGraph().findEntity("start/MouseUsual/img"),
+          "select: separate opening brace yields after visual setup");
 
     N2System::ScriptVm predictiveVm;
     predictiveVm.loadScript(R"NSS(chapter main {

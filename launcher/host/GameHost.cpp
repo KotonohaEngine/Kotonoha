@@ -23,22 +23,26 @@ int main(int argc, char **argv) {
   // Frontends set this path so their UI can tail the game's output live.
   if (const char *logPath = std::getenv("KOTONOHA_DETACHED_LOG")) {
     if (*logPath) {
-      HANDLE hFile = ::CreateFileA(
-          logPath, FILE_APPEND_DATA,
-          FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
-          OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-      if (hFile != INVALID_HANDLE_VALUE) {
-        ::SetStdHandle(STD_OUTPUT_HANDLE, hFile);
-        ::SetStdHandle(STD_ERROR_HANDLE, hFile);
-        const int fd =
-            ::_open_osfhandle(reinterpret_cast<intptr_t>(hFile),
-                              _O_WRONLY | _O_APPEND);
-        if (fd >= 0) {
-          ::_dup2(fd, ::_fileno(stdout));
-          ::_dup2(fd, ::_fileno(stderr));
-          if (fd != ::_fileno(stdout) && fd != ::_fileno(stderr))
-            ::_close(fd);
-        }
+      // A GUI-subsystem process may start with stdout/stderr FILE objects that
+      // have no CRT file descriptor. _dup2(fd, _fileno(stdout)) then silently
+      // fails (fileno returns -2), leaving the launch log empty. Reopen the CRT
+      // streams by name so both GUI and console builds get valid descriptors.
+      FILE *stream = nullptr;
+      stream = std::freopen(logPath, "a", stdout);
+      if (stream) {
+        std::setvbuf(stream, nullptr, _IONBF, 0);
+        const auto handle =
+            reinterpret_cast<HANDLE>(::_get_osfhandle(::_fileno(stream)));
+        if (handle != INVALID_HANDLE_VALUE)
+          ::SetStdHandle(STD_OUTPUT_HANDLE, handle);
+      }
+      stream = std::freopen(logPath, "a", stderr);
+      if (stream) {
+        std::setvbuf(stream, nullptr, _IONBF, 0);
+        const auto handle =
+            reinterpret_cast<HANDLE>(::_get_osfhandle(::_fileno(stream)));
+        if (handle != INVALID_HANDLE_VALUE)
+          ::SetStdHandle(STD_ERROR_HANDLE, handle);
       }
     }
   }
@@ -81,3 +85,13 @@ int main(int argc, char **argv) {
   KotonohaLauncherRunGameJson(json);
   return 0;
 }
+
+#if defined(_MSC_VER)
+// KotonohaGameHost is linked with the Windows GUI subsystem so detached
+// launches do not create a console window. MSVC's GUI CRT startup requires a
+// WinMain entry point even though the shared host implementation uses argc /
+// argv on every platform.
+int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
+  return main(__argc, __argv);
+}
+#endif

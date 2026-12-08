@@ -5,7 +5,9 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <map>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -27,10 +29,14 @@ struct PakEntry {
 // openFile uses the shared SDL-backed FileSystem source, also in standalone tests.
 class PakArchive {
 public:
+  using RangeReader =
+      std::function<std::vector<std::uint8_t>(std::uint64_t, std::size_t)>;
   static constexpr std::uint32_t kVersion3 = 3;
   static constexpr std::size_t kHeaderSize = 276;
 
   explicit PakArchive(std::vector<std::uint8_t> bytes);
+  PakArchive(std::vector<std::uint8_t> headerAndToc,
+             std::uint64_t archiveSize, RangeReader readRange);
   PakArchive(const std::uint8_t *data, std::size_t size);
   static PakArchive openFile(const std::filesystem::path &path);
 
@@ -45,6 +51,8 @@ public:
   std::vector<std::string> names() const;
   std::vector<std::uint8_t> read(std::string_view name) const;
   std::vector<std::uint8_t> read(const PakEntry &entry) const;
+  std::optional<std::pair<std::uint64_t, std::uint64_t>>
+  storedRange(std::string_view name) const;
 
   // Fold '\\' to '/' and ASCII uppercase to lowercase for lookups.
   static std::string normalize(std::string_view name);
@@ -54,6 +62,8 @@ private:
   std::vector<std::uint8_t> readEntry(const PakEntry &entry) const;
 
   std::vector<std::uint8_t> bytes_;
+  std::uint64_t archiveSize_ = 0;
+  RangeReader readRange_;
   std::uint32_t version_ = 0;
   std::string title_;
   std::size_t dataOffset_ = 0;

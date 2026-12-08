@@ -15,6 +15,13 @@
 #include <string_view>
 #include <thread>
 
+#if defined(_WIN32)
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
+
 #if !defined(_WIN32) && !defined(__ANDROID__) && !defined(__EMSCRIPTEN__)
 #include <csignal>
 #include <sys/wait.h>
@@ -389,6 +396,11 @@ int main(int, char **argv) {
     require(KotonohaLauncherIsGameRunning(0) == 0 &&
                 KotonohaLauncherIsGameRunning(-1) == 0,
             "Invalid PIDs must report not running");
+#if defined(_WIN32)
+    require(KotonohaLauncherIsGameRunning(
+                static_cast<int>(::GetCurrentProcessId())) == 1,
+            "Current process PID must remain queryable on Windows");
+#endif
 #if !defined(_WIN32) && !defined(__ANDROID__) && !defined(__EMSCRIPTEN__)
     require(KotonohaLauncherIsGameRunning(static_cast<int>(::getpid())) == 1,
             "Current process PID must report running");

@@ -1,5 +1,6 @@
 // Copyright 2026 Kotonoha contributors. SPDX-License-Identifier: MIT
 #include <Kotonoha/Filesystem/GameSourceProbe.hpp>
+#include <Kotonoha/localization/Encoding.hpp>
 #include <N2System/N2ArchiveAssets.hpp>
 #include <algorithm>
 #include <cctype>
@@ -99,6 +100,18 @@ std::string normalizeVfsId(std::string_view raw) {
   return out;
 }
 
+std::string unqualifiedCgPath(std::string_view raw) {
+  auto path = normalizeVfsId(raw);
+  if (path.compare(0, 3, "cg/") == 0)
+    path.erase(0, 3);
+  try {
+    return Kotonoha::Utf8ToCp932(path);
+  } catch (...) {
+    // Archive callers may already hold the original CP932 byte sequence.
+    return path;
+  }
+}
+
 } // namespace
 
 N2ArchiveAssets::N2ArchiveAssets(std::string_view rootDir,
@@ -178,6 +191,11 @@ bool N2ArchiveAssets::containsAsset(const std::string &path) const {
   for (auto it = archives_.rbegin(); it != archives_.rend(); ++it)
     if ((*it)->contains(norm))
       return true;
+  const auto unqualified = unqualifiedCgPath(path);
+  if (unqualified != norm)
+    for (auto it = archives_.rbegin(); it != archives_.rend(); ++it)
+      if ((*it)->contains(unqualified))
+        return true;
   return !resolveLoosePath(norm).empty();
 }
 
@@ -197,6 +215,11 @@ std::vector<Uint8> N2ArchiveAssets::readAsset(const std::string &path) const {
   for (auto it = archives_.rbegin(); it != archives_.rend(); ++it)
     if ((*it)->contains(norm))
       return (*it)->read(norm);
+  const auto unqualified = unqualifiedCgPath(path);
+  if (unqualified != norm)
+    for (auto it = archives_.rbegin(); it != archives_.rend(); ++it)
+      if ((*it)->contains(unqualified))
+        return (*it)->read(unqualified);
   const auto loose = resolveLoosePath(norm);
   if (!loose.empty()) {
     auto handle = vfs_->open(loose);
@@ -230,6 +253,13 @@ N2ArchiveAssets::openStream(const std::string &path) const {
     if (entry)
       return std::make_unique<ArchiveStream>(*it, *entry);
   }
+  const auto unqualified = unqualifiedCgPath(path);
+  if (unqualified != norm)
+    for (auto it = archives_.rbegin(); it != archives_.rend(); ++it) {
+      const auto *entry = (*it)->find(unqualified);
+      if (entry)
+        return std::make_unique<ArchiveStream>(*it, *entry);
+    }
   const auto loose = resolveLoosePath(norm);
   if (!loose.empty()) {
     auto handle = vfs_->open(loose);

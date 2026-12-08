@@ -9,6 +9,9 @@
 
 #include <exception>
 #include <stdexcept>
+#if defined(__EMSCRIPTEN__) && defined(KOTONOHA_WEB_SELFTEST)
+#include <emscripten/emscripten.h>
+#endif
 
 namespace {
 struct Application {
@@ -18,6 +21,7 @@ struct Application {
   explicit Application(Kotonoha::EngineOptions options)
       : engine(game, std::move(options)) {}
 };
+Application *activeApplication = nullptr;
 } // namespace
 
 // The port owns game-specific initialization and transitions. The shared
@@ -47,6 +51,7 @@ SDL_AppResult KotonohaPortCallbacks::init(void **appstate, int argc,
     if (options.enableMCP && options.settingsPath.empty())
       options.persistSettings = false;
     auto *app = new Application(std::move(options));
+    activeApplication = app;
     app->frames = arguments.frames;
     *appstate = app;
     return SDL_APP_CONTINUE;
@@ -80,7 +85,23 @@ SDL_AppResult KotonohaPortCallbacks::iterate(void *appstate) {
 }
 
 void KotonohaPortCallbacks::quit(void *appstate, SDL_AppResult) {
+  activeApplication = nullptr;
   delete static_cast<Application *>(appstate);
 }
+
+#if defined(__EMSCRIPTEN__) && defined(KOTONOHA_WEB_SELFTEST)
+extern "C" {
+EMSCRIPTEN_KEEPALIVE float KotonohaWebTestAppliedMasterVolume() {
+  return activeApplication
+             ? activeApplication->engine.GetAudio().getMasterVolume()
+             : -1.0f;
+}
+EMSCRIPTEN_KEEPALIVE float KotonohaWebTestLoadedMasterVolume() {
+  return activeApplication
+             ? activeApplication->engine.GetSettings().masterVolume
+             : -1.0f;
+}
+}
+#endif
 
 KOTONOHA_SDL_CALLBACK_APP(KotonohaPortCallbacks)

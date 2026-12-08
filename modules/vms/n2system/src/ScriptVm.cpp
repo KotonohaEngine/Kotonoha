@@ -256,6 +256,17 @@ std::string expandControlFlow(std::string source) {
     }
 
     if (!body.empty() && body.back() == '{') {
+      if (body.compare(0, 6, "select") == 0 &&
+          (body.size() == 6 || body[6] == '{' ||
+           std::isspace(static_cast<unsigned char>(body[6])) != 0)) {
+        // Yield only after the script has built the visual choice entities
+        // preceding this select block. Pausing at CreateChoice() interrupts
+        // title-menu setup before its sprites and hit regions are created.
+        out << "__select();\n";
+        blocks.push_back({Kind::Ordinary, {}, {}});
+        out << input[i] << '\n';
+        continue;
+      }
       if (auto condition = conditionOf(body, "if"); !condition.empty()) {
         openBranch(condition, Kind::If);
         continue;
@@ -324,6 +335,8 @@ std::optional<CaseRange> choiceCaseRange(const Chapter &chapter,
 void ScriptVm::loadScript(std::string source, std::string_view initialChapter,
                           bool permissive) {
   source_ = expandControlFlow(std::move(source));
+  hasSelectBlocks_ = source_.find("__select();") != std::string::npos;
+  waitingForChoice_ = false;
   executor_ = std::make_unique<ScriptExecutor>(
       source_, initialChapter,
       [this](const Invocation &inv, const std::vector<std::string> &args) {
@@ -465,6 +478,20 @@ bool ScriptVm::hasPendingChoice() const {
 }
 
 std::vector<std::string> ScriptVm::pendingChoiceOptions() const {
+  if (waitingForChoice_ && executor_) {
+    const auto *chapter = executor_->index().findChapter(currentChapter());
+    std::vector<std::string> nativeOptions;
+    if (chapter) {
+      for (const auto &candidate : chapter->cases) {
+        const auto *entity = sceneGraph_.findEntity(candidate.name);
+        if (entity && entity->type == EntityType::Choice)
+          nativeOptions.push_back(candidate.name);
+      }
+    }
+    if (!nativeOptions.empty())
+      return nativeOptions;
+  }
+
   for (const auto &[name, entity] : sceneGraph_.entities()) {
     if (entity.type == EntityType::Choice && !entity.choiceOptions.empty())
       return entity.choiceOptions;
@@ -473,21 +500,40 @@ std::vector<std::string> ScriptVm::pendingChoiceOptions() const {
 }
 
 void ScriptVm::selectChoice(int index) {
+  const auto options = pendingChoiceOptions();
+  const bool selectingNativeEntity =
+      waitingForChoice_ && index >= 0 &&
+      static_cast<std::size_t>(index) < options.size() &&
+      sceneGraph_.findEntity(options[static_cast<std::size_t>(index)]) &&
+      sceneGraph_.findEntity(options[static_cast<std::size_t>(index)])->type ==
+          EntityType::Choice;
+  waitingForChoice_ = false;
   caseCutoff_ = 0;
   selectEndLabel_.clear();
   std::string choiceEntityName;
   std::string selectedOption;
-  for (const auto &[name, entity] : sceneGraph_.entities()) {
-    if (entity.type == EntityType::Choice && !entity.choiceOptions.empty()) {
-      choiceEntityName = name;
-      if (index >= 0 &&
-          static_cast<std::size_t>(index) < entity.choiceOptions.size())
-        selectedOption = entity.choiceOptions[index];
-      break;
+  if (index >= 0 && static_cast<std::size_t>(index) < options.size()) {
+    selectedOption = options[static_cast<std::size_t>(index)];
+    if (selectingNativeEntity) {
+      choiceEntityName = selectedOption;
+    } else {
+      for (const auto &[name, entity] : sceneGraph_.entities()) {
+        if (entity.type == EntityType::Choice && !entity.choiceOptions.empty()) {
+          choiceEntityName = name;
+          break;
+        }
+      }
     }
   }
 
-  if (!choiceEntityName.empty()) {
+  if (selectingNativeEntity) {
+    std::vector<std::string> choiceEntities;
+    for (const auto &[name, entity] : sceneGraph_.entities())
+      if (entity.type == EntityType::Choice)
+        choiceEntities.push_back(name);
+    for (const auto &name : choiceEntities)
+      sceneGraph_.destroyEntity(name);
+  } else if (!choiceEntityName.empty()) {
     sceneGraph_.destroyEntity(choiceEntityName);
   }
 
@@ -538,6 +584,10 @@ VmAction ScriptVm::handleInvocation(const Invocation &inv,
     if (!args.empty())
       return {VmActionKind::JumpLabel, args[0]};
     return {VmActionKind::Next, {}};
+  }
+  if (func == "__select") {
+    waitingForChoice_ = hasPendingChoice();
+    return {waitingForChoice_ ? VmActionKind::Pause : VmActionKind::Next, {}};
   }
 
   // Jump / Subroutine Flow Control
@@ -603,6 +653,22 @@ VmAction ScriptVm::handleInvocation(const Invocation &inv,
   }
 
   // Graphics & Entities
+  if (func == "CreateTexture") {
+    // Nitroplus NSS uses CreateTexture(name, priority, x, y, path), unlike
+    // the simpler CreateSprite(name, path) alias below.
+    if (args.size() >= 5) {
+      auto *e = sceneGraph_.createEntity(args[0], EntityType::Sprite);
+      e->z = static_cast<float>(variables_.evaluateInt(args[1]));
+      e->x = static_cast<float>(variables_.evaluateInt(args[2]));
+      e->y = static_cast<float>(variables_.evaluateInt(args[3]));
+      e->imagePath = resolveStr(args[4]);
+      e->visible = true;
+      e->opacity = 1.0f;
+      sceneGraph_.setPriority(e->name, e->z);
+    }
+    return {VmActionKind::Next, {}};
+  }
+
   if (isImageCommand(func)) {
     if (!args.empty()) {
       std::string name = args[0];
@@ -634,15 +700,18 @@ VmAction ScriptVm::handleInvocation(const Invocation &inv,
       if (args.size() == 1) {
         // NitroSystem title menus call CreateChoice(entityName) and let the
         // following `select` block provide the case labels. Expose the entity
-        // name as the selectable option so the generic choice scene can show
-        // the menu and the VM can jump to the matching case on selection.
+        // name as a fallback option for scripts without a select block.
         e->choiceOptions.push_back(variables_.evaluateString(name));
       } else {
         for (std::size_t i = 1; i < args.size(); ++i)
           e->choiceOptions.push_back(variables_.evaluateString(args[i]));
       }
     }
-    return {VmActionKind::Pause, {}};
+    if (!hasSelectBlocks_) {
+      waitingForChoice_ = true;
+      return {VmActionKind::Pause, {}};
+    }
+    return {VmActionKind::Next, {}};
   }
 
   if (func == "SetPosition" || func == "MovePosition") {

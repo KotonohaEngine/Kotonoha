@@ -23,6 +23,9 @@ void DemoStage::render(Kotonoha::RendererRef renderer, float) {
     return;
   auto &manager = Kotonoha::GetVNManagerRuntime(engine);
   const int nodeId = manager.getCurrentNodeId();
+  const Kotonoha::ScriptNode *node = !manager.isFinished() && nodeId >= 0
+                                         ? &manager.getScriptNode(nodeId)
+                                         : nullptr;
   const bool cave = nodeId == StoryNode::Cave || (nodeId >= 13 && nodeId <= 15);
   const bool storm =
       nodeId == StoryNode::Storm || (nodeId >= 40 && nodeId <= 44);
@@ -31,6 +34,12 @@ void DemoStage::render(Kotonoha::RendererRef renderer, float) {
            cave    ? SDL_Color{14, 21, 30, 255}
            : storm ? SDL_Color{25, 30, 52, 255}
                    : SDL_Color{25, 39, 68, 255});
+  if (node && !node->backgroundAsset.empty()) {
+    auto &texture =
+        engine.GetAssets().textureForFrame(renderer, node->backgroundAsset);
+    SDL_FRect destination{0, 0, 1280, 720};
+    SDL_RenderTexture(&renderer, &texture, nullptr, &destination);
+  }
   for (int i = 0; i < 50; ++i) {
     const float x = static_cast<float>((i * 197 + 41) % 1280);
     const float y = static_cast<float>((i * 59 + 13) % 330);
@@ -54,9 +63,14 @@ void DemoStage::render(Kotonoha::RendererRef renderer, float) {
       SDL_RenderLine(&renderer, x, y, x - 12, y + 28);
     }
   }
-  if (!manager.isFinished() && nodeId >= 0)
-    ui.text(renderer, manager.getScriptNode(nodeId).name, 40, 60, 1100,
-            {165, 190, 220, 255});
+  if (node && !node->characterAsset.empty()) {
+    auto &texture =
+        engine.GetAssets().textureForFrame(renderer, node->characterAsset);
+    SDL_FRect destination{900, 260, 240, 240};
+    SDL_RenderTexture(&renderer, &texture, nullptr, &destination);
+  }
+  if (node)
+    ui.text(renderer, node->name, 40, 60, 1100, {165, 190, 220, 255});
 }
 
 } // namespace KotonohaExample

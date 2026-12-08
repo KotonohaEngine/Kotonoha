@@ -13,6 +13,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -190,6 +191,46 @@ void testSynthetic() {
   require(archive.names()[2] == "system/cfg.ini", "name normalization failed");
 }
 
+void testLazyRanges() {
+  const auto specs = fixtures();
+  const auto full = buildPak(specs, "lazy");
+  const auto tocSize = static_cast<std::size_t>(full[272]) |
+                       (static_cast<std::size_t>(full[273]) << 8) |
+                       (static_cast<std::size_t>(full[274]) << 16) |
+                       (static_cast<std::size_t>(full[275]) << 24);
+  const auto prefixSize = NitroPak::PakArchive::kHeaderSize + tocSize;
+  require(prefixSize < full.size(), "fixture must contain a data region");
+  Bytes prefix(full.begin(), full.begin() + prefixSize);
+  std::size_t rangeBytes = 0;
+  NitroPak::PakArchive archive(
+      std::move(prefix), full.size(),
+      [&full, &rangeBytes](std::uint64_t offset, std::size_t count) {
+        require(offset <= full.size() && count <= full.size() - offset,
+                "lazy range must remain inside archive");
+        rangeBytes += count;
+        return Bytes(full.begin() + static_cast<std::size_t>(offset),
+                     full.begin() + static_cast<std::size_t>(offset) + count);
+      });
+  require(archive.entries().size() == specs.size(),
+          "lazy TOC entry count mismatch");
+  require(rangeBytes == 0, "mount must not read entry payloads");
+  require(archive.read("script/main.nps") == specs[0].payload,
+          "lazy compressed entry payload mismatch");
+  require(rangeBytes == archive.entries()[0].packedSize,
+          "lazy read must fetch only the requested packed entry");
+  const auto predicted = archive.storedRange("data/palette.bin");
+  require(predicted &&
+              predicted->first ==
+                  archive.dataOffset() + archive.entries()[1].offset &&
+              predicted->second == specs[1].payload.size(),
+          "predictive range must identify exactly the stored entry bytes");
+  const auto beforeRaw = rangeBytes;
+  require(archive.read("data/palette.bin") == specs[1].payload,
+          "lazy raw entry payload mismatch");
+  require(rangeBytes - beforeRaw == specs[1].payload.size(),
+          "lazy raw read must fetch only the requested entry");
+}
+
 void testRejects() {
   const auto specs = fixtures();
   const auto valid = buildPak(specs, "synthetic");
@@ -286,6 +327,7 @@ void testSample() {
 int main() {
   try {
     testSynthetic();
+    testLazyRanges();
     testRejects();
     testOpenFile();
     testSample();

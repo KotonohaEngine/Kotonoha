@@ -104,6 +104,13 @@ if(BUILD_TESTING)
 add_subdirectory(tests)
 endif()
 
+if(NOT KOTONOHA_USE_PYTHON_STUBS)
+    kotonoha_add_web_selftest_app(DdlcPythonWasmSelfTest
+        tests/DdlcPythonWasmSelfTest.cpp kotonoha_vm_renpy DdlcFormats)
+    kotonoha_add_web_selftest_app(DdlcRenpyWasmStorySelfTest
+        tests/DdlcRenpyWasmStorySelfTest.cpp doki_doki_literature_club)
+endif()
+
 if(ANDROID)
     target_compile_definitions(DdlcFormats PRIVATE KOTONOHA_ANDROID_ABI="${ANDROID_ABI}")
 endif()

@@ -45,6 +45,7 @@ public:
   const DialogueSystem &dialogueSystem() const { return dialogueSystem_; }
 
   bool hasPendingChoice() const;
+  bool waitingForChoice() const { return waitingForChoice_; }
   std::vector<std::string> pendingChoiceOptions() const;
   void selectChoice(int index);
 
@@ -68,9 +69,11 @@ private:
 
   std::string source_;
   std::unique_ptr<ScriptExecutor> executor_;
+  bool hasSelectBlocks_ = false;
   // Active select/case branch cutoff (source offset + generated end label).
   std::size_t caseCutoff_ = 0;
   std::string selectEndLabel_;
+  bool waitingForChoice_ = false;
 };
 
 } // namespace N2System

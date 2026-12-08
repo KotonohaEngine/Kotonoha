@@ -11,7 +11,13 @@
 #include <filesystem>
 #include <memory>
 #include <stdexcept>
+#if defined(__EMSCRIPTEN__) && defined(KOTONOHA_WEB_SELFTEST)
+#include <emscripten/emscripten.h>
+#endif
 namespace {
+struct App;
+App *activeSummerApp = nullptr;
+
 Kotonoha::EngineOptions
 withAssets(Kotonoha::EngineOptions options,
            std::shared_ptr<Kotonoha::Providers::SummerAssets> assets) {
@@ -44,6 +50,7 @@ struct App {
                             options.assetOverlayDirectory());
     assets->setOverlay(options.assetOverlayDirectory());
     game = std::make_unique<Game>(assets, options);
+    activeSummerApp = this;
   }
 };
 bool validate(const std::string &path, std::string &info) {
@@ -161,7 +168,23 @@ SDL_AppResult KotonohaPortCallbacks::iterate(void *state) {
   }
 }
 void KotonohaPortCallbacks::quit(void *state, SDL_AppResult) {
+  activeSummerApp = nullptr;
   delete static_cast<App *>(state);
 }
+
+#if defined(__EMSCRIPTEN__) && defined(KOTONOHA_WEB_SELFTEST)
+extern "C" {
+EMSCRIPTEN_KEEPALIVE float KotonohaWebTestSummerRadishAppliedMasterVolume() {
+  return activeSummerApp && activeSummerApp->game
+             ? activeSummerApp->game->engine.GetAudio().getMasterVolume()
+             : -1.0f;
+}
+EMSCRIPTEN_KEEPALIVE float KotonohaWebTestSummerRadishLoadedMasterVolume() {
+  return activeSummerApp && activeSummerApp->game
+             ? activeSummerApp->game->engine.GetSettings().masterVolume
+             : -1.0f;
+}
+}
+#endif
 
 KOTONOHA_SDL_CALLBACK_APP(KotonohaPortCallbacks)

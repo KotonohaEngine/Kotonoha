@@ -956,10 +956,12 @@ FileSystemAssetProvider::readAsset(const std::string &id) const {
   if (mounted_)
     return Filesystem::readAll(*mounted_->open(id), maximumAssetSize);
   const auto path = resolve(id);
-  if (fallback_ && id.compare(0, 12, "game-assets/") == 0 &&
-      fallback_->exists(id.substr(12)))
-    return Filesystem::readAll(*fallback_->open(id.substr(12)),
-                               maximumAssetSize);
+  if (fallback_) {
+    const auto name =
+        id.compare(0, 12, "game-assets/") == 0 ? id.substr(12) : id;
+    if (fallback_->exists(name))
+      return Filesystem::readAll(*fallback_->open(name), maximumAssetSize);
+  }
   if (!std::filesystem::is_regular_file(path))
     throw std::runtime_error("Asset not found: " + id);
   return Filesystem::readLocalFile(path, maximumAssetSize);

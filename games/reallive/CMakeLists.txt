@@ -80,6 +80,9 @@ target_link_libraries(reallive_port PUBLIC
 kotonoha_add_app(RealLive src/main.cpp)
 target_link_libraries(RealLive PRIVATE reallive_port)
 set_target_properties(RealLive PROPERTIES CXX_EXTENSIONS OFF)
+if(EMSCRIPTEN AND KOTONOHA_WEB_SELFTEST)
+    target_compile_definitions(RealLive PRIVATE KOTONOHA_WEB_SELFTEST)
+endif()
 kotonoha_configure_app(RealLive
     BUNDLE_ID me.hirameki.kotonoha.reallive GAME reallive)
 

@@ -34,6 +34,8 @@ const shared = ['vsync', 'masterVolume', 'masterMuted',
   'vnTextColorOverride', 'vnTextColor', 'vnSpeakerColor'];
 
 const enabledPorts = [];
+let exampleSchema = null;
+let schoolDaysSchema = null;
 for (const [slug, target] of ports) {
   const htmlPath = path.join(output, target, 'index.html');
   if (!fs.existsSync(htmlPath)) {
@@ -46,6 +48,8 @@ for (const [slug, target] of ports) {
   assert(match, `${target}: launch schema metadata is missing`);
   const schema = JSON.parse(match[1]);
   assert.equal(schema.game, slug, `${target}: schema game id mismatch`);
+  if (target === 'Kotonoha') exampleSchema = schema;
+  if (target === 'SchoolDays') schoolDaysSchema = schema;
   const keys = (schema.settings || []).map(setting => setting.json);
   for (const key of shared)
     assert(keys.includes(key), `${target}: shared Engine setting missing: ${key}`);
@@ -124,6 +128,122 @@ let browser;
       '#launch-options fieldset input[type="color"]').first().inputValue(),
       '#42a6e8', 'font color survives a browser reload');
     console.log('WASM browser options: rendered and persisted across reload');
+    await page.locator('#close-web-settings').click();
+
+    // Observe the shell's actual pre-main boundary: launch preparation must
+    // write the saved settings and add --config before SDL_AppInit can run.
+    const handoffInstalled = await page.evaluate(settingsPath => {
+      if (typeof Module.removeRunDependency !== 'function')
+        return false;
+      const remove = Module.removeRunDependency.bind(Module);
+      Module.removeRunDependency = id => {
+        if (id === 'choose_kotonoha_asset_source') {
+          let settings = null;
+          try {
+            settings = JSON.parse(new TextDecoder().decode(
+              Module.FS.readFile(settingsPath)));
+          } catch (_) {}
+          window.__kotonohaLaunchHandoff = {
+            args: [...Module.arguments],
+            settings
+          };
+        }
+        return remove(id);
+      };
+      return true;
+    }, exampleSchema.settingsPath);
+    assert(handoffInstalled,
+      'could not instrument the pre-main startup dependency');
+    await page.locator('#use-server-assets').click();
+    await page.waitForFunction(() =>
+      !!window.__kotonohaLaunchHandoff, null, {timeout: 15000});
+    const handoff = await page.evaluate(() => window.__kotonohaLaunchHandoff);
+    assert(handoff.args.includes('--config') &&
+      handoff.args[handoff.args.indexOf('--config') + 1] ===
+        exampleSchema.settingsPath,
+    'saved launcher options must add the generated config argument before main');
+    assert.equal(handoff.settings.masterVolume, 0.4,
+      'master volume must reach settings.json before main');
+    assert.equal(handoff.settings.swapControllerAB, true,
+      'controller preference must reach settings.json before main');
+    assert.deepEqual(handoff.settings.vnTextColor, [66, 166, 232, 255],
+      'VN text color must reach settings.json before main');
+    console.log('WASM launch handoff: saved settings and --config reached '
+      + 'the pre-main boundary');
+    await page.waitForFunction(() => {
+      try {
+        return Math.abs(Module.ccall(
+          'KotonohaWebTestAppliedMasterVolume', 'number', [], []) - 0.4) < 0.001 &&
+          Math.abs(Module.ccall(
+            'KotonohaWebTestLoadedMasterVolume', 'number', [], []) - 0.4) < 0.001;
+      } catch (_) {
+        return false;
+      }
+    }, null, {timeout: 15000});
+    const appliedVolume = await page.evaluate(() =>
+      Module.ccall('KotonohaWebTestAppliedMasterVolume', 'number', [], []));
+    const loadedVolume = await page.evaluate(() =>
+      Module.ccall('KotonohaWebTestLoadedMasterVolume', 'number', [], []));
+    assert(Math.abs(appliedVolume - 0.4) < 0.001,
+      `Example WASM AudioMixer must apply masterVolume=0.4; got ${appliedVolume}`);
+    assert(Math.abs(loadedVolume - 0.4) < 0.001,
+      `Example WASM Engine must load masterVolume=0.4; got ${loadedVolume}`);
+    console.log('Example WASM runtime: settings loaded and master volume applied '
+      + 'to its live AudioMixer');
+
+    // Verify one per-port launcher option from the actual generated
+    // School Days schema reaches argv before its runtime starts.
+    const schoolPage = await browser.newPage();
+    try {
+      await schoolPage.goto(`http://127.0.0.1:${port}/SchoolDays/`,
+        {waitUntil: 'domcontentloaded'});
+      await schoolPage.locator('#open-web-settings').click();
+      const schoolVolume = schoolPage.locator(
+        '#launch-options fieldset input[type="range"]').first();
+      await schoolVolume.waitFor({state: 'visible'});
+      await schoolVolume.evaluate(element => {
+        element.value = '0.3';
+        element.dispatchEvent(new Event('change', {bubbles: true}));
+      });
+      const lxh = schoolPage.locator('#launch-options fieldset select').first();
+      await lxh.waitFor({state: 'visible'});
+      await lxh.selectOption('on');
+      await schoolPage.locator('#close-web-settings').click();
+      const schoolHook = await schoolPage.evaluate(settingsPath => {
+        if (typeof Module.removeRunDependency !== 'function')
+          return false;
+        const remove = Module.removeRunDependency.bind(Module);
+        Module.removeRunDependency = id => {
+          if (id === 'choose_kotonoha_asset_source') {
+            let settings = null;
+            try {
+              settings = JSON.parse(new TextDecoder().decode(
+                Module.FS.readFile(settingsPath)));
+            } catch (_) {}
+            window.__schoolDaysLaunchHandoff = {
+              args: [...Module.arguments], settings
+            };
+          }
+          return remove(id);
+        };
+        return true;
+      }, schoolDaysSchema.settingsPath);
+      assert(schoolHook, 'could not instrument School Days pre-main boundary');
+      await schoolPage.locator('#use-server-assets').click();
+      await schoolPage.waitForFunction(() =>
+        !!window.__schoolDaysLaunchHandoff, null, {timeout: 15000});
+      const schoolHandoff = await schoolPage.evaluate(
+        () => window.__schoolDaysLaunchHandoff);
+      assert(schoolHandoff.args.includes('--lxh') &&
+        !schoolHandoff.args.includes('--no-lxh'),
+      'School Days web LxH selection must reach argv before main');
+      assert.equal(schoolHandoff.settings.masterVolume, 0.3,
+        'School Days shared volume setting must reach settings.json before main');
+      console.log('School Days launch option: --lxh reached the pre-main '
+        + 'boundary; shared master volume reached settings.json');
+    } finally {
+      await schoolPage.close();
+    }
   } finally {
     if (browser) await browser.close();
     server.kill();

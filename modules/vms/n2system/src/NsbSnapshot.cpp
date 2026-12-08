@@ -12,8 +12,11 @@
 namespace N2System {
 namespace {
 constexpr uint32_t kMagic = 0x5352324eu; // "N2RS" in little endian
-constexpr uint32_t kVersion = 4;
-constexpr uint32_t kMaxCount = 8192;
+constexpr uint32_t kVersion = 6;
+// A real Steins;Gate title checkpoint contains over 15,000 variables. Keep
+// this within the bounded 16 MiB snapshot while matching N2SV's 100,000-item
+// limit instead of rejecting valid retail states at the old 8,192 cap.
+constexpr uint32_t kMaxCount = 100000;
 constexpr size_t kMaxText = 1024u * 1024u;
 struct Writer {
   std::vector<uint8_t> data;
@@ -545,8 +548,13 @@ void writePhone(Writer &w, const PhoneState &p) {
   w.flag(p.phoneOpen);
   w.flag(p.waitIconVisible);
   w.u32(uint32_t(p.mailBoxCursor));
+  w.u32(uint32_t(p.mailViewInfo2LineCount));
+  w.flag(p.mailEditComplete);
   w.str(p.attachedCg);
   w.strset(p.addressBook);
+  w.flag(p.addressBookPickerOpen);
+  w.strings(p.addressBookPickerEntries);
+  w.u32(static_cast<uint32_t>(p.addressBookPickerIndex));
   w.strset(p.mailReceiveFlags);
   w.strset(p.mailViewFlags);
   w.strset(p.mailReplyFlags);
@@ -555,13 +563,37 @@ void writePhone(Writer &w, const PhoneState &p) {
   w.strset(p.tipsUnlocked);
   w.strset(p.achievementsUnlocked);
 }
-bool readPhone(Reader &r, PhoneState &p) {
+bool readPhone(Reader &r, PhoneState &p, uint32_t version) {
   uint32_t cursor;
   if (!r.flag(p.initialized) || !r.flag(p.phoneOpen) ||
-      !r.flag(p.waitIconVisible) || !r.u32(cursor) || !r.str(p.attachedCg))
+      !r.flag(p.waitIconVisible) || !r.u32(cursor))
     return false;
   p.mailBoxCursor = static_cast<int32_t>(cursor);
-  return r.strset(p.addressBook) && r.strset(p.mailReceiveFlags) &&
+  if (version >= 6) {
+    uint32_t lineCount;
+    if (!r.u32(lineCount) || lineCount == 0 || lineCount > 100000 ||
+        !r.flag(p.mailEditComplete))
+      return false;
+    p.mailViewInfo2LineCount = static_cast<int32_t>(lineCount);
+  }
+  if (!r.str(p.attachedCg))
+    return false;
+  if (!r.strset(p.addressBook))
+    return false;
+  if (version >= 5) {
+    uint32_t pickerIndex = 0;
+    if (!r.flag(p.addressBookPickerOpen) ||
+        !r.strings(p.addressBookPickerEntries) || !r.u32(pickerIndex))
+      return false;
+    p.addressBookPickerIndex = pickerIndex;
+    if (p.addressBookPickerIndex >= p.addressBookPickerEntries.size() &&
+        !p.addressBookPickerEntries.empty())
+      return false;
+    if (!p.addressBookPickerOpen &&
+        !p.addressBookPickerEntries.empty())
+      return false;
+  }
+  return r.strset(p.mailReceiveFlags) &&
          r.strset(p.mailViewFlags) && r.strset(p.mailReplyFlags) &&
          r.strset(p.mailTriggerFlags) && r.strset(p.mailReplySendFlags) &&
          r.strset(p.tipsUnlocked) && r.strset(p.achievementsUnlocked);
@@ -596,6 +628,7 @@ std::vector<uint8_t> NsbVm::writeRuntimeSnapshot() const {
     w.flag(t.waitingText);
     w.flag(t.waitingChoice);
     w.flag(t.waitingMovie);
+    w.flag(t.waitingPhoneSelection);
     w.flag(t.waitEntityAnim);
     w.f32(t.waitTimer);
     w.f32(t.waitKeyTimeout);
@@ -689,7 +722,17 @@ std::vector<uint8_t> NsbVm::writeRuntimeSnapshot() const {
   return std::move(w.data);
 }
 
-bool NsbVm::restoreRuntimeSnapshot(const std::vector<uint8_t> &snapshot) {
+bool NsbVm::restoreRuntimeSnapshot(const std::vector<uint8_t> &snapshot,
+                                   std::string *error) {
+  struct RestoreDiagnostic {
+    const char *stage = "header";
+    std::string *error = nullptr;
+    bool restored = false;
+    ~RestoreDiagnostic() {
+      if (!restored && error)
+        *error = std::string("runtime snapshot rejected at ") + stage;
+    }
+  } diagnostic{"header", error};
   if (snapshot.size() < 8 || snapshot.size() > 16u * 1024u * 1024u)
     return false;
   Reader r{snapshot};
@@ -706,6 +749,7 @@ bool NsbVm::restoreRuntimeSnapshot(const std::vector<uint8_t> &snapshot) {
     return false;
 
   uint32_t count;
+  diagnostic.stage = "variables";
   if (!r.count(count))
     return false;
   std::unordered_map<std::string, NsbValue> vars;
@@ -716,6 +760,7 @@ bool NsbVm::restoreRuntimeSnapshot(const std::vector<uint8_t> &snapshot) {
       return false;
     vars.emplace(std::move(name), std::move(v));
   }
+  diagnostic.stage = "threads";
   if (!r.count(count) || count == 0)
     return false;
   std::deque<Thread> threads;
@@ -725,6 +770,7 @@ bool NsbVm::restoreRuntimeSnapshot(const std::vector<uint8_t> &snapshot) {
     uint64_t pc;
     if (!r.str(t.name) || !r.str(scriptPath) || !r.u64(pc))
       return false;
+    diagnostic.stage = "thread script";
     t.script = loadScript(scriptPath);
     if (!t.script || pc > t.script->instructions().size())
       return false;
@@ -732,12 +778,14 @@ bool NsbVm::restoreRuntimeSnapshot(const std::vector<uint8_t> &snapshot) {
     if (!r.flag(t.running) || !r.flag(t.locked) || !r.flag(t.deleted) ||
         !r.flag(t.waitingKey) || !r.flag(t.waitingText) ||
         !r.flag(t.waitingChoice) || !r.flag(t.waitingMovie) ||
+        (version >= 5 && !r.flag(t.waitingPhoneSelection)) ||
         !r.flag(t.waitEntityAnim) || !r.f32(t.waitTimer) ||
         !r.f32(t.waitKeyTimeout) || !r.str(t.waitEntity))
       return false;
     uint32_t n;
     if (!r.count(n))
       return false;
+    diagnostic.stage = "thread stack";
     t.stack.reserve(n);
     for (uint32_t j = 0; j < n; ++j) {
       NsbValue v;
@@ -747,6 +795,7 @@ bool NsbVm::restoreRuntimeSnapshot(const std::vector<uint8_t> &snapshot) {
     }
     if (!r.count(n))
       return false;
+    diagnostic.stage = "call frames";
     for (uint32_t j = 0; j < n; ++j) {
       CallFrame frame;
       std::string target;
@@ -772,6 +821,7 @@ bool NsbVm::restoreRuntimeSnapshot(const std::vector<uint8_t> &snapshot) {
     }
     if (!r.count(n))
       return false;
+    diagnostic.stage = "select frames";
     for (uint32_t j = 0; j < n; ++j) {
       SelectFrame sf;
       uint64_t pcVal;
@@ -793,6 +843,7 @@ bool NsbVm::restoreRuntimeSnapshot(const std::vector<uint8_t> &snapshot) {
     threads.push_back(std::move(t));
   }
 
+  diagnostic.stage = "entities";
   if (!r.count(count))
     return false;
   std::vector<Entity> objects;
@@ -806,17 +857,20 @@ bool NsbVm::restoreRuntimeSnapshot(const std::vector<uint8_t> &snapshot) {
   std::vector<std::string> choices;
   std::string choice;
   ActiveMovieRequest movie;
+  diagnostic.stage = "choices and movie";
   if (!r.strings(choices) || !r.str(choice) || !r.str(movie.entityName) ||
       !r.str(movie.path) || !r.flag(movie.active) || !r.flag(movie.loop) ||
       !r.flag(movie.fullscreen))
     return false;
   PhoneState phone;
-  if (!readPhone(r, phone))
+  diagnostic.stage = "phone state";
+  if (!readPhone(r, phone, version))
     return false;
   std::string speaker, text, voice;
   uint64_t visible;
   float speed;
   bool typing, waiting;
+  diagnostic.stage = "dialogue state";
   if (!r.str(speaker) || !r.str(text) || !r.str(voice) || !r.u64(visible) ||
       !r.f32(speed) || !r.flag(typing) || !r.flag(waiting))
     return false;
@@ -830,6 +884,7 @@ bool NsbVm::restoreRuntimeSnapshot(const std::vector<uint8_t> &snapshot) {
     backlog.push_back(std::move(entry));
   }
   AudioChannel bgm, audioVoice;
+  diagnostic.stage = "audio state";
   if (!readAudio(r, bgm, version) || !readAudio(r, audioVoice, version) || !r.count(count))
     return false;
   std::unordered_map<int, AudioChannel> se;
@@ -849,6 +904,7 @@ bool NsbVm::restoreRuntimeSnapshot(const std::vector<uint8_t> &snapshot) {
   }
   if (!r.count(count))
     return false;
+  diagnostic.stage = "pre-dialogue blocks";
   std::unordered_map<std::string, PreDialogueBlock> preBlocks;
   for (uint32_t i = 0; i < count; ++i) {
     std::string key;
@@ -861,6 +917,7 @@ bool NsbVm::restoreRuntimeSnapshot(const std::vector<uint8_t> &snapshot) {
   }
   if (!r.count(count))
     return false;
+  diagnostic.stage = "arrays";
   std::unordered_map<std::string, std::vector<std::string>> arrays;
   for (uint32_t i = 0; i < count; ++i) {
     std::string key;
@@ -882,10 +939,12 @@ bool NsbVm::restoreRuntimeSnapshot(const std::vector<uint8_t> &snapshot) {
     return true;
   };
   std::unordered_map<std::string, std::string> sounds, soundKinds;
+  diagnostic.stage = "sound maps";
   if (!readMap(sounds) || !readMap(soundKinds) || r.pos != r.data.size())
     return false;
 
   // Stage a replacement tree before mutating the running VM.
+  diagnostic.stage = "scene graph";
   SceneGraph restored;
   std::stable_sort(objects.begin(), objects.end(),
                    [](const Entity &a, const Entity &b) {
@@ -945,6 +1004,7 @@ bool NsbVm::restoreRuntimeSnapshot(const std::vector<uint8_t> &snapshot) {
   mouseX_ = static_cast<int32_t>(mx);
   mouseY_ = static_cast<int32_t>(my);
   finished_ = finished;
+  diagnostic.restored = true;
   return true;
 }
 } // namespace N2System

@@ -3450,6 +3450,10 @@ GameSession::activeAudioAssets() const {
   }
   return result;
 }
+std::vector<std::string> GameSession::predictiveAssets() const {
+  const auto &vm = impl_->game.vm;
+  return vm ? vm->predictiveAssets() : std::vector<std::string>{};
+}
 
 std::string GameSession::visibleDialogueText() const {
   auto &g = impl_->game;

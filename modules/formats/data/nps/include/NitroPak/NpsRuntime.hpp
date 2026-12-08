@@ -5,6 +5,7 @@
 
 #include <cstddef>
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -48,6 +49,9 @@ public:
     return variables_;
   }
   std::size_t cursor() const noexcept { return index_; }
+  // Side-effect-free hint for straight-line script flow. Choice, external
+  // script, and marker boundaries stop prediction to avoid warming other paths.
+  std::optional<std::string> nextPredictableBackground() const;
 
 private:
   std::vector<NpsCommand> commands_;

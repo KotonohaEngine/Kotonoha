@@ -11,7 +11,13 @@
 #include <filesystem>
 #include <memory>
 #include <stdexcept>
+#if defined(__EMSCRIPTEN__) && defined(KOTONOHA_WEB_SELFTEST)
+#include <emscripten/emscripten.h>
+#endif
 namespace {
+struct App;
+App *activeMeoApp = nullptr;
+
 Kotonoha::EngineOptions
 withAssets(Kotonoha::EngineOptions options,
            std::shared_ptr<Kotonoha::Providers::SummerAssets> assets) {
@@ -37,6 +43,7 @@ struct App {
         std::filesystem::path(directory), options.assetOverlayDirectory());
     assets->setOverlay(options.assetOverlayDirectory());
     game = std::make_unique<Game>(assets, options);
+    activeMeoApp = this;
   }
 };
 bool validate(const std::string &path, std::string &info) {
@@ -159,7 +166,23 @@ SDL_AppResult KotonohaPortCallbacks::iterate(void *state) {
   }
 }
 void KotonohaPortCallbacks::quit(void *state, SDL_AppResult) {
+  activeMeoApp = nullptr;
   delete static_cast<App *>(state);
 }
+
+#if defined(__EMSCRIPTEN__) && defined(KOTONOHA_WEB_SELFTEST)
+extern "C" {
+EMSCRIPTEN_KEEPALIVE float KotonohaWebTestMeoAppliedMasterVolume() {
+  return activeMeoApp && activeMeoApp->game
+             ? activeMeoApp->game->engine.GetAudio().getMasterVolume()
+             : -1.0f;
+}
+EMSCRIPTEN_KEEPALIVE float KotonohaWebTestMeoLoadedMasterVolume() {
+  return activeMeoApp && activeMeoApp->game
+             ? activeMeoApp->game->engine.GetSettings().masterVolume
+             : -1.0f;
+}
+}
+#endif
 
 KOTONOHA_SDL_CALLBACK_APP(KotonohaPortCallbacks)

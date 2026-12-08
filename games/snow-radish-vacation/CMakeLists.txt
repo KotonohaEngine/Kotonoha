@@ -39,6 +39,9 @@ set_target_properties(snow_radish_vacation PROPERTIES CXX_EXTENSIONS OFF)
 kotonoha_add_app(SnowRadish src/main.cpp)
 target_link_libraries(SnowRadish PRIVATE snow_radish_vacation)
 set_target_properties(SnowRadish PROPERTIES CXX_EXTENSIONS OFF)
+if(EMSCRIPTEN AND KOTONOHA_WEB_SELFTEST)
+    target_compile_definitions(SnowRadish PRIVATE KOTONOHA_WEB_SELFTEST)
+endif()
 kotonoha_configure_app(SnowRadish
     BUNDLE_ID me.hirameki.kotonoha.snowradishvacation GAME snow-radish-vacation)
 

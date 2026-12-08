@@ -11,6 +11,9 @@ include("${CMAKE_CURRENT_LIST_DIR}/ArtemisLibrary.cmake")
 kotonoha_add_app(ArtemisGame src/main.cpp)
 target_link_libraries(ArtemisGame PRIVATE artemis_port)
 set_target_properties(ArtemisGame PROPERTIES CXX_EXTENSIONS OFF)
+if(EMSCRIPTEN AND KOTONOHA_WEB_SELFTEST)
+    target_compile_definitions(ArtemisGame PRIVATE KOTONOHA_WEB_SELFTEST)
+endif()
 kotonoha_configure_app(ArtemisGame
     BUNDLE_ID me.hirameki.kotonoha.artemis GAME artemis)
 

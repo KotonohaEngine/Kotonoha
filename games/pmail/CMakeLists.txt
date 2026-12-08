@@ -52,6 +52,9 @@ set_target_properties(PmailPort PROPERTIES CXX_EXTENSIONS OFF)
 kotonoha_add_app(Pmail src/main.cpp)
 target_link_libraries(Pmail PRIVATE PmailPort)
 set_target_properties(Pmail PROPERTIES CXX_EXTENSIONS OFF)
+if(EMSCRIPTEN AND KOTONOHA_WEB_SELFTEST)
+    target_compile_definitions(Pmail PRIVATE KOTONOHA_WEB_SELFTEST)
+endif()
 kotonoha_configure_app(Pmail
     BUNDLE_ID me.hirameki.kotonoha.pmail GAME pmail)
 
