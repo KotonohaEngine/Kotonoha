@@ -1402,13 +1402,15 @@ async function main() {
     const offlineName = 'offline-download-fixture.txt';
     const offlineBody = 'explicit offline catalog download';
     const offlineRetryName = 'offline-download-retry.txt';
-    const offlineRetryBody = 'retry this interrupted catalog entry';
+    const offlineRetryBody = 'R'.repeat(1024 * 1024 + 32);
     const offlinePath = path.join(output, 'game-assets', offlineName);
     const offlineRetryPath =
       path.join(output, 'game-assets', offlineRetryName);
     fs.writeFileSync(offlinePath, offlineBody);
     fs.writeFileSync(offlineRetryPath, offlineRetryBody);
     let retryRequests = 0;
+    const retryRanges = [];
+    let interruptedSecondChunk = false;
     try {
       fs.writeFileSync(manifestPath, JSON.stringify({
         entries: [
@@ -1419,19 +1421,26 @@ async function main() {
       }));
       await page.route(`**/game-assets/${offlineRetryName}`, async route => {
         ++retryRequests;
-        if (retryRequests === 1) {
+        const range = /^bytes=(\d+)-(\d+)$/.exec(
+          route.request().headers().range || '');
+        assert(range, 'full-catalog download must use HTTP Range requests');
+        const start = Number(range[1]);
+        const end = Number(range[2]);
+        retryRanges.push([start, end]);
+        if (start > 0 && !interruptedSecondChunk) {
+          interruptedSecondChunk = true;
           await route.fulfill({status: 503, body: 'synthetic interruption'});
           return;
         }
+        const body = offlineRetryBody.slice(start, end + 1);
         await route.fulfill({
           status: 206,
           headers: {
             'Accept-Ranges': 'bytes',
-            'Content-Length': String(Buffer.byteLength(offlineRetryBody)),
-            'Content-Range':
-              `bytes 0-${Buffer.byteLength(offlineRetryBody) - 1}/${Buffer.byteLength(offlineRetryBody)}`
+            'Content-Length': String(body.length),
+            'Content-Range': `bytes ${start}-${end}/${offlineRetryBody.length}`
           },
-          body: offlineRetryBody
+          body
         });
       });
       let fixtureRequests = 0;
@@ -1460,8 +1469,9 @@ async function main() {
       assert(!interruptedStatus.includes('ready offline') &&
         !interruptedStatus.includes('disponível offline'),
         'a failed catalog entry must not report offline completion');
-      assert(retryRequests === 1,
-        'the first attempt must encounter the synthetic interrupted entry');
+      assert(retryRequests === 2 &&
+        retryRanges[0][0] === 0 && retryRanges[1][0] === 1024 * 1024,
+        'first attempt must cache chunk one then hit the interrupted second chunk');
       assert(fixtureRequests === 1,
         'the completed entry should be fetched once before retry');
       await offlineButton.click();
@@ -1476,10 +1486,12 @@ async function main() {
       assert(downloadStatus.includes('ready offline') ||
         downloadStatus.includes('disponível offline'),
         'explicit catalog download must report complete persistent coverage');
-      assert(retryRequests === 2,
-        'retry should fetch only the missing catalog entry');
+      assert(retryRequests === 3 &&
+        retryRanges[2][0] === 1024 * 1024 &&
+        retryRanges[2][1] === offlineRetryBody.length - 1,
+        'retry should fetch only the missing final chunk');
       assert(fixtureRequests === 1,
-        'retry must not redownload the already cached entry');
+        'retry must not redownload the already cached small file');
 
       await page.reload({waitUntil: 'domcontentloaded'});
       await page.locator('#use-server-assets').click();
@@ -1489,19 +1501,30 @@ async function main() {
         await window.KotonohaAssetCache.whenWritesSettled();
         const results = {};
         for (const {name, body} of entries) {
-          const bytes = await window.KotonohaAssetCache.readRange(
-            name, 0, new TextEncoder().encode(body).length);
-          results[name] = bytes ? new TextDecoder().decode(bytes) : null;
+          const size = new TextEncoder().encode(body).length;
+          const restored = new Uint8Array(size);
+          for (let offset = 0; offset < size; offset += 1024 * 1024) {
+            const length = Math.min(1024 * 1024, size - offset);
+            const bytes = await window.KotonohaAssetCache.readRange(
+              name, offset, length);
+            if (!bytes) {
+              results[name] = null;
+              break;
+            }
+            restored.set(bytes, offset);
+          }
+          if (!(name in results))
+            results[name] = new TextDecoder().decode(restored);
         }
         return results;
       }, [{name: offlineName, body: offlineBody},
         {name: offlineRetryName, body: offlineRetryBody}]);
       assert(persistentOfflineRead[offlineName] === offlineBody &&
         persistentOfflineRead[offlineRetryName] === offlineRetryBody,
-      'all completed catalog entries must survive reload and be readable offline');
+      'all completed catalog bytes across both chunks must survive reload and be readable offline');
       await page.context().setOffline(false);
-      console.log('OFFLINE_DOWNLOAD passed: interrupted two-entry catalog '
-        + 'retried without refetch, then survived reload and was readable offline');
+      console.log('OFFLINE_DOWNLOAD passed: interrupted 1 MiB+ file retried only '
+        + 'its missing final range, then survived reload and was readable offline');
     } finally {
       await page.unroute(`**/game-assets/${offlineRetryName}`);
       await page.context().setOffline(false);

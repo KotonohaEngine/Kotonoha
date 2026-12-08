@@ -580,16 +580,18 @@ or retail/offline gameplay.
 Acceptance run on the Windows host (Chromium headless, the existing
 `KotonohaWebSelfTest` WASM artifact): `REQUIRED_PRELOAD passed: blocked on
 failed and delayed ranges`, `DEMAND_RETRY passed: paused, retried, resumed`,
-`OFFLINE_DOWNLOAD passed: interrupted two-entry catalog retried without refetch,
-then survived reload and was readable offline`, and `RESULT PASS`. The browser
-test made one synthetic entry fail with HTTP 503, retried only that missing
-entry, then reloaded and read both entries offline from the same profile. This
-demonstrates retry and partial catalog persistence for fixtures, not permanent
-or whole-game offline retention. `RESOURCE_SNAPSHOT` reported 128 MiB Wasm
-heap, 72.2 MB used JS heap, `navigator.deviceMemory=32` GiB, 56,515,623 bytes
-storage usage / 10,793,933,863 bytes estimated quota, and a 1280x720 canvas
-(3,686,400-byte RGBA surface estimate). These are host-specific diagnostics,
-not mobile or GPU budgets.
+`OFFLINE_DOWNLOAD passed: interrupted 1 MiB+ file retried only its missing final
+range, then survived reload and was readable offline`, and `RESULT PASS`. The
+browser fixture downloaded a 1 MiB+ synthetic file in two HTTP ranges, failed
+the second range once with HTTP 503, and verified the retry did not refetch its
+first range or the previously cached small entry. After reload, both chunks
+were read separately while the browser was offline. This proves multi-range
+resume and persistence for a fixture in one Chromium profile, not permanent or
+whole-game offline retention. `RESOURCE_SNAPSHOT` reported 128 MiB Wasm heap,
+81.4 MB used JS heap, `navigator.deviceMemory=32` GiB, 56,516,711 bytes storage
+usage / 10,793,934,951 bytes estimated quota, and a 1280x720 canvas (3,686,400
+byte RGBA surface estimate). These are host-specific diagnostics, not mobile
+or GPU budgets.
 `KOTONOHA_WEB_SELFTEST_MEDIA_ONLY=1` with
 `KOTONOHA_WEB_SELFTEST_MEDIA_INIT_FAIL=1` and the optional
 `KOTONOHA_WEB_SELFTEST_MEDIA_FALLBACK=1` matrix pass in headless Chromium.

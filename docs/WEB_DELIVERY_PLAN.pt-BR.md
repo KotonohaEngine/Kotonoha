@@ -629,16 +629,19 @@ retail/offline.
 Execução de aceitação neste host Windows (Chromium headless, artefato WASM
 existente `KotonohaWebSelfTest`): `REQUIRED_PRELOAD passed: blocked on failed
 and delayed ranges`, `DEMAND_RETRY passed: paused, retried, resumed`,
-`OFFLINE_DOWNLOAD passed: interrupted two-entry catalog retried without refetch,
-then survived reload and was readable offline` e `RESULT PASS`. O teste fez
-uma entrada sintética falhar com HTTP 503, repetiu somente a entrada ausente,
-depois recarregou e leu ambas offline no mesmo perfil. Isso demonstra retry e
-persistência parcial do catálogo em fixtures, não retenção permanente nem
-offline do jogo inteiro. `RESOURCE_SNAPSHOT` reportou heap Wasm de 128 MiB,
-72,2 MB de heap JS usado, `navigator.deviceMemory=32` GiB, uso/quota estimada
-de armazenamento de 56.515.623 / 10.793.933.863 bytes e canvas 1280x720
-(estimativa de superfície RGBA de 3.686.400 bytes). São diagnósticos deste
-host, não limites para dispositivos móveis nem orçamento de GPU.
+`OFFLINE_DOWNLOAD passed: interrupted 1 MiB+ file retried only its missing final
+range, then survived reload and was readable offline` e `RESULT PASS`. A fixture
+baixou um arquivo sintético de mais de 1 MiB em duas faixas HTTP, falhou uma vez
+na segunda com HTTP 503 e verificou que a retomada não buscou novamente a
+primeira faixa nem o arquivo pequeno já armazenado. Após recarregar, as duas
+faixas foram lidas separadamente com o navegador offline. Isso demonstra
+retomada multifaixa e persistência de uma fixture em um perfil Chromium, não
+retenção permanente nem offline do jogo inteiro. `RESOURCE_SNAPSHOT` reportou
+heap Wasm de 128 MiB, 81,4 MB de heap JS usado, `navigator.deviceMemory=32` GiB,
+uso/quota estimada de armazenamento de 56.516.711 / 10.793.934.951 bytes e
+canvas 1280x720 (estimativa de superfície RGBA de 3.686.400 bytes). São
+diagnósticos deste host, não limites para dispositivos móveis nem orçamento de
+GPU.
 `KOTONOHA_WEB_SELFTEST_MEDIA_ONLY=1` com
 `KOTONOHA_WEB_SELFTEST_MEDIA_INIT_FAIL=1` e a matriz opcional
 `KOTONOHA_WEB_SELFTEST_MEDIA_FALLBACK=1` passam no Chromium headless.
